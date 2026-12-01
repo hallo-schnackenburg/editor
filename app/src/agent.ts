@@ -26,6 +26,8 @@ export interface AppState {
   submissions: { number: number; name: string; author: string; state: string }[]
   /** Files dropped into the chat that are uploaded and belong to no object yet. */
   files: { name: string; mime: string; bytes: number }[]
+  /** The proposal of the review list that is selected: the person's "das" means it. */
+  correction?: { path: string; title: string } | null
 }
 
 /** One round: what the assistant called, and what the app answered to each call. */
@@ -68,6 +70,8 @@ export type ToolCall = { id?: string } & (
   | { tool: 'set_text'; role: string; value: string }
   | { tool: 'create_entry'; type: EntryType; name: string; folder?: string; fields?: Record<string, unknown>; kind?: string; files?: string[] }
   | { tool: 'attach_files'; files: string[]; entry?: string }
+  | { tool: 'label_images'; entry?: string }
+  | { tool: 'refine_correction'; note: string; all?: boolean }
   | { tool: 'add_relation'; entry?: string; kind?: string; role?: string; with?: string; period?: string; note?: string }
   | { tool: 'rename_draft'; name: string }
   // asked about first
@@ -98,7 +102,35 @@ export interface AssistAnswer {
   source?: Record<string, string>
 }
 
+/** What the helper that names pictures gets, and gives back (see the Worker's label.ts). */
+export interface LabelRequest {
+  title: string
+  caption: string
+  alt: string
+  notes: string
+  tags: string[]
+  contexts: { title: string; topic: string; text: string }[]
+  known: string[]
+  hint?: string
+  subtype?: string
+  subtypes?: Record<string, string>
+  /** All the other fields of the object, with the original file names. */
+  object?: Record<string, unknown>
+  image?: { mime: string; data: string }
+}
+export interface LabelAnswer {
+  subtype?: string
+  title?: string
+  caption?: string
+  alt?: string
+  tags?: string[]
+}
+
 export interface Agent {
+  /** Suggests the title, caption, alternative text and tags of a picture; stops (rejects) when `signal` is aborted. */
+  label?(request: LabelRequest, signal?: AbortSignal): Promise<LabelAnswer>
+  /** A picture of the file store, read by way of the server (the browser may not read it itself). */
+  picture?(url: string): Promise<Blob | undefined>
   respond(request: AgentRequest): Promise<ToolCall[]>
   /** Fills in a form while it is typed; stops (rejects) when `signal` is aborted. */
   assist?(request: AssistRequest, signal?: AbortSignal): Promise<AssistAnswer>
@@ -115,6 +147,12 @@ export class FakeAgent implements Agent {
   constructor(private delay = 400) {}
 
   /** Knows only places named in the name: "Freiwillige Feuerwehr Schnackenburg" lies in Schnackenburg. */
+  /** Takes the title of the first content that shows the picture, when its own is a number. */
+  async label(request: LabelRequest): Promise<LabelAnswer> {
+    const first = request.contexts[0]?.title
+    return first && /^[\d\s-]*$/.test(request.title) ? { title: `${first}, Bild` } : {}
+  }
+
   async assist(request: AssistRequest): Promise<AssistAnswer> {
     if (this.delay > 0) await new Promise((resolve) => setTimeout(resolve, Math.min(this.delay, 200)))
     const name = String(request.data.name ?? request.data.title ?? '').toLowerCase()

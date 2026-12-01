@@ -1,0 +1,242 @@
+// The helper that gives a picture of the archive a proper title, caption, alternative text and tags: `POST /label`, one object per call
+// (the browser loops, so that it can show how far it is and stop). The browser sends what the object has, the contents that use it and a
+// small copy of the picture; the answer holds only what differs from what the object has. The model never changes anything itself: what
+// it says is cut to length and the tags are matched to the ones that exist, then the person looks at it before anything is entered.
+
+import { MAX_BODY, json } from './common.js'
+import type { ChatEnv } from './chat.js'
+import type { Auth } from './session.js'
+import { objectUrl } from './s3.js'
+import { s3Config, type UploadEnv } from './upload.js'
+
+export class BadLabel extends Error {}
+
+export interface LabelRequest {
+  /** What the object has now. */
+  title: string
+  caption: string
+  alt: string
+  notes: string
+  tags: string[]
+  /** The contents that use the picture: what it is shown for. */
+  contexts: { title: string; topic: string; summary?: string; text: string }[]
+  /** All the other fields of the object (also the original file names), as a hint: a name in a file name may be the person in the picture. */
+  object?: Record<string, unknown>
+  /** What the person said about the picture (or the pictures of the run): facts to be used, e.g. the occasion. */
+  hint?: string
+  /** The subtype the object has (a key), and the ones its kind may have (key to name): the model sets one only when it is clear. */
+  subtype?: string
+  subtypes?: Record<string, string>
+  /** The tags that exist (without the internal ones): they are used before new ones are made. */
+  known: string[]
+  /** A small copy of the picture, base64. */
+  image?: { mime: string; data: string }
+}
+
+export interface LabelAnswer {
+  subtype?: string
+  title?: string
+  caption?: string
+  alt?: string
+  /** The tags the object should have in addition to its own (never internal ones). */
+  tags?: string[]
+}
+
+const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
+const text = (x: unknown, max: number): string => (typeof x === 'string' ? x.trim().slice(0, max) : '')
+const MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+const MAX_IMAGE = 330_000
+
+export function parseLabelRequest(data: unknown): LabelRequest {
+  if (!isRecord(data)) throw new BadLabel('Body must be an object.')
+  const list = (x: unknown, max: number, each: number) => (Array.isArray(x) ? x.flatMap((t) => (typeof t === 'string' && t.trim() ? [t.trim().slice(0, each)] : [])).slice(0, max) : [])
+  const image = isRecord(data.image) && typeof data.image.data === 'string' && MIMES.includes(String(data.image.mime)) ? { mime: String(data.image.mime), data: data.image.data } : undefined
+  if (image && image.data.length > MAX_IMAGE) throw new BadLabel('Image too large.')
+  return {
+    title: text(data.title, 300),
+    caption: text(data.caption, 600),
+    alt: text(data.alt, 600),
+    notes: text(data.notes, 600),
+    tags: list(data.tags, 30, 60),
+    contexts: (Array.isArray(data.contexts) ? data.contexts : []).slice(0, 5).flatMap((c) => (isRecord(c) ? [{ title: text(c.title, 200), topic: text(c.topic, 100), summary: text(c.summary, 700) || undefined, text: text(c.text, 1500) }] : [])),
+    known: list(data.known, 400, 60),
+    hint: text(data.hint, 1200) || undefined,
+    subtype: text(data.subtype, 40) || undefined,
+    subtypes: isRecord(data.subtypes) ? Object.fromEntries(Object.entries(data.subtypes).flatMap(([k, v]) => (typeof v === 'string' ? [[text(k, 40), text(v, 60)]] : [])).slice(0, 12)) : undefined,
+    object: isRecord(data.object) && JSON.stringify(data.object).length <= 4000 ? data.object : undefined,
+    image,
+  }
+}
+
+export const LABEL_PROMPT = `You name the pictures of the archive and the website of the town of Schnackenburg an der Elbe. The pictures were imported from an old website: their titles are file names or numbers, and their caption and alternative text are often the same short line. You get what the object has now, all its other fields (also the original file names), the contents (articles) that show it, and the picture itself. A name in a file name or another field (a person, a place) may be a hint for the subject; use it only when it fits the picture, and never because a file name says so alone.
+
+Rules (answer in German):
+- facts_from_the_person are told by the person who knows the occasion: take them as true and use them in title, caption, alternative text and tags where they fit what you see (for example the occasion or the year). They do not replace what the picture shows.
+- shown_in_contents has for each content its summary (when it has one, otherwise the beginning of its text) and the lines around the picture.
+- The picture comes first: look at it and say what it shows. The contents that show it only help to name the subject (the club, the place, the occasion) and only when they fit what you see. A picture is often used to illustrate a text about something else, so never take the topic of the article for the picture. When the picture and the texts disagree, trust the picture. Read what is legible in the picture (headings, signs, captions) and use it: a printed song, a letter, a poster, a newspaper clipping or a map is named as exactly that, with its own heading.
+- title: a short name that says what the picture shows, for a list of many pictures (up to about 60 characters). No file names, no numbers alone, no "Bild" or "Foto". Add the occasion or the time only when the picture or the old caption tells it. Write decades out ("1980er Jahre"), not "80er".
+- subtype: only when the object has subtypes to offer (see the request) and the picture clearly is one of them, for example photo for a photograph; otherwise leave it out. Never change a subtype the object has already.
+- caption: one short sentence for the readers of the website. Keep the old one when it is already good.
+- alt: what can be seen, for people who cannot see the picture: one or two plain sentences, without "Bild von" and without guessing. Name people, places or dates only when the texts or the picture itself (a sign, a caption in the picture) say so.
+- tags: up to five keywords. Use the tags that exist whenever one fits; make a new tag only when none fits. Never a tag that starts with an underscore.
+- Never make up facts, and never copy wording from these rules. When the texts and the picture do not tell, say less. Leaving a field out is right when what the object has is already good.
+- Answer by calling suggest.`
+
+const TOOL = {
+  name: 'suggest',
+  description: 'The title, caption, alternative text and tags for the picture.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      title: { type: 'string' },
+      subtype: { type: 'string' },
+      caption: { type: 'string' },
+      alt: { type: 'string' },
+      tags: { type: 'array', items: { type: 'string' } },
+    },
+  },
+}
+
+export function buildLabelModelRequest(request: LabelRequest, model: string) {
+  const state = {
+    title: request.title,
+    subtype: request.subtype,
+    subtypes_to_choose_from: request.subtypes,
+    caption: request.caption,
+    alt: request.alt,
+    notes: request.notes,
+    tags: request.tags,
+    facts_from_the_person: request.hint,
+    other_fields_of_the_object: request.object,
+    shown_in_contents: request.contexts,
+    existing_tags: request.known,
+  }
+  const content: unknown[] = []
+  if (request.image) content.push({ type: 'image', source: { type: 'base64', media_type: request.image.mime, data: request.image.data } })
+  content.push({ type: 'text', text: JSON.stringify(state) })
+  return {
+    model,
+    max_tokens: 1200,
+    system: LABEL_PROMPT,
+    tools: [TOOL],
+    tool_choice: { type: 'tool', name: 'suggest' },
+    messages: [{ role: 'user', content }],
+  }
+}
+
+/** Lower case, without accents: "Fähre" and "faehre" are one tag. */
+const fold = (s: string): string =>
+  s
+    .toLocaleLowerCase('de')
+    .replace(/ä/g, 'ae')
+    .replace(/ö/g, 'oe')
+    .replace(/ü/g, 'ue')
+    .replace(/ß/g, 'ss')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+
+/** What of the model's answer is taken: cut to length, only what differs from what the object has, tags matched to the existing ones. */
+/** Sometimes the model writes the markup of its own call into a text ("… zu sehen.</alt><parameter name=…"): what follows is cut off. */
+const clean = (s: string): string => {
+  const at = s.search(/<\/?[a-z_]+[ >/]|<parameter|<\/[a-z_]*$/i)
+  return (at >= 0 ? s.slice(0, at) : s).trim()
+}
+
+export function sanitizeLabel(raw: unknown, request: LabelRequest): LabelAnswer {
+  const answer: LabelAnswer = {}
+  if (!isRecord(raw)) return answer
+  const same = (a: string, b: string) => a.trim() === b.trim()
+  const title = clean(text(raw.title, 200)).slice(0, 80)
+  const caption = clean(text(raw.caption, 600)).slice(0, 240)
+  const alt = clean(text(raw.alt, 1000)).slice(0, 300)
+  if (title && !same(title, request.title)) answer.title = title
+  const subtype = text(raw.subtype, 40)
+  if (subtype && !request.subtype && request.subtypes && Object.hasOwn(request.subtypes, subtype)) answer.subtype = subtype
+  if (caption && !same(caption, request.caption)) answer.caption = caption
+  if (alt && !same(alt, request.alt)) answer.alt = alt
+  if (Array.isArray(raw.tags)) {
+    const known = new Map(request.known.map((t) => [fold(t), t]))
+    const have = new Set(request.tags.map(fold))
+    const tags: string[] = []
+    for (const t of raw.tags) {
+      const tag = clean(text(t, 80)).slice(0, 40)
+      if (!tag || tag.startsWith('_') || /[<>]/.test(tag)) continue
+      const use = known.get(fold(tag)) ?? tag
+      if (have.has(fold(use)) || tags.some((x) => fold(x) === fold(use))) continue
+      tags.push(use)
+    }
+    if (tags.length > 0) answer.tags = tags.slice(0, 5)
+  }
+  return answer
+}
+
+export function labelOf(response: unknown): unknown {
+  const content = isRecord(response) && Array.isArray(response.content) ? response.content : []
+  const call = content.find((b) => isRecord(b) && b.type === 'tool_use' && b.name === 'suggest')
+  return isRecord(call) ? call.input : undefined
+}
+
+/** The least time between two calls of one person (a run of many pictures is one call after the other, not at once). */
+const MIN_GAP_MS = 250
+const lastCall = new Map<string, number>()
+
+/** `POST /label`. Only for signed-in people (the caller checks); the key never reaches the browser. */
+const MAX_PICTURE = 15_000_000
+
+/** A picture of the bucket, passed on: the bucket is public but allows no reading from another origin, so the browser cannot shrink its pictures itself. */
+async function picture(request: Request, env: UploadEnv, fetchFn: typeof fetch): Promise<Response> {
+  const storage = s3Config(env)
+  const wanted = new URL(request.url).searchParams.get('url') ?? ''
+  let url: URL
+  try {
+    url = new URL(wanted)
+  } catch {
+    return json({ error: 'Bad address.' }, 400)
+  }
+  if (!storage || url.origin !== objectUrl(storage, '').origin || url.search || url.pathname.includes('..')) return json({ error: 'Not found.' }, 404)
+  let answer: Response
+  try {
+    answer = await fetchFn(url.toString())
+  } catch {
+    return json({ error: 'Das Bild ist nicht erreichbar.' }, 502)
+  }
+  const type = answer.headers.get('content-type') ?? ''
+  if (!answer.ok || !MIMES.includes(type.split(';')[0])) return json({ error: 'Das Bild ist nicht lesbar.' }, 502)
+  const bytes = await answer.arrayBuffer()
+  if (bytes.byteLength > MAX_PICTURE) return json({ error: 'Das Bild ist zu groß.' }, 413)
+  return new Response(bytes, { headers: { 'content-type': type, 'cache-control': 'private, max-age=3600' } })
+}
+
+export async function handleLabel(request: Request, route: string, session: Auth, env: ChatEnv & UploadEnv, fetchFn: typeof fetch, now: () => number = Date.now): Promise<Response | undefined> {
+  if (route === '/label/image') return request.method === 'GET' ? picture(request, env, fetchFn) : json({ error: 'Not found.' }, 404)
+  if (route !== '/label') return undefined
+  if (request.method !== 'POST') return json({ error: 'Not found.' }, 404)
+  const asked = lastCall.get(session.login) ?? 0
+  if (now() - asked < MIN_GAP_MS) return json({ error: 'Zu viele Anfragen.' }, 429)
+  lastCall.set(session.login, now())
+
+  let label: LabelRequest
+  try {
+    const raw = await request.text()
+    if (raw.length > MAX_BODY) throw new BadLabel('Request too large.')
+    label = parseLabelRequest(JSON.parse(raw))
+  } catch (error) {
+    return json({ error: error instanceof BadLabel ? error.message : 'Body must be valid JSON.' }, 400)
+  }
+  if (!env.ANTHROPIC_API_KEY) return json({ error: 'Der Server hat keinen Anthropic-Schlüssel (worker/.secrets).' }, 500)
+  let answer: Response
+  try {
+    answer = await fetchFn('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify(buildLabelModelRequest(label, env.MODEL ?? 'claude-haiku-5-5')),
+    })
+  } catch {
+    return json({ error: 'Das Modell ist nicht erreichbar.' }, 502)
+  }
+  if (!answer.ok) {
+    console.error('Anthropic API error (label)', answer.status, await answer.text().catch(() => ''))
+    return json({ error: `Das Modell hat mit einem Fehler geantwortet (${answer.status}).` }, 502)
+  }
+  return json(sanitizeLabel(labelOf(await answer.json()), label))
+}

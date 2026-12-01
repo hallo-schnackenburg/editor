@@ -1,0 +1,133 @@
+import { describe, expect, it } from 'vitest'
+import { BadLabel, buildLabelModelRequest, handleLabel, labelOf, parseLabelRequest, sanitizeLabel, type LabelRequest } from '../src/label.js'
+
+const request = (over: Partial<LabelRequest> = {}): LabelRequest => ({
+  title: '1',
+  caption: 'Auftritt in den 1980er Jahren',
+  alt: 'Auftritt in den 1980er Jahren',
+  notes: '',
+  tags: ['_import'],
+  contexts: [{ title: 'Gemischter Chor Schnackenburg', topic: 'Kultur', text: 'Der Chor singt.' }],
+  known: ['Chor', 'Musik', 'Fähre'],
+  ...over,
+})
+
+describe('parsing what the browser sends', () => {
+  it('cuts the lists and keeps only a known image type', () => {
+    const parsed = parseLabelRequest({ title: 'x', contexts: Array(9).fill({ title: 'a', text: 'b' }), known: ['a', 3], image: { mime: 'image/jpeg', data: 'AAAA' } })
+    expect(parsed.contexts).toHaveLength(5)
+    expect(parsed.known).toEqual(['a'])
+    expect(parsed.image?.mime).toBe('image/jpeg')
+    expect(parseLabelRequest({ image: { mime: 'application/pdf', data: 'x' } }).image).toBeUndefined()
+  })
+  it('refuses what is not an object, and too large a picture', () => {
+    expect(() => parseLabelRequest('x')).toThrow(BadLabel)
+    expect(() => parseLabelRequest({ image: { mime: 'image/png', data: 'A'.repeat(400_000) } })).toThrow(/too large/)
+  })
+})
+
+describe('what of the answer is taken', () => {
+  it('keeps only what differs, cut to length', () => {
+    const answer = sanitizeLabel({ title: 'Gemischter Chor, Auftritt in den 1980er Jahren', caption: 'Auftritt in den 1980er Jahren', alt: 'x'.repeat(500) }, request())
+    expect(answer.title).toBe('Gemischter Chor, Auftritt in den 1980er Jahren')
+    expect(answer.caption).toBeUndefined()
+    expect(answer.alt).toHaveLength(300)
+  })
+  it('uses the spelling of a tag that exists, drops internal ones and those the object has, and takes at most five', () => {
+    const answer = sanitizeLabel({ tags: ['chor', '_stub', 'Faehre', 'Neu', '_import', 'a', 'b', 'c', 'd'] }, request())
+    expect(answer.tags).toEqual(['Chor', 'Fähre', 'Neu', 'a', 'b'])
+  })
+  it('is empty for nonsense', () => {
+    expect(sanitizeLabel('x', request())).toEqual({})
+    expect(sanitizeLabel({ tags: 3 }, request())).toEqual({})
+  })
+  it('finds the answer in the call of the tool', () => {
+    expect(labelOf({ content: [{ type: 'text', text: 'x' }, { type: 'tool_use', name: 'suggest', input: { title: 'T' } }] })).toEqual({ title: 'T' })
+    expect(labelOf({ content: [] })).toBeUndefined()
+  })
+})
+
+describe('the request to the model', () => {
+  it('sends the picture first, then what the object has and the tags that exist, and forces the tool', () => {
+    const built = buildLabelModelRequest(request({ image: { mime: 'image/jpeg', data: 'AAAA' } }), 'm')
+    const content = built.messages[0].content as { type: string; text?: string }[]
+    expect(content[0].type).toBe('image')
+    expect(JSON.parse(content[1].text!)).toMatchObject({ title: '1', existing_tags: ['Chor', 'Musik', 'Fähre'], shown_in_contents: [{ title: 'Gemischter Chor Schnackenburg' }] })
+    expect(built.tool_choice).toEqual({ type: 'tool', name: 'suggest' })
+  })
+})
+
+describe('POST /label', () => {
+  const session = { login: 'sven', name: 'Sven', avatar: '', role: 'editor' }
+  const post = (body: unknown) => new Request('https://x/label', { method: 'POST', body: JSON.stringify(body) })
+  const model = (input: unknown) => (async () => new Response(JSON.stringify({ content: [{ type: 'tool_use', name: 'suggest', input }] }), { status: 200 })) as unknown as typeof fetch
+  it('answers with the cleaned suggestion', async () => {
+    const response = await handleLabel(post(request()), '/label', session as never, { ANTHROPIC_API_KEY: 'k' }, model({ title: 'Gemischter Chor', tags: ['chor'] }), () => 10_000)
+    expect(await response!.json()).toEqual({ title: 'Gemischter Chor', tags: ['Chor'] })
+  })
+  it('needs the key, and is not for other routes', async () => {
+    expect((await handleLabel(post(request()), '/label', { ...session, login: 'a' } as never, {}, model({}), () => 10_000))!.status).toBe(500)
+    expect(await handleLabel(post({}), '/other', session as never, {}, model({}))).toBeUndefined()
+  })
+  it('stops a loop that is too fast', async () => {
+    const env = { ANTHROPIC_API_KEY: 'k' }
+    await handleLabel(post(request()), '/label', { ...session, login: 'b' } as never, env, model({}), () => 50_000)
+    expect((await handleLabel(post(request()), '/label', { ...session, login: 'b' } as never, env, model({}), () => 50_100))!.status).toBe(429)
+  })
+})
+
+describe('GET /label/image', () => {
+  const env = { S3_ENDPOINT: 'https://nbg1.example.com', S3_BUCKET: 'b', S3_ACCESS_KEY_ID: 'k', S3_SECRET_ACCESS_KEY: 's' }
+  const session = { login: 'sven' } as never
+  const get = (url: string, fetchFn: typeof fetch) => handleLabel(new Request(`https://w.example/label/image?url=${encodeURIComponent(url)}`), '/label/image', session, env, fetchFn)
+  const png = () => new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'image/png' } })
+
+  it('passes on a picture of the own bucket', async () => {
+    const answer = await get('https://b.nbg1.example.com/a/b.png', async () => png())
+    expect(answer?.status).toBe(200)
+    expect(answer?.headers.get('content-type')).toBe('image/png')
+  })
+  it('does not fetch from anywhere else', async () => {
+    let called = false
+    const answer = await get('https://evil.example.com/a.png', async () => ((called = true), png()))
+    expect(answer?.status).toBe(404)
+    expect(called).toBe(false)
+  })
+  it('passes on nothing but pictures', async () => {
+    const answer = await get('https://b.nbg1.example.com/a.html', async () => new Response('x', { headers: { 'content-type': 'text/html' } }))
+    expect(answer?.status).toBe(502)
+  })
+})
+
+describe('the other fields of the object', () => {
+  it('are passed on to the model, but not when they are huge', () => {
+    const small = parseLabelRequest({ title: 'x', object: { source: 'Priess' } })
+    expect(small.object).toEqual({ source: 'Priess' })
+    expect(JSON.stringify(buildLabelModelRequest(small, 'm'))).toContain('Priess')
+    expect(parseLabelRequest({ title: 'x', object: { source: 'x'.repeat(5000) } }).object).toBeUndefined()
+  })
+})
+
+describe('the subtype', () => {
+  const base = { title: 'x', subtype: '', subtypes: { photo: 'Foto', drawing: 'Zeichnung' } }
+  it('is taken when it is offered and the object has none', () => {
+    expect(sanitizeLabel({ subtype: 'photo' }, parseLabelRequest(base))).toEqual({ subtype: 'photo' })
+  })
+  it('is not taken when it is not offered, or when the object has one already', () => {
+    expect(sanitizeLabel({ subtype: 'letter' }, parseLabelRequest(base))).toEqual({})
+    expect(sanitizeLabel({ subtype: 'photo' }, parseLabelRequest({ ...base, subtype: 'drawing' }))).toEqual({})
+    expect(sanitizeLabel({ subtype: 'photo' }, parseLabelRequest({ title: 'x' }))).toEqual({})
+  })
+})
+
+describe('markup the model leaks into its answer', () => {
+  const request = parseLabelRequest({ title: 'x', known: ['Chor'] })
+  it('is cut off, and what is cut off is not taken as tags', () => {
+    const answer = sanitizeLabel({ alt: 'Ein Chor steht abends im Freien.</alt>\n<parameter name="tags">["C', tags: ['Chor', 'Kultur</tags>', '<parameter'] }, request)
+    expect(answer.alt).toBe('Ein Chor steht abends im Freien.')
+    expect(answer.tags).toEqual(['Chor', 'Kultur'])
+  })
+  it('leaves text with a "<" that is no markup alone', () => {
+    expect(sanitizeLabel({ title: 'Plakat 3 < 5 Jahre' }, request).title).toBe('Plakat 3 < 5 Jahre')
+  })
+})

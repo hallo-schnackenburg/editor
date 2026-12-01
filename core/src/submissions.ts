@@ -11,8 +11,8 @@ const MAX_SLUG = 60
 export function submissionBranch(login: string, name: string): string {
   const slug = slugify(name).slice(0, MAX_SLUG).replace(/-+$/, '')
   const who = login.replace(/[^A-Za-z0-9-]/g, '-').replace(/^-+|-+$/g, '')
-  if (!slug) throw new Error(`"${name}" ergibt keinen gültigen Namen für eine Einreichung.`)
-  if (!who) throw new Error('Ohne Login lässt sich keine Einreichung anlegen.')
+  if (!slug) throw new Error(`"${name}" ergibt keinen gültigen Namen für eine Sitzung.`)
+  if (!who) throw new Error('Ohne Login lässt sich keine Sitzung anlegen.')
   return `submission/${who}/${slug}`
 }
 

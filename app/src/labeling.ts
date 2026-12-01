@@ -1,0 +1,117 @@
+// Pure helpers for naming pictures: what the contents say about a picture, and a small copy of it for the model.
+
+import { MODEL } from '@editor/core'
+import { groupIndex, idOf, titleOf, typeOf, type Entry } from './logic.js'
+
+export interface Context {
+  title: string
+  topic: string
+  /** Its summary (or teaser), or else the beginning of its text. */
+  summary: string
+  text: string
+}
+
+/** The texts of a content (every role), as markdown. */
+const textsOf = (e: Entry): string[] => (e.data?.text && typeof e.data.text === 'object' ? Object.values(e.data.text as Record<string, unknown>).filter((t): t is string => typeof t === 'string') : [])
+
+/** What a content says of itself in short: its summary or teaser, or else the beginning of its text. */
+export function summaryOf(e: Entry): string {
+  const texts = e.data?.text && typeof e.data.text === 'object' ? (e.data.text as Record<string, unknown>) : {}
+  const pick = (k: string) => (typeof texts[k] === 'string' ? (texts[k] as string).trim() : '')
+  const clean = (s: string) => s.replace(/!\[[^\]]*\]\(object:[0-9a-z]+\)/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[#*_>`]/g, '').replace(/\s+/g, ' ').trim()
+  return clean(pick('summary') || pick('teaser') || pick('body') || textsOf(e).join(' ')).slice(0, 600)
+}
+
+/**
+ * What the contents that show the picture say about it: for each, its title and topic, the nearest heading above and the lines around
+ * the place where the picture is shown (its own caption is part of that line). At most five contents.
+ */
+export function imageContexts(id: string, contents: Entry[], folders: Record<string, string>): Context[] {
+  const mark = `(object:${id})`
+  const found: Context[] = []
+  for (const e of contents) {
+    if (typeOf(e) !== 'content') continue
+    const folder = e.path.slice(0, e.path.lastIndexOf('/'))
+    const topic = folders[folder] ?? folder.split('/').pop() ?? ''
+    let shown = false
+    for (const body of textsOf(e)) {
+      const lines = body.split('\n')
+      const at = lines.findIndex((l) => l.includes(mark))
+      if (at < 0) continue
+      const heading = [...lines.slice(0, at)].reverse().find((l) => l.startsWith('#'))
+      const around = lines.slice(Math.max(0, at - 3), at + 4).filter((l) => l.trim()).join('\n')
+      const text = [heading, around].filter(Boolean).join('\n').replace(/\(object:[0-9a-z]+\)/g, '(Bild)').slice(0, 1200)
+      found.push({ title: titleOf(e), topic, summary: summaryOf(e), text })
+      shown = true
+      break
+    }
+    // The picture is listed with the content but not shown in its text: the title and the topic are still something.
+    if (!shown) found.push({ title: titleOf(e), topic, summary: summaryOf(e), text: '' })
+  }
+  return found.slice(0, 5)
+}
+
+/** The tags that exist, without the internal ones (those with an underscore): what the helper may use before it makes a new one. */
+export function knownTags(entries: Entry[]): string[] {
+  const count = new Map<string, number>()
+  for (const e of entries) for (const t of Array.isArray(e.data?.tags) ? e.data.tags : []) if (typeof t === 'string' && !t.startsWith('_')) count.set(t, (count.get(t) ?? 0) + 1)
+  return [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'de')).map(([t]) => t).slice(0, 400)
+}
+
+/** The pictures (objects of the kind image) of a group, and of the groups below it. */
+export function imagesBelow(entries: Entry[], group: Entry, members: Map<string, Entry[]>): Entry[] {
+  const seen = new Set<string>()
+  const out: Entry[] = []
+  const walk = (g: Entry) => {
+    if (seen.has(idOf(g))) return
+    seen.add(idOf(g))
+    for (const m of members.get(idOf(g)) ?? []) {
+      if (typeOf(m) !== 'object') continue
+      if (m.data?.kind === 'group') walk(m)
+      else if (m.data?.kind === 'image') out.push(m)
+    }
+  }
+  void entries
+  walk(group)
+  return out
+}
+
+/** The pictures the helper works on: the picture itself, or the pictures of the group and of the groups below it. */
+export function imagePathsOf(entry: Entry, entries: Entry[]): string[] {
+  if (typeOf(entry) !== 'object') return []
+  if (entry.data?.kind === 'image') return [entry.path]
+  if (entry.data?.kind !== 'group') return []
+  return imagesBelow(entries, entry, groupIndex(entries).members).map((e) => e.path)
+}
+
+/** A small copy of a picture for the model (at most `max` pixels on the long side, JPEG); the browser does the shrinking. */
+export async function shrink(url: string, max = 1024, load?: (url: string) => Promise<Blob | undefined>): Promise<{ mime: string; data: string } | undefined> {
+  let blob: Blob | undefined
+  if (load) blob = await load(url)
+  else {
+    const response = await fetch(url)
+    if (response.ok) blob = await response.blob()
+  }
+  if (!blob) return undefined
+  const bitmap = await createImageBitmap(blob)
+  // The server takes about 330 KB of base64: a picture full of fine print is made smaller until it fits.
+  for (const [side, quality] of [[max, 0.8], [max, 0.6], [Math.round(max * 0.75), 0.6], [Math.round(max * 0.5), 0.6]] as const) {
+    const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+    canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    const small = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality))
+    if (!small || small.size * (4 / 3) > 300_000) continue
+    const bytes = new Uint8Array(await small.arrayBuffer())
+    let binary = ''
+    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+    return { mime: 'image/jpeg', data: btoa(binary) }
+  }
+  return undefined
+}
+
+/** The fields a proposal may change, with their labels in the form. */
+export const LABEL_FIELDS = ['title', 'subtype', 'caption', 'alt', 'tags'] as const
+export type LabelField = (typeof LABEL_FIELDS)[number]
+export const labelOfField = (field: LabelField): string => (field === 'title' ? 'Titel' : (MODEL.types.object.fields as Record<string, { label: string }>)[field]?.label ?? field)

@@ -1,0 +1,130 @@
+<script lang="ts">
+  import { LABEL_FIELDS, labelOfField, type LabelField } from './labeling.js'
+  import { BATCH, type Proposal } from './labeling.svelte.js'
+  import { MODEL } from '@editor/core'
+  import type { Workspace } from './workspace.svelte.js'
+
+  let { ws, onopen }: { ws: Workspace; onopen: (path: string) => void } = $props()
+  const l = $derived(ws.labeling)
+  const filled = (item: Proposal, field: LabelField) => (field === 'tags' ? (item.answer.tags?.length ?? 0) > 0 : !!item.answer[field])
+  const takes = (item: Proposal, field: LabelField) => item.pick[field] && filled(item, field)
+  const count = (item: Proposal) => LABEL_FIELDS.filter((f) => takes(item, f)).length
+  const taken = $derived(l.items.reduce((n, i) => n + count(i), 0))
+  const was = (item: Proposal, field: LabelField) => (field === 'tags' ? item.current.tags.filter((t) => !t.startsWith('_')).join(', ') : field === 'subtype' ? (item.subtypes[item.current.subtype] ?? item.current.subtype) : item.current[field])
+  const kindOf = (item: Proposal) => ((MODEL.types.object as unknown as { kinds: Record<string, { label: string }> }).kinds[item.kind]?.label ?? 'Objekt')
+  let applying = $state(false)
+  async function apply(only?: Proposal[]) {
+    applying = true
+    try {
+      await l.apply(only)
+    } finally {
+      applying = false
+    }
+  }
+  const text = (item: Proposal, field: Exclude<LabelField, 'tags'>, value: string) => {
+    item.answer[field] = value
+    item.pick[field] = true
+  }
+  const tags = (item: Proposal, value: string) => {
+    item.tagsText = value
+    item.answer.tags = value.split(',').map((t) => t.trim()).filter(Boolean)
+    item.pick.tags = true
+  }
+</script>
+
+<aside>
+  <header>
+    <div>
+      <h2>Korrigieren</h2>
+      <div class="muted small">{l.done} / {l.total}{#if l.items.length > 0} · {l.items.length} mit Vorschlag{/if}</div>
+    </div>
+    <div class="actions">
+      {#if l.running}<button onclick={() => l.stop()}>Stopp</button>{/if}
+      {#if l.skipped.length > 0}<button onclick={() => l.includeSkipped()}>{l.skipped.length} schon korrigiert · trotzdem prüfen</button>{/if}
+      {#if !l.running && l.queue.length > 0}<button onclick={() => void l.more()}>Nächste {Math.min(BATCH, l.queue.length)} prüfen ({l.queue.length} übrig)</button>{/if}
+      <button onclick={() => l.close()} disabled={applying}>Verwerfen</button>
+      <button class="primary" onclick={() => apply()} disabled={applying || l.running || taken === 0}>Alle übernehmen ({taken})</button>
+    </div>
+  </header>
+
+  <div class="list">
+    {#each l.items as item (item.path)}
+      <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+      <section class="item" class:open={ws.selectedPath === item.path} class:focus={l.focus === item.path} onfocusin={() => (l.focus = item.path)} onclick={() => (l.focus = item.path)}>
+        <div class="top">
+          <button class="pic" onclick={() => onopen(item.path)} title="Eintrag ansehen">{#if item.picture}<img src={item.picture} alt="" loading="lazy" />{/if}</button>
+          <div class="head">
+            <div class="kind muted small">
+              <span>Objekt · {kindOf(item)}</span>
+              {#if item.answer.subtype !== undefined}
+                <span>·</span>
+                <select value={item.answer.subtype} onchange={(e) => text(item, 'subtype', e.currentTarget.value)} aria-label="Untertyp">
+                  <option value="">--</option>
+                  {#each Object.entries(item.subtypes) as [key, name]}<option value={key}>{name}</option>{/each}
+                </select>
+              {:else if item.current.subtype}<span>· {item.subtypes[item.current.subtype] ?? item.current.subtype}</span>{/if}
+              <span class="each">
+                <button onclick={() => l.discard(item)} disabled={applying}>Verwerfen</button>
+                <button class="primary" onclick={() => apply([item])} disabled={applying || count(item) === 0}>Übernehmen ({count(item)})</button>
+              </span>
+            </div>
+            <button class="was" onclick={() => onopen(item.path)} title="Eintrag ansehen">{item.current.title}</button>
+            <span class="muted mono tiny">{item.path}</span>
+          </div>
+        </div>
+        {#each LABEL_FIELDS.filter((f) => f !== 'subtype') as field}
+          {#if item.answer[field] !== undefined}
+            <div class="field">
+              <label class="name"><input type="checkbox" bind:checked={item.pick[field]} />{labelOfField(field)}</label>
+              {#if field === 'tags'}
+                <input type="text" autocomplete="off" data-1p-ignore data-lpignore="true" value={item.tagsText} oninput={(e) => tags(item, e.currentTarget.value)} />
+              {:else if field === 'alt'}
+                <textarea rows="1" value={item.answer.alt ?? ''} oninput={(e) => text(item, 'alt', e.currentTarget.value)}></textarea>
+              {:else}
+                <input type="text" autocomplete="off" data-1p-ignore data-lpignore="true" value={item.answer[field] ?? ''} oninput={(e) => text(item, field, e.currentTarget.value)} />
+              {/if}
+              <span class="old">{was(item, field)}</span>
+            </div>
+          {/if}
+        {/each}
+      </section>
+    {/each}
+
+    {#if l.failed.length > 0}
+      <div class="error-box">
+        {#each l.failed as f}<div>{f.title}: {f.message}</div>{/each}
+      </div>
+    {/if}
+  </div>
+</aside>
+
+<style>
+  aside { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; min-height: 0; flex: 1; }
+  header { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  h2 { margin: 0; font-size: 1rem; }
+  .actions, .each { display: flex; gap: 6px; }
+  .actions { flex-wrap: wrap; }
+  .list { overflow: auto; padding: 6px; display: grid; gap: 8px; align-content: start; min-height: 0; }
+  .item { display: grid; gap: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
+  .item.open { border-color: var(--accent); }
+  .item.focus { box-shadow: 0 0 0 2px var(--accent-wash); border-color: var(--accent); }
+  .top { display: flex; gap: 10px; align-items: center; min-width: 0; }
+  .pic { flex: none; border: 0; background: none; padding: 0; cursor: pointer; }
+  .kind { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; white-space: nowrap; }
+  .kind select { font-size: 0.8rem; padding: 1px 4px; height: auto; width: auto; }
+  .kind .each { margin-left: auto; }
+  img { flex: none; width: 96px; height: 72px; object-fit: contain; border-radius: 4px; background: var(--wash); }
+  .head { display: grid; gap: 2px; min-width: 0; flex: 1; }
+  .was { font-weight: 700; overflow-wrap: anywhere; font-size: 1rem; text-align: left; border: 0; background: none; padding: 0; cursor: pointer; }
+  .was:hover { text-decoration: underline; }
+  .tiny { font-size: 0.7333rem; overflow-wrap: anywhere; }
+  .field { display: grid; gap: 3px; }
+  .name { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 0.8667rem; }
+  /* The proposals read as plain text; they only look like fields when the pointer or the cursor is in them. */
+  .field input[type='text'], textarea { width: 100%; box-sizing: border-box; font: inherit; border-color: transparent; background: transparent; box-shadow: none; padding: 3px 6px; margin-left: -6px; width: calc(100% + 12px); }
+  .field input[type='text']:hover, textarea:hover { border-color: var(--line); }
+  .field input[type='text']:focus, textarea:focus { border-color: var(--accent); background: var(--paper); }
+  textarea { resize: none; field-sizing: content; min-height: 0; }
+  .old { color: var(--muted); text-decoration: line-through; font-size: 0.8rem; overflow-wrap: anywhere; }
+  .old:empty { display: none; }
+</style>

@@ -87,7 +87,7 @@ export interface ChangedFile {
 const MAX_FILE_PAGES = 10
 
 /** What a submission and its files are called in messages (feminine; plural). */
-const SUBMISSION = 'Einreichung'
+const SUBMISSION = 'Sitzung'
 const ENTRIES = 'Einträge'
 
 /** One person's work on the data repository: their own branch and its pull request. */

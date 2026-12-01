@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte'
+  import { PromptHistory } from './history.js'
   import { titleOf } from './logic.js'
   import type { Workspace } from './workspace.svelte.js'
 
@@ -7,6 +8,10 @@
   let { ws, height, open = $bindable() }: { ws: Workspace; height: number; open: boolean } = $props()
 
   let text = $state('')
+  const history = new PromptHistory(typeof localStorage === 'undefined' ? undefined : localStorage)
+  /** The search in the older prompts (ctrl-r): what is looked for, and which prompt is shown (an index of the history). */
+  let search = $state<{ query: string; at: number; draft: string } | undefined>()
+  let searchInput: HTMLInputElement | undefined = $state()
   let input: HTMLTextAreaElement | undefined = $state()
   let log: HTMLDivElement | undefined = $state()
 
@@ -33,20 +38,83 @@
   function submit() {
     if (ws.thinking || busy || (!text.trim() && ready.length === 0)) return
     const message = text.trim() ? text : 'Ich habe Dateien hochgeladen.'
+    history.add(text)
+    search = undefined
     text = ''
     void ws.send(message)
   }
 
   const take = (files: FileList | File[] | null) => files && ws.stage([...files])
 
+  const toEnd = () => void tick().then(() => input?.setSelectionRange(text.length, text.length))
+
   function onkeydown(event: KeyboardEvent) {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
       event.preventDefault()
       submit()
+      return
+    }
+    if (event.isComposing || event.shiftKey || event.altKey || event.metaKey) return
+    if (event.ctrlKey && event.key === 'r') {
+      event.preventDefault()
+      search = { query: '', at: history.items.length, draft: text }
+      void tick().then(() => searchInput?.focus())
+      return
+    }
+    if (event.ctrlKey || !input || input.selectionStart !== input.selectionEnd) return
+    // Up and down move through the prompts only on the first and the last line, so that a text of several lines can still be walked through.
+    if (event.key === 'ArrowUp' && !text.slice(0, input.selectionStart).includes('\n')) {
+      const older = history.up(text)
+      if (older !== undefined) {
+        event.preventDefault()
+        text = older
+        toEnd()
+      }
+    } else if (event.key === 'ArrowDown' && !text.slice(input.selectionEnd).includes('\n')) {
+      const newer = history.down()
+      if (newer !== undefined) {
+        event.preventDefault()
+        text = newer
+        toEnd()
+      }
     }
   }
 
-  const subject = $derived(ws.selected ? `Eintrag: ${titleOf(ws.selected)}` : '')
+  function look(from?: number) {
+    if (!search) return
+    const at = history.find(search.query, from)
+    if (at >= 0) {
+      search.at = at
+      text = history.items[at]
+    } else if (from === undefined) {
+      search.at = history.items.length
+      text = search.draft
+    }
+  }
+
+  function closeSearch(take: boolean) {
+    if (!search) return
+    if (!take) text = search.draft
+    search = undefined
+    toEnd()
+    void tick().then(() => input?.focus())
+  }
+
+  function onsearchkey(event: KeyboardEvent) {
+    if (event.isComposing) return
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      closeSearch(true)
+    } else if (event.key === 'Escape') {
+      event.preventDefault()
+      closeSearch(false)
+    } else if (event.ctrlKey && event.key === 'r') {
+      event.preventDefault()
+      look(search?.at)
+    }
+  }
+
+  const subject = $derived(ws.labeling.focused ? `Korrektur: ${ws.labeling.focused.current.title}` : ws.selected ? `Eintrag: ${titleOf(ws.selected)}` : '')
 </script>
 
 <section
@@ -136,6 +204,9 @@
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.5l-8.5 8.5a5 5 0 01-7-7L14 5.5a3.2 3.2 0 014.5 4.5L10 18.5a1.4 1.4 0 01-2-2L15 9.5" /></svg>
         <input type="file" multiple hidden onchange={(event) => { take(event.currentTarget.files); event.currentTarget.value = '' }} />
       </label>
+      {#if search}
+        <input class="search" type="text" bind:this={searchInput} bind:value={search.query} oninput={() => look()} onkeydown={onsearchkey} onblur={() => closeSearch(true)} placeholder="Verlauf durchsuchen ..." aria-label="Verlauf durchsuchen" />
+      {/if}
       <textarea bind:this={input} bind:value={text} {onkeydown} rows="1" placeholder="Schreib in den Chat ..."></textarea>
       <button class="send" onclick={submit} disabled={ws.thinking || busy || (!text.trim() && ready.length === 0)} aria-label="Senden" class:working={ws.thinking}>
         {#if ws.thinking}<span class="spinner light" aria-hidden="true"></span>{:else}<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7" /></svg>{/if}
@@ -183,6 +254,7 @@
   @keyframes spin { to { transform: rotate(360deg); } }
   .empty { margin: auto; text-align: center; display: flex; flex-direction: column; gap: 4px; color: var(--muted); max-width: 30rem; }
   .composer { position: relative; display: flex; margin: 0 12px 10px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+  .search { position: absolute; left: 0; right: 0; bottom: 100%; margin-bottom: 4px; box-sizing: border-box; }
   .composer:focus-within { border-color: var(--accent); }
   textarea { flex: 1; resize: none; font: inherit; line-height: 1.4; min-height: 1.4em; padding: 2px 36px 2px 4px; border: 0; outline: none; background: transparent; }
   .composer textarea, .composer textarea:focus { border: 0; outline: none; box-shadow: none; background: transparent; }

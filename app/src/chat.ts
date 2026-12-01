@@ -8,6 +8,7 @@ import { MODEL, isWhen, kindSpec, readPeriod, periodText, readValue, relationLab
 import type { ToolCall } from './agent.js'
 import { SignedOut } from './api.js'
 import { autoAddress, cleanRelation, holderOf, idOf, nameFieldOf, namesOf, planRename, relationsOf, setValue, titleOf, typeOf, withFile, withRelation, withText, type Entry, type Relation } from './logic.js'
+import { imagePathsOf } from './labeling.js'
 import type { FileEntry } from './prepare.js'
 import type { Workspace } from './workspace.svelte.js'
 
@@ -379,11 +380,11 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
           ...ws.changes.map((c) => `${c.kind === 'new' ? 'neu' : c.kind === 'changed' ? 'geändert' : c.kind === 'removed' ? 'gelöscht' : 'umbenannt'}: ${c.entry.path}${c.from ? ` (vorher ${c.from})` : ''}`),
           ...ws.dirty.map((e) => `ungespeichert: ${e.path}`),
         ]
-        return lines.length > 0 ? clip(lines.join('\n')) : 'Die Einreichung hat keine Änderungen, und nichts ist ungespeichert.'
+        return lines.length > 0 ? clip(lines.join('\n')) : 'Die Sitzung hat keine Änderungen, und nichts ist ungespeichert.'
       }
       case 'read_submission': {
         const sub = ws.submissions.find((s) => s.number === call.number)
-        if (!sub) return `Die Einreichung #${call.number} gibt es nicht.`
+        if (!sub) return `Die Sitzung #${call.number} gibt es nicht.`
         const { detail, comments } = await ws.review.peek(call.number)
         const blocked = ws.review.blockReason(detail)
         const checks = { none: 'keine', pending: 'läuft', success: 'bestanden', failure: 'fehlgeschlagen' }[detail.checks]
@@ -409,23 +410,23 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
       }
       case 'open_submission': {
         const sub = ws.submissions.find((s) => s.number === call.number)
-        if (!sub) return `Die Einreichung #${call.number} gibt es nicht.`
-        if (sub.state !== 'draft' && sub.state !== 'submitted') return 'Diese Einreichung ist abgeschlossen; lesen kann ich sie mit read_submission.'
+        if (!sub) return `Die Sitzung #${call.number} gibt es nicht.`
+        if (sub.state !== 'draft' && sub.state !== 'submitted') return 'Diese Sitzung ist abgeschlossen; lesen kann ich sie mit read_submission.'
         if (!(await ws.work(sub))) return 'Es gibt noch ungespeicherte Änderungen. Die Person entscheidet erst, ob sie gespeichert oder verworfen werden; gewechselt ist noch nicht.'
         target = undefined
-        return `Du arbeitest jetzt in der Einreichung „${sub.name}“ von ${sub.author}; Änderungen werden dort gespeichert.`
+        return `Du arbeitest jetzt in der Sitzung „${sub.name}“ von ${sub.author}; Änderungen werden dort gespeichert.`
       }
       case 'show_own_work':
         if (!(await ws.switchTo(ws.ownDraft?.branch))) return 'Es gibt noch ungespeicherte Änderungen. Die Person entscheidet erst, ob sie gespeichert oder verworfen werden; gewechselt ist noch nicht.'
         target = ws.selectedPath
-        return 'Du bist wieder bei deiner eigenen Einreichung.'
+        return 'Du bist wieder bei deiner eigenen Sitzung.'
 
       // --- the review (also of the submissions of others) ---
       case 'accept_submission':
       case 'close_submission':
       case 'comment_submission': {
         const sub = ws.submissions.find((s) => s.number === call.number)
-        if (!sub) return `Die Einreichung #${call.number} gibt es nicht.`
+        if (!sub) return `Die Sitzung #${call.number} gibt es nicht.`
         const label = `#${sub.number} „${sub.name}“ von ${sub.author}`
         if (call.tool === 'accept_submission') {
           if (sub.state !== 'submitted') return 'Angenommen werden kann nur, was vorgeschlagen ist.'
@@ -435,14 +436,14 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
             note(`${label} lässt sich nicht annehmen: ${blocked}`)
             return `Nicht annehmbar: ${blocked}`
           }
-          return ask(`Einreichung ${label} annehmen? Sie wird dann Teil der Datenbank.`, 'Annehmen', async () => {
-            return (await ws.review.act('merge', sub.number)) ? `Einreichung #${sub.number} angenommen.` : ws.review.error || 'Das hat nicht geklappt.'
+          return ask(`Sitzung ${label} annehmen? Sie wird dann Teil der Datenbank.`, 'Annehmen', async () => {
+            return (await ws.review.act('merge', sub.number)) ? `Sitzung #${sub.number} angenommen.` : ws.review.error || 'Das hat nicht geklappt.'
           })
         }
         if (call.tool === 'close_submission') {
-          if (sub.state !== 'submitted' && sub.state !== 'draft') return 'Diese Einreichung ist schon abgeschlossen.'
-          return ask(`Einreichung ${label} verwerfen?`, 'Verwerfen', async () => {
-            return (await ws.review.act('close', sub.number)) ? `Einreichung #${sub.number} verworfen.` : ws.review.error || 'Das hat nicht geklappt.'
+          if (sub.state !== 'submitted' && sub.state !== 'draft') return 'Diese Sitzung ist schon abgeschlossen.'
+          return ask(`Sitzung ${label} verwerfen?`, 'Verwerfen', async () => {
+            return (await ws.review.act('close', sub.number)) ? `Sitzung #${sub.number} verworfen.` : ws.review.error || 'Das hat nicht geklappt.'
           })
         }
         return ask(`Diesen Kommentar unter ${label} schreiben?\n„${call.text}“`, 'Schreiben', async () => {
@@ -549,6 +550,23 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
         logged(`Relation „${relationLabel(relation)}“ (${[counterpart ? titleOf(counterpart) : '', relation.period ? periodText(relation.period) : ''].filter(Boolean).join(', ')}) bei „${titleOf(entry)}“ hinzugefügt.`)
         return undefined
       }
+      case 'label_images': {
+        const found = which(call.entry)
+        if ('problem' in found) return note(found.problem), found.problem
+        const paths = imagePathsOf(found.entry, ws.entries)
+        if (paths.length === 0) return note('Da sind keine Bilder.'), 'Keine Bilder.'
+        if (!ws.labeling.available) return note('Das Korrigieren steht hier nicht zur Verfügung.'), 'Nicht verfügbar.'
+        if (ws.labeling.running) return note('Es läuft schon eine Korrektur.'), 'Läuft schon.'
+        void ws.labeling.run(paths)
+        logged(`Korrektur von ${paths.length} ${paths.length === 1 ? 'Bild' : 'Bildern'} gestartet. Die Vorschläge stehen zur Prüfung bereit.`)
+        return undefined
+      }
+      case 'refine_correction': {
+        const problem = await ws.labeling.refine(call.note, call.all === true)
+        if (problem) return note(problem), problem
+        logged(`Korrektur überarbeitet (${call.all ? 'alle Vorschläge' : 'ausgewählter Vorschlag'}): ${call.note}`)
+        return undefined
+      }
       case 'attach_files': {
         const found = which(call.entry)
         if ('problem' in found) return note(found.problem), found.problem
@@ -557,7 +575,7 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
       }
       case 'rename_draft':
         await ws.rename(call.name)
-        logged(`Einreichung umbenannt in „${call.name}“.`)
+        logged(`Sitzung umbenannt in „${call.name}“.`)
         return undefined
 
       case 'save': {
@@ -610,8 +628,8 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
         return performMoves([prepared], 'Umbenannt')
       }
       case 'submit_draft': {
-        if (!ws.draft && ws.dirty.length === 0) return note('Es gibt keine Einreichung im Entwurf, die sich vorschlagen ließe.'), 'Kein Entwurf.'
-        return ask(`Deine Einreichung${ws.draft ? ` „${ws.draft.name}“` : ''} vorschlagen? Danach kann das Team sie annehmen.`, 'Vorschlagen', async () => ((await ws.submit()) ? 'Vorgeschlagen.' : ws.error || 'Das hat nicht geklappt.'))
+        if (!ws.draft && ws.dirty.length === 0) return note('Es gibt keine Sitzung im Entwurf, die sich vorschlagen ließe.'), 'Kein Entwurf.'
+        return ask(`Deine Sitzung${ws.draft ? ` „${ws.draft.name}“` : ''} vorschlagen? Danach kann das Team sie annehmen.`, 'Vorschlagen', async () => ((await ws.submit()) ? 'Vorgeschlagen.' : ws.error || 'Das hat nicht geklappt.'))
       }
     }
   }

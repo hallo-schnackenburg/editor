@@ -13,6 +13,21 @@
   /** Whether the changes of the active submission are folded away. */
   let folded = $state(false)
   let name = $state('')
+  /** A new submission is being started: nothing exists on GitHub before the first save, so the card only holds its name until then. */
+  let starting = $state(false)
+  let starter: HTMLInputElement | undefined = $state()
+  $effect(() => {
+    if (ws.branch !== undefined) starting = false
+  })
+  $effect(() => {
+    if (starting) starter?.focus()
+  })
+  async function start() {
+    onopen?.()
+    if (!(await ws.switchTo(undefined))) return
+    name = ''
+    starting = true
+  }
 
   const when = (iso: string) => new Date(iso).toLocaleDateString('de-DE', { dateStyle: 'short' })
   const canPropose = $derived(ws.editable && ws.draft !== undefined && !ws.formOpen)
@@ -36,6 +51,7 @@
   }
 
   async function pickMain() {
+    starting = false
     onopen?.()
     await ws.switchTo(undefined)
   }
@@ -59,12 +75,20 @@
 
 <aside>
   <ul>
-    <li class:open={ws.branch === undefined} class:plain={true}>
+    <li class:open={ws.branch === undefined && !starting} class:plain={true}>
       <button class="card" onclick={() => void pickMain()}>
         <span class="name">Datenbank</span>
         <span class="meta muted"><span>main</span></span>
       </button>
+      {#if ws.editable}<button class="new" title="Neue Sitzung" aria-label="Neue Sitzung" onclick={() => void start()}>+</button>{/if}
     </li>
+    {#if starting}
+      <li class="open">
+        <form class="card" onsubmit={(event) => { event.preventDefault(); void ws.rename(name) }}>
+          <input type="text" bind:this={starter} bind:value={name} maxlength="100" placeholder="Name der Sitzung" aria-label="Name der Sitzung" onchange={() => void ws.rename(name)} />
+        </form>
+      </li>
+    {/if}
     {#each review.shown as submission (submission.number)}
       {@const current = ws.active?.number === submission.number}
       <li class:open={current} class:expanded={current && !folded}>
@@ -77,12 +101,12 @@
           <div class="actions">
             {#if renaming}
               <form onsubmit={rename}>
-                <input type="text" bind:value={name} maxlength="100" aria-label="Name der Einreichung" />
+                <input type="text" bind:value={name} maxlength="100" aria-label="Name der Sitzung" />
                 <button class="primary" type="submit" disabled={!name.trim()}>Speichern</button>
                 <button type="button" onclick={() => (renaming = false)}>Abbrechen</button>
               </form>
             {:else if asking}
-              <span>{asking === 'merge' ? 'Einreichung annehmen?' : 'Änderungen verwerfen?'}</span>
+              <span>{asking === 'merge' ? 'Sitzung annehmen?' : 'Änderungen verwerfen?'}</span>
               <button class="primary" onclick={() => void confirm(asking!)} disabled={!!review.acting}>{review.acting ? 'Einen Moment ...' : 'Ja'}</button>
               <button onclick={() => (asking = undefined)} disabled={!!review.acting}>Nein</button>
             {:else}
@@ -104,7 +128,10 @@
 <style>
   aside { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; min-height: 0; flex: 1; }
   ul { list-style: none; margin: 0; padding: 6px; overflow: auto; display: grid; gap: 6px; align-content: start; }
-  li { border: 1px solid transparent; border-radius: 6px; }
+  li { border: 1px solid transparent; border-radius: 6px; position: relative; }
+  .new { position: absolute; top: 6px; right: 8px; padding: 0 8px; line-height: 1.4; }
+  form.card { display: block; }
+  form.card input { width: 100%; box-sizing: border-box; }
   li.open { border-color: var(--accent); }
   .card { display: grid; gap: 2px; width: 100%; text-align: left; border: 0; padding: 7px 8px; border-radius: 6px; background: none; }
   .card:hover { background: var(--wash); }

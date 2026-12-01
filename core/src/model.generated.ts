@@ -731,6 +731,20 @@ export const MODEL = {
             "group": "Gruppe"
           }
         },
+        "parents": {
+          "label": "Gehört zu",
+          "kind": "ref",
+          "required": false,
+          "ref": [
+            "object"
+          ],
+          "description": "The groups this object is in (album, collection); several are possible. Only this side is written. A group can be in groups, but not in itself, not through others."
+        },
+        "date": {
+          "label": "Datum",
+          "kind": "string",
+          "required": false
+        },
         "title": {
           "label": "Titel",
           "kind": "string",
@@ -742,10 +756,19 @@ export const MODEL = {
           "required": false,
           "multiline": true
         },
-        "date": {
-          "label": "Datum",
+        "caption": {
+          "label": "Bildunterschrift",
           "kind": "string",
           "required": false
+        },
+        "alt": {
+          "label": "Alternativtext",
+          "kind": "string",
+          "required": false,
+          "description": "What is to be seen, for people who cannot see it. To be required for images (rule not yet written).",
+          "applies": [
+            "image"
+          ]
         },
         "origin": {
           "label": "Herkunft",
@@ -824,15 +847,6 @@ export const MODEL = {
           "single": true,
           "description": "Only when the original belongs to somebody other than its holder (loan, deposit)."
         },
-        "parents": {
-          "label": "Gehört zu",
-          "kind": "ref",
-          "required": false,
-          "ref": [
-            "object"
-          ],
-          "description": "The groups this object is in (album, collection); several are possible. Only this side is written. A group can be in groups, but not in itself, not through others."
-        },
         "recipient": {
           "label": "Empfänger",
           "kind": "ref",
@@ -852,20 +866,6 @@ export const MODEL = {
           "applies": [
             "document"
           ]
-        },
-        "alt": {
-          "label": "Alternativtext",
-          "kind": "string",
-          "required": false,
-          "description": "What is to be seen, for people who cannot see it. To be required for images (rule not yet written).",
-          "applies": [
-            "image"
-          ]
-        },
-        "caption": {
-          "label": "Bildunterschrift",
-          "kind": "string",
-          "required": false
         },
         "license": {
           "label": "Lizenz",

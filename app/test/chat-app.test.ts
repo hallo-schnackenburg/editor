@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { FakeAgent, type Agent, type AgentRequest, type ToolCall } from '../src/agent.js'
 import { FakeApi } from '../src/fake.js'
+import { makeEntry } from '../src/logic.js'
 import { Workspace } from '../src/workspace.svelte.js'
 
 const ERIKA = 'entities/people/erika-mustermann.yaml'
@@ -77,7 +78,7 @@ describe('looking things up', () => {
     const [one, missing] = agent.asked[1].trail[0].results
     expect(one.text).toContain('„Feuerwehr Texte“ von bernd')
     expect(one.text).toContain('Einträge')
-    expect(missing.text).toBe('Die Einreichung #99 gibt es nicht.')
+    expect(missing.text).toBe('Die Sitzung #99 gibt es nicht.')
     expect(ws.review.selected).toBeUndefined()
   })
 
@@ -272,7 +273,7 @@ describe('what asks first', () => {
     const ws = await started(new Rounds((_r, round) => (round === 0 ? [{ id: 'x', tool: 'save' }, { id: 'y', tool: 'submit_draft' }] : [{ tool: 'say', text: 'ok' }])))
     await ws.send('Alles')
     expect(confirms(ws)).toHaveLength(0)
-    expect(notes(ws)).toEqual(['Es gibt nichts zu speichern.', 'Es gibt keine Einreichung im Entwurf, die sich vorschlagen ließe.'])
+    expect(notes(ws)).toEqual(['Es gibt nichts zu speichern.', 'Es gibt keine Sitzung im Entwurf, die sich vorschlagen ließe.'])
   })
 
   it('accepts a submission of somebody else after the yes', async () => {
@@ -283,7 +284,7 @@ describe('what asks first', () => {
     expect(ws.submissions.find((s) => s.number === 1)!.state).toBe('submitted')
     await ws.confirm(question)
     expect(ws.submissions.find((s) => s.number === 1)!.state).toBe('merged')
-    expect(notes(ws).at(-1)).toBe('Einreichung #1 angenommen.')
+    expect(notes(ws).at(-1)).toBe('Sitzung #1 angenommen.')
   })
 
   it('closes and comments only after the yes', async () => {
@@ -374,5 +375,34 @@ describe('relations', () => {
       'Ein Eintrag kann keine Relation mit sich selbst haben.',
     ])
     expect(ws.selected!.data?.relations).toEqual([{ kind: 'member', with: 'feuerwehr-schnackenburg', period: '2005/' }])
+  })
+})
+
+describe('having pictures named', () => {
+  const ID = '01m8rsew55x6a8vkshp3cy8ktg'
+  const picture = makeEntry(`objects/tg/${ID}.yaml`, `id: ${ID}\ntype: object\nkind: image\ntitle: '1'\n`)
+
+  it('starts the run for the picture that is meant and shows the proposals', async () => {
+    const agent: Agent & { seen: string[] } = {
+      seen: [],
+      respond: async (_request) => [{ tool: 'label_images', entry: ID }],
+      label: async (request) => {
+        agent.seen.push(request.title)
+        return { title: 'Chor' }
+      },
+    }
+    const ws = await started(agent)
+    ws.entries = [...ws.entries, picture]
+    await ws.send('Beschrifte das Bild')
+    await vi.waitFor(() => expect(ws.labeling.items).toHaveLength(1))
+    expect(agent.seen).toEqual(['1'])
+    expect(ws.labeling.open).toBe(true)
+    expect(notes(ws)).toContain('Erledigt.')
+  })
+
+  it('says when there is nothing to name', async () => {
+    const ws = await started(new Rounds(() => [{ tool: 'label_images', entry: ERIKA }]))
+    await ws.send('Beschrifte')
+    expect(notes(ws)).toContain('Da sind keine Bilder.')
   })
 })

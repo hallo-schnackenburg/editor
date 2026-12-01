@@ -71,7 +71,7 @@ async function prepare(data: Record<string, unknown>, session: Auth, repo: strin
   const branch = branchOf(data.branch)
   const exists = !!(await headOf(session.access, repo, branch, fetchFn))
   const latest = exists ? await pullFor(session.access, repo, branch, fetchFn) : undefined
-  if (latest && latest.state !== 'open') throw new Refused('Diese Einreichung ist schon abgeschlossen. Lege eine neue an.', 409)
+  if (latest && latest.state !== 'open') throw new Refused('Diese Sitzung ist schon abgeschlossen. Lege eine neue an.', 409)
   const name = typeof data.name === 'string' ? data.name.trim().slice(0, 200) : ''
   if (!latest && !name) throw new Refused('The name of the submission is missing.')
   if (!exists && makeBranch) await ensureBranch(session.access, repo, base, branch, fetchFn)

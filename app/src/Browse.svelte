@@ -1,7 +1,9 @@
 <script lang="ts">
+  import LabelReview from './LabelReview.svelte'
+  import { imagePathsOf } from './labeling.js'
   import { untrack } from 'svelte'
   import { MODEL, TEXT_ROLES, periodText, relationLabel, type EntryType } from '@editor/core'
-  import { idOf, nextDates, refsIn, shownTitle, titleOf, typeOf, whenText, type Entry, type NewContext, type PlaceMove, type ContentMove, type TopicMove } from './logic.js'
+  import { idOf, nextDates, refsIn, shownTitle, titleOf, typeOf, whenText, type Entry, type NewContext, type PlaceMove, type ContentMove, type ObjectMove, type TopicMove } from './logic.js'
   import { ruleText } from './ruletext.js'
   import { renderMarkdown } from './markdown.js'
   import { bucketPreview } from './viewer.js'
@@ -76,13 +78,13 @@
   /** A place was dragged onto another: it moves there (and is saved), or the reason it did not is shown. */
   /** A move is under way (it reads what it moves and waits for saves that are still running): the cursor and a spinner say so. */
   let moving = $state(false)
-  async function movePlace(path: string, move: PlaceMove | ContentMove | TopicMove) {
+  async function movePlace(path: string, move: PlaceMove | ContentMove | ObjectMove | TopicMove) {
     ws.review.detailOpen = false
     creating = undefined
     editingPath = undefined
     moving = true
     try {
-      const error = 'into' in move ? await ws.moveTopic(path, move.into) : 'topic' in move ? await ws.moveContent(path, move.topic) : await ws.movePlace(path, move, (count) => confirm(`Das Verschieben bewegt ${count} Einträge und schreibt die Verweise darauf um. Fortfahren?`))
+      const error = await ws.busy.run('Verschiebt', () => ('into' in move ? ws.moveTopic(path, move.into) : 'parents' in move ? ws.moveObject(path, move.parents) : 'topic' in move ? ws.moveContent(path, move.topic) : ws.movePlace(path, move, (count) => confirm(`Das Verschieben bewegt ${count} Einträge und schreibt die Verweise darauf um. Fortfahren?`))))
       if (error) ws.error = error
       else if ('into' in move && topicPath && (topicPath === path || topicPath.startsWith(`${path}/`))) topicPath = ['contents', move.into, path.slice(path.lastIndexOf('/') + 1)].filter(Boolean).join('/') + topicPath.slice(path.length)
     } finally {
@@ -181,7 +183,7 @@
       if (route.submission !== have) {
         const target = route.submission === undefined ? undefined : ws.submissions.find((c) => c.number === route.submission && (c.state === 'draft' || c.state === 'submitted'))
         if (route.submission !== undefined && !target) {
-          ws.error = `Die Einreichung #${route.submission} gibt es nicht oder sie ist abgeschlossen.`
+          ws.error = `Die Sitzung #${route.submission} gibt es nicht oder sie ist abgeschlossen.`
           route = { view: 'none' }
         }
         // What is not saved asks first (and the address goes back to where the person is).
@@ -285,13 +287,26 @@
   function hint(e: Entry): string {
     const d = e.data ?? {}
     const type = typeOf(e)
-    if (type === 'content') return typeof d.published === 'string' ? d.published : ''
     if (type === 'place') return typeof d.address === 'string' ? d.address : ''
-    if (type === 'object') return [MODEL.types.object.subtypes[d.subtype as keyof typeof MODEL.types.object.subtypes] ?? MODEL.types.object.kinds[d.kind as keyof typeof MODEL.types.object.kinds]?.label, d.date].filter(Boolean).join(' · ')
     return ''
   }
 
+  /** What the list shows to the right of the title: the type of an object (colored). */
+  function pills(e: Entry): { text: string; type?: boolean }[] {
+    const d = e.data ?? {}
+    const type = typeOf(e)
+    if (type === 'object') {
+      const label = MODEL.types.object.subtypes[d.subtype as keyof typeof MODEL.types.object.subtypes] ?? MODEL.types.object.kinds[d.kind as keyof typeof MODEL.types.object.kinds]?.label
+      return label ? [{ text: String(label), type: true }] : []
+    }
+    return []
+  }
+
   const selected = $derived(ws.selected)
+  /** The pictures that "Korrigieren" works on: the picture that is open, or the pictures of the group that is open and of the groups below it. */
+  const labelPaths = $derived.by(() => {
+    return selected ? imagePathsOf(selected, ws.entries) : []
+  })
   const type = $derived(selected ? typeOf(selected) : undefined)
   const model = $derived(type ? MODEL.types[type] : undefined)
   const links = $derived((selected && index.back.get(idOf(selected))) || [])
@@ -331,10 +346,9 @@
   <aside>
     <div class="tools">
       <input type="text" placeholder="{ws.entries.length} Einträge durchsuchen ..." bind:value={filter} />
-      {#if moving}<span class="spin" role="status" aria-label="Wird verschoben"></span>{/if}
     </div>
     <!-- The new entry that is being made is not in the tree yet: until "Fertig" it only has its form. -->
-    <Tree entries={ws.entries.filter((e) => !(ws.isNew(e.path) && e.path === ws.selectedPath))} folders={ws.folders} selected={ws.selectedPath} {filter} {hint} repeating={(e) => typeOf(e) === 'event' && e.data?.recurring === true} canMove={ws.editable} onselect={pick} oncreate={create} onmove={movePlace} ondelete={(folder) => void deleteTopic(folder)} topic={topicPath} ontopic={showTopic} />
+    <Tree entries={ws.entries.filter((e) => !(ws.isNew(e.path) && e.path === ws.selectedPath))} folders={ws.folders} selected={ws.selectedPath} {filter} {hint} {pills} repeating={(e) => typeOf(e) === 'event' && e.data?.recurring === true} canMove={ws.editable} onselect={pick} oncreate={create} onmove={movePlace} ondelete={(folder) => void deleteTopic(folder)} topic={topicPath} ontopic={showTopic} ontag={(tag) => (filter = `#${tag}`)} />
   </aside>
 
   <Splitter direction="vertical" value={left} min={SIDE_MIN} max={leftMax} label="Breite der Liste ändern" onchange={(v) => (left = v)} />
@@ -360,6 +374,7 @@
           </div>
           <div class="actions">
             <button class:on={yamlPath === selected.path} onclick={() => (yamlPath = yamlPath === selected.path ? undefined : selected.path)}>YAML</button>
+            {#if ws.editable && ws.labeling.available && labelPaths.length > 0}<button onclick={() => void ws.labeling.run(labelPaths)} disabled={ws.labeling.running}>Korrigieren</button>{/if}
             {#if ws.editable}<button class="primary" onclick={() => edit(selected.path)}>Bearbeiten</button>{/if}
           </div>
         </header>
@@ -385,7 +400,7 @@
                     {/each}
                   </span>
                 {:else if field.kind === 'tags' && Array.isArray(value)}
-                  <span class="refs">{#each value as tag}<span class="ref tag" class:internal={String(tag).startsWith('_')}>{tag}</span>{/each}</span>
+                  <span class="refs">{#each value as tag}<button class="ref tag" class:internal={String(tag).startsWith('_')} title="Nach diesem Tag suchen" onclick={() => (filter = `#${tag}`)}>{tag}</button>{/each}</span>
                 {:else if field.kind === 'links' && Array.isArray(value)}
                   {#each value as l}<div><a href={l.url} title={l.url} target="_blank" rel="noreferrer">{l.label}</a></div>{/each}
                 {:else if field.kind === 'former' && Array.isArray(value)}
@@ -476,7 +491,11 @@
   <Splitter direction="vertical" value={right} min={SIDE_MIN} max={rightMax} invert label="Breite der Änderungen ändern" onchange={(v) => (right = v)} />
 
   <div class="side">
-    <SubmissionsPane {ws} onopen={() => (creating = undefined)} />
+    {#if ws.labeling.open}
+      <LabelReview {ws} onopen={pick} />
+    {:else}
+      <SubmissionsPane {ws} onopen={() => (creating = undefined)} />
+    {/if}
     {#if chatOpen}
       <Splitter direction="horizontal" value={chatHeight} min={CHAT_MIN} max={chatMax} invert label="Höhe des Chats ändern" onchange={(v) => (chatHeight = v)} />
     {:else}
@@ -527,9 +546,6 @@
   .detail { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; overflow: auto; }
   article { padding: 18px 22px 28px; max-width: 54rem; }
   .panes.busy, .panes.busy :global(*) { cursor: progress !important; }
-  .spin { position: absolute; right: 18px; top: 50%; width: 14px; height: 14px; margin-top: -7px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
   .actions { display: flex; gap: 6px; flex: none; }
   .actions .on { background: var(--accent-wash); border-color: var(--accent); }
   .yaml { margin: 0; padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8667rem; background: var(--wash); border-radius: 6px; }

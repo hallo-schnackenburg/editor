@@ -3,6 +3,7 @@
   import Browse from './Browse.svelte'
   import Team from './Team.svelte'
   import Active from './Active.svelte'
+  import Activity from './Activity.svelte'
 
   let { ws }: { ws: Workspace } = $props()
 
@@ -36,8 +37,7 @@
     <Active {ws} />
     <span class="spacer"></span>
     <Team {ws} />
-    {#if ws.saving}<span class="muted">Speichert ...</span>{/if}
-    {#if ws.reading}<span class="muted">Liest Einträge ...</span>{/if}
+    <Activity {ws} />
     <span class="live" class:on={ws.liveOpen} title={ws.liveOpen ? 'Live verbunden' : 'Keine Live-Verbindung: es wird alle Minute nachgefragt.'}>●</span>
     <button onclick={() => void ws.reload()} disabled={ws.loading}>{ws.loading ? 'Lädt ...' : 'Neu laden'}</button>
     <span class="muted">{ws.user?.name}</span>

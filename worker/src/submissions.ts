@@ -78,7 +78,7 @@ export async function createPull(token: string, repo: string, base: string, bran
 
 async function pull(token: string, repo: string, number: number, fetchFn: typeof fetch): Promise<RawPull> {
   const found = await call<RawPull>(fetchFn, token, 'GET', `/repos/${repo}/pulls/${number}`)
-  if (!isSubmission(found, repo)) throw new Refused('Das ist keine Einreichung dieses Editors.', 404)
+  if (!isSubmission(found, repo)) throw new Refused('Das ist keine Sitzung dieses Editors.', 404)
   return found
 }
 
@@ -190,7 +190,7 @@ export async function handleSubmissions(request: Request, route: string, session
     const state = stateOf(p)
 
     if (action === 'rename') {
-      if (state === 'merged' || state === 'closed') throw new Refused('Diese Einreichung ist schon abgeschlossen.', 409)
+      if (state === 'merged' || state === 'closed') throw new Refused('Diese Sitzung ist schon abgeschlossen.', 409)
       const data = await readBody(request)
       const title = typeof data.name === 'string' ? data.name.replace(/\s+/g, ' ').trim() : ''
       if (!title) throw new Refused('Der Name fehlt.')
@@ -200,7 +200,7 @@ export async function handleSubmissions(request: Request, route: string, session
     }
 
     if (action === 'submit') {
-      if (state !== 'draft') throw new Refused(state === 'submitted' ? 'Die Einreichung ist schon eingereicht.' : 'Diese Einreichung ist abgeschlossen.', 409)
+      if (state !== 'draft') throw new Refused(state === 'submitted' ? 'Die Sitzung ist schon eingereicht.' : 'Diese Sitzung ist abgeschlossen.', 409)
       const result = await call<{ errors?: { message: string }[] }>(fetchFn, token, 'POST', '/graphql', {
         query: 'mutation($id:ID!){markPullRequestReadyForReview(input:{pullRequestId:$id}){pullRequest{isDraft}}}',
         variables: { id: p.node_id },
@@ -210,8 +210,8 @@ export async function handleSubmissions(request: Request, route: string, session
     }
 
     if (action === 'merge') {
-      if (state === 'draft') throw new Refused('Die Einreichung ist noch ein Entwurf: erst einreichen.', 409)
-      if (state !== 'submitted') throw new Refused('Diese Einreichung ist schon abgeschlossen.', 409)
+      if (state === 'draft') throw new Refused('Die Sitzung ist noch ein Entwurf: erst einreichen.', 409)
+      if (state !== 'submitted') throw new Refused('Diese Sitzung ist schon abgeschlossen.', 409)
       await call(fetchFn, token, 'PUT', `/repos/${repo}/pulls/${number}/merge`, { merge_method: 'squash', sha: p.head.sha })
       // The branch has done its work (best effort: a protected or already removed branch is no reason to fail).
       await call(fetchFn, token, 'DELETE', `/repos/${repo}/git/refs/heads/${refPath(p.head.ref)}`).catch(() => undefined)
@@ -219,7 +219,7 @@ export async function handleSubmissions(request: Request, route: string, session
     }
 
     // close
-    if (state === 'merged' || state === 'closed') throw new Refused('Diese Einreichung ist schon abgeschlossen.', 409)
+    if (state === 'merged' || state === 'closed') throw new Refused('Diese Sitzung ist schon abgeschlossen.', 409)
     await call(fetchFn, token, 'PATCH', `/repos/${repo}/pulls/${number}`, { state: 'closed' })
     // The branch is of no use any more (the pull request stays, with everything it held); a new submission starts from the base again.
     await call(fetchFn, token, 'DELETE', `/repos/${repo}/git/refs/heads/${refPath(p.head.ref)}`).catch(() => undefined)

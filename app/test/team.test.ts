@@ -54,8 +54,8 @@ describe('the stream', () => {
   })
 
   it('tells a line in German', () => {
-    expect(say(line(1, 'a', { count: 3 }))).toBe('hat 3 Änderungen in Einreichung #4 gemacht')
-    expect(say(line(1, 'a', { kind: 'merged' }))).toBe('hat Einreichung #4 übernommen')
+    expect(say(line(1, 'a', { count: 3 }))).toBe('hat 3 Änderungen in Sitzung #4 gemacht')
+    expect(say(line(1, 'a', { kind: 'merged' }))).toBe('hat Sitzung #4 übernommen')
   })
 })
 

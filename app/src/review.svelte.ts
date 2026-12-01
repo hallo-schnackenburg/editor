@@ -83,7 +83,7 @@ export class Review {
   /** Why a submission cannot be accepted, if it cannot (what the screen blocks, the chat is blocked by too). */
   blockReason(detail: SubmissionDetail | undefined): string | undefined {
     if (detail?.checks === 'failure') return 'Die automatische Prüfung ist fehlgeschlagen.'
-    if ((detail?.items ?? []).some((item) => item.after !== undefined && validateEntryYaml(item.after).length > 0)) return 'Einträge der Einreichung sind nicht gültig.'
+    if ((detail?.items ?? []).some((item) => item.after !== undefined && validateEntryYaml(item.after).length > 0)) return 'Einträge der Sitzung sind nicht gültig.'
     return undefined
   }
 

@@ -15,7 +15,8 @@ const base = (): ChatRequest => ({
 
 describe('the chat request', () => {
   it('accepts what the browser sends, with or without an open entry', () => {
-    expect(parseChatRequest(base())).toEqual(base())
+    expect(parseChatRequest(base())).toEqual({ ...base(), app: { ...base().app, correction: null } })
+    expect(parseChatRequest({ ...base(), app: { ...base().app, correction: { path: 'objects/a/b.yaml', title: 'Bild' } } }).app.correction).toEqual({ path: 'objects/a/b.yaml', title: 'Bild' })
     expect(parseChatRequest({ ...base(), entry: null }).entry).toBeNull()
   })
 
@@ -189,6 +190,19 @@ describe('the answer of the model', () => {
       { tool: 'create_entry', type: 'object', name: 'Brief an Anna', folder: undefined, fields: { date: '1963-07' }, kind: 'document', files: ['Brief 1.tif', 'Brief 2.tif'] },
       { tool: 'create_entry', type: 'object', name: 'Foto', folder: undefined, fields: undefined, kind: undefined, files: undefined },
       { tool: 'attach_files', files: ['a.jpg'], entry: 'abc' },
+    ])
+  })
+
+  it('takes what the person tells about the corrections', () => {
+    const calls = toToolCalls({ content: [use('refine_correction', { note: ' Stadtfest zur 650-Jahr-Feier ', all: true }), use('refine_correction', { note: 'Chor' }), use('refine_correction', {})] })
+    expect(calls).toEqual([{ tool: 'refine_correction', note: 'Stadtfest zur 650-Jahr-Feier', all: true }, { tool: 'refine_correction', note: 'Chor', all: false }])
+  })
+
+  it('has pictures named: the group or picture given, or the open one', () => {
+    const calls = toToolCalls({ content: [use('label_images', { entry: ' Website ' }), use('label_images', {})] })
+    expect(calls).toEqual([
+      { tool: 'label_images', entry: 'Website' },
+      { tool: 'label_images', entry: undefined },
     ])
   })
 

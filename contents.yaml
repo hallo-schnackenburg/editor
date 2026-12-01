@@ -349,6 +349,13 @@ types:
         required: true
         schema: { enum: [image, document, audio, video, group] }
         options: { image: Bild, document: Dokument, audio: Audio, video: Video, group: Gruppe }
+      parents:
+        label: Gehört zu
+        description: "The groups this object is in (album, collection); several are possible. Only this side is written. A group can be in groups, but not in itself, not through others."
+        ref: [object]
+      date:
+        label: Datum
+        schema: { $ref: '#/$defs/edtf' }
       title:
         label: Titel
         required: true
@@ -357,9 +364,14 @@ types:
         label: Beschreibung
         multiline: true
         schema: { type: string }
-      date:
-        label: Datum
-        schema: { $ref: '#/$defs/edtf' }
+      caption:
+        label: Bildunterschrift
+        schema: { type: string }
+      alt:
+        label: Alternativtext
+        description: "What is to be seen, for people who cannot see it. To be required for images (rule not yet written)."
+        applies: [image]
+        schema: { type: string, minLength: 1 }
       origin:
         label: Herkunft
         description: "Who made it, and where. The place only when it does not follow from who made it (a letter from Lenzen, written by somebody who lives in Hamburg)."
@@ -391,10 +403,6 @@ types:
         description: "Only when the original belongs to somebody other than its holder (loan, deposit)."
         ref: [person, organization]
         single: true
-      parents:
-        label: Gehört zu
-        description: "The groups this object is in (album, collection); several are possible. Only this side is written. A group can be in groups, but not in itself, not through others."
-        ref: [object]
       recipient:
         label: Empfänger
         applies: [document]
@@ -403,14 +411,6 @@ types:
         label: Sprache
         applies: [document]
         schema: { type: string, pattern: '^[a-z]{2,3}$' }
-      alt:
-        label: Alternativtext
-        description: "What is to be seen, for people who cannot see it. To be required for images (rule not yet written)."
-        applies: [image]
-        schema: { type: string, minLength: 1 }
-      caption:
-        label: Bildunterschrift
-        schema: { type: string }
       license:
         label: Lizenz
         description: "To be worked out (a list of values). Free text for now."

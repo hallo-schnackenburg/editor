@@ -36,7 +36,7 @@ describe('index', () => {
       { path: 'objects/ae/01kb4z8m3q7xv2n5r6t9c0d1ae.yaml', text: 'id: 01kb4z8m3q7xv2n5r6t9c0d1ae\ntype: object\nkind: image\ntitle: Fähre\norigin:\n  by: [erika-mustermann]\n  place: feuerwehrhaus\nabout: [erika-mustermann]\nparents: [01kb4z8m3q7xv2n5r6t9c0d1aa]\n' },
       'y',
     )
-    expect(object?.refs).toEqual(['erika-mustermann', 'feuerwehrhaus', '01kb4z8m3q7xv2n5r6t9c0d1aa'])
+    expect([...(object?.refs ?? [])].sort()).toEqual(['01kb4z8m3q7xv2n5r6t9c0d1aa', 'erika-mustermann', 'feuerwehrhaus'])
     expect(indexEntry({ path: 'entities/people/e.yaml', text: 'id: e\ntype: person\nname: E\n' }, 'x')?.refs).toBeUndefined()
   })
 

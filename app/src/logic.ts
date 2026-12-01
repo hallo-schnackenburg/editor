@@ -416,6 +416,10 @@ export interface DropTarget {
   parent?: Entry
   /** A topic folder of the contents (its name), where a content is dropped. */
   topic?: string
+  /** A group of the objects, where an object or a group is dropped. */
+  group?: Entry
+  /** "Objekte" itself: a group dropped there is in no group any more (a root). */
+  objects?: true
 }
 
 /** What a place is as a target when something is dropped beside it, as its sibling: the place it lies in, or "Orte" if it lies in none. */
@@ -490,7 +494,43 @@ export function topicMove(from: string, target: DropTarget, taken: (folder: stri
 }
 
 /** What dropping `dragged` on `target` does, if it can be done: a place moves to another place, a content to another topic. */
-export const moveOf = (dragged: Entry, target: DropTarget, entries: readonly Entry[]): PlaceMove | ContentMove | undefined => placeMove(dragged, target, entries) ?? contentMove(dragged, target)
+/** Where an object goes when it is dropped on a group: the groups it is in then (it leaves the one it was dragged out of). */
+export interface ObjectMove {
+  parents: string[]
+}
+
+/**
+ * An object or a group dropped on a group: it is in that group instead of the one it was dragged out of (`from`; none if it was loose),
+ * and in its other groups still. Not into itself or into what lies below it. A group dropped on "Objekte" is a root; an object needs a group.
+ */
+export function objectMove(dragged: Entry, target: DropTarget, entries: readonly Entry[], from?: string): ObjectMove | undefined {
+  if (typeOf(dragged) !== 'object') return undefined
+  const id = idOf(dragged)
+  const now = Array.isArray(dragged.data?.parents) ? (dragged.data!.parents as unknown[]).filter((p): p is string => typeof p === 'string') : []
+  let next: string[]
+  if (target.objects) {
+    if (!isGroup(dragged)) return undefined
+    next = []
+  } else if (target.group) {
+    const into = idOf(target.group)
+    if (!isGroup(target.group) || into === id) return undefined
+    // Not into a group that lies below the dragged one.
+    const byId = new Map(entries.map((e) => [idOf(e), e]))
+    const seen = new Set<string>()
+    const below = (at: string): boolean => {
+      if (at === id) return true
+      if (seen.has(at)) return false
+      seen.add(at)
+      const ups = byId.get(at)?.data?.parents
+      return Array.isArray(ups) && ups.some((u) => typeof u === 'string' && below(u))
+    }
+    if (below(into)) return undefined
+    next = [...new Set([...now.filter((p) => p !== from), into])]
+  } else return undefined
+  return next.length === now.length && next.every((p, i) => p === now[i]) ? undefined : { parents: next }
+}
+
+export const moveOf = (dragged: Entry, target: DropTarget, entries: readonly Entry[], from?: string): PlaceMove | ContentMove | ObjectMove | undefined => objectMove(dragged, target, entries, from) ?? placeMove(dragged, target, entries) ?? contentMove(dragged, target)
 
 /** How far apart two words are: the number of letters to change, add or take away. */
 function distance(a: string, b: string): number {

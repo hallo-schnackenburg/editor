@@ -33,6 +33,8 @@ export interface AppState {
   submissions: { number: number; name: string; author: string; state: string }[]
   /** Files the person dropped into the chat that are uploaded and belong to no object yet. */
   files: { name: string; mime: string; bytes: number }[]
+  /** The proposal of the review list ("Korrigieren") the person has selected, if any: it stands in for the open entry. */
+  correction?: { path: string; title: string } | null
 }
 
 /** One round of looking things up: what the model called, and what the app answered. */
@@ -75,6 +77,8 @@ export type ToolCall = { id?: string } & (
   | { tool: 'set_text'; role: string; value: string }
   | { tool: 'create_entry'; type: EntryType; name: string; folder?: string; fields?: Record<string, unknown>; kind?: string; files?: string[] }
   | { tool: 'attach_files'; files: string[]; entry?: string }
+  | { tool: 'label_images'; entry?: string }
+  | { tool: 'refine_correction'; note: string; all?: boolean }
   | { tool: 'add_relation'; entry?: string; kind?: string; role?: string; with?: string; period?: string; note?: string }
   | { tool: 'rename_draft'; name: string }
   // asked about first
@@ -128,6 +132,7 @@ export function parseChatRequest(data: unknown): ChatRequest {
       draft: isRecord(app.draft) && typeof app.draft.name === 'string' && typeof app.draft.state === 'string' ? { name: app.draft.name.slice(0, 120), state: app.draft.state.slice(0, 20) } : null,
       unsaved: app.unsaved.filter((p): p is string => typeof p === 'string').map((p) => p.slice(0, 300)),
       changes: app.changes,
+      correction: isRecord(app.correction) && typeof app.correction.path === 'string' && typeof app.correction.title === 'string' ? { path: app.correction.path.slice(0, 300), title: app.correction.title.slice(0, 200) } : null,
       files: (Array.isArray(app.files) ? app.files : []).flatMap((f: unknown) => (isRecord(f) && typeof f.name === 'string' ? [{ name: f.name.slice(0, 200), mime: typeof f.mime === 'string' ? f.mime.slice(0, 80) : '', bytes: typeof f.bytes === 'number' ? f.bytes : 0 }] : [])),
       submissions: app.submissions.map((s) => {
         if (!isRecord(s) || typeof s.number !== 'number' || typeof s.name !== 'string' || typeof s.author !== 'string' || typeof s.state !== 'string') throw new BadRequest('app.submissions: {number, name, author, state} expected.')
@@ -249,6 +254,8 @@ Tools that change entries, as unsaved changes the person looks at and finishes w
 - patch: change one field of the OPEN entry. Pass the value you saw as "old", so that nothing the person typed in the meantime is overwritten. A field that is empty or missing has no old value: leave "old" out then. A list (links, references) is always sent whole, with the old list as "old". An empty value removes the field.
 - set_text: set one text role of the open entry (see the roles below). The whole text of that role is sent.
 - create_entry: make a new entry: type, name (the entry is filed under it; its id follows the name), folder (entities: the folder below their type, e.g. "gummern"; contents: the topic) and fields (the other fields, as far as the person said them). It becomes the open entry.
+- refine_correction: the person tells a fact about the pictures that are being corrected ("Das war beim Stadtfest zur 650-Jahr-Feier", "Das ist der Chor von 1985"): note is the fact in the person's words (short, complete, German). The proposal selected in the review list is made again with it. all is true when the fact obviously holds for all pictures of the run ("alle", "die ganze Gruppe", "die Bilder hier"): then every proposal and the pictures still to come use it. Only when a proposal is selected or all is true. Do not use it for other changes of an entry.
+- label_images: have the pictures of a group (an album such as "Website"), or one picture, named: title, caption, alternative text and tags are proposed by the helper and shown to the person to look through before anything is entered. entry is the group or the picture (the open one without it). It runs in the background: do not wait for it, do not list the proposals.
 - attach_files: put files that were dropped into the chat into an object (the open one, or the entry given). Their names are the ones in the list of files; a file belongs to one object only.
 - rename_draft: give the person's draft another name.
 
@@ -325,6 +332,8 @@ export const TOOLS = [
     kind: { type: 'string', enum: Object.keys((MODEL.types.object as unknown as { kinds: Record<string, unknown> }).kinds), description: 'Only for an object: what it is (image, document, audio, video, group).' },
     files: { type: 'array', items: { type: 'string' }, description: 'Only for an object: the names of the dropped files that belong to it.' },
   }, ['type', 'name']),
+  tool('refine_correction', 'Tell a fact about the pictures being corrected; the selected proposal (or all of them) is made again with it.', { note: { type: 'string' }, all: { type: 'boolean' } }, ['note']),
+  tool('label_images', 'Have the pictures of a group, or one picture, named (title, caption, alternative text, tags); the person looks at the proposals before they are entered.', { entry: OPEN_ENTRY }),
   tool('attach_files', 'Put files dropped into the chat into an object.', { files: { type: 'array', items: { type: 'string' }, description: 'Their names, as in the list of files.' }, entry: OPEN_ENTRY }, ['files']),
   tool('add_relation', 'Add a relation to an entry, to the ones it has: its kind, with whom (with, if the kind takes a counterpart) and when (period). Made at once; the person can take it back.', {
     entry: { type: 'string', description: 'The id or the path of the entry that has the role (the person, the event, the bar). Without it: the open entry.' },
@@ -374,6 +383,7 @@ function describeApp(app: AppState): string {
   const lines = [
     app.viewing === null ? 'Working in: the own draft.' : `Working in: the submission "${app.viewing}", which somebody else started.`,
     app.draft ? `Submission worked on: "${app.draft.name}" (${app.draft.state}); ${app.changes} entries differ from the database in it.` : 'Submission worked on: none yet (it is made with the first save).',
+    app.correction ? `Selected in the review list of the corrections (this is what the person means with "das", "dieses Bild"; the open entry is only for looking things up): "${app.correction.title}" (${app.correction.path}).` : 'Selected in the review list of the corrections: nothing.',
     app.unsaved.length > 0 ? `Unsaved: ${app.unsaved.join(', ')}.` : 'Unsaved: nothing.',
     app.files.length > 0 ? `Files dropped into the chat, uploaded, in no object yet:\n${app.files.map((f) => `  - ${f.name} (${f.mime || 'unknown type'}, ${Math.max(1, Math.round(f.bytes / 1024))} kB)`).join('\n')}` : 'Files dropped into the chat: none.',
     app.submissions.length > 0
@@ -441,6 +451,8 @@ const PARSERS: Record<string, (input: Parsed) => ToolCall | undefined> = {
         }
       : undefined,
   add_relation: (i) => ((typeof i.kind === 'string' && i.kind in MODEL.relationKinds) || (text(i.role) && !isPlaceholder(i.role)) ? { tool: 'add_relation', entry: text(i.entry), kind: typeof i.kind === 'string' && i.kind in MODEL.relationKinds ? i.kind : undefined, role: typeof i.kind === 'string' && i.kind in MODEL.relationKinds ? undefined : text(i.role), with: text(i.with), period: text(i.period), note: text(i.note) } : undefined),
+  label_images: (i) => ({ tool: 'label_images', entry: text(i.entry) }),
+  refine_correction: (i) => (text(i.note) ? { tool: 'refine_correction', note: text(i.note)!, all: i.all === true } : undefined),
   attach_files: (i) => (names(i.files)?.length ? { tool: 'attach_files', files: names(i.files)!, entry: text(i.entry) } : undefined),
   rename_draft: (i) => (text(i.name) ? { tool: 'rename_draft', name: text(i.name)! } : undefined),
   save: () => ({ tool: 'save' }),

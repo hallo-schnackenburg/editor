@@ -1,3 +1,5 @@
+import { Activities, type Handle } from './activity.svelte.js'
+import { Labeling } from './labeling.svelte.js'
 // The state of the editor: who is signed in, the entries as loaded and as changed, which one is open, and the submissions (a branch
 // and a pull request each). The work is done on the active submission, which anybody may change: with none (a new draft), the first
 // thing that is saved makes its branch and its draft pull request (named by the day until it is named), and everything finished
@@ -62,9 +64,13 @@ export const ASK_ABOVE = 5
 /** How often the server is asked for news while the page is visible and the live connection is not there. */
 export const POLL_MS = 60_000
 
-/** The name of a submission when the person gives none: the day, as the captures of the archive are named. */
-export const defaultName = (): string =>
-  `Einreichung vom ${new Date().toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', year: 'numeric' })}`
+/** The name of a submission when the person gives none: the day and the time, so that several in a day can be told apart. */
+export const defaultName = (): string => {
+  const now = new Date()
+  const day = now.toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', year: 'numeric' })
+  const time = now.toLocaleTimeString('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' })
+  return `Sitzung vom ${day} ${time}`
+}
 
 /** A submission that can still be changed: a draft, or one that is handed in and waits. */
 const isOpen = (c: Submission): boolean => c.state === 'draft' || c.state === 'submitted'
@@ -116,6 +122,14 @@ export class Workspace implements Host {
   entries = $state<Entry[]>([])
   /** The names of the topic folders of the contents as their .folder.yaml gives them, by folder (contents/natur). */
   folders = $state<Record<string, string>>({})
+  /** Counts the changes made here to the topic folders: a read that began before one of them must not put the older folders back. */
+  #folderRev = 0
+  /** Counts the saves that are done (a read that was under way while one finished may have read the state before it). */
+  #savesDone = 0
+  #setFolders(folders: Record<string, string>): void {
+    this.#folderRev++
+    this.folders = folders
+  }
   /** The branch that is worked on; none: a new draft (it shows the base branch, and the first save makes the branch). */
   branch = $state<string>()
   /** A switch to another branch (or to a new draft) that waits for the answer about what is not saved. */
@@ -131,6 +145,10 @@ export class Workspace implements Host {
   /** Entries are being read from the server (to open, rename, delete or take back). */
   reading = $state(false)
   #reads = 0
+  #readHandle?: Handle
+  #saveHandle?: Handle
+  /** What is going on in the background: the header shows it. */
+  readonly busy = new Activities()
   /** Something is being written to the draft. */
   saving = $state(false)
   /** Something went wrong that the person should read. */
@@ -216,12 +234,14 @@ export class Workspace implements Host {
   readonly #agent: Agent | undefined
   /** Fills in the open form while the person types. */
   readonly assistant: Assistant
+  readonly labeling: Labeling
 
   constructor(api: Api, agent?: Agent, store: Store = new MemoryStore(), texts: TextStore = new MemoryTextStore()) {
     this.#api = api
     this.#texts = texts
     this.#agent = agent
     this.assistant = new Assistant(this, agent)
+    this.labeling = new Labeling(this, agent)
     this.#store = store
     this.review = new Review(api, this)
   }
@@ -280,7 +300,7 @@ export class Workspace implements Host {
   /** Whether changes can be made: somebody is signed in, and the submission is not finished (anybody may change an open one). */
   editable = $derived(this.user != null && (this.active === undefined || isOpen(this.active)))
   /** Why not, in words. */
-  readonlyReason = $derived(this.editable ? undefined : this.user ? 'Diese Einreichung ist abgeschlossen, sie lässt sich nicht mehr ändern.' : 'Du bist nicht angemeldet.')
+  readonlyReason = $derived(this.editable ? undefined : this.user ? 'Diese Sitzung ist abgeschlossen, sie lässt sich nicht mehr ändern.' : 'Du bist nicht angemeldet.')
   /** What is typed and not saved, without the new entries that still have their placeholder: switching away asks about it. */
   unsavedWork = $derived(this.dirty.filter((e) => !this.isUntouched(e.path)))
 
@@ -436,6 +456,9 @@ export class Workspace implements Host {
   /** The entries of the branch that is shown, and (for the own work) the base for the changes. What is typed and not saved stays. */
   async load({ quiet = false, withBase = true, withBranch = true } = {}): Promise<void> {
     const mine = ++this.#loading
+    const folderRev = this.#folderRev
+    const savesDone = this.#savesDone
+    const quietAtStart = this.#pending === 0
     if (!quiet) this.loading = true
     this.error = undefined
     try {
@@ -455,7 +478,8 @@ export class Workspace implements Host {
       this.#persist()
       if (this.mirror) void this.#mirror()
       const before = this.#saved
-      this.folders = folderNames(result.entries)
+      // The folders that are read are older than a change made here while reading, or than a save that is on its way (which writes them): then the own ones stay.
+      if (quietAtStart && folderRev === this.#folderRev && savesDone === this.#savesDone && this.#pending === 0) this.folders = folderNames(result.entries)
       if (base) this.#takeBase(base)
       const loaded = result.entries.filter((r) => r.type !== 'folder')
       // What the person typed (differs from what the branch had) stays, what they moved away or deleted but did not save stays gone, new entries stay.
@@ -508,9 +532,9 @@ export class Workspace implements Host {
       const name = titleOf(typed.get(e.path)!)
       for (const { field, theirs: other } of merged.conflicts) {
         const shown = typeof other === 'string' ? other : JSON.stringify(other)
-        this.chat.push({ role: 'status', text: `„${name}“: Das Feld „${fields[field]?.label ?? field}“ wurde hier und in der Einreichung verschieden geändert. Ich habe deinen Wert behalten. Dort stand: ${shown || '(leer)'}` })
+        this.chat.push({ role: 'status', text: `„${name}“: Das Feld „${fields[field]?.label ?? field}“ wurde hier und in der Sitzung verschieden geändert. Ich habe deinen Wert behalten. Dort stand: ${shown || '(leer)'}` })
       }
-      if (merged.taken.length > 0 && merged.conflicts.length === 0) this.chat.push({ role: 'status', text: `„${name}“ wurde mit der Änderung aus der Einreichung zusammengeführt.` })
+      if (merged.taken.length > 0 && merged.conflicts.length === 0) this.chat.push({ role: 'status', text: `„${name}“ wurde mit der Änderung aus der Sitzung zusammengeführt.` })
     }
   }
 
@@ -703,12 +727,15 @@ export class Workspace implements Host {
 
   /** Something is being read: the screen says so. */
   async #reading<T>(work: () => Promise<T>): Promise<T> {
-    this.#reads++
+    if (this.#reads++ === 0) this.#readHandle = this.busy.start('Liest Einträge')
     this.reading = true
     try {
       return await work()
     } finally {
-      if (--this.#reads === 0) this.reading = false
+      if (--this.#reads === 0) {
+        this.reading = false
+        this.#readHandle?.end()
+      }
     }
   }
 
@@ -875,7 +902,7 @@ export class Workspace implements Host {
 
   /** Puts a save into the queue: they are sent one after the other. */
   #enqueue(job: Job): Promise<boolean> {
-    this.#pending++
+    if (this.#pending++ === 0) this.#saveHandle = this.busy.start('Speichert')
     this.saving = true
     const run = this.#queue.then(() => this.#commit(job))
     this.#queue = run.then(
@@ -915,12 +942,12 @@ export class Workspace implements Host {
       message: `Add topic ${name}`,
       undo: () => {
         const { [folder]: _gone, ...rest } = this.folders
-        this.folders = rest
+        this.#setFolders(rest)
       },
     }
     this.error = undefined
     this.branch = job.ref.branch
-    this.folders = { ...this.folders, [folder]: name }
+    this.#setFolders({ ...this.folders, [folder]: name })
     void this.#enqueue(job)
     return folder
   }
@@ -936,8 +963,8 @@ export class Workspace implements Host {
     const made = this.branch === undefined
     this.error = undefined
     this.branch = ref.branch
-    this.folders = { ...before, [folder]: name }
-    void this.#enqueue({ writes: [{ path: `${folder}/.folder.yaml`, text: `title: ${JSON.stringify(name)}\n` }], removals: [], ref, made, message: `Rename topic ${folder}`, undo: () => (this.folders = before) })
+    this.#setFolders({ ...before, [folder]: name })
+    void this.#enqueue({ writes: [{ path: `${folder}/.folder.yaml`, text: `title: ${JSON.stringify(name)}\n` }], removals: [], ref, made, message: `Rename topic ${folder}`, undo: () => this.#setFolders(before) })
   }
 
   /** Deletes an empty topic (contents/natur): its .folder.yaml is removed. */
@@ -955,7 +982,7 @@ export class Workspace implements Host {
     }
     const title = this.folders[folder]
     const { [folder]: _gone, ...rest } = this.folders
-    this.folders = rest
+    this.#setFolders(rest)
     void this.#enqueue({
       writes: [],
       removals: [path],
@@ -963,7 +990,7 @@ export class Workspace implements Host {
       made: false,
       message: `Remove topic ${folder}`,
       undo: () => {
-        if (title !== undefined) this.folders = { ...this.folders, [folder]: title }
+        if (title !== undefined) this.#setFolders({ ...this.folders, [folder]: title })
       },
     })
     return Promise.resolve()
@@ -1008,7 +1035,11 @@ export class Workspace implements Host {
       this.#fail(error)
       return false
     } finally {
-      if (--this.#pending === 0) this.saving = false
+      this.#savesDone++
+      if (--this.#pending === 0) {
+        this.saving = false
+        this.#saveHandle?.end()
+      }
     }
     await this.loadSubmissions()
     // The submission that the first save made is the one worked on: its details are the ones kept up to date.
@@ -1292,7 +1323,7 @@ export class Workspace implements Host {
     if (named.length === 0) return undefined
     const after: Record<string, string> = Object.fromEntries(Object.entries(before).filter(([folder]) => folder !== from && !inside(folder)))
     for (const [folder, title] of named) after[at(folder)] = title
-    this.folders = after
+    this.#setFolders(after)
     const ref = this.#submissionRef()
     const made = this.branch === undefined
     this.branch = ref.branch
@@ -1302,9 +1333,26 @@ export class Workspace implements Host {
       ref,
       made,
       message: `Move topic ${from} to ${to}`,
-      undo: () => (this.folders = before),
+      undo: () => this.#setFolders(before),
     })
     return undefined
+  }
+
+  /** An object or a group is put into other groups (dropped on a group): it is saved at once, or it stays where it was. */
+  async moveObject(path: string, parents: string[]): Promise<string | undefined> {
+    if (!this.editable) return this.readonlyReason
+    await this.#queue
+    if (this.unsavedWork.length > 0) return 'Erst die offenen Änderungen fertigstellen, dann lässt sich das Objekt verschieben.'
+    await this.ensure([path])
+    const entry = this.entries.find((e) => e.path === path)
+    if (!entry) return undefined
+    const before = entry.text
+    this.setTextOf(path, setValue(entry, 'parents', 'ref', parents))
+    if (await this.sync()) return undefined
+    const message = this.error ?? 'Das Objekt konnte nicht verschoben werden.'
+    this.setTextOf(path, before)
+    this.error = undefined
+    return message
   }
 
   /** Moves the entries and rewrites the references, and keeps track of it: one renaming per entry, however often it is renamed. */
@@ -1628,6 +1676,7 @@ export class Workspace implements Host {
       draft: this.active ? { name: this.active.name, state: this.active.state } : null,
       unsaved: this.dirty.map((e) => e.path),
       changes: this.changes.length,
+      correction: this.labeling.focused ? { path: this.labeling.focused.path, title: this.labeling.focused.current.title } : null,
       files: this.staged.flatMap((s) => (s.entry ? [{ name: s.name, mime: String(s.entry.mime ?? ''), bytes: Number(s.entry.bytes ?? 0) }] : [])),
       submissions: this.submissions
         .filter((c) => c.number !== own && (c.state === 'submitted' || c.state === 'draft'))

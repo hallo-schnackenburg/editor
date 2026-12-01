@@ -56,7 +56,7 @@ export function inboxOf(events: ActivityEvent[], mine: (branch: string | null, n
 
 /** The line as a German sentence (without the name of the person). */
 export function describe(event: ActivityEvent): string {
-  const of = event.number ? `Einreichung #${event.number}` : event.branch ? 'eine Einreichung' : 'eine Einreichung'
+  const of = event.number ? `Sitzung #${event.number}` : event.branch ? 'eine Sitzung' : 'eine Sitzung'
   switch (event.kind) {
     case 'started': return `hat ${of} begonnen`
     case 'submitted': return `hat ${of} eingereicht`

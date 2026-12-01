@@ -17,6 +17,10 @@
   import TextRoles from './TextRoles.svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'
 
+  /** Fields that are folded until they are opened (open at once when they have a value). */
+  const collapsible = new Set(['original'])
+  let expanded = $state<Record<string, boolean>>({})
+  const isOpen = (name: string): boolean => expanded[name] ?? data(name) !== undefined
   let { ws, ondone, onrenamed }: { ws: Workspace; ondone: () => void; onrenamed?: (path: string) => void } = $props()
   setContext(REF_CREATE, { allowed: () => ws.editable, make: (type: EntryType, label: string) => ws.make(type, label) })
 
@@ -178,78 +182,96 @@
       {#each Object.entries(model.fields) as [name, field] (name)}
         {@const kind = field.kind as FieldKind}
         {#if !(type === 'event' && (name === 'schedule' || name === 'rule') && data('recurring') !== true) && applies(field) && !(name === 'files' && noFiles)}
-        {@const made = ws.assistant.filled[entry.path]?.[name]}
-        <div class="field" class:names={kind === 'names' || kind === 'former'} class:bad={forField(name).length > 0} class:ai={!!made} data-at={made?.at}>
-          {#if kind !== 'text' && kind !== 'names' && kind !== 'former'}
-            <label for={`f-${name}`}>{field.label}{#if field.required}<span class="req" title="Pflichtfeld"> *</span>{/if}{#if made}<button type="button" class="spark" title={`Vom Assistenten eingetragen${made.source ? ` (${made.source})` : ''}: zurücknehmen`} aria-label="Eintrag des Assistenten zurücknehmen" onclick={() => ws.assistant.undo(entry.path, name)}>✦</button>{/if}</label>
-          {/if}
-          {#if kind === 'string' && (field as { multiline?: boolean }).multiline}
-            <textarea id={`f-${name}`} rows="5" value={data(name) ?? ''} oninput={(event) => set(name, kind, event.currentTarget.value)}></textarea>
-          {:else if kind === 'string'}
-            <input id={`f-${name}`} type="text" autocomplete="off" value={data(name) ?? ''} oninput={(event) => ((name === labelField || name === 'address') && type === 'place' ? setName(name, event.currentTarget.value) : set(name, kind, event.currentTarget.value))} onchange={() => name === labelField && type === 'place' && fullNameOf(name)} />
-            {#if name === labelField && similar.length > 0}
-              <div class="similar"><span>Ähnlich:</span>{#each similar as other (other.path)}<button type="button" onclick={() => ws.select(other.path)}>{titleOf(other)}</button>{/each}</div>
-            {/if}
-          {:else if kind === 'choice'}
-            <select id={`f-${name}`} value={data(name) ?? ''} onchange={(event) => (name === 'kind' && kinds ? setKind(event.currentTarget.value) : set(name, 'string', event.currentTarget.value))}>
-              <option value="">–</option>
-              {#each Object.entries((field as { options?: Record<string, string> }).options ?? {}) as [value, label]}<option {value}>{label}</option>{/each}
-            </select>
-          {:else if kind === 'date'}
-            <input id={`f-${name}`} type="date" value={data(name) ?? ''} oninput={(event) => set(name, kind, event.currentTarget.value)} />
-          {:else if kind === 'boolean'}
-            <input id={`f-${name}`} type="checkbox" checked={data(name) === true} onchange={(event) => setFlag(name, event.currentTarget.checked)} />
-          {:else if kind === 'ref'}
-            {#if (field as { single?: boolean }).single}
-              <!-- One id, a string: the same chooser, with room for one. -->
-              <RefField value={data(name) ? [data(name)] : []} targets={(field as { ref: readonly string[] }).ref} max={1} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} onchange={(ids) => set(name, 'string', ids[0] ?? '')} />
-            {:else}
-              <RefField value={data(name) ?? []} targets={(field as { ref: readonly string[] }).ref} max={(field as { max?: number }).max} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} onchange={(ids) => set(name, kind, ids)} />
-            {/if}
-          {:else if kind === 'links'}
-            <LinksField value={data(name) ?? []} onchange={(links) => set(name, kind, links)} />
-          {:else if kind === 'former'}
-            {@const parts = Object.fromEntries(partsOf(field))}
-            <FormerField value={data(name) ?? []} entries={ws.entries} self={idOf(entry)} targets={parts.with?.ref ?? []} placeholder={parts.with?.label ?? ''} onchange={(list) => set(name, kind, list)} />
-          {:else if kind === 'names'}
-            <NamesField value={data(name) ?? []} onchange={(list) => set(name, kind, list)} />
-          {:else if kind === 'tags'}
-            <TagsField value={data(name) ?? []} suggestions={tags} onchange={(list) => set(name, kind, list)} />
-          {:else if kind === 'location'}
-            <LocationField value={data(name)} onchange={(value) => set(name, kind, value)} />
-          {:else if kind === 'dates'}
-            <DatesField value={data(name) ?? []} onchange={(dates) => set(name, kind, dates)} />
-          {:else if kind === 'rule'}
-            <RuleField value={data(name)} onchange={(rule) => set(name, kind, rule)} />
-          {:else if kind === 'text'}
-            <TextRoles value={data(name) ?? {}} onchange={(role: TextRole, text: string) => ws.edit(setRole(entry, role, text))} />
-          {:else if kind === 'group'}
-            <div class="parts">
-              {#each partsOf(field) as [part, spec] (part)}
-                <div class="part">
-                  <label for={`f-${name}-${part}`}>{spec.label}</label>
-                  {#if spec.kind === 'ref' && spec.single}
-                    <RefField value={data(name)?.[part] ? [data(name)[part]] : []} targets={spec.ref ?? []} max={1} entries={ws.entries} exclude={[]} onchange={(ids) => setPart(name, part, ids[0] ?? '')} />
-                  {:else if spec.kind === 'ref'}
-                    <RefField value={data(name)?.[part] ?? []} targets={spec.ref ?? []} entries={ws.entries} exclude={[]} onchange={(ids) => setPart(name, part, ids)} />
-                  {:else}
-                    <input id={`f-${name}-${part}`} type="text" value={data(name)?.[part] ?? ''} oninput={(event) => setPart(name, part, event.currentTarget.value)} />
-                  {/if}
-                </div>
-              {/each}
-            </div>
-          {:else if kind === 'relations'}
-            {@const parts = Object.fromEntries(partsOf(field))}
-            <RelationsField value={data(name) ?? []} entries={ws.entries} self={idOf(entry)} gender={data('gender')} type={type ?? ''} anyTarget={parts.with?.ref ?? []} sourceTargets={parts.sources?.ref ?? []} onchange={(list) => set(name, kind, list)} />
-          {:else if kind === 'files'}
-            <FilesField value={data(name) ?? []} kind={String(data('kind'))} external={data('storage') === 'external'} base={ws.user?.files} upload={(...args) => ws.upload(...args)} onchange={(files) => set(name, 'files', files)} />
-          {:else}
-            <span class="muted">Dieses Feld lässt sich nur im YAML ändern.</span>
-          {/if}
-          {#each forField(name) as issue}<div class="issue">{issueText(issue.message)}</div>{/each}
-          {#if nameError && name === labelField && type !== 'place'}<div class="issue">{nameError}</div>{/if}
-        </div>
         {#if name === 'kind' && Object.keys(subtypes).length > 0}
+          <div class="pair">{@render box(name, field, kind)}{@render subtype()}</div>
+        {:else}
+          {@render box(name, field, kind)}
+        {/if}
+        {/if}
+      {/each}
+    </fieldset>
+  {/if}
+</article>
+
+{#snippet box(name: string, field: any, kind: FieldKind)}
+  {@const made = ws.assistant.filled[entry.path]?.[name]}
+  <div class="field" class:names={kind === 'names' || kind === 'former'} class:bad={forField(name).length > 0} class:ai={!!made} data-at={made?.at}>
+    {#if collapsible.has(name)}
+      <button type="button" class="fold" aria-expanded={isOpen(name)} onclick={() => (expanded[name] = !isOpen(name))}><span aria-hidden="true">{isOpen(name) ? '▾' : '▸'}</span> {field.label}</button>
+    {:else if kind !== 'text' && kind !== 'names' && kind !== 'former'}
+      <label for={`f-${name}`}>{field.label}{#if field.required}<span class="req" title="Pflichtfeld"> *</span>{/if}{#if made}<button type="button" class="spark" title={`Vom Assistenten eingetragen${made.source ? ` (${made.source})` : ''}: zurücknehmen`} aria-label="Eintrag des Assistenten zurücknehmen" onclick={() => ws.assistant.undo(entry.path, name)}>✦</button>{/if}</label>
+    {/if}
+    {#if !collapsible.has(name) || isOpen(name)}
+    {#if kind === 'string' && (field as { multiline?: boolean }).multiline}
+      <textarea id={`f-${name}`} rows="5" value={data(name) ?? ''} oninput={(event) => set(name, kind, event.currentTarget.value)}></textarea>
+    {:else if kind === 'string'}
+      <input id={`f-${name}`} type="text" autocomplete="off" value={data(name) ?? ''} oninput={(event) => ((name === labelField || name === 'address') && type === 'place' ? setName(name, event.currentTarget.value) : set(name, kind, event.currentTarget.value))} onchange={() => name === labelField && type === 'place' && fullNameOf(name)} />
+      {#if name === labelField && similar.length > 0}
+        <div class="similar"><span>Ähnlich:</span>{#each similar as other (other.path)}<button type="button" onclick={() => ws.select(other.path)}>{titleOf(other)}</button>{/each}</div>
+      {/if}
+    {:else if kind === 'choice'}
+      <select id={`f-${name}`} value={data(name) ?? ''} onchange={(event) => (name === 'kind' && kinds ? setKind(event.currentTarget.value) : set(name, 'string', event.currentTarget.value))}>
+        <option value="">–</option>
+        {#each Object.entries((field as { options?: Record<string, string> }).options ?? {}) as [value, label]}<option {value}>{label}</option>{/each}
+      </select>
+    {:else if kind === 'date'}
+      <input id={`f-${name}`} type="date" value={data(name) ?? ''} oninput={(event) => set(name, kind, event.currentTarget.value)} />
+    {:else if kind === 'boolean'}
+      <input id={`f-${name}`} type="checkbox" checked={data(name) === true} onchange={(event) => setFlag(name, event.currentTarget.checked)} />
+    {:else if kind === 'ref'}
+      {#if (field as { single?: boolean }).single}
+        <!-- One id, a string: the same chooser, with room for one. -->
+        <RefField value={data(name) ? [data(name)] : []} targets={(field as { ref: readonly string[] }).ref} max={1} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} onchange={(ids) => set(name, 'string', ids[0] ?? '')} />
+      {:else}
+        <RefField value={data(name) ?? []} targets={(field as { ref: readonly string[] }).ref} max={(field as { max?: number }).max} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} onchange={(ids) => set(name, kind, ids)} />
+      {/if}
+    {:else if kind === 'links'}
+      <LinksField value={data(name) ?? []} onchange={(links) => set(name, kind, links)} />
+    {:else if kind === 'former'}
+      {@const parts = Object.fromEntries(partsOf(field))}
+      <FormerField value={data(name) ?? []} entries={ws.entries} self={idOf(entry)} targets={parts.with?.ref ?? []} placeholder={parts.with?.label ?? ''} onchange={(list) => set(name, kind, list)} />
+    {:else if kind === 'names'}
+      <NamesField value={data(name) ?? []} onchange={(list) => set(name, kind, list)} />
+    {:else if kind === 'tags'}
+      <TagsField value={data(name) ?? []} suggestions={tags} onchange={(list) => set(name, kind, list)} />
+    {:else if kind === 'location'}
+      <LocationField value={data(name)} onchange={(value) => set(name, kind, value)} />
+    {:else if kind === 'dates'}
+      <DatesField value={data(name) ?? []} onchange={(dates) => set(name, kind, dates)} />
+    {:else if kind === 'rule'}
+      <RuleField value={data(name)} onchange={(rule) => set(name, kind, rule)} />
+    {:else if kind === 'text'}
+      <TextRoles value={data(name) ?? {}} onchange={(role: TextRole, text: string) => ws.edit(setRole(entry, role, text))} />
+    {:else if kind === 'group'}
+      <div class="parts">
+        {#each partsOf(field) as [part, spec] (part)}
+          <div class="part">
+            <label for={`f-${name}-${part}`}>{spec.label}</label>
+            {#if spec.kind === 'ref' && spec.single}
+              <RefField value={data(name)?.[part] ? [data(name)[part]] : []} targets={spec.ref ?? []} max={1} entries={ws.entries} exclude={[]} onchange={(ids) => setPart(name, part, ids[0] ?? '')} />
+            {:else if spec.kind === 'ref'}
+              <RefField value={data(name)?.[part] ?? []} targets={spec.ref ?? []} entries={ws.entries} exclude={[]} onchange={(ids) => setPart(name, part, ids)} />
+            {:else}
+              <input id={`f-${name}-${part}`} type="text" value={data(name)?.[part] ?? ''} oninput={(event) => setPart(name, part, event.currentTarget.value)} />
+            {/if}
+          </div>
+        {/each}
+      </div>
+    {:else if kind === 'relations'}
+      {@const parts = Object.fromEntries(partsOf(field))}
+      <RelationsField value={data(name) ?? []} entries={ws.entries} self={idOf(entry)} gender={data('gender')} type={type ?? ''} anyTarget={parts.with?.ref ?? []} sourceTargets={parts.sources?.ref ?? []} onchange={(list) => set(name, kind, list)} />
+    {:else if kind === 'files'}
+      <FilesField value={data(name) ?? []} kind={String(data('kind'))} external={data('storage') === 'external'} base={ws.user?.files} upload={(...args) => ws.upload(...args)} onchange={(files) => set(name, 'files', files)} />
+    {:else}
+      <span class="muted">Dieses Feld lässt sich nur im YAML ändern.</span>
+    {/if}
+    {/if}
+    {#each forField(name) as issue}<div class="issue">{issueText(issue.message)}</div>{/each}
+    {#if nameError && name === labelField && type !== 'place'}<div class="issue">{nameError}</div>{/if}
+  </div>
+{/snippet}
+
+{#snippet subtype()}
           <div class="field" class:bad={all.some((i) => i.path === '/subtype')}>
             <label for="f-subtype">Untertyp</label>
             <select id="f-subtype" value={data('subtype') ?? ''} onchange={(event) => setSubtype(event.currentTarget.value)}>
@@ -258,12 +280,7 @@
             </select>
             {#each all.filter((i) => i.path === '/subtype') as issue}<div class="issue">{issueText(issue.message)}</div>{/each}
           </div>
-        {/if}
-        {/if}
-      {/each}
-    </fieldset>
-  {/if}
-</article>
+        {/snippet}
 
 {#if deleting}
   <ConfirmDialog
@@ -289,6 +306,8 @@
   .fields { display: flex; flex-direction: column; gap: 16px; border: 0; padding: 0; margin: 0; min-width: 0; }
   /* The other names sit right under the name. */
   .field.names { margin-top: -10px; }
+  .pair { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+  .fold { border: 0; background: none; padding: 0; font-weight: 600; color: inherit; }
   .field > label { display: block; font-weight: 600; margin-bottom: 4px; }
   .req { color: var(--bad); }
   .issue { color: var(--bad); font-size: 0.8667rem; margin-top: 3px; }

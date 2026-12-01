@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { groupIndex, holds, idOf, isDirty, isGroup, newContextFor, newContextBelow, namesOf, moveOf, shortName, siblingTarget, titleOf, typeOf, type DropTarget, type Entry, type NewContext, type PlaceMove, type ContentMove, type TopicMove, topicMove } from './logic.js'
+  import { groupIndex, holds, idOf, isDirty, isGroup, newContextFor, newContextBelow, namesOf, moveOf, shortName, siblingTarget, titleOf, typeOf, type DropTarget, type Entry, type NewContext, type PlaceMove, type ContentMove, type ObjectMove, type TopicMove, topicMove } from './logic.js'
 
-  let { entries, folders = {}, selected, filter = '', hint, repeating, canMove = false, onselect, oncreate, onmove, ondelete, topic, ontopic }: { entries: Entry[]; folders?: Record<string, string>; selected?: string; filter?: string; hint?: (entry: Entry) => string; repeating?: (entry: Entry) => boolean; canMove?: boolean; onselect: (path: string) => void; oncreate?: (context: NewContext) => void; onmove?: (path: string, move: PlaceMove | ContentMove | TopicMove) => void; ondelete?: (folder: string) => void; topic?: string; ontopic?: (folder: string) => void } = $props()
+  let { entries, folders = {}, selected, filter = '', hint, repeating, canMove = false, onselect, oncreate, onmove, ondelete, topic, ontopic, ontag, pills }: { entries: Entry[]; folders?: Record<string, string>; selected?: string; filter?: string; hint?: (entry: Entry) => string; repeating?: (entry: Entry) => boolean; canMove?: boolean; onselect: (path: string) => void; oncreate?: (context: NewContext) => void; onmove?: (path: string, move: PlaceMove | ContentMove | ObjectMove | TopicMove) => void; ondelete?: (folder: string) => void; topic?: string; ontopic?: (folder: string) => void; ontag?: (tag: string) => void; pills?: (entry: Entry) => { text: string; type?: boolean }[] } = $props()
 
   /** A folder of the tree; for a place that holds others `entry` is that place (named after it, opens on its click). */
   interface Node { name: string; path: string; count: number; folders: Node[]; entries: Entry[]; entry?: Entry }
@@ -25,7 +25,15 @@
   const TOP = ['entities', 'contents']
 
   const needle = $derived(filter.trim().toLowerCase())
-  const matches = (e: Entry) => !needle || namesOf(e).some((n) => n.toLowerCase().includes(needle)) || idOf(e).includes(needle)
+  /** What the search finds: the names, the id, and the tags (also the internal ones). */
+  const tagsOf = (e: Entry): string[] => (Array.isArray(e.data?.tags) ? e.data.tags.filter((t): t is string => typeof t === 'string') : [])
+  /** `#Tag` filters by exactly that tag (what a click on a tag sets); any other text searches names, id and tags. */
+  const wantedTag = $derived(needle.startsWith('#') ? needle.slice(1).trim() : undefined)
+  const matches = (e: Entry) => {
+    if (!needle) return true
+    if (wantedTag !== undefined) return tagsOf(e).some((t) => t.toLowerCase() === wantedTag)
+    return namesOf(e).some((n) => n.toLowerCase().includes(needle)) || idOf(e).includes(needle) || tagsOf(e).some((t) => t.toLowerCase().includes(needle))
+  }
   const byPath = $derived(new Map(entries.map((e) => [e.path, e])))
 
   /** The places that match, with the places they lie in, as nodes: a place with others in it is a node (its entry), the others are entries. */
@@ -150,6 +158,15 @@
   const loose = $derived(tree.loose.filter(shown))
   const total = $derived([...tree.byId.values()].filter(shown).length)
   let objectsOpen = $state(false)
+  let tagsOpen = $state(false)
+  let tagsByCount = $state(false)
+  /** Every tag with the number of entries that have it: alphabetical, or the most used first; the internal ones (underscore) last. */
+  const allTags = $derived.by((): [string, number][] => {
+    const count = new Map<string, number>()
+    for (const e of entries) for (const t of tagsOf(e)) count.set(t, (count.get(t) ?? 0) + 1)
+    const internal = (t: string) => t.startsWith('_')
+    return [...count].sort((a, b) => Number(internal(a[0])) - Number(internal(b[0])) || (tagsByCount ? b[1] - a[1] : 0) || a[0].localeCompare(b[0], 'de'))
+  })
   let looseOpen = $state(true)
   let openGroups = $state<Record<string, boolean>>({})
   const groupOpen = (id: string) => (needle ? true : !!openGroups[id])
@@ -187,6 +204,8 @@
   /** A click on a folder opens and closes it; if it has an entry, the first click also chooses that. */
   // --- moving a place: it is dragged onto the place it is to lie in (a street, a square, a locality) or onto "Orte" ---
   let dragging = $state<string>()
+  /** The group an object is dragged out of (it is in the tree under every group it is in). */
+  let draggingFrom = $state<string>()
   /** Where the dragged place would go if it were dropped here: the key of the row it is over, and whether it would be its sibling (dropped at its edge) or lie in it. */
   let over = $state<string>()
   let overBeside = $state<false | 'top' | 'bottom'>(false)
@@ -197,7 +216,7 @@
   const draggedTopic = $derived(dragging && !byPath.has(dragging) && dragging.startsWith('contents/') ? dragging : undefined)
   const taken = (folder: string) => folder in folders || entries.some((e) => e.path.startsWith(`${folder}/`))
   /** What dropping the thing that is dragged on a target does, if anything. */
-  const moveFor = (target: DropTarget): PlaceMove | ContentMove | TopicMove | undefined => (dragged ? moveOf(dragged, target, entries) : draggedTopic ? topicMove(draggedTopic, target, taken) : undefined)
+  const moveFor = (target: DropTarget): PlaceMove | ContentMove | ObjectMove | TopicMove | undefined => (dragged ? moveOf(dragged, target, entries, draggingFrom) : draggedTopic ? topicMove(draggedTopic, target, taken) : undefined)
 
   /** What a folder is as a target: its own place, or "Orte". */
   function targetOf(node: Node): DropTarget | undefined {
@@ -207,7 +226,7 @@
     if (node.path.startsWith('contents/')) return { topic: node.path.slice('contents/'.length) }
     return undefined
   }
-  const movableOf = (e?: Entry) => canMove && !!e && (typeOf(e) === 'place' || typeOf(e) === 'content')
+  const movableOf = (e?: Entry) => canMove && !!e && (typeOf(e) === 'place' || typeOf(e) === 'content' || typeOf(e) === 'object')
   /**
    * What a row is as a target at the place of the pointer: in the middle of a place that holds others, the place itself (the dragged one
    * lies in it); at its upper or lower edge, and anywhere on a place that holds none, the place it lies in (the dragged one becomes its sibling).
@@ -222,7 +241,8 @@
   }
   const dragProps = (e: Entry | undefined) => (movableOf(e) ? { draggable: true } : {})
 
-  function start(event: DragEvent, key: string) {
+  function start(event: DragEvent, key: string, from?: string) {
+    draggingFrom = from
     if (!event.dataTransfer) return
     event.dataTransfer.effectAllowed = 'move'
     event.dataTransfer.setData('text/plain', key)
@@ -230,11 +250,12 @@
   }
   function end() {
     dragging = undefined
+    draggingFrom = undefined
     over = undefined
     clearTimeout(openTimer)
   }
   /** Over a row that can take the dragged place: it shows that, and a closed folder opens after a moment. */
-  function hover(event: DragEvent, key: string, primary: DropTarget | undefined, own: Entry | undefined, node?: Node) {
+  function hover(event: DragEvent, key: string, primary: DropTarget | undefined, own: Entry | undefined, node?: Node, reveal?: () => void) {
     const { target, beside } = aim(event, primary, own)
     if (!(dragged || draggedTopic) || !target || !moveFor(target)) {
       if (over === key) over = undefined
@@ -247,6 +268,7 @@
       overBeside = beside
       clearTimeout(openTimer)
       if (!beside && node && node.folders.length + node.entries.length > 0 && !isOpen(node.path)) openTimer = setTimeout(() => (opened[node.path] = true), 700)
+      else if (!beside && reveal) openTimer = setTimeout(reveal, 700)
     }
   }
   function drop(event: DragEvent, primary: DropTarget | undefined, own: Entry | undefined) {
@@ -274,7 +296,9 @@
 
 {#snippet group(e: Entry, depth: number, above: string[])}
   {@const id = idOf(e)}
-  <div class="row" class:active={selected === e.path}>
+  {@const aimed = { group: e }}
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="row" class:active={selected === e.path} class:drop={over === e.path} class:dragging={dragging === e.path} {...dragProps(e)} ondragstart={(ev) => start(ev, e.path, above[above.length - 1])} ondragend={end} ondragover={(ev) => hover(ev, e.path, aimed, e, undefined, () => (openGroups[id] = true))} ondragleave={() => over === e.path && (over = undefined)} ondrop={(ev) => drop(ev, aimed, e)}>
     <button class="entry" style:padding-left="{depth * 14 + 4}px" onclick={() => pickGroup(e)} aria-expanded={groupOpen(id)}>
       <span class="what"><span class="t">{titleOf(e)}</span></span>
       {#if isDirty(e)}<span class="dot" title="Nicht gespeichert">●</span>{/if}
@@ -284,7 +308,7 @@
   </div>
   {#if groupOpen(id) && !above.includes(id)}
     {#each childrenOf(id) as child (idOf(child))}
-      {#if isGroup(child)}{@render group(child, depth + 1, [...above, id])}{:else}{@render entry(child, depth + 1)}{/if}
+      {#if isGroup(child)}{@render group(child, depth + 1, [...above, id])}{:else}{@render entry(child, depth + 1, undefined, id)}{/if}
     {/each}
   {/if}
 {/snippet}
@@ -310,15 +334,16 @@
   {/if}
 {/snippet}
 
-{#snippet entry(e: Entry, depth: number, parentLabel?: string)}
+{#snippet entry(e: Entry, depth: number, parentLabel?: string, from?: string)}
   {@const target = holds(e) ? { parent: e } : undefined}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="row" class:active={selected === e.path} class:drop={over === e.path && !overBeside} class:beside-top={over === e.path && overBeside === 'top'} class:beside-bottom={over === e.path && overBeside === 'bottom'} style:--indent="{depth * 14 + 4}px" class:dragging={dragging === e.path} {...dragProps(e)} ondragstart={(ev) => start(ev, e.path)} ondragend={end} ondragover={(ev) => hover(ev, e.path, target, e)} ondragleave={() => over === e.path && (over = undefined)} ondrop={(ev) => drop(ev, target, e)}>
+  <div class="row" class:active={selected === e.path} class:drop={over === e.path && !overBeside} class:beside-top={over === e.path && overBeside === 'top'} class:beside-bottom={over === e.path && overBeside === 'bottom'} style:--indent="{depth * 14 + 4}px" class:dragging={dragging === e.path} {...dragProps(e)} ondragstart={(ev) => start(ev, e.path, from)} ondragend={end} ondragover={(ev) => hover(ev, e.path, target, e)} ondragleave={() => over === e.path && (over = undefined)} ondrop={(ev) => drop(ev, target, e)}>
     <button class="entry" style:padding-left="{depth * 14 + 4}px" onclick={() => onselect(e.path)}>
       <span class="what">
         <span class="line">
           <span class="t">{shortName(titleOf(e), parentLabel)}</span>
           {#if repeating?.(e)}<svg class="clock" viewBox="0 0 16 16" width="12" height="12" role="img" aria-label="Wiederkehrend"><title>Wiederkehrend</title><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="M8 4.5V8l2.5 1.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>{/if}
+          {#each pills?.(e) ?? [] as pill}<span class="pill" class:type={pill.type}>{pill.text}</span>{/each}
         </span>
         {#if hint?.(e)}<span class="muted h">{hint(e)}</span>{/if}
       </span>
@@ -334,7 +359,8 @@
   {/each}
   {#if tree.byId.size > 0 || !needle}
     {#if total > 0 || !needle}
-      <div class="row">
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div class="row" class:drop={over === 'objects'} ondragover={(ev) => hover(ev, 'objects', { objects: true }, undefined, undefined, () => (objectsOpen = true))} ondragleave={() => over === 'objects' && (over = undefined)} ondrop={(ev) => drop(ev, { objects: true }, undefined)}>
         <button class="folder" onclick={() => (objectsOpen = !objectsOpen)} aria-expanded={needle ? true : objectsOpen}>
           <span class="what"><span class="t">Objekte</span></span>
         </button>
@@ -356,6 +382,25 @@
     {/if}
   {/if}
   {#if needle && root.folders.length === 0 && total === 0}<p class="muted pad">Nichts gefunden.</p>{/if}
+  {#if allTags.length > 0}
+    <div class="row">
+      <button class="folder" onclick={() => (tagsOpen = !tagsOpen)} aria-expanded={tagsOpen}>
+        <span class="what"><span class="t">Tags</span></span>
+      </button>
+      {#if tagsOpen}<button class="sort" title={tagsByCount ? 'Nach Anzahl, zu A–Z wechseln' : 'A–Z, nach Anzahl sortieren'} onclick={() => (tagsByCount = !tagsByCount)}>{tagsByCount ? '1–9' : 'A–Z'}</button>{/if}
+      <button class="num" tabindex="-1" aria-hidden="true" onclick={() => (tagsOpen = !tagsOpen)}>{allTags.length}</button>
+    </div>
+    {#if tagsOpen}
+      {#each allTags as [tag, count] (tag)}
+        <div class="row">
+          <button class="folder" class:internal={tag.startsWith('_')} style:padding-left="18px" onclick={() => ontag?.(tag)}>
+            <span class="what"><span class="t">{tag}</span></span>
+          </button>
+          <button class="num" tabindex="-1" aria-hidden="true" onclick={() => ontag?.(tag)}>{count}</button>
+        </div>
+      {/each}
+    {/if}
+  {/if}
 </div>
 
 <style>
@@ -375,6 +420,8 @@
   .row.dragging { opacity: 0.45; }
   .row > button { display: flex; gap: 8px; align-items: center; flex: 1; min-width: 0; text-align: left; border: 0; background: none; border-radius: 6px; padding: 3px 6px; }
   .folder { min-height: 26px; }
+  .sort { border: 0; background: none; color: var(--muted); font-size: 0.8rem; padding: 2px 6px; }
+  .folder.internal { color: var(--muted); }
   .row > .num { flex: none; min-width: 2.5em; justify-content: flex-end; color: var(--muted); font-size: 0.8rem; padding: 3px 6px 3px 0; }
   .row.active > .num { color: inherit; }
   /* The plus shows when the mouse is over the row (or the keyboard is on it). */
@@ -383,6 +430,9 @@
   .row > .plus.del { color: var(--muted); }
   .what { display: flex; flex-direction: column; min-width: 0; flex: 1; }
   .line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .pill { flex: none; margin-left: auto; font-size: 0.75rem; line-height: 1.4; padding: 0 8px; border-radius: 999px; background: var(--wash); color: var(--muted); }
+  .pill.type { background: var(--accent-wash); color: var(--accent); }
+  .pill + .pill { margin-left: 0; }
   .clock { flex: none; color: var(--muted); position: relative; top: 0.5px; }
   .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .h { font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
