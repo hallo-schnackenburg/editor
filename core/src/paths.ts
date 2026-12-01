@@ -9,13 +9,13 @@ import type { Issue } from './types.js'
 const SEGMENT = '[a-z0-9][a-z0-9-]*'
 
 /**
- * An entry file: lower-case segments, ending in .yaml. A content lies in exactly one topic folder (contents/<topic>/<id>.yaml),
+ * An entry file: lower-case segments, ending in .yaml. A content lies in a topic folder (contents/<topic>/<id>.yaml), which may lie in another (contents/<topic>/<subtopic>/<id>.yaml),
  * entities in the folder of their type, objects below the last two characters of their id.
  */
-export const ENTRY_PATH = new RegExp(`^(?:entities(?:/${SEGMENT})+|contents/${SEGMENT}/${SEGMENT}|objects/${SEGMENT}/${SEGMENT})\\.yaml$`)
+export const ENTRY_PATH = new RegExp(`^(?:entities(?:/${SEGMENT})+|contents(?:/${SEGMENT})+/${SEGMENT}|objects/${SEGMENT}/${SEGMENT})\\.yaml$`)
 
 /** The file that describes a topic folder of the contents (its name on screen, later more). It is not an entry. */
-export const FOLDER_PATH = new RegExp(`^contents/${SEGMENT}/\\.folder\\.yaml$`)
+export const FOLDER_PATH = new RegExp(`^contents(?:/${SEGMENT})+/\\.folder\\.yaml$`)
 
 /** Whether the editor keeps a file of this path: an entry, or the description of a folder. */
 export const isStoredPath = (path: string): boolean => ENTRY_PATH.test(path) || FOLDER_PATH.test(path)
@@ -46,7 +46,7 @@ export function objectId(now: number = Date.now(), random: (bytes: Uint8Array) =
   return time + Array.from(random(new Uint8Array(16)), (b) => CROCKFORD[b % 32]).join('')
 }
 
-/** The folder and file name of an entry: for entities and contents `id` is only the name of the file (made from the name when the entry is made, never changed after), for objects it is the id. Contents: the folder is the topic (one level), as the author chose it. */
+/** The folder and file name of an entry: for entities and contents `id` is only the name of the file (made from the name when the entry is made, never changed after), for objects it is the id. Contents: `topic` is the folder below contents/ (natur, or natur/radfahren), as the author chose it. */
 export function entryPath(type: EntryType, id: string, topic?: string): string {
   const t = MODEL.types[type]
   if (t.class === 'object') return `${t.dir}/${id.slice(-2)}/${id}.yaml`
@@ -70,7 +70,7 @@ export function checkPath(path: string, entry: { id?: unknown; type?: unknown })
   }
   if (t.class === 'content') {
     const folder = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
-    if (!new RegExp(`^${t.dir}/${SEGMENT}$`).test(folder)) issues.push({ path: '/', message: `a content belongs in a topic folder: ${t.dir}/<topic>/ (one level)` })
+    if (!new RegExp(`^${t.dir}(?:/${SEGMENT})+$`).test(folder)) issues.push({ path: '/', message: `a content belongs in a topic folder: ${t.dir}/<topic>/` })
     return issues
   }
   const name = path.slice(path.lastIndexOf('/') + 1).replace(/\.yaml$/, '')

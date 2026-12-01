@@ -6,7 +6,7 @@ const SEED: Record<string, string> = {
   'entities/organizations/stadtrat.yaml': 'id: stadtrat\ntype: organization\nname: Stadtrat\n',
   'entities/people/andreas-koch.yaml': 'id: andreas-koch\ntype: person\nname: Andreas Koch\nrelations:\n  - kind: mayor\n    with: schnackenburg\n    period: 2005/2012\n    sources: [chronik]\n  - kind: member\n    with: stadtrat\n    period: 1999/2005\n',
   'entities/people/irene-brade.yaml': 'id: irene-brade\ntype: person\nname: Irene Brade\nrelations:\n  - kind: mayor\n    with: schnackenburg\n    period: 2012/2022\n',
-  'entities/events/osterfeuer.yaml': 'id: osterfeuer\ntype: event\nname: Osterfeuer\nrelations:\n  - kind: venue\n    with: schnackenburg\n    period: /1970\n  - kind: venue\n    with: schnackenburg\n    period: 1971/\n',
+  'entities/events/osterfeuer.yaml': 'id: osterfeuer\ntype: organization\nname: Osterfeuer\nrelations:\n  - kind: seat\n    with: schnackenburg\n    period: /1970\n  - kind: seat\n    with: schnackenburg\n    period: 1971/\n',
   'contents/ort/chronik.yaml': 'id: chronik\ntype: content\ntitle: Chronik\nabout: [schnackenburg]\ntext:\n  body: |\n    Hallo.\n',
 }
 const all = (): Entry[] => Object.entries(SEED).map(([path, text]) => makeEntry(path, text, 'sha'))
@@ -21,7 +21,7 @@ describe('relations of an entry', () => {
 
   it('are found from the other side, by kind and then by when', () => {
     const found = incomingRelations('schnackenburg', all())
-    expect(found.map((f) => `${f.relation.kind}:${f.from.data?.id}`)).toEqual(['mayor:andreas-koch', 'mayor:irene-brade', 'venue:osterfeuer', 'venue:osterfeuer'])
+    expect(found.map((f) => `${f.relation.kind}:${f.from.data?.id}`)).toEqual(['mayor:andreas-koch', 'mayor:irene-brade', 'seat:osterfeuer', 'seat:osterfeuer'])
     expect(found.map((f) => f.relation.period)).toEqual(['2005/2012', '2012/2022', '/1970', '1971/'])
   })
 
@@ -43,7 +43,7 @@ describe('relations of an entry', () => {
 
   it('leave out the rows that are not complete: no kind, a kind without what it needs, a kind that does not stand there', () => {
     const koch = find(all(), 'entities/people/andreas-koch.yaml')
-    const rows = [{ kind: 'mayor', with: 'schnackenburg' }, { kind: 'mayor' }, {}, { role: '' }, { role: 'Küster' }, { kind: 'venue', with: 'schnackenburg' }]
+    const rows = [{ kind: 'mayor', with: 'schnackenburg' }, { kind: 'mayor' }, {}, { role: '' }, { role: 'Küster' }, { kind: 'seat', with: 'schnackenburg' }]
     expect(completeRelations('person', rows)).toEqual([{ kind: 'mayor', with: 'schnackenburg' }, { role: 'Küster' }])
     expect(relationsOf(makeEntry(koch.path, setValue(koch, 'relations', 'relations', rows)))).toEqual([{ kind: 'mayor', with: 'schnackenburg' }, { role: 'Küster' }])
     expect(makeEntry(koch.path, setValue(koch, 'relations', 'relations', [{}])).data?.relations).toBeUndefined()

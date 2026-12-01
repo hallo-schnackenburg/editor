@@ -52,7 +52,7 @@ const text = (value: unknown): string | undefined => (typeof value === 'string' 
 /** The line of one file, with the sha git has for it; undefined for a file that is not stored by the editor or whose YAML is not an object. */
 export function indexEntry(file: RepoFile, sha: string): IndexEntry | undefined {
   if (!isStoredPath(file.path)) return undefined
-  if (FOLDER_PATH.test(file.path)) return { path: file.path, sha, type: 'folder', title: folderTitle(file.text) ?? file.path.split('/')[1] }
+  if (FOLDER_PATH.test(file.path)) return { path: file.path, sha, type: 'folder', title: folderTitle(file.text) ?? file.path.split('/').slice(-2)[0] }
   const data = readObject(file.text)
   if (!data) return undefined
   const id = text(data.id) ?? file.path.replace(/\.yaml$/, '')
@@ -69,10 +69,10 @@ export function indexEntry(file: RepoFile, sha: string): IndexEntry | undefined 
   if (data.recurring === true) entry.recurring = true
   const refs = refsOf(data)
   if (refs.length > 0) entry.refs = refs
-  if (Array.isArray(data.relations)) {
-    const relates = [...new Set(data.relations.flatMap((r: unknown) => (typeof r === 'object' && r !== null && typeof (r as { with?: unknown }).with === 'string' ? [(r as { with: string }).with] : [])))]
-    if (relates.length > 0) entry.relates = relates
-  }
+  // Who is related to an entry, found without reading the files: its relations, and the former places and owners (they have the counterpart in `with` too).
+  const related = [data.relations, data.former_places, data.former_owners].flatMap((list: unknown) => (Array.isArray(list) ? list : []))
+  const relates = [...new Set(related.flatMap((r: unknown) => (typeof r === 'object' && r !== null && typeof (r as { with?: unknown }).with === 'string' ? [(r as { with: string }).with] : [])))]
+  if (relates.length > 0) entry.relates = relates
   if (Array.isArray(data.other_names)) {
     const names = data.other_names.flatMap((n: unknown) => (typeof n === 'object' && n !== null && typeof (n as { name?: unknown }).name === 'string' && (n as { name: string }).name ? [(n as { name: string }).name] : []))
     if (names.length > 0) entry.names = names

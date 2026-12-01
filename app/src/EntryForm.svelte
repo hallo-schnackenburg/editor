@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
-  import { MODEL, setField, type TextRole } from '@editor/core'
+  import { onMount, setContext } from 'svelte'
+  import { REF_CREATE } from './refcreate.js'
+  import { MODEL, setField, type EntryType, type TextRole } from '@editor/core'
   import { autoAddress, similarEntries, fullName, holderOf, idOf, excludedTargets, fieldOfIssue, issueText, nameFieldOf, setRole, setValue, titleOf, typeOf, type FieldKind } from './logic.js'
   import type { Workspace } from './workspace.svelte.js'
   import RefField from './RefField.svelte'
@@ -9,6 +10,7 @@
   import TagsField from './TagsField.svelte'
   import LocationField from './LocationField.svelte'
   import DatesField from './DatesField.svelte'
+  import FormerField from './FormerField.svelte'
   import RelationsField from './RelationsField.svelte'
   import RuleField from './RuleField.svelte'
   import FilesField from './FilesField.svelte'
@@ -16,6 +18,7 @@
   import ConfirmDialog from './ConfirmDialog.svelte'
 
   let { ws, ondone, onrenamed }: { ws: Workspace; ondone: () => void; onrenamed?: (path: string) => void } = $props()
+  setContext(REF_CREATE, { allowed: () => ws.editable, make: (type: EntryType, label: string) => ws.make(type, label) })
 
   // The entry is fixed for the life of this form (Main keys it by path); its text changes.
   const entry = $derived(ws.selected!)
@@ -176,8 +179,8 @@
         {@const kind = field.kind as FieldKind}
         {#if !(type === 'event' && (name === 'schedule' || name === 'rule') && data('recurring') !== true) && applies(field) && !(name === 'files' && noFiles)}
         {@const made = ws.assistant.filled[entry.path]?.[name]}
-        <div class="field" class:names={kind === 'names'} class:bad={forField(name).length > 0} class:ai={!!made} data-at={made?.at}>
-          {#if kind !== 'text' && kind !== 'names'}
+        <div class="field" class:names={kind === 'names' || kind === 'former'} class:bad={forField(name).length > 0} class:ai={!!made} data-at={made?.at}>
+          {#if kind !== 'text' && kind !== 'names' && kind !== 'former'}
             <label for={`f-${name}`}>{field.label}{#if field.required}<span class="req" title="Pflichtfeld"> *</span>{/if}{#if made}<button type="button" class="spark" title={`Vom Assistenten eingetragen${made.source ? ` (${made.source})` : ''}: zurücknehmen`} aria-label="Eintrag des Assistenten zurücknehmen" onclick={() => ws.assistant.undo(entry.path, name)}>✦</button>{/if}</label>
           {/if}
           {#if kind === 'string' && (field as { multiline?: boolean }).multiline}
@@ -205,6 +208,9 @@
             {/if}
           {:else if kind === 'links'}
             <LinksField value={data(name) ?? []} onchange={(links) => set(name, kind, links)} />
+          {:else if kind === 'former'}
+            {@const parts = Object.fromEntries(partsOf(field))}
+            <FormerField value={data(name) ?? []} entries={ws.entries} self={idOf(entry)} targets={parts.with?.ref ?? []} placeholder={parts.with?.label ?? ''} onchange={(list) => set(name, kind, list)} />
           {:else if kind === 'names'}
             <NamesField value={data(name) ?? []} onchange={(list) => set(name, kind, list)} />
           {:else if kind === 'tags'}
@@ -234,7 +240,7 @@
             </div>
           {:else if kind === 'relations'}
             {@const parts = Object.fromEntries(partsOf(field))}
-            <RelationsField value={data(name) ?? []} entries={ws.entries} self={idOf(entry)} type={type ?? ''} anyTarget={parts.with?.ref ?? []} sourceTargets={parts.sources?.ref ?? []} onchange={(list) => set(name, kind, list)} />
+            <RelationsField value={data(name) ?? []} entries={ws.entries} self={idOf(entry)} gender={data('gender')} type={type ?? ''} anyTarget={parts.with?.ref ?? []} sourceTargets={parts.sources?.ref ?? []} onchange={(list) => set(name, kind, list)} />
           {:else if kind === 'files'}
             <FilesField value={data(name) ?? []} kind={String(data('kind'))} external={data('storage') === 'external'} base={ws.user?.files} upload={(...args) => ws.upload(...args)} onchange={(files) => set(name, 'files', files)} />
           {:else}

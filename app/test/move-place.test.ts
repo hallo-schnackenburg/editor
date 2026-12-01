@@ -41,10 +41,12 @@ describe('placeMove', () => {
     expect(placeMove(strasse, { parent: strasse }, all)).toBeUndefined()
     expect(placeMove(ort, { parent: strasse }, all)).toBeUndefined()
   })
-  it('puts a street in a locality, and no other place in a street', () => {
+  it('puts a street in a locality only, and a square or another place also in a street', () => {
     expect(placeMove(strasse, { parent: gummern }, all)).toEqual({ parent: 'gummern' })
     expect(placeMove(turm, { parent: gummern }, all)).toEqual({ parent: 'gummern' })
-    expect(placeMove(turm, { parent: strasse }, all)).toBeUndefined()
+    expect(placeMove(turm, { parent: strasse }, all)).toEqual({ parent: N })
+    expect(placeMove(markt, { parent: strasse }, all)).toEqual({ parent: N })
+    expect(placeMove(strasse, { parent: markt }, all)).toBeUndefined()
   })
   it('puts any place directly under "Orte" (without a parent), if it does not lie there', () => {
     expect(placeMove(gummern, {}, all)).toEqual({})
@@ -54,9 +56,9 @@ describe('placeMove', () => {
   it('takes the place a sibling lies in as the target, or "Orte" for one that lies in none', () => {
     const rathaus = get(all, '01jz0000000000000000000004')
     expect(siblingTarget(rathaus, all)?.parent).toBe(strasse)
-    expect(placeMove(markt, siblingTarget(rathaus, all)!, all)).toBeUndefined() // a square in a street: no
+    expect(placeMove(markt, siblingTarget(rathaus, all)!, all)).toEqual({ parent: N }) // a square beside a house in a street: into the street
     expect(placeMove(house, siblingTarget(markt, all)!, all)).toEqual({ parent: 'schnackenburg' }) // beside a square: into the locality
-    expect(placeMove(turm, siblingTarget(strasse, all)!, all)).toBeUndefined() // a place that is none of a street: not into one
+    expect(placeMove(turm, siblingTarget(strasse, all)!, all)).toBeUndefined() // beside a street that lies in a locality: already there
     expect(siblingTarget(ort, all)).toEqual({})
     expect(siblingTarget(undefined, all)).toBeUndefined()
   })

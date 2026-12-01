@@ -172,7 +172,7 @@ export function groups(entries: Entry[], filter = ''): { type: EntryType; label:
     .filter((g) => g.entries.length > 0)
 }
 
-export type FieldKind = 'string' | 'choice' | 'boolean' | 'date' | 'ref' | 'links' | 'tags' | 'location' | 'dates' | 'rule' | 'text' | 'files' | 'group' | 'relations' | 'names' | 'other'
+export type FieldKind = 'string' | 'choice' | 'boolean' | 'date' | 'ref' | 'links' | 'tags' | 'location' | 'dates' | 'rule' | 'text' | 'files' | 'group' | 'relations' | 'names' | 'former' | 'other'
 
 /** One relation of an entry, read as a sentence: its kind (`kind`, of the catalog; or `role`, free text), the counterpart (`with`, none for "Kneipe"), when, from where. */
 export interface Relation {
@@ -257,6 +257,10 @@ export function setValue(entry: Entry, field: string, kind: FieldKind, value: un
     const list = completeRelations(typeOf(entry), value as Relation[])
     v = list.length > 0 ? list : undefined
   }
+  if (kind === 'former') {
+    const list = (value as { with?: unknown; period?: unknown }[]).filter((r) => typeof r.with === 'string' && r.with !== '').map((r) => ({ with: r.with, ...(typeof r.period === 'string' && r.period ? { period: r.period } : {}) }))
+    v = list.length > 0 ? list : undefined
+  }
   if (kind === 'boolean' && value === false) v = undefined
   if (kind === 'files' && (value as unknown[]).length === 0) v = undefined
   if (kind === 'group') {
@@ -332,7 +336,7 @@ export function newEntry(type: EntryType, label: string, folder = '', random?: (
   if (!slug) throw new Error('Der Name ergibt keine gültige ID: mindestens ein Buchstabe oder eine Ziffer.')
   const field = 'name' in t.fields ? 'name' : 'title'
   const quoted = JSON.stringify(label.trim())
-  const topic = slugify(folder)
+  const topic = folder.split('/').map(slugify).filter(Boolean).join('/')
   if (t.class === 'content' && !topic) throw new Error('Ein Inhalt gehört in ein Thema (Ordner): bitte eines angeben.')
   const pathFor = (file: string) => entryPath(type, file, t.class === 'content' ? topic : undefined)
   let file = slug
@@ -394,7 +398,7 @@ const kindIn = (parent: Entry | undefined) => (['street', 'square'].includes(Str
 export function newContextFor(path: string, own?: Entry): NewContext | undefined {
   const [top, second, ...rest] = path.split('/')
   if (top === 'entities' && second === undefined) return undefined // the types below it have a plus each
-  if (top === 'contents') return { type: 'content', folder: second ?? '' }
+  if (top === 'contents') return { type: 'content', folder: [second, ...rest].filter(Boolean).join('/') }
   if (top === 'objects') return second === undefined ? { type: 'object', folder: '' } : undefined // the folders below are made by the app
   if (holds(own)) return newContextBelow(own)
   const type = typeAt(`${top}/${second}`)
@@ -458,7 +462,31 @@ export interface ContentMove {
 
 export function contentMove(dragged: Entry, target: DropTarget): ContentMove | undefined {
   if (typeOf(dragged) !== 'content' || target.topic === undefined) return undefined
-  return dragged.path.split('/')[1] === target.topic ? undefined : { topic: target.topic }
+  return target.topic === '' || topicOf(dragged.path) === target.topic ? undefined : { topic: target.topic }
+}
+
+/** The topic a content lies in: its folder below contents/ (`natur`, or `natur/radfahren`). */
+export const topicOf = (path: string): string => path.split('/').slice(1, -1).join('/')
+
+/** Where a topic folder goes when it is dropped on another (or on "Inhalte", `topic` empty): the topic it lies in then. */
+export interface TopicMove {
+  into: string
+}
+
+/**
+ * What dropping the topic folder `from` (contents/natur) on a target does: it lies in the target topic then, with everything in it.
+ * Nothing if the target is no topic, is the topic itself or lies in it, is where it is already, or has a topic of that name.
+ * `taken` tells whether a topic folder (contents/…) exists.
+ */
+export function topicMove(from: string, target: DropTarget, taken: (folder: string) => boolean): TopicMove | undefined {
+  const own = from.split('/').slice(1).join('/')
+  if (!own || target.topic === undefined) return undefined
+  const into = target.topic
+  if (into === own || into.startsWith(`${own}/`)) return undefined
+  const parent = own.includes('/') ? own.slice(0, own.lastIndexOf('/')) : ''
+  if (into === parent) return undefined
+  const name = own.slice(own.lastIndexOf('/') + 1)
+  return taken(['contents', into, name].filter(Boolean).join('/')) ? undefined : { into }
 }
 
 /** What dropping `dragged` on `target` does, if it can be done: a place moves to another place, a content to another topic. */
@@ -657,13 +685,13 @@ export function planRename(entry: Entry, all: Entry[], taken: (path: string) => 
 
   const oldId = idOf(entry)
   // An id that is not the path (a ULID, made once) never follows the name: only the entries from before ULIDs do.
-  if (entry.data.id !== undefined && entry.path !== entryPath(type, oldId, t.class === 'content' ? entry.path.split('/')[1] : undefined)) return undefined
+  if (entry.data.id !== undefined && entry.path !== entryPath(type, oldId, t.class === 'content' ? topicOf(entry.path) : undefined)) return undefined
   // An entry from before the ULIDs keeps its folder.
   const target = oldId.split('/').slice(0, -1).join('/')
   const newId = t.class === 'entity' ? [target, slug].filter(Boolean).join('/') : slug
   if (newId === oldId) return undefined
 
-  const topic = t.class === 'content' ? entry.path.split('/')[1] : undefined
+  const topic = t.class === 'content' ? topicOf(entry.path) : undefined
   const pathFor = (id: string) => entryPath(type, id, topic)
   const below = t.class === 'entity' ? all.filter((e) => e.path.startsWith(`${t.dir}/${oldId}/`)) : []
 
@@ -683,10 +711,10 @@ export function planRename(entry: Entry, all: Entry[], taken: (path: string) => 
     if (!own || !data) return text
     let result = text
     for (const [field, spec] of Object.entries(MODEL.types[own].fields) as [string, { ref?: readonly string[]; kind?: string }][]) {
-      if (spec.kind === 'relations') {
-        // The counterpart and the sources of every relation.
+      if (spec.kind === 'relations' || spec.kind === 'former') {
+        // The counterpart and the sources of every relation (a former place or owner has the counterpart only).
         const list = data[field]
-        if (Array.isArray(list)) for (let i = 0; i < list.length; i++) for (const part of ['with', 'sources']) result = replaceIdsAt(result, [field, i, part], ids)
+        if (Array.isArray(list)) for (let i = 0; i < list.length; i++) for (const part of spec.kind === 'former' ? ['with'] : ['with', 'sources']) result = replaceIdsAt(result, [field, i, part], ids)
         continue
       }
       if (!spec.ref?.includes(type)) continue
@@ -732,7 +760,7 @@ export function planRemoval(entry: Entry, all: Entry[]): { before: Entry; after:
     if (other === entry || !own || !other.data) continue
     let text = other.text
     for (const [field, spec] of Object.entries(MODEL.types[own].fields) as [string, { ref?: readonly string[]; kind?: string }][]) {
-      if (spec.kind === 'relations') {
+      if (spec.kind === 'relations' || spec.kind === 'former') {
         const list = other.data[field]
         if (!Array.isArray(list)) continue
         const next = withoutTarget(list as Relation[], id)

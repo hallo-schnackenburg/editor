@@ -44,6 +44,15 @@ export const MODEL = {
           "kind": "names",
           "required": false
         },
+        "gender": {
+          "label": "Geschlecht",
+          "kind": "choice",
+          "required": false,
+          "options": {
+            "female": "weiblich",
+            "male": "männlich"
+          }
+        },
         "relations": {
           "label": "Relationen",
           "kind": "relations",
@@ -130,6 +139,25 @@ export const MODEL = {
           "ref": [
             "place"
           ]
+        },
+        "former_places": {
+          "label": "Frühere Orte",
+          "kind": "former",
+          "required": false,
+          "parts": {
+            "with": {
+              "label": "Ort",
+              "kind": "ref",
+              "ref": [
+                "place"
+              ],
+              "single": true
+            },
+            "period": {
+              "label": "Zeitraum",
+              "kind": "string"
+            }
+          }
         },
         "relations": {
           "label": "Relationen",
@@ -374,6 +402,25 @@ export const MODEL = {
             "place"
           ]
         },
+        "former_places": {
+          "label": "Frühere Orte",
+          "kind": "former",
+          "required": false,
+          "parts": {
+            "with": {
+              "label": "Ort",
+              "kind": "ref",
+              "ref": [
+                "place"
+              ],
+              "single": true
+            },
+            "period": {
+              "label": "Zeitraum",
+              "kind": "string"
+            }
+          }
+        },
         "organizers": {
           "label": "Veranstalter",
           "kind": "ref",
@@ -476,14 +523,53 @@ export const MODEL = {
             "place"
           ]
         },
+        "former_places": {
+          "label": "Frühere Orte",
+          "kind": "former",
+          "required": false,
+          "parts": {
+            "with": {
+              "label": "Ort",
+              "kind": "ref",
+              "ref": [
+                "place"
+              ],
+              "single": true
+            },
+            "period": {
+              "label": "Zeitraum",
+              "kind": "string"
+            }
+          }
+        },
         "owners": {
-          "label": "Gehört zu",
+          "label": "Gehört",
           "kind": "ref",
           "required": false,
           "ref": [
             "person",
             "organization"
           ]
+        },
+        "former_owners": {
+          "label": "Frühere Eigentümer",
+          "kind": "former",
+          "required": false,
+          "parts": {
+            "with": {
+              "label": "Eigentümer",
+              "kind": "ref",
+              "ref": [
+                "person",
+                "organization"
+              ],
+              "single": true
+            },
+            "period": {
+              "label": "Zeitraum",
+              "kind": "string"
+            }
+          }
         },
         "relations": {
           "label": "Relationen",
@@ -921,7 +1007,11 @@ export const MODEL = {
   },
   "relationKinds": {
     "mayor": {
-      "label": "Bürgermeister",
+      "label": "Bürgermeister:in",
+      "forms": {
+        "female": "Bürgermeisterin",
+        "male": "Bürgermeister"
+      },
       "on": [
         "person"
       ],
@@ -937,7 +1027,11 @@ export const MODEL = {
       "period": true
     },
     "deputy_mayor": {
-      "label": "Stellvertretender Bürgermeister",
+      "label": "Stellvertretende:r Bürgermeister:in",
+      "forms": {
+        "female": "Stellvertretende Bürgermeisterin",
+        "male": "Stellvertretender Bürgermeister"
+      },
       "on": [
         "person"
       ],
@@ -966,7 +1060,11 @@ export const MODEL = {
       "period": true
     },
     "chair": {
-      "label": "Vorsitzender",
+      "label": "Vorsitzende:r",
+      "forms": {
+        "female": "Vorsitzende",
+        "male": "Vorsitzender"
+      },
       "on": [
         "person"
       ],
@@ -992,7 +1090,11 @@ export const MODEL = {
       "period": true
     },
     "fire_chief": {
-      "label": "Wehrführer",
+      "label": "Ortsbrandmeister:in",
+      "forms": {
+        "female": "Ortsbrandmeisterin",
+        "male": "Ortsbrandmeister"
+      },
       "on": [
         "person"
       ],
@@ -1005,7 +1107,11 @@ export const MODEL = {
       "period": true
     },
     "pastor": {
-      "label": "Pfarrer",
+      "label": "Pfarrer:in",
+      "forms": {
+        "female": "Pfarrerin",
+        "male": "Pfarrer"
+      },
       "on": [
         "person"
       ],
@@ -1018,7 +1124,11 @@ export const MODEL = {
       "period": true
     },
     "teacher": {
-      "label": "Lehrer",
+      "label": "Lehrer:in",
+      "forms": {
+        "female": "Lehrerin",
+        "male": "Lehrer"
+      },
       "on": [
         "person"
       ],
@@ -1031,7 +1141,11 @@ export const MODEL = {
       "period": true
     },
     "employee": {
-      "label": "Mitarbeiter",
+      "label": "Mitarbeiter:in",
+      "forms": {
+        "female": "Mitarbeiterin",
+        "male": "Mitarbeiter"
+      },
       "on": [
         "person"
       ],
@@ -1044,7 +1158,11 @@ export const MODEL = {
       "period": true
     },
     "founder": {
-      "label": "Gründer",
+      "label": "Gründer:in",
+      "forms": {
+        "female": "Gründerin",
+        "male": "Gründer"
+      },
       "on": [
         "person"
       ],
@@ -1057,7 +1175,11 @@ export const MODEL = {
       "period": true
     },
     "participant": {
-      "label": "Teilnehmer",
+      "label": "Teilnehmer:in",
+      "forms": {
+        "female": "Teilnehmerin",
+        "male": "Teilnehmer"
+      },
       "on": [
         "person",
         "organization"
@@ -1071,7 +1193,11 @@ export const MODEL = {
       "period": true
     },
     "resident": {
-      "label": "Bewohner",
+      "label": "Bewohner:in",
+      "forms": {
+        "female": "Bewohnerin",
+        "male": "Bewohner"
+      },
       "on": [
         "person"
       ],
@@ -1084,22 +1210,29 @@ export const MODEL = {
       "period": true
     },
     "owner": {
-      "label": "Eigentümer",
+      "label": "Eigentümer:in",
+      "forms": {
+        "female": "Eigentümerin",
+        "male": "Eigentümer"
+      },
       "on": [
         "person",
         "organization"
       ],
       "with": {
-        "label": "Ort oder Ding",
+        "label": "Ort",
         "ref": [
-          "place",
-          "thing"
+          "place"
         ]
       },
       "period": true
     },
     "operator": {
-      "label": "Betreiber",
+      "label": "Betreiber:in",
+      "forms": {
+        "female": "Betreiberin",
+        "male": "Betreiber"
+      },
       "on": [
         "person",
         "organization"
@@ -1110,21 +1243,6 @@ export const MODEL = {
           "organization",
           "place",
           "thing"
-        ]
-      },
-      "period": true
-    },
-    "venue": {
-      "label": "Standort",
-      "on": [
-        "event",
-        "organization",
-        "thing"
-      ],
-      "with": {
-        "label": "Ort",
-        "ref": [
-          "place"
         ]
       },
       "period": true
@@ -1176,6 +1294,10 @@ export const MODEL = {
     },
     "parent_of": {
       "label": "Elternteil von",
+      "forms": {
+        "female": "Mutter von",
+        "male": "Vater von"
+      },
       "on": [
         "person"
       ],
@@ -1187,7 +1309,11 @@ export const MODEL = {
       }
     },
     "partner": {
-      "label": "Ehepartner",
+      "label": "Ehepartner:in",
+      "forms": {
+        "female": "Ehefrau",
+        "male": "Ehemann"
+      },
       "on": [
         "person"
       ],
@@ -1210,6 +1336,112 @@ export const MODEL = {
           "person"
         ]
       }
+    },
+    "built_by": {
+      "label": "Gebaut von",
+      "on": [
+        "thing",
+        "place"
+      ],
+      "with": {
+        "label": "Bauherr:in/Baumeister:in",
+        "ref": [
+          "person",
+          "organization"
+        ]
+      },
+      "period": true
+    },
+    "made_by": {
+      "label": "Hergestellt von",
+      "on": [
+        "thing"
+      ],
+      "with": {
+        "label": "Hersteller",
+        "ref": [
+          "person",
+          "organization"
+        ]
+      },
+      "period": true
+    },
+    "donated_by": {
+      "label": "Gestiftet von",
+      "on": [
+        "thing",
+        "place"
+      ],
+      "with": {
+        "label": "Stifter",
+        "ref": [
+          "person",
+          "organization"
+        ]
+      },
+      "period": true
+    },
+    "dedicated_to": {
+      "label": "Gewidmet",
+      "on": [
+        "thing",
+        "place"
+      ],
+      "with": {
+        "label": "Gewidmet",
+        "ref": [
+          "person",
+          "organization",
+          "event"
+        ]
+      },
+      "period": true
+    },
+    "depicts": {
+      "label": "Zeigt",
+      "on": [
+        "thing"
+      ],
+      "with": {
+        "label": "Gezeigtes",
+        "ref": [
+          "person",
+          "organization",
+          "place",
+          "event",
+          "thing"
+        ]
+      },
+      "period": true
+    },
+    "used_by": {
+      "label": "Verwendet von",
+      "on": [
+        "thing"
+      ],
+      "with": {
+        "label": "Verwender",
+        "ref": [
+          "person",
+          "organization"
+        ]
+      },
+      "period": true
+    },
+    "operated_by": {
+      "label": "Betrieben von",
+      "on": [
+        "thing",
+        "place"
+      ],
+      "with": {
+        "label": "Betreiber",
+        "ref": [
+          "person",
+          "organization"
+        ]
+      },
+      "period": true
     }
   }
 } as const

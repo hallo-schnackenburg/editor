@@ -75,3 +75,11 @@ Alle Prüfungen laufen im Browser vor dem Einreichen und in der CI mit demselben
 | `recipient` (Text) | Verweis |
 | Entitätstyp `business` | `organization` |
 | Entitätstyp `building` | Ort mit Typ „Gebäude“ |
+
+## Gendern
+
+Die Namen der Relationsarten sind neutral mit Doppelpunkt (Bürgermeister:in, Vorsitzende:r); wo es keine neutrale Form gibt, ist es ein Wort (Mitglied). Eine Person hat ein optionales Feld `gender` (`female`, `male`). Ist es gesetzt, zeigen die Relationen dieser Person die passende Form (`forms` an der Art: Bürgermeisterin, Bürgermeister), sonst die neutrale. Das Feld ändert nichts an den Daten der Relationen selbst.
+
+## Orte und Eigentümer über die Zeit
+
+Wo etwas jetzt ist (`places`) und wem es jetzt gehört (`owners`, nur Dinge) bleibt eine schlichte Liste. Frühere Werte stehen in `former_places` („Frühere Orte“; Dinge, Organisationen, Ereignisse) und `former_owners` („Frühere Eigentümer“, ohne Label im Formular; Dinge), je Eintrag `with` (die ID) und optional `period` (EDTF), wie bei den Weiteren Namen. Die Relationsart „Standort“ gibt es nicht mehr; „Sitz“ (Organisationen) bleibt. „Eigentümer:in“ als Relation gilt nur noch für Orte.

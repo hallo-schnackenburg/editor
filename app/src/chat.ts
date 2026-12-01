@@ -122,6 +122,22 @@ function fitted(def: FieldDef, value: unknown, ids: Set<string>, holder?: string
       const problem = ruleProblem({ rrule: value.rrule, start: value.start })
       return problem ? no(`Die Regel stimmt nicht (${problem}).`) : { value: { rrule: value.rrule.trim(), start: value.start } }
     }
+    case 'former': {
+      const list = Array.isArray(value) ? value : []
+      const out: { with: string; period?: string }[] = []
+      for (const item of list) {
+        if (!isRecord(item) || typeof item.with !== 'string') return no('Jeder Eintrag braucht „with“ (die ID).')
+        if (!ids.has(item.with)) return no(`Den Eintrag „${item.with}“ gibt es nicht.`)
+        const entry: { with: string; period?: string } = { with: item.with }
+        if (typeof item.period === 'string' && item.period) {
+          const period = readPeriod(item.period)
+          if (!period) return no(`„${item.period}“ ist kein Zeitraum.`)
+          entry.period = item.period
+        }
+        out.push(entry)
+      }
+      return { value: out }
+    }
     case 'relations': {
       const list = Array.isArray(value) ? value : []
       const out: Relation[] = []

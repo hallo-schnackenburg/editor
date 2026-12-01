@@ -90,7 +90,7 @@ export function checkRefs(entry: unknown, lookup: Lookup): Issue[] {
       const value = data[name]
       if (spec.parts) {
         // A list of objects (relations): every item has the parts; an object (origin) is one.
-        if (spec.kind === 'relations') (Array.isArray(value) ? value : []).forEach((item, i) => isObj(item) && walk(spec.parts!, item, `${at}/${name}/${i}`))
+        if (spec.kind === 'relations' || spec.kind === 'former') (Array.isArray(value) ? value : []).forEach((item, i) => isObj(item) && walk(spec.parts!, item, `${at}/${name}/${i}`))
         else if (isObj(value)) walk(spec.parts, value, `${at}/${name}`)
         continue
       }
@@ -129,7 +129,7 @@ export function refsOf(entry: unknown): string[] {
     for (const [name, spec] of Object.entries(specs)) {
       const value = data[name]
       if (spec.parts) {
-        if (spec.kind === 'relations') (Array.isArray(value) ? value : []).forEach((item) => isObj(item) && walk(spec.parts!, item))
+        if (spec.kind === 'relations' || spec.kind === 'former') (Array.isArray(value) ? value : []).forEach((item) => isObj(item) && walk(spec.parts!, item))
         else if (isObj(value)) walk(spec.parts, value)
         continue
       }

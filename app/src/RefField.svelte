@@ -2,10 +2,27 @@
   import { MODEL, type EntryType } from '@editor/core'
   import { idOf, namesOf, titleOf, typeOf, type Entry } from './logic.js'
   import Combobox from './Combobox.svelte'
+  import { getContext } from 'svelte'
+  import { fold } from './combo.js'
+  import { slugify } from '@editor/core'
+  import { REF_CREATE, type RefCreate } from './refcreate.js'
   import type { Option } from './combo.js'
 
   let { value, targets, max, entries, exclude = [], placeholder = '', kinds, onchange }: { value: string[]; targets: readonly string[]; max?: number; entries: Entry[]; exclude?: readonly string[]; placeholder?: string; kinds?: readonly string[]; onchange: (ids: string[]) => void } = $props()
 
+  // Where an entry can be made on the fly (set by the form of an entry that can be edited).
+  const maker = getContext<RefCreate | undefined>(REF_CREATE)
+  const makeable = $derived((targets as readonly EntryType[]).filter((t) => MODEL.types[t].class === 'entity'))
+  /** What the typed text offers to make: nothing when an entry of these types has exactly this title already, or the text gives no name. */
+  function creates(query: string) {
+    const name = query.trim()
+    if (!maker || !maker.allowed() || !name || !slugify(name)) return []
+    if (entries.some((e) => (targets as readonly (string | undefined)[]).includes(typeOf(e)) && fold(titleOf(e)) === fold(name))) return []
+    return makeable.map((type) => ({
+      label: `${name} anlegen${makeable.length > 1 ? ` · ${MODEL.types[type].label}` : ''}`,
+      run: () => onchange([...value, maker.make(type, name)]),
+    }))
+  }
   const byId = $derived(new Map(entries.map((e) => [idOf(e), e])))
   /** What can be added: grouped by type when there is more than one type to choose from. */
   const options = $derived<Option[]>(
@@ -29,7 +46,7 @@
     </span>
   {/each}
   {#if max === undefined || value.length < max}
-  <Combobox {options} label={placeholder || 'Hinzufügen'} {placeholder} onpick={(id) => id && onchange([...value, id])} />
+  <Combobox {options} {creates} label={placeholder || 'Hinzufügen'} {placeholder} onpick={(id) => id && onchange([...value, id])} />
   {/if}
 </div>
 

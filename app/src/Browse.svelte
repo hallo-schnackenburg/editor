@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { MODEL, TEXT_ROLES, periodText, relationLabel, type EntryType } from '@editor/core'
-  import { idOf, nextDates, refsIn, shownTitle, titleOf, typeOf, whenText, type Entry, type NewContext, type PlaceMove, type ContentMove } from './logic.js'
+  import { idOf, nextDates, refsIn, shownTitle, titleOf, typeOf, whenText, type Entry, type NewContext, type PlaceMove, type ContentMove, type TopicMove } from './logic.js'
   import { ruleText } from './ruletext.js'
   import { renderMarkdown } from './markdown.js'
   import { bucketPreview } from './viewer.js'
@@ -9,6 +9,7 @@
   import Splitter from './Splitter.svelte'
   import EntryForm from './EntryForm.svelte'
   import NewForm from './NewForm.svelte'
+  import TopicDetail from './TopicDetail.svelte'
   import TopicForm from './TopicForm.svelte'
   import LeaveDialog from './LeaveDialog.svelte'
   import SubmissionDetail from './SubmissionDetail.svelte'
@@ -27,6 +28,8 @@
   let creating = $state<NewContext>()
   /** The entry that is open in the form (else it is shown to read); its path follows when the entry is renamed. */
   let editingPath = $state<string>()
+  /** The topic folder (contents/natur) whose page is shown instead of an entry. */
+  let topicPath = $state<string>()
   /** The entry whose YAML is shown (to read) instead of its fields. */
   let yamlPath = $state<string>()
   $effect(() => {
@@ -41,10 +44,18 @@
   const leave = (next: () => void) => (unsaved ? void (leaving = next) : next())
 
   const show = (path: string | undefined) => {
+    topicPath = undefined
     creating = undefined
     yamlPath = undefined
     ws.review.detailOpen = false
     ws.select(path)
+  }
+  const showTopic = (folder: string) => {
+    if (folder !== topicPath) leave(() => {
+      show(undefined)
+      editingPath = undefined
+      topicPath = folder
+    })
   }
   const pick = (path: string | undefined) => {
     if (path !== ws.selectedPath) leave(() => show(path))
@@ -63,12 +74,25 @@
    * types the name there; "Verwerfen" takes it back). Objects (they need a type) and a new topic still ask first.
    */
   /** A place was dragged onto another: it moves there (and is saved), or the reason it did not is shown. */
-  async function movePlace(path: string, move: PlaceMove | ContentMove) {
+  /** A move is under way (it reads what it moves and waits for saves that are still running): the cursor and a spinner say so. */
+  let moving = $state(false)
+  async function movePlace(path: string, move: PlaceMove | ContentMove | TopicMove) {
     ws.review.detailOpen = false
     creating = undefined
     editingPath = undefined
-    const error = 'topic' in move ? await ws.moveContent(path, move.topic) : await ws.movePlace(path, move, (count) => confirm(`Das Verschieben bewegt ${count} Einträge und schreibt die Verweise darauf um. Fortfahren?`))
-    if (error) ws.error = error
+    moving = true
+    try {
+      const error = 'into' in move ? await ws.moveTopic(path, move.into) : 'topic' in move ? await ws.moveContent(path, move.topic) : await ws.movePlace(path, move, (count) => confirm(`Das Verschieben bewegt ${count} Einträge und schreibt die Verweise darauf um. Fortfahren?`))
+      if (error) ws.error = error
+      else if ('into' in move && topicPath && (topicPath === path || topicPath.startsWith(`${path}/`))) topicPath = ['contents', move.into, path.slice(path.lastIndexOf('/') + 1)].filter(Boolean).join('/') + topicPath.slice(path.length)
+    } finally {
+      moving = false
+    }
+  }
+
+  async function deleteTopic(folder: string) {
+    await ws.removeTopic(folder)
+    if (topicPath === folder) topicPath = undefined
   }
 
   function create(context: NewContext) {
@@ -96,7 +120,9 @@
     submission: ws.branch === undefined ? undefined : ws.active?.number,
     ...(creating
       ? { view: 'new' as const, context: creating }
-      : reviewing || (ws.branch !== undefined && !ws.selectedPath)
+      : topicPath && !reviewing
+        ? { view: 'topic' as const, path: topicPath }
+        : reviewing || (ws.branch !== undefined && !ws.selectedPath)
         ? { view: 'details' as const, focus: ws.review.focus }
         : ws.selectedPath
           ? { view: editingPath === ws.selectedPath && ws.editable ? ('edit' as const) : yamlPath === ws.selectedPath ? ('yaml' as const) : ('entry' as const), path: ws.selectedPath }
@@ -129,6 +155,13 @@
         editingPath = route.path
         editingKey++
       } else if (route.view === 'yaml') yamlPath = route.path
+    } else if (route.view === 'topic' && route.path) {
+      const folder = route.path
+      if (ws.entries.length > 0 && ws.folders[folder] === undefined && !ws.entries.some((e) => e.path.startsWith(`${folder}/`))) return wrong('Dieses Thema gibt es nicht (mehr).')
+      creating = undefined
+      editingPath = undefined
+      show(undefined)
+      topicPath = folder
     } else if (route.view === 'details' && ws.branch !== undefined) {
       creating = undefined
       editingPath = undefined
@@ -262,6 +295,13 @@
   const type = $derived(selected ? typeOf(selected) : undefined)
   const model = $derived(type ? MODEL.types[type] : undefined)
   const links = $derived((selected && index.back.get(idOf(selected))) || [])
+  /** The relations of the open entry, as they are written at it (what is shown below the fields, as a list). */
+  const relations = $derived(
+    Object.entries(model?.fields ?? {}).flatMap(([name, field]) => {
+      const value = selected?.data?.[name]
+      return field.kind === 'relations' && Array.isArray(value) ? value.filter((r): r is Record<string, any> => !!r && typeof r === 'object') : []
+    }),
+  )
   const incoming = $derived(types.map((t) => ({ type: t, entries: links.filter((e) => typeOf(e) === t) })).filter((g) => g.entries.length > 0))
 
   const roleLabel = (role: string) => MODEL.textRoles[role as keyof typeof MODEL.textRoles]?.label ?? role
@@ -287,13 +327,14 @@
 
 <svelte:window bind:innerWidth={width} bind:innerHeight={height} />
 
-<div class="panes" style:--left="{Math.max(SIDE_MIN, Math.min(left, leftMax))}px" style:--right="{Math.max(SIDE_MIN, Math.min(right, rightMax))}px">
+<div class="panes" class:busy={moving} style:--left="{Math.max(SIDE_MIN, Math.min(left, leftMax))}px" style:--right="{Math.max(SIDE_MIN, Math.min(right, rightMax))}px">
   <aside>
     <div class="tools">
       <input type="text" placeholder="{ws.entries.length} Einträge durchsuchen ..." bind:value={filter} />
+      {#if moving}<span class="spin" role="status" aria-label="Wird verschoben"></span>{/if}
     </div>
     <!-- The new entry that is being made is not in the tree yet: until "Fertig" it only has its form. -->
-    <Tree entries={ws.entries.filter((e) => !(ws.isNew(e.path) && e.path === ws.selectedPath))} folders={ws.folders} selected={ws.selectedPath} {filter} {hint} repeating={(e) => typeOf(e) === 'event' && e.data?.recurring === true} canMove={ws.editable} onselect={pick} oncreate={create} onmove={movePlace} />
+    <Tree entries={ws.entries.filter((e) => !(ws.isNew(e.path) && e.path === ws.selectedPath))} folders={ws.folders} selected={ws.selectedPath} {filter} {hint} repeating={(e) => typeOf(e) === 'event' && e.data?.recurring === true} canMove={ws.editable} onselect={pick} oncreate={create} onmove={movePlace} ondelete={(folder) => void deleteTopic(folder)} topic={topicPath} ontopic={showTopic} />
   </aside>
 
   <Splitter direction="vertical" value={left} min={SIDE_MIN} max={leftMax} label="Breite der Liste ändern" onchange={(v) => (left = v)} />
@@ -305,6 +346,8 @@
       <TopicForm {ws} oncancel={() => (creating = undefined)} ondone={() => (creating = undefined)} />
     {:else if creating}
       {#key creating}<NewForm {ws} context={creating} oncancel={() => (creating = undefined)} ondone={(path) => { creating = undefined; editingPath = path; editingKey++ }} />{/key}
+    {:else if topicPath}
+      {#key topicPath}<TopicDetail {ws} folder={topicPath} onnew={(folder) => create({ type: 'content', folder: folder.slice('contents/'.length) })} ondeleted={() => (topicPath = undefined)} />{/key}
     {:else if selected && model && editingPath === selected.path && ws.editable}
       {#key editingKey}<EntryForm {ws} ondone={() => (editingPath = undefined)} onrenamed={(path) => (editingPath = path)} />{/key}
     {:else if selected && model}
@@ -327,8 +370,8 @@
         <dl>
           {#each Object.entries(model.fields) as [name, field]}
             {@const value = selected.data?.[name]}
-            {#if value !== undefined && field.kind !== 'text' && name !== 'title' && name !== 'name' && !(name === 'recurring' && value === true)}
-              <dt>{field.label}</dt>
+            {#if value !== undefined && field.kind !== 'text' && field.kind !== 'relations' && name !== 'title' && name !== 'name' && !(name === 'recurring' && value === true)}
+              <dt>{field.kind === 'former' ? '' : field.label}</dt>
               <dd>
                 {#if field.kind === 'ref' && (Array.isArray(value) || typeof value === 'string')}
                   <span class="refs">
@@ -341,15 +384,15 @@
                       {/if}
                     {/each}
                   </span>
+                {:else if field.kind === 'tags' && Array.isArray(value)}
+                  <span class="refs">{#each value as tag}<span class="ref tag" class:internal={String(tag).startsWith('_')}>{tag}</span>{/each}</span>
                 {:else if field.kind === 'links' && Array.isArray(value)}
                   {#each value as l}<div><a href={l.url} title={l.url} target="_blank" rel="noreferrer">{l.label}</a></div>{/each}
-                {:else if field.kind === 'relations' && Array.isArray(value)}
+                {:else if field.kind === 'former' && Array.isArray(value)}
                   {#each value.filter((r) => r && typeof r === 'object') as r}
                     {@const target = r.with ? index.byId.get(r.with) : undefined}
-                    <div>
-                      {relationLabel(r)}
-                      {#if r.with}{#if target}<button class="ref" onclick={() => open(r.with)}>{titleOf(target)}</button>{:else}<span class="ref broken" title="Diesen Eintrag gibt es nicht">{r.with}</span>{/if}{/if}
-                      {#if r.note} <span class="muted small">{r.note}</span>{/if}
+                    <div class="rel">
+                      {#if target}<button class="ref" onclick={() => open(r.with)}>{titleOf(target)}</button>{:else}<span class="ref broken" title="Diesen Eintrag gibt es nicht">{r.with}</span>{/if}
                       {#if r.period} <span class="muted small">{periodText(r.period)}</span>{/if}
                     </div>
                   {/each}
@@ -385,6 +428,20 @@
             {/if}
           {/each}
         </dl>
+        {#if relations.length > 0}
+          <div class="relations">
+            <h2>Relationen</h2>
+            {#each relations as r}
+              {@const target = r.with ? index.byId.get(r.with) : undefined}
+              <div class="rel">
+                {relationLabel(r, selected?.data)}
+                {#if r.with}{#if target}<button class="ref" onclick={() => open(r.with)}>{titleOf(target)}</button>{:else}<span class="ref broken" title="Diesen Eintrag gibt es nicht">{r.with}</span>{/if}{/if}
+                {#if r.note} <span class="muted small">{r.note}</span>{/if}
+                {#if r.period} <span class="muted small">{periodText(r.period)}</span>{/if}
+              </div>
+            {/each}
+          </div>
+        {/if}
         {/if}
 
         {#if roles.length > 0}
@@ -466,9 +523,13 @@
   .gap { height: 12px; flex: none; }
   .panes { flex: 1; display: grid; grid-template-columns: var(--left) 12px minmax(0, 1fr) 12px var(--right); padding: 12px 16px; min-height: 0; }
   aside { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; min-height: 0; }
-  .tools { padding: 10px; }
+  .tools { padding: 10px; position: relative; }
   .detail { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; overflow: auto; }
   article { padding: 18px 22px 28px; max-width: 54rem; }
+  .panes.busy, .panes.busy :global(*) { cursor: progress !important; }
+  .spin { position: absolute; right: 18px; top: 50%; width: 14px; height: 14px; margin-top: -7px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
   .actions { display: flex; gap: 6px; flex: none; }
   .actions .on { background: var(--accent-wash); border-color: var(--accent); }
   .yaml { margin: 0; padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8667rem; background: var(--wash); border-radius: 6px; }
@@ -484,8 +545,11 @@
   dd { margin: 0; font-size: 0.9333rem; }
   dd a { color: var(--accent); text-decoration: none; }
   dd a:hover { text-decoration: underline; }
+  .rel { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 6px; }
   .refs { display: flex; flex-wrap: wrap; gap: 6px; }
   .ref { display: inline-flex; gap: 6px; align-items: center; border-radius: 999px; padding: 2px 10px; font-size: 0.8667rem; background: var(--wash); }
+  .ref.tag { background: none; border: 1px solid var(--line); }
+  .ref.tag.internal { color: var(--muted); border-style: dashed; }
   .ref.broken { color: var(--bad); background: var(--bad-wash); padding: 2px 10px; border-radius: 999px; }
   .file { display: flex; flex-direction: column; margin-bottom: 4px; }
   .thumb { display: block; margin-bottom: 6px; }
@@ -505,7 +569,7 @@
   .markdown :global(p), .markdown :global(ul), .markdown :global(ol), .markdown :global(blockquote) { margin: 0 0 0.9em; }
   .markdown :global(ul), .markdown :global(ol) { padding-left: 1.4em; }
   .markdown :global(blockquote) { border-left: 3px solid var(--line); padding-left: 12px; color: var(--muted); }
-  .markdown :global(img) { max-width: 100%; height: auto; border-radius: 6px; }
+  .markdown :global(img) { max-width: 100%; max-height: 22rem; width: auto; height: auto; object-fit: contain; border-radius: 6px; }
   .markdown :global(a) { color: var(--accent); }
   .markdown :global(code) { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 0.8667rem; }
   .markdown :global(pre) { overflow: auto; background: var(--wash); padding: 8px 10px; border-radius: 6px; }

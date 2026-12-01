@@ -130,7 +130,7 @@ describe('the answer of the model', () => {
   })
 
   it('tells the model the kinds of relations, with where they stand and what they take', () => {
-    expect(SYSTEM_PROMPT).toContain('- mayor (Bürgermeister): at person; with Ort (place, only of kind locality); period')
+    expect(SYSTEM_PROMPT).toContain('- mayor (Bürgermeister:in): at person; with Ort (place, only of kind locality); period')
     expect(SYSTEM_PROMPT).toContain('- pub (Kneipe): at place, organization; no counterpart; period')
     expect(TOOLS.find((t) => t.name === 'add_relation')!.input_schema.properties.kind).toMatchObject({ enum: expect.arrayContaining(['mayor', 'pub']) })
   })

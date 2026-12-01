@@ -166,14 +166,20 @@
               "resident",
               "owner",
               "operator",
-              "venue",
               "seat",
               "part_of",
               "pub",
               "shop",
               "parent_of",
               "partner",
-              "sibling"
+              "sibling",
+              "built_by",
+              "made_by",
+              "donated_by",
+              "dedicated_to",
+              "depicts",
+              "used_by",
+              "operated_by"
             ]
           },
           "role": {
@@ -313,6 +319,48 @@
           "name": {
             "type": "string",
             "minLength": 1
+          },
+          "period": {
+            "$ref": "#/$defs/period"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "former_places": {
+      "description": "Places the entry was at earlier, each with the period it was there. Where it is now stays in `places`; these are not relations.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "with"
+        ],
+        "properties": {
+          "with": {
+            "description": "Id of: place.",
+            "type": "string",
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
+          },
+          "period": {
+            "$ref": "#/$defs/period"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "former_owners": {
+      "description": "Who the thing belonged to earlier, each with the period. Who it belongs to now stays in `owners`; these are not relations.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "with"
+        ],
+        "properties": {
+          "with": {
+            "description": "Id of: person, organization.",
+            "type": "string",
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
           },
           "period": {
             "$ref": "#/$defs/period"
@@ -519,6 +567,12 @@
         "other_names": {
           "$ref": "#/$defs/names"
         },
+        "gender": {
+          "enum": [
+            "female",
+            "male"
+          ]
+        },
         "relations": {
           "$ref": "#/$defs/relations"
         },
@@ -561,6 +615,9 @@
             "type": "string",
             "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
           }
+        },
+        "former_places": {
+          "$ref": "#/$defs/former_places"
         },
         "relations": {
           "$ref": "#/$defs/relations"
@@ -697,6 +754,9 @@
             "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
           }
         },
+        "former_places": {
+          "$ref": "#/$defs/former_places"
+        },
         "organizers": {
           "description": "Ids of: person, organization.",
           "type": "array",
@@ -753,6 +813,9 @@
             "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
           }
         },
+        "former_places": {
+          "$ref": "#/$defs/former_places"
+        },
         "owners": {
           "description": "Ids of: person, organization.",
           "type": "array",
@@ -762,6 +825,9 @@
             "type": "string",
             "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
           }
+        },
+        "former_owners": {
+          "$ref": "#/$defs/former_owners"
         },
         "relations": {
           "$ref": "#/$defs/relations"

@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { groupIndex, holds, idOf, isDirty, isGroup, newContextFor, newContextBelow, namesOf, moveOf, shortName, siblingTarget, titleOf, typeOf, type DropTarget, type Entry, type NewContext, type PlaceMove, type ContentMove } from './logic.js'
+  import { groupIndex, holds, idOf, isDirty, isGroup, newContextFor, newContextBelow, namesOf, moveOf, shortName, siblingTarget, titleOf, typeOf, type DropTarget, type Entry, type NewContext, type PlaceMove, type ContentMove, type TopicMove, topicMove } from './logic.js'
 
-  let { entries, folders = {}, selected, filter = '', hint, repeating, canMove = false, onselect, oncreate, onmove }: { entries: Entry[]; folders?: Record<string, string>; selected?: string; filter?: string; hint?: (entry: Entry) => string; repeating?: (entry: Entry) => boolean; canMove?: boolean; onselect: (path: string) => void; oncreate?: (context: NewContext) => void; onmove?: (path: string, move: PlaceMove | ContentMove) => void } = $props()
+  let { entries, folders = {}, selected, filter = '', hint, repeating, canMove = false, onselect, oncreate, onmove, ondelete, topic, ontopic }: { entries: Entry[]; folders?: Record<string, string>; selected?: string; filter?: string; hint?: (entry: Entry) => string; repeating?: (entry: Entry) => boolean; canMove?: boolean; onselect: (path: string) => void; oncreate?: (context: NewContext) => void; onmove?: (path: string, move: PlaceMove | ContentMove | TopicMove) => void; ondelete?: (folder: string) => void; topic?: string; ontopic?: (folder: string) => void } = $props()
 
   /** A folder of the tree; for a place that holds others `entry` is that place (named after it, opens on its click). */
   interface Node { name: string; path: string; count: number; folders: Node[]; entries: Entry[]; entry?: Entry }
@@ -192,12 +192,19 @@
   let overBeside = $state<false | 'top' | 'bottom'>(false)
   let openTimer: ReturnType<typeof setTimeout> | undefined
   const dragged = $derived(dragging ? byPath.get(dragging) : undefined)
+  /** A topic folder of the contents (contents/natur) that is dragged: it has no entry. */
+  const isTopic = (node: Node) => !node.entry && node.path.startsWith('contents/')
+  const draggedTopic = $derived(dragging && !byPath.has(dragging) && dragging.startsWith('contents/') ? dragging : undefined)
+  const taken = (folder: string) => folder in folders || entries.some((e) => e.path.startsWith(`${folder}/`))
+  /** What dropping the thing that is dragged on a target does, if anything. */
+  const moveFor = (target: DropTarget): PlaceMove | ContentMove | TopicMove | undefined => (dragged ? moveOf(dragged, target, entries) : draggedTopic ? topicMove(draggedTopic, target, taken) : undefined)
 
   /** What a folder is as a target: its own place, or "Orte". */
   function targetOf(node: Node): DropTarget | undefined {
     if (node.entry) return holds(node.entry) ? { parent: node.entry } : undefined
     if (node.path === 'entities/places') return {}
-    if (/^contents\/[^/]+$/.test(node.path)) return { topic: node.name }
+    if (node.path === 'contents') return { topic: '' }
+    if (node.path.startsWith('contents/')) return { topic: node.path.slice('contents/'.length) }
     return undefined
   }
   const movableOf = (e?: Entry) => canMove && !!e && (typeOf(e) === 'place' || typeOf(e) === 'content')
@@ -215,11 +222,11 @@
   }
   const dragProps = (e: Entry | undefined) => (movableOf(e) ? { draggable: true } : {})
 
-  function start(event: DragEvent, e: Entry) {
+  function start(event: DragEvent, key: string) {
     if (!event.dataTransfer) return
     event.dataTransfer.effectAllowed = 'move'
-    event.dataTransfer.setData('text/plain', e.path)
-    dragging = e.path
+    event.dataTransfer.setData('text/plain', key)
+    dragging = key
   }
   function end() {
     dragging = undefined
@@ -229,7 +236,7 @@
   /** Over a row that can take the dragged place: it shows that, and a closed folder opens after a moment. */
   function hover(event: DragEvent, key: string, primary: DropTarget | undefined, own: Entry | undefined, node?: Node) {
     const { target, beside } = aim(event, primary, own)
-    if (!dragged || !target || !moveOf(dragged, target, entries)) {
+    if (!(dragged || draggedTopic) || !target || !moveFor(target)) {
       if (over === key) over = undefined
       return
     }
@@ -245,14 +252,17 @@
   function drop(event: DragEvent, primary: DropTarget | undefined, own: Entry | undefined) {
     event.preventDefault()
     const { target } = aim(event, primary, own)
-    const move = dragged && target ? moveOf(dragged, target, entries) : undefined
+    const move = target ? moveFor(target) : undefined
     const path = dragging
     end()
     if (move && path) onmove?.(path, move)
   }
 
   function pick(node: Node) {
-    if (!node.entry) return toggle(node.path)
+    if (!node.entry) {
+      if (isTopic(node)) ontopic?.(node.path)
+      return toggle(node.path)
+    }
     opened[node.path] = selected === node.entry.path ? !opened[node.path] : true
     onselect(node.entry.path)
   }
@@ -283,13 +293,14 @@
   {@const own = node.entry}
   {@const target = targetOf(node)}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="row" class:active={own && selected === own.path} class:drop={over === node.path && !overBeside} class:beside-top={over === node.path && overBeside === 'top'} class:beside-bottom={over === node.path && overBeside === 'bottom'} style:--indent="{depth * 14 + 4}px" class:dragging={own && dragging === own.path} {...dragProps(own)} ondragstart={(e) => own && start(e, own)} ondragend={end} ondragover={(e) => hover(e, node.path, target, own, node)} ondragleave={() => over === node.path && (over = undefined)} ondrop={(e) => drop(e, target, own)}>
+  <div class="row" class:active={(own && selected === own.path) || (topic !== undefined && topic === node.path)} class:drop={over === node.path && !overBeside} class:beside-top={over === node.path && overBeside === 'top'} class:beside-bottom={over === node.path && overBeside === 'bottom'} style:--indent="{depth * 14 + 4}px" class:dragging={own && dragging === own.path} {...(isTopic(node) && canMove ? { draggable: true } : dragProps(own))} ondragstart={(e) => (own ? start(e, own.path) : isTopic(node) && start(e, node.path))} ondragend={end} ondragover={(e) => hover(e, node.path, target, own, node)} ondragleave={() => over === node.path && (over = undefined)} ondrop={(e) => drop(e, target, own)}>
     <button class={own ? 'entry' : 'folder'} style:padding-left="{depth * 14 + 4}px" onclick={() => pick(node)} aria-expanded={isOpen(node.path)}>
       <span class="what"><span class="t">{shortName(labelOf(node), parentLabel)}</span></span>
       {#if own && isDirty(own)}<span class="dot" title="Nicht gespeichert">●</span>{/if}
     </button>
     <!-- The plus sits left of the number, so that the numbers stand in one column whether a row has a plus or not. -->
     {@render plus(newContextFor(node.path, node.entry), labelOf(node))}
+    {#if ondelete && canMove && isTopic(node) && node.count === 0 && node.folders.length === 0}<button class="plus del" title="Löschen: {labelOf(node)}" aria-label="Löschen: {labelOf(node)}" onclick={() => ondelete(node.path)}><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.6 8.5h6.8l.6-8.5" /></svg></button>{/if}
     <button class="num" tabindex="-1" aria-hidden="true" onclick={() => pick(node)}>{node.count}</button>
   </div>
   {#if isOpen(node.path)}
@@ -302,7 +313,7 @@
 {#snippet entry(e: Entry, depth: number, parentLabel?: string)}
   {@const target = holds(e) ? { parent: e } : undefined}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="row" class:active={selected === e.path} class:drop={over === e.path && !overBeside} class:beside-top={over === e.path && overBeside === 'top'} class:beside-bottom={over === e.path && overBeside === 'bottom'} style:--indent="{depth * 14 + 4}px" class:dragging={dragging === e.path} {...dragProps(e)} ondragstart={(ev) => start(ev, e)} ondragend={end} ondragover={(ev) => hover(ev, e.path, target, e)} ondragleave={() => over === e.path && (over = undefined)} ondrop={(ev) => drop(ev, target, e)}>
+  <div class="row" class:active={selected === e.path} class:drop={over === e.path && !overBeside} class:beside-top={over === e.path && overBeside === 'top'} class:beside-bottom={over === e.path && overBeside === 'bottom'} style:--indent="{depth * 14 + 4}px" class:dragging={dragging === e.path} {...dragProps(e)} ondragstart={(ev) => start(ev, e.path)} ondragend={end} ondragover={(ev) => hover(ev, e.path, target, e)} ondragleave={() => over === e.path && (over = undefined)} ondrop={(ev) => drop(ev, target, e)}>
     <button class="entry" style:padding-left="{depth * 14 + 4}px" onclick={() => onselect(e.path)}>
       <span class="what">
         <span class="line">
@@ -369,6 +380,7 @@
   /* The plus shows when the mouse is over the row (or the keyboard is on it). */
   .row > .plus { flex: none; width: 24px; height: 24px; padding: 0; justify-content: center; border-radius: 6px; color: var(--accent); opacity: 0; line-height: 1; font-size: 1.0667rem; }
   .row:hover > .plus, .row > .plus:focus-visible { opacity: 1; }
+  .row > .plus.del { color: var(--muted); }
   .what { display: flex; flex-direction: column; min-width: 0; flex: 1; }
   .line { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .clock { flex: none; color: var(--muted); position: relative; top: 0.5px; }

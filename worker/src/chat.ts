@@ -177,6 +177,8 @@ function describeField(name: string, field: FieldDef): string {
       ? `one of: ${Object.entries(field.options).map(([key, label]) => `${key} (${label})`).join(', ')}`
       : field.kind === 'ref'
         ? `${field.single ? 'one id' : 'a list of ids'} of ${(field.ref ?? []).join(' or ')}`
+        : field.kind === 'former'
+          ? 'a list of {with, period?}: earlier places or owners (ids) with the period (EDTF)'
         : field.kind === 'relations'
           ? 'a list of {role, with?, period?, sources?, note?}; add one with add_relation'
         : field.kind === 'tags'

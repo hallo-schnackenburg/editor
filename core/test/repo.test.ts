@@ -46,14 +46,14 @@ describe('validateRepo and topic folders', () => {
     expect(problems).toEqual([{ path: 'contents/kunst/.folder.yaml', issues: [{ path: '/title', message: 'missing field "title"' }, { path: '/name', message: 'unknown field "name"' }] }])
   })
 
-  it('allows a content in one topic folder only', () => {
+  it('wants a content in a topic folder, which may lie in another', () => {
     const content = files().find((f) => f.path.endsWith('osterfeuer-tradition.yaml'))!
     const [direct, deep] = [
       validateRepo([...files(), { path: 'contents/osterfeuer-direkt.yaml', text: content.text.replace('id: osterfeuer-tradition', 'id: osterfeuer-direkt') }]),
       validateRepo([...files(), { path: 'contents/a/b/osterfeuer-tief.yaml', text: content.text.replace('id: osterfeuer-tradition', 'id: osterfeuer-tief') }]),
     ]
     expect(direct[0].issues[0].message).toMatch(/not the path of an entry/)
-    expect(deep[0].issues[0].message).toMatch(/not the path of an entry/)
+    expect(deep).toEqual([])
   })
 })
 

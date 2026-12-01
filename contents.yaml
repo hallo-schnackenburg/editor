@@ -62,6 +62,10 @@ types:
       other_names:
         label: Weitere Namen
         schema: { $ref: '#/$defs/names' }
+      gender:
+        label: Geschlecht
+        options: { female: weiblich, male: männlich }
+        schema: { enum: [female, male] }
       relations:
         label: Relationen
         schema: { $ref: '#/$defs/relations' }
@@ -92,6 +96,9 @@ types:
       places:
         label: Orte
         ref: [place]
+      former_places:
+        label: Frühere Orte
+        schema: { $ref: '#/$defs/former_places' }
       relations:
         label: Relationen
         schema: { $ref: '#/$defs/relations' }
@@ -200,6 +207,9 @@ types:
       places:
         label: Orte
         ref: [place]
+      former_places:
+        label: Frühere Orte
+        schema: { $ref: '#/$defs/former_places' }
       organizers:
         label: Veranstalter
         ref: [person, organization]
@@ -238,9 +248,15 @@ types:
       places:
         label: Orte
         ref: [place]
+      former_places:
+        label: Frühere Orte
+        schema: { $ref: '#/$defs/former_places' }
       owners:
-        label: Gehört zu
+        label: Gehört
         ref: [person, organization]
+      former_owners:
+        label: Frühere Eigentümer
+        schema: { $ref: '#/$defs/former_owners' }
       relations:
         label: Relationen
         schema: { $ref: '#/$defs/relations' }
@@ -436,28 +452,34 @@ types:
 # it (`note`: the old name of a place). The key is what is stored (`kind: mayor`), the label what people read. A relation that
 # fits no kind is written with `role` (free text) instead: the way out, so that nobody is stuck.
 relation_kinds:
-  mayor: { label: Bürgermeister, on: [person], with: { label: Ort, ref: [place], kinds: [locality] }, period: true }
-  deputy_mayor: { label: Stellvertretender Bürgermeister, on: [person], with: { label: Ort, ref: [place], kinds: [locality] }, period: true }
+  mayor: { label: "Bürgermeister:in", forms: { female: "Bürgermeisterin", male: "Bürgermeister" }, on: [person], with: { label: Ort, ref: [place], kinds: [locality] }, period: true }
+  deputy_mayor: { label: "Stellvertretende:r Bürgermeister:in", forms: { female: "Stellvertretende Bürgermeisterin", male: "Stellvertretender Bürgermeister" }, on: [person], with: { label: Ort, ref: [place], kinds: [locality] }, period: true }
   member: { label: Mitglied, on: [person], with: { label: Organisation, ref: [organization] }, period: true }
-  chair: { label: Vorsitzender, on: [person], with: { label: Organisation, ref: [organization] }, period: true }
+  chair: { label: "Vorsitzende:r", forms: { female: "Vorsitzende", male: "Vorsitzender" }, on: [person], with: { label: Organisation, ref: [organization] }, period: true }
   board_member: { label: Vorstandsmitglied, on: [person], with: { label: Organisation, ref: [organization] }, period: true }
-  fire_chief: { label: Wehrführer, on: [person], with: { label: Organisation, ref: [organization] }, period: true }
-  pastor: { label: Pfarrer, on: [person], with: { label: Gemeinde, ref: [organization] }, period: true }
-  teacher: { label: Lehrer, on: [person], with: { label: Schule, ref: [organization] }, period: true }
-  employee: { label: Mitarbeiter, on: [person], with: { label: Arbeitgeber, ref: [organization] }, period: true }
-  founder: { label: Gründer, on: [person], with: { label: Organisation, ref: [organization] }, period: true }
-  participant: { label: Teilnehmer, on: [person, organization], with: { label: Ereignis, ref: [event] }, period: true }
-  resident: { label: Bewohner, on: [person], with: { label: Ort, ref: [place] }, period: true }
-  owner: { label: Eigentümer, on: [person, organization], with: { label: Ort oder Ding, ref: [place, thing] }, period: true }
-  operator: { label: Betreiber, on: [person, organization], with: { label: Betrieb, ref: [organization, place, thing] }, period: true }
-  venue: { label: Standort, on: [event, organization, thing], with: { label: Ort, ref: [place] }, period: true }
+  fire_chief: { label: "Ortsbrandmeister:in", forms: { female: "Ortsbrandmeisterin", male: "Ortsbrandmeister" }, on: [person], with: { label: Organisation, ref: [organization] }, period: true }
+  pastor: { label: "Pfarrer:in", forms: { female: "Pfarrerin", male: "Pfarrer" }, on: [person], with: { label: Gemeinde, ref: [organization] }, period: true }
+  teacher: { label: "Lehrer:in", forms: { female: "Lehrerin", male: "Lehrer" }, on: [person], with: { label: Schule, ref: [organization] }, period: true }
+  employee: { label: "Mitarbeiter:in", forms: { female: "Mitarbeiterin", male: "Mitarbeiter" }, on: [person], with: { label: Arbeitgeber, ref: [organization] }, period: true }
+  founder: { label: "Gründer:in", forms: { female: "Gründerin", male: "Gründer" }, on: [person], with: { label: Organisation, ref: [organization] }, period: true }
+  participant: { label: "Teilnehmer:in", forms: { female: "Teilnehmerin", male: "Teilnehmer" }, on: [person, organization], with: { label: Ereignis, ref: [event] }, period: true }
+  resident: { label: "Bewohner:in", forms: { female: "Bewohnerin", male: "Bewohner" }, on: [person], with: { label: Ort, ref: [place] }, period: true }
+  owner: { label: "Eigentümer:in", forms: { female: "Eigentümerin", male: "Eigentümer" }, on: [person, organization], with: { label: Ort, ref: [place] }, period: true }
+  operator: { label: "Betreiber:in", forms: { female: "Betreiberin", male: "Betreiber" }, on: [person, organization], with: { label: Betrieb, ref: [organization, place, thing] }, period: true }
   seat: { label: Sitz, on: [organization], with: { label: Ort, ref: [place] }, period: true }
   part_of: { label: Ortsteil von, on: [place], with: { label: Ort, ref: [place], kinds: [locality] }, period: true }
   pub: { label: Kneipe, on: [place, organization], period: true }
   shop: { label: Geschäft, on: [place, organization], period: true }
-  parent_of: { label: Elternteil von, on: [person], with: { label: Person, ref: [person] } }
-  partner: { label: Ehepartner, on: [person], with: { label: Person, ref: [person] }, period: true }
+  parent_of: { label: "Elternteil von", forms: { female: "Mutter von", male: "Vater von" }, on: [person], with: { label: Person, ref: [person] } }
+  partner: { label: "Ehepartner:in", forms: { female: "Ehefrau", male: "Ehemann" }, on: [person], with: { label: Person, ref: [person] }, period: true }
   sibling: { label: Geschwister, on: [person], with: { label: Person, ref: [person] } }
+  built_by: { label: Gebaut von, on: [thing, place], with: { label: Bauherr:in/Baumeister:in, ref: [person, organization] }, period: true }
+  made_by: { label: Hergestellt von, on: [thing], with: { label: Hersteller, ref: [person, organization] }, period: true }
+  donated_by: { label: Gestiftet von, on: [thing, place], with: { label: Stifter, ref: [person, organization] }, period: true }
+  dedicated_to: { label: Gewidmet, on: [thing, place], with: { label: Gewidmet, ref: [person, organization, event] }, period: true }
+  depicts: { label: Zeigt, on: [thing], with: { label: Gezeigtes, ref: [person, organization, place, event, thing] }, period: true }
+  used_by: { label: Verwendet von, on: [thing], with: { label: Verwender, ref: [person, organization] }, period: true }
+  operated_by: { label: Betrieben von, on: [thing, place], with: { label: Betreiber, ref: [person, organization] }, period: true }
 
 text_roles:
   body:
@@ -546,6 +568,26 @@ defs:
       properties:
         name: { type: string, minLength: 1 }
         period: { $ref: '#/$defs/period' }
+      additionalProperties: false
+  former_places:
+    description: "Places the entry was at earlier, each with the period it was there. Where it is now stays in `places`; these are not relations."
+    type: array
+    items:
+      type: object
+      required: [with]
+      properties:
+        with: { label: Ort, ref: [place], single: true }
+        period: { label: Zeitraum, $ref: '#/$defs/period' }
+      additionalProperties: false
+  former_owners:
+    description: "Who the thing belonged to earlier, each with the period. Who it belongs to now stays in `owners`; these are not relations."
+    type: array
+    items:
+      type: object
+      required: [with]
+      properties:
+        with: { label: Eigentümer, ref: [person, organization], single: true }
+        period: { label: Zeitraum, $ref: '#/$defs/period' }
       additionalProperties: false
   links:
     type: array

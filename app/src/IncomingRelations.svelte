@@ -62,7 +62,7 @@
     {#each incoming as { from, relation }, i (from.path + i)}
       <li>
         <button type="button" class="link" onclick={() => ws.select(from.path)}>{titleOf(from)}</button>
-        <span>{relationLabel(relation)} {titleOf(entry)}</span>
+        <span>{relationLabel(relation, from.data)} {titleOf(entry)}</span>
         {#if relation.period}<span class="when">{periodText(relation.period)}</span>{/if}
       </li>
     {/each}

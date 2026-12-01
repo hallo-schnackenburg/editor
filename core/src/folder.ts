@@ -1,4 +1,4 @@
-// The description of a topic folder of the contents: contents/<topic>/.folder.yaml. For now only the name shown on screen;
+// The description of a topic folder of the contents: contents/<topic>/.folder.yaml (a topic may lie in another: contents/<topic>/<subtopic>/.folder.yaml). For now only the name shown on screen;
 // without the file the folder's own name is shown. The file also makes the folder exist while nothing is filed in it.
 
 import { parse } from 'yaml'

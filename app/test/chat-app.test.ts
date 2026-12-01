@@ -351,7 +351,7 @@ describe('relations', () => {
 
   it('refuses what the kind does not allow, a counterpart that does not exist, a period that is none, a relation twice and one with itself', async () => {
     const answers: ToolCall[][] = [
-      add({ kind: 'venue', with: 'elbdeich-festplatz' }),
+      add({ kind: 'seat', with: 'elbdeich-festplatz' }),
       add({ with: undefined }),
       add({ kind: 'resident', with: 'feuerwehr-schnackenburg' }),
       add({ with: 'gibts-nicht' }),
@@ -365,9 +365,9 @@ describe('relations', () => {
     await ws.select(ERIKA)
     for (const message of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']) await ws.send(message)
     expect(notes(ws).filter((t) => t !== 'Erledigt.')).toEqual([
-      '„Standort“ gibt es bei Person nicht (nur bei Ereignis, Organisation, Ding).',
+      '„Sitz“ gibt es bei Person nicht (nur bei Organisation).',
       '„Mitglied“ braucht ein Gegenüber (Organisation).',
-      '„Bewohner“ braucht als Gegenüber: Ort.',
+      '„Bewohner:in“ braucht als Gegenüber: Ort.',
       'Relationen: Den Eintrag „gibts-nicht“ gibt es nicht.',
       'Relationen: „seit gestern“ ist kein Zeitraum.',
       'Die Relation „Mitglied“ gibt es schon.',

@@ -5,6 +5,8 @@ import { MODEL } from './model.generated.js'
 
 export interface KindSpec {
   label: string
+  /** The label for a person of a gender (`gender` of the entry the relation stands at); the label itself is the neutral one. */
+  forms?: { female?: string; male?: string }
   on: readonly string[]
   with?: { label: string; ref: readonly string[]; kinds?: readonly string[] }
   period?: true
@@ -27,7 +29,11 @@ export const KINDS = MODEL.relationKinds as unknown as Record<string, KindSpec>
 export const kindSpec = (relation: { kind?: string }): KindSpec | undefined => (relation.kind !== undefined ? KINDS[relation.kind] : undefined)
 
 /** What people read: the label of the kind, or the free text. */
-export const relationLabel = (relation: { kind?: string; role?: string }): string => kindSpec(relation)?.label ?? relation.role ?? relation.kind ?? ''
+export const relationLabel = (relation: { kind?: string; role?: string }, holder?: { gender?: unknown }): string => {
+  const spec = kindSpec(relation)
+  const form = holder?.gender === 'female' || holder?.gender === 'male' ? spec?.forms?.[holder.gender] : undefined
+  return form ?? spec?.label ?? relation.role ?? relation.kind ?? ''
+}
 
 /** The kinds that can stand at an entry of this type, in the order of the catalog. */
 export const kindsFor = (type: string): [string, KindSpec][] => Object.entries(KINDS).filter(([, spec]) => spec.on.includes(type))

@@ -13,14 +13,17 @@ const problems = (data: ReturnType<typeof person>) => checkConsistency(data).map
 
 describe('the kinds of relations', () => {
   it('say where they stand and what they take', () => {
-    expect(KINDS.mayor).toMatchObject({ label: 'Bürgermeister', on: ['person'], with: { label: 'Ort', ref: ['place'] }, period: true })
+    expect(KINDS.mayor).toMatchObject({ label: 'Bürgermeister:in', on: ['person'], with: { label: 'Ort', ref: ['place'] }, period: true })
     expect(KINDS.pub.with).toBeUndefined()
-    expect(kindsFor('event').map(([key]) => key)).toEqual(expect.arrayContaining(['venue']))
+    expect(kindsFor('organization').map(([key]) => key)).toEqual(expect.arrayContaining(['seat']))
     expect(kindsFor('event').map(([key]) => key)).not.toContain('mayor')
   })
 
   it('are read as words: the label of the kind, or the free text', () => {
-    expect(relationLabel({ kind: 'mayor' })).toBe('Bürgermeister')
+    expect(relationLabel({ kind: 'mayor' })).toBe('Bürgermeister:in')
+    expect(relationLabel({ kind: 'mayor' }, { gender: 'female' })).toBe('Bürgermeisterin')
+    expect(relationLabel({ kind: 'mayor' }, { gender: 'male' })).toBe('Bürgermeister')
+    expect(relationLabel({ kind: 'member' }, { gender: 'female' })).toBe('Mitglied')
     expect(relationLabel({ role: 'Küster' })).toBe('Küster')
   })
 })
@@ -48,8 +51,8 @@ describe('relations', () => {
   })
 
   it('need what the kind needs: where it stands, the counterpart, the text', () => {
-    expect(problems(person([{ kind: 'venue', with: 'schnackenburg' }]))).toEqual(['/relations/0/kind: Standort does not stand at a Person'])
-    expect(problems(person([{ kind: 'mayor' }]))).toEqual(['/relations/0/with: Bürgermeister needs a counterpart (Ort)'])
+    expect(problems(person([{ kind: 'seat', with: 'schnackenburg' }]))).toEqual(['/relations/0/kind: Sitz does not stand at a Person'])
+    expect(problems(person([{ kind: 'mayor' }]))).toEqual(['/relations/0/with: Bürgermeister:in needs a counterpart (Ort)'])
     expect(relationProblems('place', { kind: 'pub', with: 'x' })).toEqual([{ part: 'with', message: 'Kneipe takes no counterpart' }])
   })
 

@@ -39,7 +39,7 @@ export function validateRepo(files: RepoFile[]): RepoProblem[] {
       continue
     }
     if (!ENTRY_PATH.test(file.path)) {
-      add(file.path, { path: '/', message: 'not the path of an entry: lower-case segments, ending in .yaml; a content lies in exactly one topic folder (contents/<topic>/<id>.yaml)' })
+      add(file.path, { path: '/', message: 'not the path of an entry: lower-case segments, ending in .yaml; a content lies in a topic folder (contents/<topic>/…/<id>.yaml)' })
       continue
     }
     const issues = validateEntryYaml(file.text)

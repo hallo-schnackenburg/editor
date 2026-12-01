@@ -3,7 +3,7 @@
 
   // A text field that searches its options and shows them in a dropdown (instead of a select box). `value` is the chosen one (a field with
   // one choice); without it the field is for adding: the choice is handed on and the field is empty again.
-  let { options, value, placeholder = '', label, empty, onpick }: { options: Option[]; value?: string; placeholder?: string; label: string; empty?: string; onpick: (value: string) => void } = $props()
+  let { options, value, placeholder = '', label, empty, onpick, creates }: { options: Option[]; value?: string; placeholder?: string; label: string; empty?: string; onpick: (value: string) => void; creates?: (query: string) => { label: string; run: () => void }[] } = $props()
 
   let query = $state('')
   let open = $state(false)
@@ -14,6 +14,17 @@
   const rows = $derived(listed(options, query))
   const count = $derived(rows.filter((r) => 'option' in r).length)
   const flat = $derived(rows.flatMap((r) => ('option' in r ? [r.option] : [])))
+  // What can be made of the query when it is not there yet: listed after the options and counted with them for the keyboard.
+  const made = $derived(creates?.(query) ?? [])
+  const total = $derived(flat.length + made.length)
+
+  function make(item: { run: () => void } | undefined) {
+    if (!item) return
+    item.run()
+    query = ''
+    open = false
+    input?.blur()
+  }
 
   function show() {
     open = true
@@ -32,12 +43,13 @@
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
       if (!open) return show()
-      active = count === 0 ? 0 : (active + (event.key === 'ArrowDown' ? 1 : -1) + count) % count
+      active = total === 0 ? 0 : (active + (event.key === 'ArrowDown' ? 1 : -1) + total) % total
       document.getElementById(`${id}-${active}`)?.scrollIntoView({ block: 'nearest' })
     } else if (event.key === 'Enter') {
       if (open) {
         event.preventDefault()
-        pick(flat[active])
+        if (active < flat.length) pick(flat[active])
+        else make(made[active - flat.length])
       }
     } else if (event.key === 'Escape') {
       if (open) event.stopPropagation()
@@ -85,7 +97,10 @@
           <li id={`${id}-${row.index}`} role="option" aria-selected={row.index === active} class:active={row.index === active} class:current={row.option.value === value} onmousedown={(event) => { event.preventDefault(); pick(row.option) }} onmousemove={() => (active = row.index)}>{row.option.label}</li>
         {/if}
       {:else}
-        <li class="none">Nichts gefunden</li>
+        {#if made.length === 0}<li class="none">Nichts gefunden</li>{/if}
+      {/each}
+      {#each made as item, n}
+        <li id={`${id}-${flat.length + n}`} role="option" aria-selected={flat.length + n === active} class="create" class:active={flat.length + n === active} onmousedown={(event) => { event.preventDefault(); make(item) }} onmousemove={() => (active = flat.length + n)}>{item.label}</li>
       {/each}
     </ul>
   {/if}
@@ -101,4 +116,5 @@
   li.heading { cursor: default; color: var(--muted); font-size: 0.8rem; padding-top: 8px; }
   li.none, li.plain { color: var(--muted); }
   li.none { cursor: default; }
+  li.create { color: var(--accent); }
 </style>

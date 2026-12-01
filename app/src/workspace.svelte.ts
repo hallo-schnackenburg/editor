@@ -837,6 +837,14 @@ export class Workspace implements Host {
     this.select(entry.path)
   }
 
+  /** Makes a new entry without opening it (a reference field created it on the fly); only its name is set, the rest stays empty. Returns its id. */
+  make(type: EntryType, label: string): string {
+    if (!this.editable) throw new Error(this.readonlyReason)
+    const entry = newEntry(type, label, undefined, undefined, { taken: (path) => this.entries.some((e) => e.path === path) })
+    this.entries = [...this.entries, entry]
+    return idOf(entry)
+  }
+
   // --- writing ---
 
   /** The name of the draft: what the person made of it, or the one of the day, numbered if the name is used. */
@@ -915,6 +923,27 @@ export class Workspace implements Host {
     this.folders = { ...this.folders, [folder]: name }
     void this.#enqueue(job)
     return folder
+  }
+
+  /** Gives a topic another name on screen (its .folder.yaml; the folder stays). Throws what is wrong in words. */
+  async renameTopic(folder: string, title: string): Promise<void> {
+    if (!this.editable) throw new Error(this.readonlyReason)
+    const name = title.replace(/\s+/g, ' ').trim()
+    if (!name) throw new Error('Der Name darf nicht leer sein.')
+    const before = this.folders
+    if (before[folder] === name) return
+    const ref = this.#submissionRef()
+    const made = this.branch === undefined
+    this.error = undefined
+    this.branch = ref.branch
+    this.folders = { ...before, [folder]: name }
+    void this.#enqueue({ writes: [{ path: `${folder}/.folder.yaml`, text: `title: ${JSON.stringify(name)}\n` }], removals: [], ref, made, message: `Rename topic ${folder}`, undo: () => (this.folders = before) })
+  }
+
+  /** Deletes an empty topic (contents/natur): its .folder.yaml is removed. */
+  removeTopic(folder: string): Promise<void> {
+    if (!this.editable) return Promise.resolve()
+    return this.#discardTopic(`${folder}/.folder.yaml`)
   }
 
   /** Takes a topic back: its .folder.yaml is removed from the active submission (only while nothing is filed in it). */
@@ -1177,6 +1206,7 @@ export class Workspace implements Host {
    */
   async movePlace(path: string, move: PlaceMove, confirm?: (moving: number) => boolean): Promise<string | undefined> {
     if (!this.editable) return this.readonlyReason
+    await this.#queue
     if (this.unsavedWork.some((e) => e.path !== path)) return 'Erst die offenen Änderungen fertigstellen, dann lässt sich der Ort verschieben.'
     await this.select(path)
     const entry = this.entries.find((e) => e.path === path)
@@ -1209,6 +1239,7 @@ export class Workspace implements Host {
    */
   async moveContent(path: string, topic: string): Promise<string | undefined> {
     if (!this.editable) return this.readonlyReason
+    await this.#queue
     if (this.unsavedWork.some((e) => e.path !== path)) return 'Erst die offenen Änderungen fertigstellen, dann lässt sich der Inhalt verschieben.'
     await this.select(path)
     const entry = this.entries.find((e) => e.path === path)
@@ -1224,6 +1255,56 @@ export class Workspace implements Host {
     if (group) this.#undoRename(group, this.#saved)
     this.error = undefined
     return message
+  }
+
+  /**
+   * Moves a topic folder into another (dragged there in the tree; `into` is the topic it goes into, empty for the top): the folder with
+   * everything in it changes its place, the ids stay and so do the references. Done and saved at once. Returns what went wrong, in words.
+   */
+  async moveTopic(from: string, into: string): Promise<string | undefined> {
+    if (!this.editable) return this.readonlyReason
+    await this.#queue // a save that is still on its way counts as done in a moment
+    if (this.unsavedWork.length > 0) return 'Erst die offenen Änderungen fertigstellen, dann lässt sich das Thema verschieben.'
+    const to = ['contents', into, from.slice(from.lastIndexOf('/') + 1)].filter(Boolean).join('/')
+    const inside = (path: string) => path.startsWith(`${from}/`)
+    if (this.folders[to] !== undefined || this.entries.some((e) => e.path.startsWith(`${to}/`))) return 'Ein Thema mit diesem Namen gibt es dort schon.'
+    await this.ensure(this.entries.filter((e) => inside(e.path)).map((e) => e.path))
+    const moving = this.entries.filter((e) => inside(e.path))
+    const at = (path: string) => to + path.slice(from.length)
+
+    // The entries are moved and saved first: only when that worked, the folder files follow (else a failure would leave them half done).
+    if (moving.length > 0) {
+      this.#applyRename({ moves: moving.map((e) => ({ before: e, after: makeEntry(at(e.path), e.text, undefined, '') })), rewrites: [], unread: [] })
+      if (this.selectedPath && inside(this.selectedPath)) this.selectedPath = at(this.selectedPath)
+      this.refused = []
+      if (!(await this.sync())) {
+        const message = this.error ?? 'Das Thema konnte nicht verschoben werden.'
+        const group = this.renames.find((g) => g.moves.some((m) => m.to === at(moving[0].path)))
+        if (group) this.#undoRename(group, this.#saved)
+        if (this.selectedPath && this.selectedPath.startsWith(`${to}/`)) this.selectedPath = from + this.selectedPath.slice(to.length)
+        this.error = undefined
+        return message
+      }
+    }
+
+    const before = this.folders
+    const named = Object.entries(before).filter(([folder]) => folder === from || inside(folder))
+    if (named.length === 0) return undefined
+    const after: Record<string, string> = Object.fromEntries(Object.entries(before).filter(([folder]) => folder !== from && !inside(folder)))
+    for (const [folder, title] of named) after[at(folder)] = title
+    this.folders = after
+    const ref = this.#submissionRef()
+    const made = this.branch === undefined
+    this.branch = ref.branch
+    void this.#enqueue({
+      writes: named.map(([folder, title]) => ({ path: `${at(folder)}/.folder.yaml`, text: `title: ${JSON.stringify(title)}\n` })),
+      removals: named.map(([folder]) => `${folder}/.folder.yaml`),
+      ref,
+      made,
+      message: `Move topic ${from} to ${to}`,
+      undo: () => (this.folders = before),
+    })
+    return undefined
   }
 
   /** Moves the entries and rewrites the references, and keeps track of it: one renaming per entry, however often it is renamed. */

@@ -1,13 +1,13 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
-  import { KINDS, kindSpec, kindsFor,  } from '@editor/core'
+  import { KINDS, kindSpec, kindsFor, relationLabel } from '@editor/core'
   import { cleanRelation, completeRelations, idOf, typeOf, type Entry, type Relation } from './logic.js'
   import Combobox from './Combobox.svelte'
   import type { Option } from './combo.js'
   import RefField from './RefField.svelte'
   import PeriodInput from './PeriodInput.svelte'
 
-  let { value, entries, self, type, anyTarget, sourceTargets, onchange }: { value: Relation[]; entries: Entry[]; self: string; type: string; anyTarget: readonly string[]; sourceTargets: readonly string[]; onchange: (relations: Relation[]) => void } = $props()
+  let { value, entries, self, type, gender, anyTarget, sourceTargets, onchange }: { gender?: unknown; value: Relation[]; entries: Entry[]; self: string; type: string; anyTarget: readonly string[]; sourceTargets: readonly string[]; onchange: (relations: Relation[]) => void } = $props()
 
   // A relation is read as a sentence: its kind brings the fields it needs ("Bürgermeister" "Ort" "Zeitraum"). What fits no kind is
   // written with a free role. The sources and the note are behind "…".
@@ -72,7 +72,7 @@
     <div class="row">
       <div class="line">
         {#if row.kind && spec}
-          <button type="button" class="kind" title="Andere Art wählen" onclick={() => clear(row)}>{spec.label}</button>
+          <button type="button" class="kind" title="Andere Art wählen" onclick={() => clear(row)}>{relationLabel({ kind: row.kind }, { gender })}</button>
           {#if spec.with}
             <div class="slot"><RefField value={row.with ? [row.with] : []} targets={spec.with.ref} kinds={spec.with.kinds} placeholder={spec.with.label} max={1} {entries} exclude={[self]} onchange={(ids) => { row.with = ids[0]; emit(); if (ids[0]) void advance(i) }} /></div>
           {/if}

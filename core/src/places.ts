@@ -1,6 +1,6 @@
 // The places form a tree: a locality (Ort: a town, village or quarter) may lie in another locality and contains streets and squares,
-// those contain buildings; a building may also lie directly in a locality (villages without street names). Other places (a bathing
-// spot, a lookout) lie in a locality or have no parent. `parent` is one id; it is a relation, not the folder the file lies in.
+// a square may also lie in a street or another square, those contain buildings; a building may also lie directly in a locality (villages without street names). Other places (a bathing
+// spot, a lookout) lie in a locality, a street or a square, or have no parent. `parent` is one id; it is a relation, not the folder the file lies in.
 // Only places that have a `kind` are checked, so that places made before the kinds existed stay valid.
 
 import { parseAddress, streetKey } from './address.js'
@@ -10,9 +10,9 @@ import type { Issue } from './types.js'
 const PARENT_KINDS: Record<string, readonly string[]> = {
   locality: ['locality'],
   street: ['locality'],
-  square: ['locality'],
+  square: ['locality', 'street', 'square'],
   building: ['street', 'square', 'locality'],
-  other: ['locality'],
+  other: ['locality', 'street', 'square'],
 }
 /** Kinds that must have a parent (others may have none). */
 const NEEDS_PARENT = new Set(['street', 'square', 'building'])
