@@ -8,12 +8,11 @@ const org = (extra = '') => makeEntry('entities/organizations/feuerwehr.yaml', `
 
 /** The little of a workspace the helper needs: the open entry, all entries, and the text of the open entry replaced. */
 function stand(entry: Entry, answers: (request: AssistRequest) => AssistAnswer) {
-  const state = { entries: [entry, place], editable: true, requests: [] as AssistRequest[], folders: [] as string[] }
+  const state = { entries: [entry, place], editable: true, requests: [] as AssistRequest[] }
   const ws = {
     get entries() { return state.entries },
     get selected() { return state.entries[0] },
     get editable() { return state.editable },
-    setFolder: (folder: string) => { state.folders.push(folder) },
     edit: (text: string) => { state.entries = [withText(state.entries[0], text), place] },
   }
   const agent: Agent = { respond: async () => [], assist: async (request) => { state.requests.push(request); return answers(request) } }
@@ -96,13 +95,12 @@ describe('the helper', () => {
   })
 })
 
-describe('the helper and the folder', () => {
-  it('moves a place it put somewhere into the folder of its parent', async () => {
+describe('the helper and the parent', () => {
+  it('sets the parent of a place', async () => {
     const entry = makeEntry('entities/places/fischerhaus.yaml', 'id: fischerhaus\ntype: place\nname: Fischerhaus\nkind: building\n', 'sha')
     const { state, ws, assistant } = stand(entry, (r) => (r.stage === 'fields' ? { fields: { parent: 'schnackenburg' } } : { fields: {} }))
     assistant.nudge(ws.selected.path)
     await settle()
     expect(ws.selected.data?.parent).toBe('schnackenburg')
-    expect(state.folders).toEqual(['schnackenburg'])
   })
 })

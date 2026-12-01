@@ -37,6 +37,6 @@
 <style>
   .role { margin-bottom: 14px; }
   .head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 3px; }
-  .count { font-size: 12px; }
+  .count { font-size: 0.8rem; }
   .count.over { color: var(--bad); font-weight: 600; }
 </style>

@@ -326,3 +326,53 @@ describe('the stand-in', () => {
     expect(ws.chat.at(-1)?.role).toBe('status') // nothing to save
   })
 })
+
+describe('relations', () => {
+  const add = (input: Partial<Extract<ToolCall, { tool: 'add_relation' }>>): ToolCall[] => [{ tool: 'add_relation', kind: 'member', ...input }]
+
+  it('adds one to the open entry, to the ones it has, and says so in the log', async () => {
+    const ws = await started(new Rounds(() => add({ with: 'feuerwehr-schnackenburg', period: '2005/2012' })))
+    await ws.select(ERIKA)
+    await ws.send('Erika war 2005 bis 2012 Mitglied bei der Feuerwehr')
+    expect(ws.selected!.data?.relations).toEqual([{ kind: 'member', with: 'feuerwehr-schnackenburg', period: '2005/2012' }])
+    expect(notes(ws).at(-1)).toBe('Erledigt.')
+    expect(ws.log.at(-1)!.text).toBe('Relation „Mitglied“ (Freiwillige Feuerwehr Schnackenburg, 2005–2012) bei „Erika Mustermann“ hinzugefügt.')
+    expect(ws.dirty.map((e) => e.path)).toEqual([ERIKA])
+  })
+
+  it('adds one with a free role, and a second one beside the first', async () => {
+    let round = 0
+    const ws = await started(new Rounds(() => (round++ === 0 ? add({ entry: 'erika-mustermann', kind: undefined, role: 'Küster', with: 'feuerwehr-schnackenburg', period: '/1989' }) : add({ entry: 'erika-mustermann', kind: 'resident', with: 'elbdeich-festplatz', period: '1990/' }))))
+    await ws.send('Erst Küster')
+    await ws.send('Dann Bewohner')
+    const entry = ws.entries.find((e) => e.path === ERIKA)!
+    expect(entry.data?.relations).toEqual([{ role: 'Küster', with: 'feuerwehr-schnackenburg', period: '/1989' }, { kind: 'resident', with: 'elbdeich-festplatz', period: '1990/' }])
+  })
+
+  it('refuses what the kind does not allow, a counterpart that does not exist, a period that is none, a relation twice and one with itself', async () => {
+    const answers: ToolCall[][] = [
+      add({ kind: 'venue', with: 'elbdeich-festplatz' }),
+      add({ with: undefined }),
+      add({ kind: 'resident', with: 'feuerwehr-schnackenburg' }),
+      add({ with: 'gibts-nicht' }),
+      add({ with: 'feuerwehr-schnackenburg', period: 'seit gestern' }),
+      add({ with: 'feuerwehr-schnackenburg', period: '2005/' }),
+      add({ with: 'feuerwehr-schnackenburg', period: '2005/' }),
+      add({ kind: 'partner', with: 'erika-mustermann' }),
+    ]
+    let round = 0
+    const ws = await started(new Rounds(() => answers[round++]))
+    await ws.select(ERIKA)
+    for (const message of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']) await ws.send(message)
+    expect(notes(ws).filter((t) => t !== 'Erledigt.')).toEqual([
+      '„Standort“ gibt es bei Person nicht (nur bei Ereignis, Organisation, Ding).',
+      '„Mitglied“ braucht ein Gegenüber (Organisation).',
+      '„Bewohner“ braucht als Gegenüber: Ort.',
+      'Relationen: Den Eintrag „gibts-nicht“ gibt es nicht.',
+      'Relationen: „seit gestern“ ist kein Zeitraum.',
+      'Die Relation „Mitglied“ gibt es schon.',
+      'Ein Eintrag kann keine Relation mit sich selbst haben.',
+    ])
+    expect(ws.selected!.data?.relations).toEqual([{ kind: 'member', with: 'feuerwehr-schnackenburg', period: '2005/' }])
+  })
+})

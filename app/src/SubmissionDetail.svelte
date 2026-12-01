@@ -156,23 +156,23 @@
   @keyframes spin { to { transform: rotate(360deg); } }
   header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
   h1 { margin: 0 0 2px; font-size: 1.35rem; }
-  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 18px 0 4px; }
+  h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 18px 0 4px; }
   .actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
   .actions button.on { background: var(--accent-wash); color: var(--accent); }
-  .checks { margin: 12px 0 0; font-size: 14px; }
+  .checks { margin: 12px 0 0; font-size: 0.9333rem; }
   .checks.success { color: var(--ok); }
   .checks.failure { color: var(--bad); }
   .checks.pending, .checks.none { color: var(--muted); }
   .item.marked { background: var(--accent-wash); box-shadow: 0 0 0 6px var(--accent-wash); border-radius: 4px; }
   .item { scroll-margin-top: 16px; margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); min-width: 0; }
   .head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; margin-bottom: 8px; }
-  .path { font-size: 12px; }
-  .head .open { margin-left: auto; padding: 2px 10px; font-size: 12px; }
-  .kind { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+  .path { font-size: 0.8rem; }
+  .head .open { margin-left: auto; padding: 2px 10px; font-size: 0.8rem; }
+  .kind { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
   .kind.added { color: var(--ok); }
   .kind.removed { color: var(--bad); }
   .field { margin-bottom: 12px; }
-  .label { font-weight: 600; font-size: 13px; margin-bottom: 2px; }
+  .label { font-weight: 600; font-size: 0.8667rem; margin-bottom: 2px; }
   .row { white-space: pre-wrap; padding: 2px 8px; border-radius: 4px; }
   .row.del { background: var(--bad-wash); text-decoration: line-through; color: var(--bad); }
   .row.add { background: #e9f5ec; margin-top: 2px; }

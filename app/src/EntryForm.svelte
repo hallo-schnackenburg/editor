@@ -5,9 +5,11 @@
   import type { Workspace } from './workspace.svelte.js'
   import RefField from './RefField.svelte'
   import LinksField from './LinksField.svelte'
+  import NamesField from './NamesField.svelte'
   import TagsField from './TagsField.svelte'
   import LocationField from './LocationField.svelte'
   import DatesField from './DatesField.svelte'
+  import RelationsField from './RelationsField.svelte'
   import RuleField from './RuleField.svelte'
   import FilesField from './FilesField.svelte'
   import TextRoles from './TextRoles.svelte'
@@ -88,7 +90,6 @@
       ws.edit(setValue(now, 'parent', 'string', idOf(found.parent)))
       now = ws.selected
       if (now && now.data?.kind === undefined) ws.edit(setValue(now, 'kind', 'string', 'building'))
-      ws.setFolder(idOf(found.parent))
       now = ws.selected
     }
     if (!now || now.path !== entry.path) return
@@ -171,22 +172,12 @@
     <textarea class="mono yaml" spellcheck="false" readonly={!editable} value={entry.text} oninput={(event) => ws.edit(event.currentTarget.value)}></textarea>
   {:else if model}
     <fieldset class="fields" disabled={!editable}>
-      {#if type === 'place'}
-        <div class="field">
-          <label for="f-folder">Ordner</label>
-          <select id="f-folder" value={ws.folderOpen} onchange={(event) => ws.setFolder(event.currentTarget.value)}>
-            <option value="">Orte</option>
-            {#each ws.folderChoices('place') as folder}<option value={folder} selected={folder === ws.folderOpen}>{ws.folders[`entities/places/${folder}`] ? `${ws.folders[`entities/places/${folder}`]} (${folder})` : folder.replace(/(^|\/)(.)/g, (_, sep, c) => sep + c.toUpperCase())}</option>{/each}
-          </select>
-          {#if nameError}<div class="issue">{nameError}</div>{/if}
-        </div>
-      {/if}
       {#each Object.entries(model.fields) as [name, field] (name)}
         {@const kind = field.kind as FieldKind}
         {#if !(type === 'event' && (name === 'schedule' || name === 'rule') && data('recurring') !== true) && applies(field) && !(name === 'files' && noFiles)}
         {@const made = ws.assistant.filled[entry.path]?.[name]}
-        <div class="field" class:bad={forField(name).length > 0} class:ai={!!made} data-at={made?.at}>
-          {#if kind !== 'text'}
+        <div class="field" class:names={kind === 'names'} class:bad={forField(name).length > 0} class:ai={!!made} data-at={made?.at}>
+          {#if kind !== 'text' && kind !== 'names'}
             <label for={`f-${name}`}>{field.label}{#if field.required}<span class="req" title="Pflichtfeld"> *</span>{/if}{#if made}<button type="button" class="spark" title={`Vom Assistenten eingetragen${made.source ? ` (${made.source})` : ''}: zurücknehmen`} aria-label="Eintrag des Assistenten zurücknehmen" onclick={() => ws.assistant.undo(entry.path, name)}>✦</button>{/if}</label>
           {/if}
           {#if kind === 'string' && (field as { multiline?: boolean }).multiline}
@@ -214,6 +205,8 @@
             {/if}
           {:else if kind === 'links'}
             <LinksField value={data(name) ?? []} onchange={(links) => set(name, kind, links)} />
+          {:else if kind === 'names'}
+            <NamesField value={data(name) ?? []} onchange={(list) => set(name, kind, list)} />
           {:else if kind === 'tags'}
             <TagsField value={data(name) ?? []} suggestions={tags} onchange={(list) => set(name, kind, list)} />
           {:else if kind === 'location'}
@@ -239,6 +232,9 @@
                 </div>
               {/each}
             </div>
+          {:else if kind === 'relations'}
+            {@const parts = Object.fromEntries(partsOf(field))}
+            <RelationsField value={data(name) ?? []} entries={ws.entries} self={idOf(entry)} type={type ?? ''} anyTarget={parts.with?.ref ?? []} sourceTargets={parts.sources?.ref ?? []} onchange={(list) => set(name, kind, list)} />
           {:else if kind === 'files'}
             <FilesField value={data(name) ?? []} kind={String(data('kind'))} external={data('storage') === 'external'} base={ws.user?.files} upload={(...args) => ws.upload(...args)} onchange={(files) => set(name, 'files', files)} />
           {:else}
@@ -282,19 +278,21 @@
   nav { display: flex; gap: 6px; align-items: center; margin: 14px 0; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
   nav button { border: 0; background: none; padding: 4px 10px; border-radius: 6px; }
   nav button.on { background: var(--accent-wash); color: var(--accent); }
-  .new { margin-left: 8px; font-size: 13px; }
+  .new { margin-left: 8px; font-size: 0.8667rem; }
   .issues { margin: 0 0 14px; padding: 8px 12px 8px 28px; }
   .fields { display: flex; flex-direction: column; gap: 16px; border: 0; padding: 0; margin: 0; min-width: 0; }
+  /* The other names sit right under the name. */
+  .field.names { margin-top: -10px; }
   .field > label { display: block; font-weight: 600; margin-bottom: 4px; }
   .req { color: var(--bad); }
-  .issue { color: var(--bad); font-size: 13px; margin-top: 3px; }
+  .issue { color: var(--bad); font-size: 0.8667rem; margin-top: 3px; }
   .field.bad input[type='text'], .field.bad input[type='date'], .field.bad select { border-color: var(--bad); }
   .parts { display: flex; flex-direction: column; gap: 10px; }
-  .part > label { display: block; font-size: 13px; font-weight: 500; color: var(--muted); margin-bottom: 3px; }
+  .part > label { display: block; font-size: 0.8667rem; font-weight: 500; color: var(--muted); margin-bottom: 3px; }
   .yaml { min-height: 28rem; }
   input[type='checkbox'] { width: auto; }
   select { width: auto; min-width: 12rem; }
-  .spark { margin-left: 6px; padding: 0 4px; border: 0; background: none; color: var(--accent, #3b5bdb); font-size: 12px; line-height: 1; cursor: pointer; opacity: 0.75; }
+  .spark { margin-left: 6px; padding: 0 4px; border: 0; background: none; color: var(--accent, #3b5bdb); font-size: 0.8rem; line-height: 1; cursor: pointer; opacity: 0.75; }
   .spark:hover { opacity: 1; }
   .field.ai { animation: ai-pulse 1.6s ease-out 1; border-radius: 6px; }
   @keyframes ai-pulse {
@@ -302,7 +300,7 @@
     100% { box-shadow: 0 0 0 10px rgba(59, 91, 219, 0); background: transparent; }
   }
   @media (prefers-reduced-motion: reduce) { .field.ai { animation: none; } }
-  .similar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px; color: var(--muted, #667); }
+  .similar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; font-size: 0.8667rem; color: var(--muted, #667); }
   .similar button { padding: 1px 8px; border: 1px solid var(--line, #d0d4dc); border-radius: 999px; background: none; color: inherit; font: inherit; cursor: pointer; }
   .similar button:hover { border-color: var(--accent, #3b5bdb); color: var(--accent, #3b5bdb); }
 </style>

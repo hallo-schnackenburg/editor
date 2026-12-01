@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { MODEL, TEXT_ROLES, type EntryType } from '@editor/core'
+  import { MODEL, TEXT_ROLES, periodText, relationLabel, type EntryType } from '@editor/core'
   import { idOf, nextDates, refsIn, shownTitle, titleOf, typeOf, whenText, type Entry, type NewContext, type PlaceMove } from './logic.js'
   import { ruleText } from './ruletext.js'
   import Chat from './Chat.svelte'
@@ -79,7 +79,7 @@
     const type = context.type
     if (type === undefined || type === 'object' || (type === 'content' && context.folder === '')) return void (creating = context)
     try {
-      ws.create(type, 'Neu', context.folder, { parent: context.parent, kind: context.kind, numbered: true, placeholder: true })
+      ws.create(type, 'Neu', context.folder, { parent: context.parent, kind: context.kind, placeholder: true })
       creating = undefined
       editingPath = ws.selectedPath
       editingKey++
@@ -331,6 +331,16 @@
                   </span>
                 {:else if field.kind === 'links' && Array.isArray(value)}
                   {#each value as l}<div><a href={l.url} title={l.url} target="_blank" rel="noreferrer">{l.label}</a></div>{/each}
+                {:else if field.kind === 'relations' && Array.isArray(value)}
+                  {#each value.filter((r) => r && typeof r === 'object') as r}
+                    {@const target = r.with ? index.byId.get(r.with) : undefined}
+                    <div>
+                      {relationLabel(r)}
+                      {#if r.with}{#if target}<button class="ref" onclick={() => open(r.with)}>{titleOf(target)}</button>{:else}<span class="ref broken" title="Diesen Eintrag gibt es nicht">{r.with}</span>{/if}{/if}
+                      {#if r.note} <span class="muted small">{r.note}</span>{/if}
+                      {#if r.period} <span class="muted small">{periodText(r.period)}</span>{/if}
+                    </div>
+                  {/each}
                 {:else if field.kind === 'dates' && Array.isArray(value)}
                   {#each value.filter((d) => d && typeof d === 'object') as d}
                     <div class:cancelled={d.cancelled}>{whenText(d.start)}{#if d.end} – {whenText(d.end)}{/if}{#if d.note} <span class="muted small">{d.note}</span>{/if}{#if d.cancelled} <span class="muted small">ausgefallen</span>{/if}</div>
@@ -447,26 +457,26 @@
   article { padding: 18px 22px 28px; max-width: 54rem; }
   .actions { display: flex; gap: 6px; flex: none; }
   .actions .on { background: var(--accent-wash); border-color: var(--accent); }
-  .yaml { margin: 0; padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; background: var(--wash); border-radius: 6px; }
+  .yaml { margin: 0; padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8667rem; background: var(--wash); border-radius: 6px; }
   article > header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; margin-bottom: 14px; }
   h1 { margin: 2px 0 4px; font-size: 1.5rem; }
   .recurring { margin-left: 10px; color: var(--muted); font-size: 1.2rem; font-weight: 400; vertical-align: 0.1em; }
-  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 24px 0 6px; }
-  h3 { font-size: 13px; margin: 10px 0 4px; }
-  .small { font-size: 12px; }
+  h2 { font-size: 0.8667rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 24px 0 6px; }
+  h3 { font-size: 0.8667rem; margin: 10px 0 4px; }
+  .small { font-size: 0.8rem; }
   dl { display: grid; grid-template-columns: max-content 1fr; gap: 10px 14px; margin: 0; align-items: baseline; }
-  dt { color: var(--muted); font-size: 13px; }
-  dd { margin: 0; font-size: 14px; }
+  dt { color: var(--muted); font-size: 0.8667rem; }
+  dd { margin: 0; font-size: 0.9333rem; }
   dd a { color: var(--accent); text-decoration: none; }
   dd a:hover { text-decoration: underline; }
   .refs { display: flex; flex-wrap: wrap; gap: 6px; }
-  .ref { display: inline-flex; gap: 6px; align-items: center; border-radius: 999px; padding: 2px 10px; font-size: 13px; background: var(--wash); }
+  .ref { display: inline-flex; gap: 6px; align-items: center; border-radius: 999px; padding: 2px 10px; font-size: 0.8667rem; background: var(--wash); }
   .ref.broken { color: var(--bad); background: var(--bad-wash); padding: 2px 10px; border-radius: 999px; }
   .file { display: flex; flex-direction: column; margin-bottom: 4px; }
   .texts { margin-top: 22px; }
   .tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); }
   .tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 5px 10px; }
   .tabs button.on { border-bottom-color: var(--accent); color: var(--accent); }
-  .missing { font-size: 13px; padding: 5px 10px; color: #b9bfca; text-decoration: line-through; }
+  .missing { font-size: 0.8667rem; padding: 5px 10px; color: #b9bfca; text-decoration: line-through; }
   .body { white-space: pre-wrap; padding: 12px 2px; max-width: 42rem; }
 </style>

@@ -202,7 +202,7 @@ describe('removing an entry', () => {
 describe('helpers', () => {
   it('checks what core checks', () => {
     expect(checkBeforeSaving('entities/people/erika-mustermann.yaml', PERSON)).toEqual([])
-    expect(checkBeforeSaving('entities/people/x.yaml', PERSON)[0].message).toMatch(/id must be the path below entities\/people\//)
+    expect(checkBeforeSaving('entities/places/x.yaml', PERSON)[0].message).toMatch(/belongs in entities\/people\//)
     expect(checkBeforeSaving('entities/people/erika-mustermann.yaml', 'id: erika-mustermann\ntype: person\n')).toEqual([]) // unfinished is not refused
   })
 })

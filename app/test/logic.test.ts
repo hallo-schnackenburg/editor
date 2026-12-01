@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { autoAddress, similarEntries, findHolder, fullName, holderOf, parseAddress, streetKey, describeIssue, issueText, nextDates, whenText, fieldOfIssue, groups, idOf, isDirty, issuesOf, makeEntry, newEntry, setRole, setValue, titleOf, typeOf, withText, shortName, newContextFor, newContextBelow, excludedTargets, movedFile, renumbered, groupIndex, isGroup, type Entry } from '../src/logic.js'
+import { autoAddress, similarEntries, findHolder, fullName, holderOf, parseAddress, streetKey, describeIssue, issueText, nextDates, whenText, fieldOfIssue, groups, idOf, namesOf, isDirty, issuesOf, makeEntry, newEntry, setRole, setValue, titleOf, typeOf, withText, shortName, newContextFor, newContextBelow, excludedTargets, movedFile, renumbered, groupIndex, isGroup, type Entry } from '../src/logic.js'
 
 const ROOT = new URL('../../core/test/fixtures/examples/', import.meta.url).pathname
 const walk = (dir: string): string[] => readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? walk(join(dir, n)) : [join(dir, n)]))
@@ -34,7 +34,7 @@ describe('issues', () => {
     const broken = withText(content, content.text.replace('about: [osterfeuer, feuerwehr-schnackenburg]', 'about: [osterfeuer, gibts-nicht]'))
     expect(issuesOf(broken, all).map((i) => i.message)).toEqual(['"gibts-nicht" does not exist'])
     expect(issuesOf(withText(content, 'id: ['), all)[0].message).toMatch(/syntax error/)
-    expect(issuesOf({ ...content, path: 'contents/anders.yaml' }, all)[0].message).toMatch(/id must be the file name/)
+    expect(issuesOf({ ...content, path: 'contents/anders.yaml' }, all)[0].message).toMatch(/topic folder/)
   })
 
   it('belong to the field of their path', () => {
@@ -91,29 +91,32 @@ describe('setValue', () => {
 })
 
 describe('newEntry', () => {
-  it('makes the id from the name and files it where its type says', () => {
+  const ULID = /^[0-7][0-9a-hjkmnp-tv-z]{25}$/
+  it('makes a new id and files it, named after the name, where its type says', () => {
     const e = newEntry('person', 'Erika Müller')
     expect([e.path, e.sha, isDirty(e)]).toEqual(['entities/people/erika-mueller.yaml', undefined, true])
-    expect(e.text).toBe('id: erika-mueller\ntype: person\nname: "Erika Müller"\n')
+    expect(e.text).toMatch(/^id: [0-7][0-9a-hjkmnp-tv-z]{25}\ntype: person\nname: "Erika Müller"\n$/)
+    expect(idOf(e)).toMatch(ULID)
+    expect(idOf(newEntry('person', 'Erika Müller'))).not.toBe(idOf(e))
   })
 
   it('files a content in the topic folder, as a title', () => {
     const e = newEntry('content', 'Das Osterfeuer', ' Kunst & Kultur ')
     expect(e.path).toBe('contents/kunst-kultur/das-osterfeuer.yaml')
     expect(e.text).toContain('title: "Das Osterfeuer"')
+    expect(idOf(e)).toMatch(ULID)
     expect(() => newEntry('content', 'Ohne Thema', '')).toThrow(/Thema/)
   })
 
-  it('files an entity in a free folder below its type, and the id is the path', () => {
+  it('files an entity directly in the folder of its type: the folders of a place are the places it lies in, not directories', () => {
     const e = newEntry('place', 'Haus 4', ' Gummern / Haupt Straße ', undefined, { parent: 'gummern', kind: 'building' })
-    expect(e.path).toBe('entities/places/gummern/haupt-strasse/haus-4.yaml')
-    expect(e.text).toBe('id: gummern/haupt-strasse/haus-4\ntype: place\nname: "Haus 4"\nkind: building\nparent: gummern\n')
-    expect(newEntry('place', 'Gummern').path).toBe('entities/places/gummern.yaml')
+    expect(e.path).toBe('entities/places/haus-4.yaml')
+    expect(e.text).toMatch(/^id: [0-7][0-9a-hjkmnp-tv-z]{25}\ntype: place\nname: "Haus 4"\nkind: building\nparent: gummern\n$/)
   })
 
-  it('puts a number at the end of the name when the id is in use', () => {
-    const taken = new Set(['gummern/3', 'gummern/3-2'])
-    expect(newEntry('place', '3', 'gummern', undefined, { taken: (id) => taken.has(id) }).path).toBe('entities/places/gummern/3-3.yaml')
+  it('puts a number at the end of the file name when it is in use', () => {
+    const taken = new Set(['entities/places/3.yaml', 'entities/places/3-2.yaml'])
+    expect(newEntry('place', '3', 'gummern', undefined, { taken: (path) => taken.has(path) }).path).toBe('entities/places/3-3.yaml')
     expect(newEntry('person', 'Erika', '', undefined, { parent: 'x' }).text).not.toContain('parent')
   })
 
@@ -138,18 +141,11 @@ describe('where a new entry is made (the plus in the tree)', () => {
     expect(newContextFor('contents/geschichte')).toEqual({ type: 'content', folder: 'geschichte' })
     expect(newContextFor('objects')).toEqual({ type: 'object', folder: '' })
     expect(newContextFor('objects/ae')).toBeUndefined() // the folders are made by the app
-    expect(newContextFor('entities/places/schnackenburg/elbstrasse')).toEqual({ type: 'place', folder: 'schnackenburg/elbstrasse' })
   })
 
   it('makes the place beside the folder the parent of a new place (a locality: any kind, a street: a building)', () => {
-    expect(newContextFor('entities/places/gummern', gummern)).toEqual({ type: 'place', folder: 'gummern', parent: 'gummern', kind: undefined })
-    expect(newContextFor('entities/places/schnackenburg/am-markt', markt)).toEqual({ type: 'place', folder: 'schnackenburg/am-markt', parent: 'schnackenburg/am-markt', kind: 'building' })
-  })
-
-  it('takes the place above for a folder that has none of its own, and "sonstige" for another place', () => {
-    const schnackenburg = at('schnackenburg', 'Schnackenburg', 'locality')
-    expect(newContextFor('entities/places/schnackenburg/sonstige', undefined, schnackenburg)).toEqual({ type: 'place', folder: 'schnackenburg/sonstige', parent: 'schnackenburg', kind: 'other' })
-    expect(newContextFor('entities/places/sonstige')).toEqual({ type: 'place', folder: 'sonstige' })
+    expect(newContextFor('entities/places/gummern', gummern)).toEqual({ type: 'place', folder: '', parent: 'gummern', kind: undefined })
+    expect(newContextFor('entities/places/schnackenburg/am-markt', markt)).toEqual({ type: 'place', folder: '', parent: 'schnackenburg/am-markt', kind: 'building' })
   })
 
   it('does not offer a place itself or the places in it as the place it lies in', () => {
@@ -162,8 +158,8 @@ describe('where a new entry is made (the plus in the tree)', () => {
     expect(excludedTargets(ort, 'about', [ort, strasse])).toEqual(['a'])
   })
 
-  it('offers a plus at a street without a folder, but not at a building', () => {
-    expect(newContextBelow(markt)).toEqual({ type: 'place', folder: 'schnackenburg/am-markt', parent: 'schnackenburg/am-markt', kind: 'building' })
+  it('offers a plus at a street, but not at a building', () => {
+    expect(newContextBelow(markt)).toEqual({ type: 'place', folder: '', parent: 'schnackenburg/am-markt', kind: 'building' })
     expect(newContextBelow(at('schnackenburg/am-markt/3', 'Am Markt 3', 'building', 'schnackenburg/am-markt'))).toBeUndefined()
   })
 })
@@ -433,5 +429,18 @@ describe('entries a new one may be a second of', () => {
     expect(similarEntries(place('x', 'Hafen'), all)).toEqual([])
     expect(similarEntries(place('x', 'Ab'), all)).toEqual([])
     expect(similarEntries(all[1], all)).toEqual([])
+  })
+})
+
+describe('other names', () => {
+  const entry = makeEntry('entities/places/bruecke.yaml', 'id: b\ntype: place\nname: Alandbrücke\nother_names:\n  - name: Hermann-Ahrens-Brücke\n    period: 1950/1990\n')
+  it('lists the names an entry goes by', () => {
+    expect(namesOf(entry)).toEqual(['Alandbrücke', 'Hermann-Ahrens-Brücke'])
+  })
+  it('finds an entry by an old name', () => {
+    expect(groups([entry], 'ahrens')[0]?.entries).toHaveLength(1)
+  })
+  it('drops rows without a name', () => {
+    expect(setValue(entry, 'other_names', 'names', [{ name: ' ' }])).not.toContain('other_names')
   })
 })

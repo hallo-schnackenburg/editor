@@ -1,0 +1,119 @@
+// A period of a relation, written as EDTF: one date (1963, 1963-07, 196X, 1963?, 1963~) or an interval with a date at each
+// end or at one of them (2005/2012, 2022/ for "since", /1970 for "until"). This turns it into text for people and into a
+// number to sort by.
+
+const DATE = /^(\d{4}|\d{3}X|\d{2}XX)(?:-(\d{2}|XX)(?:-(\d{2}|XX))?)?([?~%]?)$/
+const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember']
+
+interface Moment {
+  year: string
+  month?: string
+  day?: string
+  /** `?` uncertain, `~` approximate, `%` both. */
+  mark: string
+}
+
+function moment(text: string): Moment | undefined {
+  const m = DATE.exec(text.trim())
+  return m ? { year: m[1], month: m[2], day: m[3], mark: m[4] } : undefined
+}
+
+/** One date as people read it: 1963, Juli 1963, 14.07.1963, 1960er, 20. Jahrhundert; "um" before an approximate one, "?" after an uncertain one. */
+function momentText(at: Moment): string {
+  let base: string
+  if (at.year.endsWith('XX')) base = `${Number(at.year.slice(0, 2)) + 1}. Jahrhundert`
+  else if (at.year.endsWith('X')) base = `${at.year.slice(0, 3)}0er`
+  else if (at.month && at.month !== 'XX' && at.day && at.day !== 'XX') base = `${at.day}.${at.month}.${at.year}`
+  else if (at.month && at.month !== 'XX') base = `${MONTHS[Number(at.month) - 1] ?? at.month} ${at.year}`
+  else base = at.year
+  return `${at.mark === '~' || at.mark === '%' ? 'um ' : ''}${base}${at.mark === '?' || at.mark === '%' ? '?' : ''}`
+}
+
+/** The ends of a period: undefined for an end that is open; undefined altogether when the text is not a period. */
+export function parsePeriod(text: string): { from?: Moment; to?: Moment; interval: boolean } | undefined {
+  const at = text.indexOf('/')
+  if (at < 0) {
+    const only = moment(text)
+    return only ? { from: only, to: only, interval: false } : undefined
+  }
+  const [a, b] = [text.slice(0, at), text.slice(at + 1)]
+  if (a === '' && b === '') return undefined
+  const from = a === '' ? undefined : moment(a)
+  const to = b === '' ? undefined : moment(b)
+  if ((a !== '' && !from) || (b !== '' && !to)) return undefined
+  return { from, to, interval: true }
+}
+
+/** "2005–2012", "seit 2022", "bis 1970", "1923?", "1950er"; what is no period is shown as it is. */
+export function periodText(text: string | undefined): string {
+  if (!text) return ''
+  const period = parsePeriod(text)
+  if (!period) return text
+  const { from, to, interval } = period
+  if (!interval) return momentText(from!)
+  if (from && to) return momentText(from) === momentText(to) ? momentText(from) : `${momentText(from)}–${momentText(to)}`
+  return from ? `seit ${momentText(from)}` : `bis ${momentText(to!)}`
+}
+
+/** A number to sort periods by: the beginning, else the end (an X counts as 0, a missing month or day as the first). Without a period: infinity. */
+export function periodStart(text: string | undefined): number {
+  const period = text ? parsePeriod(text) : undefined
+  const at = period?.from ?? period?.to
+  if (!at) return Number.POSITIVE_INFINITY
+  const n = (part: string | undefined) => (part && part !== 'XX' ? Number(part.replaceAll('X', '0')) : 0)
+  return n(at.year) * 10000 + n(at.month) * 100 + n(at.day)
+}
+
+/** Why a period cannot be right, or nothing: the end before the beginning. A period that does not fit the form is the schema's business. */
+export function periodProblem(text: string): string | undefined {
+  const period = parsePeriod(text)
+  if (!period?.from || !period.to || !period.interval) return undefined
+  const key = (at: Moment) => periodStart(`${at.year}${at.month ? `-${at.month}` : ''}${at.day ? `-${at.day}` : ''}`)
+  return key(period.to) < key(period.from) ? 'the period ends before it begins' : undefined
+}
+
+const OPEN = /^(?:heute|jetzt|aktuell|laufend|offen|gegenwart)$/i
+
+/** One date as people write it (2022, 1970er, 20. Jahrhundert, Juli 1963, 14.7.1963, um 1923, 1923?) as EDTF; undefined when it is none. */
+function readMoment(raw: string): string | undefined {
+  let text = raw.trim()
+  let mark = ''
+  const about = /^(?:ca\.?|circa|um)\s+/i.exec(text)
+  if (about) { mark = '~'; text = text.slice(about[0].length).trim() }
+  if (text.endsWith('?')) { mark = mark === '~' ? '%' : '?'; text = text.slice(0, -1).trim() }
+  let m: RegExpExecArray | null
+  let date: string | undefined
+  if ((m = /^(\d{3})0er$/i.exec(text))) date = `${m[1]}X`
+  else if ((m = /^(\d{1,2})\.\s*Jahrhundert$/i.exec(text))) date = `${String(Number(m[1]) - 1).padStart(2, '0')}XX`
+  else if ((m = /^(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})$/.exec(text))) date = `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`
+  else if ((m = /^(\d{1,2})\.\s*(\d{4})$/.exec(text))) date = `${m[2]}-${m[1].padStart(2, '0')}`
+  else if ((m = /^([A-Za-zäöüÄÖÜ]+)\s+(\d{4})$/.exec(text))) {
+    const i = MONTHS.findIndex((name) => name.toLowerCase().startsWith(m![1].toLowerCase().replace(/\.$/, '')) && m![1].length >= 3)
+    if (i >= 0) date = `${m[2]}-${String(i + 1).padStart(2, '0')}`
+  } else if (DATE.test(text)) return text.replace(/[?~%]$/, '') + (mark || /[?~%]$/.exec(text)?.[0] || '')
+  return date ? date + mark : undefined
+}
+
+/**
+ * What a person typed as a period, as EDTF: "2022 bis heute", "seit 2022", "2005–2012", "bis 1970", "1970er", "um 1923?",
+ * "Juli 1963", or EDTF itself. Undefined when it is no period.
+ */
+export function readPeriod(raw: string): string | undefined {
+  const text = raw.trim()
+  if (!text) return undefined
+  if (parsePeriod(text)) return text
+  let m: RegExpExecArray | null
+  if ((m = /^(?:seit|ab|von)\s+(.+)$/i.exec(text))) { const a = readMoment(m[1]); return a && `${a}/` }
+  if ((m = /^(?:bis|until)\s+(.+)$/i.exec(text))) { const b = readMoment(m[1]); return b && `/${b}` }
+  const parts = text.split(/\s*(?:–|—|\bbis\b)\s*|\s+-\s+|(?<=\d)\s*-\s*(?=\d{4}\b|heute|jetzt)/i).map((p) => p.trim())
+  if (parts.length === 2) {
+    const [x, y] = parts.map((p) => (OPEN.test(p) ? '' : p))
+    const a = x ? readMoment(x) : ''
+    const b = y ? readMoment(y) : ''
+    if (a === undefined || b === undefined || (!a && !b)) return undefined
+    const out = `${a}/${b}`
+    return parsePeriod(out) ? out : undefined
+  }
+  const one = readMoment(text)
+  return one && parsePeriod(one) ? one : undefined
+}

@@ -3,6 +3,8 @@
 
 import { MODEL, type EntryType } from './model.generated.js'
 import { fileDir } from './paths.js'
+import { periodProblem } from './period.js'
+import { kindSpec, relationProblems, type RelationData } from './relations.js'
 import type { Issue } from './types.js'
 
 type Obj = Record<string, unknown>
@@ -75,19 +77,21 @@ function objectIssues(entry: unknown): Issue[] {
 }
 
 /** What a reference field accepts: the entry the id leads to, and its type. */
-export type Lookup = (id: string) => { type: string } | undefined
+export type Lookup = (id: string) => { type: string; kind?: string } | undefined
 
 /** Every id in a reference field must exist and be of one of the types the field allows. */
 export function checkRefs(entry: unknown, lookup: Lookup): Issue[] {
   if (!isObj(entry) || typeof entry.type !== 'string' || !(entry.type in MODEL.types)) return []
-  type Spec = { ref?: readonly string[]; parts?: Record<string, Spec> }
+  type Spec = { ref?: readonly string[]; kind?: string; parts?: Record<string, Spec> }
   const fields = MODEL.types[entry.type as EntryType].fields as Record<string, Spec>
   const issues: Issue[] = []
   const walk = (specs: Record<string, Spec>, data: Obj, at: string) => {
     for (const [name, spec] of Object.entries(specs)) {
       const value = data[name]
       if (spec.parts) {
-        if (isObj(value)) walk(spec.parts, value, `${at}/${name}`)
+        // A list of objects (relations): every item has the parts; an object (origin) is one.
+        if (spec.kind === 'relations') (Array.isArray(value) ? value : []).forEach((item, i) => isObj(item) && walk(spec.parts!, item, `${at}/${name}/${i}`))
+        else if (isObj(value)) walk(spec.parts, value, `${at}/${name}`)
         continue
       }
       if (!spec.ref) continue
@@ -103,19 +107,30 @@ export function checkRefs(entry: unknown, lookup: Lookup): Issue[] {
     }
   }
   walk(fields, entry, '')
+  // The counterpart of a relation of a kind must be of a type the kind takes.
+  if (Array.isArray(entry.relations)) {
+    entry.relations.forEach((relation, i) => {
+      if (!isObj(relation) || typeof relation.with !== 'string') return
+      const spec = kindSpec(relation as RelationData)?.with
+      const target = lookup(relation.with)
+      if (spec && target && !spec.ref.includes(target.type)) issues.push({ path: `/relations/${i}/with`, message: `"${relation.with}" is a ${target.type}; allowed here: ${spec.ref.join(', ')}` })
+      else if (spec?.kinds && target?.kind && !spec.kinds.includes(target.kind)) issues.push({ path: `/relations/${i}/with`, message: `"${relation.with}" is a ${target.kind}; allowed here: ${spec.kinds.join(', ')}` })
+    })
+  }
   return issues
 }
 
 /** The ids an entry refers to, through the fields that are references (each once, in order of appearance). */
 export function refsOf(entry: unknown): string[] {
   if (!isObj(entry) || typeof entry.type !== 'string' || !(entry.type in MODEL.types)) return []
-  type Spec = { ref?: readonly string[]; parts?: Record<string, Spec> }
+  type Spec = { ref?: readonly string[]; kind?: string; parts?: Record<string, Spec> }
   const found = new Set<string>()
   const walk = (specs: Record<string, Spec>, data: Obj) => {
     for (const [name, spec] of Object.entries(specs)) {
       const value = data[name]
       if (spec.parts) {
-        if (isObj(value)) walk(spec.parts, value)
+        if (spec.kind === 'relations') (Array.isArray(value) ? value : []).forEach((item) => isObj(item) && walk(spec.parts!, item))
+        else if (isObj(value)) walk(spec.parts, value)
         continue
       }
       if (!spec.ref) continue
@@ -126,5 +141,21 @@ export function refsOf(entry: unknown): string[] {
   return [...found]
 }
 
+/** The relations of an entry: what its kind needs (see relationProblems), a period that ends before it begins, a relation of an entry with itself. */
+export function checkRelations(entry: unknown): Issue[] {
+  if (!isObj(entry) || !Array.isArray(entry.relations)) return []
+  const issues: Issue[] = []
+  entry.relations.forEach((relation, i) => {
+    if (!isObj(relation)) return
+    if (typeof entry.type === 'string') for (const { part, message } of relationProblems(entry.type, relation as RelationData)) issues.push({ path: `/relations/${i}/${part}`, message })
+    if (typeof relation.period === 'string') {
+      const problem = periodProblem(relation.period)
+      if (problem) issues.push({ path: `/relations/${i}/period`, message: problem })
+    }
+    if (typeof relation.with === 'string' && relation.with === entry.id) issues.push({ path: `/relations/${i}/with`, message: 'an entry cannot have a relation with itself' })
+  })
+  return issues
+}
+
 /** Everything that is checked without other entries: the schema's job is done before; this is the rest. */
-export const checkConsistency = (entry: unknown): Issue[] => [...checkFiles(entry), ...checkObject(entry)]
+export const checkConsistency = (entry: unknown): Issue[] => [...checkFiles(entry), ...checkObject(entry), ...checkRelations(entry)]

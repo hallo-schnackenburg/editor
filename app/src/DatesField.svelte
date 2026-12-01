@@ -46,7 +46,7 @@
       <button type="button" title="Entfernen" onclick={() => { rows.splice(i, 1); emit() }}>×</button>
     </div>
   {/each}
-  <button type="button" onclick={() => rows.push(empty())}>+ Termin</button>
+  <button type="button" onclick={() => rows.push(empty())} title="Hinzufügen" aria-label="Termin hinzufügen">+</button>
 </div>
 
 <style>

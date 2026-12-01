@@ -68,6 +68,7 @@ export type ToolCall = { id?: string } & (
   | { tool: 'set_text'; role: string; value: string }
   | { tool: 'create_entry'; type: EntryType; name: string; folder?: string; fields?: Record<string, unknown>; kind?: string; files?: string[] }
   | { tool: 'attach_files'; files: string[]; entry?: string }
+  | { tool: 'add_relation'; entry?: string; kind?: string; role?: string; with?: string; period?: string; note?: string }
   | { tool: 'rename_draft'; name: string }
   // asked about first
   | { tool: 'save' }
@@ -75,7 +76,6 @@ export type ToolCall = { id?: string } & (
   | { tool: 'take_back'; entry: string }
   | { tool: 'delete_entry'; entry?: string }
   | { tool: 'rename_entry'; entry?: string; name: string }
-  | { tool: 'move_entry'; entry?: string; folder: string }
   | { tool: 'submit_draft' }
   | { tool: 'accept_submission'; number: number }
   | { tool: 'close_submission'; number: number }
@@ -107,7 +107,7 @@ export interface Agent {
 const say = (text: string): ToolCall => ({ tool: 'say', text })
 
 /**
- * The stand-in: understands a few things and says what it cannot do. "Beschreibung: ..." sets the description of the open entry,
+ * The stand-in: understands a few things and says what it cannot do. "Anmerkung: ..." sets the note of the open entry,
  * "öffne X" opens the entry with that name, "speichern", "einreichen", "löschen" prepare those actions. `delay` is how long it
  * "thinks", in milliseconds.
  */
@@ -140,8 +140,8 @@ export class FakeAgent implements Agent {
     if (/^(löschen|lösche (den|diesen) eintrag)\.?$/.test(lower)) return [{ tool: 'delete_entry' }]
 
     if (!request.entry) return [say('Öffne zuerst einen Eintrag („öffne Gummern“), dann helfe ich dir damit.')]
-    const description = /^beschreibung:\s*(.+)$/is.exec(message)
-    if (description) return [{ tool: 'patch', field: 'description', value: description[1].trim(), old: readValue(request.entry.text, 'description') }]
-    return [say('Ich bin die Demo-KI und kann nur „Beschreibung: …“ eintragen, „öffne …“, „speichern“, „einreichen“ und „löschen“. Die echte läuft über den Worker.')]
+    const note = /^anmerkung:\s*(.+)$/is.exec(message)
+    if (note) return [{ tool: 'patch', field: 'note', value: note[1].trim(), old: readValue(request.entry.text, 'note') }]
+    return [say('Ich bin die Demo-KI und kann nur „Anmerkung: …“ eintragen, „öffne …“, „speichern“, „einreichen“ und „löschen“. Die echte läuft über den Worker.')]
   }
 }

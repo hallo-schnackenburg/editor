@@ -29,25 +29,24 @@ function contexts(filter: string): Record<string, unknown> {
 }
 
 describe('the tree of folders', () => {
-  it('shows the folders, not the parents: Gummern lies beside Schnackenburg, because it has a folder of its own', () => {
-    // "e" is in the id of every place here (and a search opens all folders). Folders and entries are in name order.
+  it('shows the places by their parents: Gummern lies in Schnackenburg, whatever its file', () => {
+    // "e" is in the id of every place here (and a search opens all folders). Places with others in them and the others are in name order.
     expect(rows('e')).toEqual([
       'Entitäten 8',
       ' Orte 8',
       '  Elberadweg',
-      '  Gummern 1',
-      '   Nr. 5',
-      '  Schnackenburg 4',
+      '  Schnackenburg 6',
       '   Am Markt 2',
       '    Nr. 3',
       '    Nr. 10',
       '   Elbstraße',
+      '   Gummern 1',
+      '    Nr. 5',
     ])
   })
 
-  it('names a folder after the entry beside it, and the houses "Nr." under it', () => {
-    const found = rows('Elbstraße')
-    expect(found).toEqual(['Entitäten 1', ' Orte 1', '  Schnackenburg 1', '   Elbstraße'])
+  it('shows what is found with the places it lies in', () => {
+    expect(rows('Elbstraße')).toEqual(['Entitäten 2', ' Orte 2', '  Schnackenburg 1', '   Elbstraße'])
   })
 
   it('keeps an entry beside a folder out of the list of its parent', () => {

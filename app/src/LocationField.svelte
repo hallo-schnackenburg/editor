@@ -46,5 +46,5 @@
 
 <style>
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-width: 24rem; }
-  label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--muted); }
+  label { display: flex; flex-direction: column; gap: 3px; font-size: 0.8667rem; color: var(--muted); }
 </style>

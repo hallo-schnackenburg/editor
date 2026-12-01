@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { groupIndex, holds, idOf, isDirty, isGroup, newContextFor, newContextBelow, placeMove, shortName, siblingTarget, titleOf, typeOf, type DropTarget, type Entry, type NewContext, type PlaceMove } from './logic.js'
+  import { groupIndex, holds, idOf, isDirty, isGroup, newContextFor, newContextBelow, namesOf, placeMove, shortName, siblingTarget, titleOf, typeOf, type DropTarget, type Entry, type NewContext, type PlaceMove } from './logic.js'
 
   let { entries, folders = {}, selected, filter = '', hint, repeating, canMove = false, onselect, oncreate, onmove }: { entries: Entry[]; folders?: Record<string, string>; selected?: string; filter?: string; hint?: (entry: Entry) => string; repeating?: (entry: Entry) => boolean; canMove?: boolean; onselect: (path: string) => void; oncreate?: (context: NewContext) => void; onmove?: (path: string, move: PlaceMove) => void } = $props()
 
-  /** A folder. If an entry of the same name lies beside it (entities/places/gummern.yaml beside gummern/), the folder is that entry's: it is named after it and opens on its click. */
+  /** A folder of the tree; for a place that holds others `entry` is that place (named after it, opens on its click). */
   interface Node { name: string; path: string; count: number; folders: Node[]; entries: Entry[]; entry?: Entry }
   type Item = { label: string; node: Node } | { label: string; entry: Entry }
 
@@ -25,13 +25,44 @@
   const TOP = ['entities', 'contents']
 
   const needle = $derived(filter.trim().toLowerCase())
-  const matches = (e: Entry) => !needle || titleOf(e).toLowerCase().includes(needle) || idOf(e).includes(needle)
+  const matches = (e: Entry) => !needle || namesOf(e).some((n) => n.toLowerCase().includes(needle)) || idOf(e).includes(needle)
   const byPath = $derived(new Map(entries.map((e) => [e.path, e])))
+
+  /** The places that match, with the places they lie in, as nodes: a place with others in it is a node (its entry), the others are entries. */
+  function placeTree(): { folders: Node[]; entries: Entry[]; count: number } {
+    const places = entries.filter((e) => typeOf(e) === 'place')
+    const byId = new Map(places.map((e) => [idOf(e), e]))
+    const up = (e: Entry) => {
+      const p = e.data?.parent
+      return typeof p === 'string' && p !== idOf(e) ? byId.get(p) : undefined
+    }
+    const show = new Set<string>()
+    for (const e of places) {
+      if (!matches(e)) continue
+      for (let at: Entry | undefined = e; at && !show.has(idOf(at)); at = up(at)) show.add(idOf(at))
+    }
+    const kids = new Map<string, Entry[]>()
+    const rootList: Entry[] = []
+    for (const e of places) {
+      if (!show.has(idOf(e))) continue
+      const p = up(e)
+      if (p) kids.set(idOf(p), [...(kids.get(idOf(p)) ?? []), e])
+      else rootList.push(e)
+    }
+    const make = (e: Entry, seen: Set<string>): Node => {
+      const below = (kids.get(idOf(e)) ?? []).filter((k) => !seen.has(idOf(k)))
+      const next = new Set(seen).add(idOf(e))
+      const nodes = below.filter((k) => kids.has(idOf(k))).map((k) => make(k, next))
+      return { name: e.path, path: e.path, count: below.length + nodes.reduce((n, f) => n + f.count, 0), folders: nodes, entries: below.filter((k) => !kids.has(idOf(k))), entry: e }
+    }
+    const nodes = rootList.filter((k) => kids.has(idOf(k))).map((k) => make(k, new Set()))
+    return { folders: nodes, entries: rootList.filter((k) => !kids.has(idOf(k))), count: show.size }
+  }
 
   /** The folders the entries lie in, the entries in them. Only what matches the search; each folder counts what is below it. */
   const root = $derived.by((): Node => {
     const top: Node = { name: '', path: '', count: 0, folders: [], entries: [] }
-    for (const e of entries.filter((e) => typeOf(e) !== 'object' && matches(e))) {
+    for (const e of entries.filter((e) => typeOf(e) !== 'object' && typeOf(e) !== 'place' && matches(e))) {
       let node = top
       node.count++
       let path = ''
@@ -58,18 +89,24 @@
         }
       }
     }
-    // The entry beside a folder belongs to it (also when the search did not find it: it gives the folder its name).
-    const join = (parent: Node) => {
-      for (const f of parent.folders) {
-        const beside = byPath.get(`${f.path}.yaml`)
-        if (beside) {
-          f.entry = beside
-          parent.entries = parent.entries.filter((e) => e !== beside)
-        }
-        join(f)
+    // The places are a tree of their own, by `parent`: the localities under "Orte", the places in them below them.
+    const placesNode = (() => {
+      let node = top
+      let at = ''
+      for (const part of ['entities', 'places']) {
+        at = at ? `${at}/${part}` : part
+        let next = node.folders.find((f) => f.name === part)
+        if (!next) node.folders.push((next = { name: part, path: at, count: 0, folders: [], entries: [] }))
+        node = next
       }
-    }
-    join(top)
+      return node
+    })()
+    const places = placeTree()
+    placesNode.folders = places.folders
+    placesNode.entries = places.entries
+    placesNode.count = places.count
+    top.count += places.count
+    top.folders.find((f) => f.name === 'entities')!.count += places.count
     return top
   })
 
@@ -140,10 +177,15 @@
     if (!selected) return
     const parts = selected.split('/').slice(0, -1)
     for (let i = 1; i <= parts.length; i++) opened[parts.slice(0, i).join('/')] = true
+    const e = byPath.get(selected)
+    if (e && typeOf(e) === 'place') {
+      const byId = new Map(entries.map((x) => [idOf(x), x]))
+      for (let at = byId.get(String(e.data?.parent)), n = 0; at && n < 50; at = byId.get(String(at.data?.parent)), n++) opened[at.path] = true
+    }
   })
 
   /** A click on a folder opens and closes it; if it has an entry, the first click also chooses that. */
-  // --- moving a place: it is dragged onto the place it is to lie in (a street, a square, a locality), onto the folder "sonstige" of one, or onto "Orte" ---
+  // --- moving a place: it is dragged onto the place it is to lie in (a street, a square, a locality) or onto "Orte" ---
   let dragging = $state<string>()
   /** Where the dragged place would go if it were dropped here: the key of the row it is over, and whether it would be its sibling (dropped at its edge) or lie in it. */
   let over = $state<string>()
@@ -151,10 +193,9 @@
   let openTimer: ReturnType<typeof setTimeout> | undefined
   const dragged = $derived(dragging ? byPath.get(dragging) : undefined)
 
-  /** What a folder is as a target: its own place, else (the folder "sonstige") the place above it, else "Orte". */
-  function targetOf(node: Node, holder?: Entry): DropTarget | undefined {
+  /** What a folder is as a target: its own place, or "Orte". */
+  function targetOf(node: Node): DropTarget | undefined {
     if (node.entry) return holds(node.entry) ? { parent: node.entry } : undefined
-    if (node.name === 'sonstige') return holds(holder) ? { parent: holder, other: true } : holder ? undefined : { other: true } // of a place, or the one under "Orte"
     if (node.path === 'entities/places') return {}
     return undefined
   }
@@ -237,10 +278,9 @@
   {/if}
 {/snippet}
 
-{#snippet folder(node: Node, depth: number, parentLabel?: string, holder?: Entry)}
+{#snippet folder(node: Node, depth: number, parentLabel?: string)}
   {@const own = node.entry}
-  {@const below = holds(own) ? own : holder}
-  {@const target = targetOf(node, holder)}
+  {@const target = targetOf(node)}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="row" class:active={own && selected === own.path} class:drop={over === node.path && !overBeside} class:beside-top={over === node.path && overBeside === 'top'} class:beside-bottom={over === node.path && overBeside === 'bottom'} style:--indent="{depth * 14 + 4}px" class:dragging={own && dragging === own.path} {...dragProps(own)} ondragstart={(e) => own && start(e, own)} ondragend={end} ondragover={(e) => hover(e, node.path, target, own, node)} ondragleave={() => over === node.path && (over = undefined)} ondrop={(e) => drop(e, target, own)}>
     <button class={own ? 'entry' : 'folder'} style:padding-left="{depth * 14 + 4}px" onclick={() => pick(node)} aria-expanded={isOpen(node.path)}>
@@ -248,12 +288,12 @@
       {#if own && isDirty(own)}<span class="dot" title="Nicht gespeichert">●</span>{/if}
     </button>
     <!-- The plus sits left of the number, so that the numbers stand in one column whether a row has a plus or not. -->
-    {@render plus(newContextFor(node.path, node.entry, holder), labelOf(node))}
+    {@render plus(newContextFor(node.path, node.entry), labelOf(node))}
     <button class="num" tabindex="-1" aria-hidden="true" onclick={() => pick(node)}>{node.count}</button>
   </div>
   {#if isOpen(node.path)}
     {#each itemsOf(node) as item ('node' in item ? item.node.path : item.entry.path)}
-      {#if 'node' in item}{@render folder(item.node, depth + 1, own ? titleOf(own) : undefined, below)}{:else}{@render entry(item.entry, depth + 1, own ? titleOf(own) : undefined)}{/if}
+      {#if 'node' in item}{@render folder(item.node, depth + 1, own ? titleOf(own) : undefined)}{:else}{@render entry(item.entry, depth + 1, own ? titleOf(own) : undefined)}{/if}
     {/each}
   {/if}
 {/snippet}
@@ -323,16 +363,16 @@
   .row.dragging { opacity: 0.45; }
   .row > button { display: flex; gap: 8px; align-items: center; flex: 1; min-width: 0; text-align: left; border: 0; background: none; border-radius: 6px; padding: 3px 6px; }
   .folder { min-height: 26px; }
-  .row > .num { flex: none; min-width: 2.5em; justify-content: flex-end; color: var(--muted); font-size: 12px; padding: 3px 6px 3px 0; }
+  .row > .num { flex: none; min-width: 2.5em; justify-content: flex-end; color: var(--muted); font-size: 0.8rem; padding: 3px 6px 3px 0; }
   .row.active > .num { color: inherit; }
   /* The plus shows when the mouse is over the row (or the keyboard is on it). */
-  .row > .plus { flex: none; width: 24px; height: 24px; padding: 0; justify-content: center; border-radius: 6px; color: var(--accent); opacity: 0; line-height: 1; font-size: 16px; }
+  .row > .plus { flex: none; width: 24px; height: 24px; padding: 0; justify-content: center; border-radius: 6px; color: var(--accent); opacity: 0; line-height: 1; font-size: 1.0667rem; }
   .row:hover > .plus, .row > .plus:focus-visible { opacity: 1; }
   .what { display: flex; flex-direction: column; min-width: 0; flex: 1; }
   .line { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .clock { flex: none; color: var(--muted); position: relative; top: 0.5px; }
   .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .h { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .h { font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .dot { color: var(--bad); }
   .pad { padding: 10px; }
 </style>

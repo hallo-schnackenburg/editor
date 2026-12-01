@@ -40,15 +40,14 @@ describe('checkPath', () => {
   it('accepts every example where it lies', () => {
     for (const e of examples()) expect(checkPath(e.path, e.data), e.path).toEqual([])
   })
-  it('takes the path below the folder of the type as the id of an entity, with free folders', () => {
+  it('lets the id of an entity or a content differ from where its file lies and what it is called', () => {
     expect(entryPath('place', 'gummern/3')).toBe('entities/places/gummern/3.yaml')
-    expect(checkPath('entities/places/gummern/3.yaml', { id: 'gummern/3', type: 'place' })).toEqual([])
-    expect(checkPath('entities/places/schnackenburg/elbstrasse/3.yaml', { id: 'schnackenburg/elbstrasse/3', type: 'place' })).toEqual([])
-    expect(checkPath('entities/places/gummern/3.yaml', { id: 'gummern-3', type: 'place' })[0].message).toMatch(/id must be the path below entities\/places\/ without \.yaml \(gummern\/3\)/)
+    expect(checkPath('entities/places/gummern/3.yaml', { id: '01kb4z8m3q7xv2n5r6t9c0d1ae', type: 'place' })).toEqual([])
+    expect(checkPath('entities/places/alandbruecke.yaml', { id: 'hermann-ahrens-bruecke', type: 'place' })).toEqual([])
+    expect(checkPath('contents/chronik/ortsgeschichte.yaml', { id: '01kb4z8m3q7xv2n5r6t9c0d1ae', type: 'content' })).toEqual([])
   })
-  it('says when the id is not the file name, or the folder is wrong', () => {
+  it('says when the folder is wrong or the id of an object is not its file name', () => {
     const entry = { id: 'erika-mustermann', type: 'person' }
-    expect(checkPath('entities/people/erika.yaml', entry)[0].message).toMatch(/id must be the path below entities\/people\/ without \.yaml \(erika\)/)
     expect(checkPath('entities/places/erika-mustermann.yaml', entry)[0].message).toMatch(/belongs in entities\/people\//)
     expect(checkPath('objects/xx/01kb4z8m3q7xv2n5r6t9c0d1ae.yaml', { id: '01kb4z8m3q7xv2n5r6t9c0d1ae', type: 'object' })[0].message).toMatch(/objects\/ae\/01kb4z8m3q7xv2n5r6t9c0d1ae/)
     expect(checkPath('entities/events/x.yml', { id: 'x', type: 'event' })[0].message).toMatch(/\.yaml/)

@@ -51,9 +51,14 @@ export function setId(text: string, id: string): string {
  * comes back unchanged.
  */
 export function replaceIds(text: string, field: string, ids: ReadonlyMap<string, string>): string {
+  return replaceIdsAt(text, [field], ids)
+}
+
+/** The same for a reference anywhere in the document: `['relations', 0, 'with']`, `['relations', 0, 'sources']`. */
+export function replaceIdsAt(text: string, path: readonly (string | number)[], ids: ReadonlyMap<string, string>): string {
   const doc = parseDocument(text)
   if (doc.errors.length > 0 || !isMap(doc.contents)) throw new Error('The YAML has a syntax error; fix it first.')
-  const node = doc.get(field, true)
+  const node = doc.getIn(path, true)
   const items = isSeq(node) ? node.items : [node]
   const spans: { start: number; end: number; value: string }[] = []
   for (const item of items) {

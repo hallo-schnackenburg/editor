@@ -13,7 +13,7 @@ import { Assistant } from './assistant.svelte.js'
 const MAX_STEPS = 8
 import { carryOut, type ChatMessage } from './chat.js'
 import { ApiError, SignedOut, type Api, type RemoteEntry, type Submission, type SubmissionItem, type SubmissionRef, type Comment, type Listener, type News, type User } from './api.js'
-import { autoAddress, planAddresses, folderOf, foldersOf, idOf, setValue, describeIssue, isMarker, issuesOf, makeEntry, makeStub, marker, nameFieldOf, newEntry, planRemoval, planRename, refsIn, shownTitle, titleOf, typeOf, withText, type Entry, type PlaceMove, type RenamePlan } from './logic.js'
+import { autoAddress, planAddresses, idOf, setValue, describeIssue, isMarker, issuesOf, makeEntry, makeStub, marker, nameFieldOf, newEntry, planRemoval, planRename, refsIn, shownTitle, titleOf, typeOf, withText, type Entry, type PlaceMove, type RenamePlan } from './logic.js'
 import { prepareFile, type FileEntry } from './prepare.js'
 import { MemoryTextStore, type TextStore } from './texts.js'
 import { Known, MemoryStore, type Listed, type Store, type View } from './known.js'
@@ -151,7 +151,6 @@ export class Workspace implements Host {
     inboxOf(this.activity, (branch, number) => this.submissions.some((s) => s.author === this.user?.login && ((branch !== null && s.branch === branch) || (number !== null && s.number === number))), this.user?.login ?? ''),
   )
   /** Where the person wants an entry to go (its folder, by path), until they are done with it. */
-  moveTo = $state<Record<string, string>>({})
   /** The name the draft is to get when it is made (the person changed it before the first save). */
   #wanted = $state('')
   /** The name of the new draft whose branch is made, until the pull request exists. */
@@ -562,7 +561,6 @@ export class Workspace implements Host {
     this.renames = []
     this.#saved = new Map()
     this.refused = []
-    this.moveTo = {}
     this.#wanted = ''
     this.#pristine.clear()
     const seen = this.#known.recall(branch)
@@ -825,12 +823,10 @@ export class Workspace implements Host {
     return !this.#saved.has(path)
   }
 
-  /** Makes a new entry and opens it. With `numbered`, an id that is in use gets a number; otherwise that is an error. */
-  create(type: EntryType, label: string, folder?: string, options: { parent?: string; kind?: string; group?: string; numbered?: boolean; placeholder?: boolean } = {}): void {
+  /** Makes a new entry and opens it. Its id is new; a file name that is in use gets a number. */
+  create(type: EntryType, label: string, folder?: string, options: { parent?: string; kind?: string; group?: string; placeholder?: boolean } = {}): void {
     if (!this.editable) throw new Error(this.readonlyReason)
-    const used = (id: string) => this.entries.some((e) => idOf(e) === id)
-    let entry = newEntry(type, label, folder, undefined, { parent: options.parent, kind: options.kind, group: options.group, taken: options.numbered ? used : undefined })
-    if (used(idOf(entry)) || this.entries.some((e) => e.path === entry.path)) throw new Error(`Es gibt schon einen Eintrag mit der ID „${idOf(entry)}“.`)
+    let entry = newEntry(type, label, folder, undefined, { parent: options.parent, kind: options.kind, group: options.group, taken: (path) => this.entries.some((e) => e.path === path) })
     // With a placeholder, the label only gives the file a name for now; the name field starts empty and the file follows what is typed.
     if (options.placeholder) {
       const blanked = setField(entry.text, nameFieldOf(type), '', entry.data?.[nameFieldOf(type)])
@@ -1032,8 +1028,8 @@ export class Workspace implements Host {
   #planFor(entry: Entry): RenamePlan | undefined {
     const type = typeOf(entry)
     const saved = this.#saved.get(entry.path)
-    if (type && saved !== undefined && !(entry.path in this.moveTo) && readValue(saved, nameFieldOf(type)) === entry.data?.[nameFieldOf(type)]) return undefined
-    return planRename(entry, this.entries, (path) => this.entries.some((e) => e.path === path), this.moveTo[entry.path])
+    if (type && saved !== undefined && readValue(saved, nameFieldOf(type)) === entry.data?.[nameFieldOf(type)]) return undefined
+    return planRename(entry, this.entries, (path) => this.entries.some((e) => e.path === path))
   }
 
   /** A place with another name than the saved one: the addresses below it that carry its old name follow (see `planAddresses`). */
@@ -1139,7 +1135,6 @@ export class Workspace implements Host {
   revert(): void {
     const path = this.selectedPath
     if (!path || !this.editable) return
-    this.#clearMove(path)
     const group = this.renames.find((g) => g.moves.some((m) => m.to === path))
     const kept = this.#saved.get(path)
     if (group) this.#undoRename(group, this.#saved)
@@ -1165,31 +1160,14 @@ export class Workspace implements Host {
       return (error as Error).message
     }
     if (!plan) {
-      this.#clearMove(entry.path)
       return undefined
     }
     if (plan.unread.length > 0) return 'Es sind noch nicht alle betroffenen Einträge gelesen. Versuch es gleich noch einmal.'
     if (plan.moves.length > ASK_ABOVE && !confirm(plan.moves.length)) return 'Nicht umbenannt.'
     this.#applyRename(plan)
-    this.#clearMove(entry.path)
     this.selectedPath = plan.moves[0].after.path
     this.refused = []
     return undefined
-  }
-
-  #clearMove(path: string): void {
-    if (path in this.moveTo) {
-      const { [path]: _gone, ...rest } = this.moveTo
-      this.moveTo = rest
-    }
-  }
-
-  /** The folder the open entry is to go to (done with `finish`; shown as the file name meanwhile). */
-  setFolder(folder: string): void {
-    const entry = this.selected
-    if (!entry || !this.editable) return
-    if (folder.trim() === folderOf(entry)) this.#clearMove(entry.path)
-    else this.moveTo = { ...this.moveTo, [entry.path]: folder }
   }
 
   /**
@@ -1209,36 +1187,20 @@ export class Workspace implements Host {
     // What the entry is after the move, worked out on a copy: if the new id is not possible, nothing has been touched.
     const change = (e: Entry, field: string, value: string): Entry => withText(e, setValue(e, field, 'string', value))
     let moved = change(entry, 'parent', move.parent ?? '')
-    if (move.kind) moved = change(moved, 'kind', move.kind)
     const name = typeof entry.data.name === 'string' ? entry.data.name : ''
     const oldName = typeof before?.data?.name === 'string' ? before.data.name : undefined
     const newName = typeof holder?.data?.name === 'string' ? holder.data.name : undefined
-    if ((move.kind ?? entry.data.kind) === 'building' && oldName && newName && name.startsWith(`${oldName} `) && /^\d/.test(name.slice(oldName.length + 1))) moved = change(moved, 'name', `${newName} ${name.slice(oldName.length + 1)}`)
+    if (entry.data.kind === 'building' && oldName && newName && name.startsWith(`${oldName} `) && /^\d/.test(name.slice(oldName.length + 1))) moved = change(moved, 'name', `${newName} ${name.slice(oldName.length + 1)}`)
     const made = autoAddress(moved, this.entries.map((e) => (e.path === path ? moved : e)))
     const have = entry.data.address
     if (made !== undefined && (!have || have === addressBefore)) moved = change(moved, 'address', made)
-    try {
-      planRename(moved, this.entries.map((e) => (e.path === path ? moved : e)), (p) => this.entries.some((e) => e.path === p), move.folder)
-    } catch (error) {
-      return (error as Error).message
-    }
     this.edit(moved.text)
-    this.moveTo = { ...this.moveTo, [path]: move.folder }
     if (await this.finish(confirm, { wait: false })) return undefined
     // It did not work (the question was answered no, or the server refused): the place is as it was.
     const message = this.error ?? 'Der Ort konnte nicht verschoben werden.'
     if (this.selected?.path === path) this.edit(entry.text)
-    this.#clearMove(path)
     this.error = undefined
     return message
-  }
-
-  /** The folder the open entry is in, or the one it is to go to. */
-  folderOpen = $derived(this.selected ? (this.moveTo[this.selected.path] ?? folderOf(this.selected)) : '')
-
-  /** The folders there are for an entity type. */
-  folderChoices(type: Parameters<typeof foldersOf>[0]): string[] {
-    return foldersOf(type, this.entries)
   }
 
   /** Moves the entries and rewrites the references, and keeps track of it: one renaming per entry, however often it is renamed. */
@@ -1656,7 +1618,6 @@ export class Workspace implements Host {
       return current && !current.unloaded ? current : e
     })
     this.renames = snapshot.renames
-    this.moveTo = {}
     if (this.selectedPath && !this.entries.some((e) => e.path === this.selectedPath)) this.select(undefined)
     this.refused = []
     return this.sync()

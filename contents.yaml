@@ -39,7 +39,7 @@ classes:
 
 ids:
   path:
-    description: "The id of an entity is its path below the folder of its type, without .yaml: gummern/3 is entities/places/gummern/3.yaml. Slugs separated by slashes (the folders are free, the id is unique that way); one slug alone is the file directly in the type's folder."
+    description: "The id of an entity or a content: a ULID (as for objects), made once at creation and never changed; entries from before that have a readable id (gummern/3), which stays valid. The file name is free, made from the name at creation and never changed."
     pattern: ^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$
   slug:
     description: "Readable, immutable, ASCII. Umlauts and ß are written ae, oe, ue, ss. A clash is resolved by a number at the end (erika-mustermann-2)."
@@ -59,17 +59,23 @@ types:
         label: Name
         required: true
         schema: { type: string, minLength: 1 }
-      description:
-        label: Beschreibung
-        multiline: true
-        schema: { type: string }
+      other_names:
+        label: Weitere Namen
+        schema: { $ref: '#/$defs/names' }
+      relations:
+        label: Relationen
+        schema: { $ref: '#/$defs/relations' }
       links:
         label: Links
         schema: { $ref: '#/$defs/links' }
       tags:
         label: Tags
-        description: "Free keywords. One that starts with an underscore is internal (_stub: made from a name only, to be completed); it is not shown on the website."
+        description: "Free keywords. One that starts with an underscore is internal; it is not shown on the website."
         schema: { $ref: '#/$defs/tags' }
+      note:
+        label: Anmerkungen
+        multiline: true
+        schema: { type: string }
   organization:
     class: entity
     label: Organisation
@@ -80,20 +86,30 @@ types:
         label: Name
         required: true
         schema: { type: string, minLength: 1 }
-      description:
-        label: Beschreibung
-        multiline: true
-        schema: { type: string }
+      other_names:
+        label: Weitere Namen
+        schema: { $ref: '#/$defs/names' }
       places:
         label: Orte
         ref: [place]
+      relations:
+        label: Relationen
+        schema: { $ref: '#/$defs/relations' }
       links:
         label: Links
         schema: { $ref: '#/$defs/links' }
       tags:
         label: Tags
-        description: "Free keywords. One that starts with an underscore is internal (_stub: made from a name only, to be completed); it is not shown on the website."
+        description: "Free keywords. One that starts with an underscore is internal; it is not shown on the website."
         schema: { $ref: '#/$defs/tags' }
+      description:
+        label: Beschreibung
+        multiline: true
+        schema: { type: string }
+      note:
+        label: Anmerkungen
+        multiline: true
+        schema: { type: string }
   place:
     class: entity
     label: Ort
@@ -106,7 +122,7 @@ types:
         options: { locality: Ort, street: Straße, square: Platz, building: Gebäude, other: Sonstiger Ort }
         schema: { enum: [locality, street, square, building, other] }
       parent:
-        label: Teil von
+        label: In
         description: "The place it lies in (its id). A street or square in a locality, a building in a street, square or locality; a locality may lie in another one. One at most."
         ref: [place]
         single: true
@@ -114,9 +130,11 @@ types:
         label: Name
         required: true
         schema: { type: string, minLength: 1 }
-      description:
-        label: Beschreibung
-        multiline: true
+      other_names:
+        label: Weitere Namen
+        schema: { $ref: '#/$defs/names' }
+      address:
+        label: Adresse
         schema: { type: string }
       location:
         label: Koordinaten
@@ -127,21 +145,29 @@ types:
             lat: { type: number, minimum: -90, maximum: 90 }
             lon: { type: number, minimum: -180, maximum: 180 }
           additionalProperties: false
-      address:
-        label: Adresse
-        schema: { type: string }
       postal_code:
         label: PLZ
         description: "Holds for the place and for everything below it (the nearest place above that has one counts): the address of a building is made of its name, this code and the name of the place that has it."
         schema: { type: string, pattern: '^\d{5}$' }
         applies: [locality]
+      relations:
+        label: Relationen
+        schema: { $ref: '#/$defs/relations' }
       links:
         label: Links
         schema: { $ref: '#/$defs/links' }
       tags:
         label: Tags
-        description: "Free keywords. One that starts with an underscore is internal (_stub: made from a name only, to be completed); it is not shown on the website."
+        description: "Free keywords. One that starts with an underscore is internal; it is not shown on the website."
         schema: { $ref: '#/$defs/tags' }
+      description:
+        label: Beschreibung
+        multiline: true
+        schema: { type: string }
+      note:
+        label: Anmerkungen
+        multiline: true
+        schema: { type: string }
   event:
     class: entity
     label: Ereignis
@@ -153,10 +179,9 @@ types:
         label: Name
         required: true
         schema: { type: string, minLength: 1 }
-      description:
-        label: Beschreibung
-        multiline: true
-        schema: { type: string }
+      other_names:
+        label: Weitere Namen
+        schema: { $ref: '#/$defs/names' }
       recurring:
         label: Wiederkehrend
         schema: { type: boolean }
@@ -178,13 +203,24 @@ types:
       organizers:
         label: Veranstalter
         ref: [person, organization]
+      relations:
+        label: Relationen
+        schema: { $ref: '#/$defs/relations' }
       links:
         label: Links
         schema: { $ref: '#/$defs/links' }
       tags:
         label: Tags
-        description: "Free keywords. One that starts with an underscore is internal (_stub: made from a name only, to be completed); it is not shown on the website."
+        description: "Free keywords. One that starts with an underscore is internal; it is not shown on the website."
         schema: { $ref: '#/$defs/tags' }
+      description:
+        label: Beschreibung
+        multiline: true
+        schema: { type: string }
+      note:
+        label: Anmerkungen
+        multiline: true
+        schema: { type: string }
 
   thing:
     class: entity
@@ -196,23 +232,33 @@ types:
         label: Name
         required: true
         schema: { type: string, minLength: 1 }
+      other_names:
+        label: Weitere Namen
+        schema: { $ref: '#/$defs/names' }
       places:
         label: Orte
         ref: [place]
-      description:
-        label: Beschreibung
-        multiline: true
-        schema: { type: string }
       owners:
         label: Gehört zu
         ref: [person, organization]
+      relations:
+        label: Relationen
+        schema: { $ref: '#/$defs/relations' }
       links:
         label: Links
         schema: { $ref: '#/$defs/links' }
       tags:
         label: Tags
-        description: "Free keywords. One that starts with an underscore is internal (_stub: made from a name only, to be completed); it is not shown on the website."
+        description: "Free keywords. One that starts with an underscore is internal; it is not shown on the website."
         schema: { $ref: '#/$defs/tags' }
+      description:
+        label: Beschreibung
+        multiline: true
+        schema: { type: string }
+      note:
+        label: Anmerkungen
+        multiline: true
+        schema: { type: string }
 
   content:
     class: content
@@ -244,7 +290,7 @@ types:
         schema: { $ref: '#/$defs/text' }
       tags:
         label: Tags
-        description: "Free keywords. One that starts with an underscore is internal (_stub: made from a name only, to be completed); it is not shown on the website."
+        description: "Free keywords. One that starts with an underscore is internal; it is not shown on the website."
         schema: { $ref: '#/$defs/tags' }
 
   object:
@@ -372,7 +418,7 @@ types:
           items: { $ref: '#/$defs/external_entry' }
       tags:
         label: Tags
-        description: "Free keywords. One that starts with an underscore is internal (_stub: made from a name only, to be completed); it is not shown on the website."
+        description: "Free keywords. One that starts with an underscore is internal; it is not shown on the website."
         schema: { $ref: '#/$defs/tags' }
       files:
         label: Dateien
@@ -384,6 +430,35 @@ types:
 # The texts of a content. The key is the purpose, not the length. A client asks for a role; if the role is missing, the
 # first of `fallback` that exists and fits `max` is used (a text that is too long is skipped, never cut). CI reports
 # a role that nothing can serve. Chains may point to each other: the lookup remembers where it has been.
+# The kinds of relations an entry can have with another one (the `relations` field). A kind is a word with its valences: what it
+# stands at (`on`: the types of the entry that has it), the counterpart it takes (`with`: how the field is called, which types it
+# accepts, and optionally `kinds`: of a place, only those of these kinds (locality, street, ...); without it the kind stands alone, like "Kneipe"), whether a period is asked for (`period`), and a text that is part of
+# it (`note`: the old name of a place). The key is what is stored (`kind: mayor`), the label what people read. A relation that
+# fits no kind is written with `role` (free text) instead: the way out, so that nobody is stuck.
+relation_kinds:
+  mayor: { label: Bürgermeister, on: [person], with: { label: Ort, ref: [place], kinds: [locality] }, period: true }
+  deputy_mayor: { label: Stellvertretender Bürgermeister, on: [person], with: { label: Ort, ref: [place], kinds: [locality] }, period: true }
+  member: { label: Mitglied, on: [person], with: { label: Organisation, ref: [organization] }, period: true }
+  chair: { label: Vorsitzender, on: [person], with: { label: Organisation, ref: [organization] }, period: true }
+  board_member: { label: Vorstandsmitglied, on: [person], with: { label: Organisation, ref: [organization] }, period: true }
+  fire_chief: { label: Wehrführer, on: [person], with: { label: Organisation, ref: [organization] }, period: true }
+  pastor: { label: Pfarrer, on: [person], with: { label: Gemeinde, ref: [organization] }, period: true }
+  teacher: { label: Lehrer, on: [person], with: { label: Schule, ref: [organization] }, period: true }
+  employee: { label: Mitarbeiter, on: [person], with: { label: Arbeitgeber, ref: [organization] }, period: true }
+  founder: { label: Gründer, on: [person], with: { label: Organisation, ref: [organization] }, period: true }
+  participant: { label: Teilnehmer, on: [person, organization], with: { label: Ereignis, ref: [event] }, period: true }
+  resident: { label: Bewohner, on: [person], with: { label: Ort, ref: [place] }, period: true }
+  owner: { label: Eigentümer, on: [person, organization], with: { label: Ort oder Ding, ref: [place, thing] }, period: true }
+  operator: { label: Betreiber, on: [person, organization], with: { label: Betrieb, ref: [organization, place, thing] }, period: true }
+  venue: { label: Standort, on: [event, organization, thing], with: { label: Ort, ref: [place] }, period: true }
+  seat: { label: Sitz, on: [organization], with: { label: Ort, ref: [place] }, period: true }
+  part_of: { label: Ortsteil von, on: [place], with: { label: Ort, ref: [place], kinds: [locality] }, period: true }
+  pub: { label: Kneipe, on: [place, organization], period: true }
+  shop: { label: Geschäft, on: [place, organization], period: true }
+  parent_of: { label: Elternteil von, on: [person], with: { label: Person, ref: [person] } }
+  partner: { label: Ehepartner, on: [person], with: { label: Person, ref: [person] }, period: true }
+  sibling: { label: Geschwister, on: [person], with: { label: Person, ref: [person] } }
+
 text_roles:
   body:
     label: Text
@@ -403,6 +478,23 @@ defs:
     description: "EDTF date: 1963, 1963-07, 1963-07-14, 196X, 1963?, 1963~, or an interval like 1960/1969. Validated by form only."
     type: string
     pattern: ^(?:\d{4}|\d{3}X|\d{2}XX)(?:-(?:\d{2}|XX)(?:-(?:\d{2}|XX))?)?[?~%]?(?:/(?:\d{4}|\d{3}X|\d{2}XX)(?:-(?:\d{2}|XX)(?:-(?:\d{2}|XX))?)?[?~%]?)?$
+  period:
+    description: "A period as EDTF: one date (1963, 1963-07, 196X, 1963?, 1963~) or an interval with a date at each end or at one of them (2005/2012, 2022/ since, /1970 until)."
+    type: string
+    pattern: ^(?:(?:\d{4}|\d{3}X|\d{2}XX)(?:-(?:\d{2}|XX)(?:-(?:\d{2}|XX))?)?[?~%]?(?:/(?:(?:\d{4}|\d{3}X|\d{2}XX)(?:-(?:\d{2}|XX)(?:-(?:\d{2}|XX))?)?[?~%]?)?)?|/(?:\d{4}|\d{3}X|\d{2}XX)(?:-(?:\d{2}|XX)(?:-(?:\d{2}|XX))?)?[?~%]?)$
+  relations:
+    description: "What connects an entry to another one, over time, read as a sentence: the kind (`kind`, one of relation_kinds, with the valences it brings; or `role`, free text, for what no kind fits), the counterpart (`with`, an entity), when (`period`), where it is known from (`sources`) and a note. Written at the entry that has the kind; the other side is derived (the index, `refs`). Exactly one of kind and role."
+    type: array
+    items:
+      type: object
+      properties:
+        kind: { label: Art, type: string }
+        role: { label: Andere Art, type: string, minLength: 1 }
+        with: { label: Gegenüber, ref: [person, organization, place, event, thing], single: true }
+        period: { label: Zeitraum, $ref: '#/$defs/period' }
+        sources: { label: Quellen, ref: [content, object] }
+        note: { label: Notiz, type: string, minLength: 1 }
+      additionalProperties: false
   external_entry:
     description: "One place outside of our store where the content can be found. Everything is optional, but an entry says at least something."
     type: object
@@ -445,6 +537,16 @@ defs:
       minLength: 1
       maxLength: 60
       pattern: ^[^\s,](?:[^,]*[^\s,])?$
+  names:
+    description: "Other names the entry has had or is known by, each with the period it was in use (a former name of a bridge, a maiden name). The current name stays in `name`; these are not relations."
+    type: array
+    items:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1 }
+        period: { $ref: '#/$defs/period' }
+      additionalProperties: false
   links:
     type: array
     items:

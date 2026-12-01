@@ -23,10 +23,12 @@ describe('contents.yaml', () => {
 
   it('tells the editor how each field is shown', () => {
     const kinds = (type: keyof typeof MODEL.types) => Object.fromEntries(Object.entries(MODEL.types[type].fields).map(([name, f]) => [name, f.kind]))
-    expect(kinds('place')).toEqual({ name: 'string', description: 'string', kind: 'choice', parent: 'ref', location: 'location', address: 'string', postal_code: 'string', tags: 'tags', links: 'links' })
+    expect(kinds('place')).toEqual({ name: 'string', other_names: 'names', description: 'string', kind: 'choice', parent: 'ref', location: 'location', address: 'string', postal_code: 'string', relations: 'relations', tags: 'tags', links: 'links', note: 'string' })
     // the description is written over several lines
     expect(MODEL.types.place.fields.description).toMatchObject({ multiline: true })
-    for (const type of ['person', 'organization', 'place', 'event'] as const) expect(kinds(type)).toMatchObject({ description: 'string', links: 'links' })
+    for (const type of ['organization', 'place', 'event'] as const) expect(kinds(type)).toMatchObject({ description: 'string', links: 'links', note: 'string' })
+    expect(kinds('person')).toMatchObject({ links: 'links', note: 'string' })
+    expect(kinds('person')).not.toHaveProperty('description')
     expect(MODEL.types.place.fields.kind.options).toMatchObject({ locality: 'Ort', building: 'Gebäude' })
     expect(MODEL.types.place.fields.parent).toMatchObject({ kind: 'ref', single: true })
     expect(kinds('content')).toEqual({ title: 'string', authors: 'ref', about: 'ref', objects: 'ref', published: 'date', text: 'text', tags: 'tags' })

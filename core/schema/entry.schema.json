@@ -139,6 +139,73 @@
       "type": "string",
       "pattern": "^(?:\\d{4}|\\d{3}X|\\d{2}XX)(?:-(?:\\d{2}|XX)(?:-(?:\\d{2}|XX))?)?[?~%]?(?:/(?:\\d{4}|\\d{3}X|\\d{2}XX)(?:-(?:\\d{2}|XX)(?:-(?:\\d{2}|XX))?)?[?~%]?)?$"
     },
+    "period": {
+      "description": "A period as EDTF: one date (1963, 1963-07, 196X, 1963?, 1963~) or an interval with a date at each end or at one of them (2005/2012, 2022/ since, /1970 until).",
+      "type": "string",
+      "pattern": "^(?:(?:\\d{4}|\\d{3}X|\\d{2}XX)(?:-(?:\\d{2}|XX)(?:-(?:\\d{2}|XX))?)?[?~%]?(?:/(?:(?:\\d{4}|\\d{3}X|\\d{2}XX)(?:-(?:\\d{2}|XX)(?:-(?:\\d{2}|XX))?)?[?~%]?)?)?|/(?:\\d{4}|\\d{3}X|\\d{2}XX)(?:-(?:\\d{2}|XX)(?:-(?:\\d{2}|XX))?)?[?~%]?)$"
+    },
+    "relations": {
+      "description": "What connects an entry to another one, over time, read as a sentence: the kind (`kind`, one of relation_kinds, with the valences it brings; or `role`, free text, for what no kind fits), the counterpart (`with`, an entity), when (`period`), where it is known from (`sources`) and a note. Written at the entry that has the kind; the other side is derived (the index, `refs`). Exactly one of kind and role.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "mayor",
+              "deputy_mayor",
+              "member",
+              "chair",
+              "board_member",
+              "fire_chief",
+              "pastor",
+              "teacher",
+              "employee",
+              "founder",
+              "participant",
+              "resident",
+              "owner",
+              "operator",
+              "venue",
+              "seat",
+              "part_of",
+              "pub",
+              "shop",
+              "parent_of",
+              "partner",
+              "sibling"
+            ]
+          },
+          "role": {
+            "type": "string",
+            "minLength": 1
+          },
+          "with": {
+            "description": "Id of: person, organization, place, event, thing.",
+            "type": "string",
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
+          },
+          "period": {
+            "$ref": "#/$defs/period"
+          },
+          "sources": {
+            "description": "Ids of: content, object.",
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
+            }
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    },
     "external_entry": {
       "description": "One place outside of our store where the content can be found. Everything is optional, but an entry says at least something.",
       "type": "object",
@@ -232,6 +299,26 @@
         "minLength": 1,
         "maxLength": 60,
         "pattern": "^[^\\s,](?:[^,]*[^\\s,])?$"
+      }
+    },
+    "names": {
+      "description": "Other names the entry has had or is known by, each with the period it was in use (a former name of a bridge, a maiden name). The current name stays in `name`; these are not relations.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "period": {
+            "$ref": "#/$defs/period"
+          }
+        },
+        "additionalProperties": false
       }
     },
     "links": {
@@ -429,14 +516,20 @@
           "type": "string",
           "minLength": 1
         },
-        "description": {
-          "type": "string"
+        "other_names": {
+          "$ref": "#/$defs/names"
+        },
+        "relations": {
+          "$ref": "#/$defs/relations"
         },
         "links": {
           "$ref": "#/$defs/links"
         },
         "tags": {
           "$ref": "#/$defs/tags"
+        },
+        "note": {
+          "type": "string"
         }
       }
     },
@@ -456,8 +549,8 @@
           "type": "string",
           "minLength": 1
         },
-        "description": {
-          "type": "string"
+        "other_names": {
+          "$ref": "#/$defs/names"
         },
         "places": {
           "description": "Ids of: place.",
@@ -469,11 +562,20 @@
             "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
           }
         },
+        "relations": {
+          "$ref": "#/$defs/relations"
+        },
         "links": {
           "$ref": "#/$defs/links"
         },
         "tags": {
           "$ref": "#/$defs/tags"
+        },
+        "description": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
         }
       }
     },
@@ -507,7 +609,10 @@
           "type": "string",
           "minLength": 1
         },
-        "description": {
+        "other_names": {
+          "$ref": "#/$defs/names"
+        },
+        "address": {
           "type": "string"
         },
         "location": {
@@ -530,18 +635,24 @@
           },
           "additionalProperties": false
         },
-        "address": {
-          "type": "string"
-        },
         "postal_code": {
           "type": "string",
           "pattern": "^\\d{5}$"
+        },
+        "relations": {
+          "$ref": "#/$defs/relations"
         },
         "links": {
           "$ref": "#/$defs/links"
         },
         "tags": {
           "$ref": "#/$defs/tags"
+        },
+        "description": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
         }
       }
     },
@@ -561,8 +672,8 @@
           "type": "string",
           "minLength": 1
         },
-        "description": {
-          "type": "string"
+        "other_names": {
+          "$ref": "#/$defs/names"
         },
         "recurring": {
           "type": "boolean"
@@ -596,11 +707,20 @@
             "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
           }
         },
+        "relations": {
+          "$ref": "#/$defs/relations"
+        },
         "links": {
           "$ref": "#/$defs/links"
         },
         "tags": {
           "$ref": "#/$defs/tags"
+        },
+        "description": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
         }
       }
     },
@@ -620,6 +740,9 @@
           "type": "string",
           "minLength": 1
         },
+        "other_names": {
+          "$ref": "#/$defs/names"
+        },
         "places": {
           "description": "Ids of: place.",
           "type": "array",
@@ -629,9 +752,6 @@
             "type": "string",
             "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
           }
-        },
-        "description": {
-          "type": "string"
         },
         "owners": {
           "description": "Ids of: person, organization.",
@@ -643,11 +763,20 @@
             "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
           }
         },
+        "relations": {
+          "$ref": "#/$defs/relations"
+        },
         "links": {
           "$ref": "#/$defs/links"
         },
         "tags": {
           "$ref": "#/$defs/tags"
+        },
+        "description": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
         }
       }
     },

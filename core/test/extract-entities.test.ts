@@ -62,7 +62,7 @@ describe('Plan', () => {
 
 describe('files', () => {
   it('writes an entity as a stub, with nothing the text did not say', () => {
-    expect(entityYaml({ id: 'gummern', type: 'place', name: 'Gummern', kind: 'locality', existing: false })).toBe('id: gummern\ntype: place\nname: Gummern\nkind: locality\ntags:\n  - _stub\n')
+    expect(entityYaml({ id: 'gummern', type: 'place', name: 'Gummern', kind: 'locality', existing: false })).toBe('id: gummern\ntype: place\nname: Gummern\nkind: locality\n')
   })
 
   it('sets about in front of the text and leaves the rest of the file as it is', () => {
@@ -99,7 +99,7 @@ describe('run', () => {
     await run({ root, ask: counting, write: true, cache, log: () => {} })
     await run({ root, ask: counting, write: true, cache, log: () => {} })
     expect(asked).toBe(1)
-    expect(readFileSync(join(root, 'entities', 'people', 'hans-meier.yaml'), 'utf8')).toContain('_stub')
+    expect(readFileSync(join(root, 'entities', 'people', 'hans-meier.yaml'), 'utf8')).toContain('name: Hans Meier')
     expect(readFileSync(join(root, 'contents', 'vereine', 'anglerverein.yaml'), 'utf8')).toContain('about: [')
   })
 

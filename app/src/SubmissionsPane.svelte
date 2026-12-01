@@ -111,9 +111,9 @@
   li.open .card { background: var(--accent-wash); }
   li.expanded .card { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
   .name { font-weight: 600; }
-  .meta { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+  .meta { display: flex; justify-content: space-between; gap: 8px; font-size: 0.8667rem; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px; border-top: 1px solid var(--line); }
   .actions form { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
   .actions input { flex: 1; min-width: 8rem; }
-  .actions a { margin-left: auto; color: var(--accent); font-size: 13px; }
+  .actions a { margin-left: auto; color: var(--accent); font-size: 0.8667rem; }
 </style>

@@ -1,0 +1,120 @@
+<script lang="ts">
+  import { tick, untrack } from 'svelte'
+  import { KINDS, kindSpec, kindsFor,  } from '@editor/core'
+  import { cleanRelation, completeRelations, idOf, typeOf, type Entry, type Relation } from './logic.js'
+  import Combobox from './Combobox.svelte'
+  import type { Option } from './combo.js'
+  import RefField from './RefField.svelte'
+  import PeriodInput from './PeriodInput.svelte'
+
+  let { value, entries, self, type, anyTarget, sourceTargets, onchange }: { value: Relation[]; entries: Entry[]; self: string; type: string; anyTarget: readonly string[]; sourceTargets: readonly string[]; onchange: (relations: Relation[]) => void } = $props()
+
+  // A relation is read as a sentence: its kind brings the fields it needs ("Bürgermeister" "Ort" "Zeitraum"). What fits no kind is
+  // written with a free role. The sources and the note are behind "…".
+  const OTHER = '*'
+  const kinds = $derived<Option[]>([...kindsFor(type).map(([key, spec]) => ({ value: key, label: spec.label })), { value: OTHER, label: 'Andere Art …' }])
+  // svelte-ignore state_referenced_locally
+  let rows = $state<Relation[]>(value.map((r) => ({ ...r })))
+  let more = $state<Record<number, boolean>>({})
+  let box: HTMLElement | undefined
+  /** A new row: the cursor goes to its first field. */
+  async function add() {
+    rows.push({})
+    await tick()
+    const made = box?.querySelectorAll(':scope > .row')
+    made?.[made.length - 1]?.querySelector<HTMLInputElement>('input')?.focus()
+  }
+  /** The cursor goes to the next field of the row that is still empty (kind chosen: the counterpart; counterpart chosen: the period). */
+  async function advance(i: number) {
+    await tick()
+    const row = box?.querySelectorAll(':scope > .row')[i]
+    const fields = [...(row?.querySelectorAll<HTMLInputElement>('.line input') ?? [])]
+    fields.find((f) => f.value === '')?.focus()
+  }
+  const emit = () => onchange(rows.map(cleanRelation))
+
+  // Changed from outside (the assistant wrote one): what the entry has is shown. Rows that are not complete are not the entry's, they stay.
+  $effect(() => {
+    const list = value
+    untrack(() => {
+      if (JSON.stringify(list) !== JSON.stringify(completeRelations(type, rows))) rows = list.map((r) => ({ ...r }))
+    })
+  })
+  const hasMore = (row: Relation) => Boolean(row.sources?.length || (row.note && !kindSpec(row)?.note))
+
+  function pick(row: Relation, choice: string) {
+    if (choice === OTHER) {
+      delete row.kind
+      row.role = ''
+    } else {
+      row.kind = choice
+      delete row.role
+      const spec = KINDS[choice]
+      // What the kind does not take goes.
+      if (!spec.with) delete row.with
+      else if (row.with && !spec.with.ref.includes(typeOf(entries.find((e) => idOf(e) === row.with) ?? { path: '', text: '', saved: '' }) ?? '')) delete row.with
+      if (!spec.note) delete row.note
+    }
+    emit()
+    void advance(rows.indexOf(row))
+  }
+  const clear = (row: Relation) => {
+    delete row.kind
+    delete row.role
+    delete row.with
+    emit()
+  }
+</script>
+
+<div class="rows" bind:this={box}>
+  {#each rows as row, i}
+    {@const spec = kindSpec(row)}
+    <div class="row">
+      <div class="line">
+        {#if row.kind && spec}
+          <button type="button" class="kind" title="Andere Art wählen" onclick={() => clear(row)}>{spec.label}</button>
+          {#if spec.with}
+            <div class="slot"><RefField value={row.with ? [row.with] : []} targets={spec.with.ref} kinds={spec.with.kinds} placeholder={spec.with.label} max={1} {entries} exclude={[self]} onchange={(ids) => { row.with = ids[0]; emit(); if (ids[0]) void advance(i) }} /></div>
+          {/if}
+          {#if spec.note}
+            <input class="slot" type="text" autocomplete="off" placeholder={spec.note.label} aria-label={spec.note.label} bind:value={row.note} oninput={emit} />
+          {/if}
+        {:else if row.role !== undefined}
+          <input class="role" type="text" autocomplete="off" placeholder="Art" aria-label="Art" bind:value={row.role} oninput={emit} />
+          <div class="slot"><RefField value={row.with ? [row.with] : []} targets={anyTarget} placeholder="Gegenüber" max={1} {entries} exclude={[self]} onchange={(ids) => { row.with = ids[0]; emit(); if (ids[0]) void advance(i) }} /></div>
+        {:else}
+          <Combobox options={kinds} label="Art" placeholder="Relation" onpick={(choice) => pick(row, choice)} />
+        {/if}
+        {#if row.kind ? spec?.period : row.role !== undefined}
+          <PeriodInput value={row.period} onchange={(period) => { row.period = period; emit() }} />
+        {/if}
+        {#if row.kind || row.role !== undefined}
+          <button type="button" class="more" class:on={more[i] || hasMore(row)} title="Quellen und Notiz" onclick={() => (more[i] = !more[i])}>…</button>
+        {/if}
+        <button type="button" class="remove" title="Entfernen" onclick={() => { rows.splice(i, 1); more = {}; emit() }}>×</button>
+      </div>
+      {#if (row.kind || row.role !== undefined) && (more[i] || hasMore(row))}
+        <div class="line extra">
+          <div class="slot"><RefField value={row.sources ?? []} targets={sourceTargets} placeholder="Quellen" {entries} exclude={[]} onchange={(ids) => { row.sources = ids; emit() }} /></div>
+          {#if !spec?.note}<input class="note" type="text" autocomplete="off" placeholder="Notiz" aria-label="Notiz" bind:value={row.note} oninput={emit} />{/if}
+        </div>
+      {/if}
+    </div>
+  {/each}
+  <button type="button" onclick={add} title="Hinzufügen" aria-label="Relation hinzufügen">+</button>
+</div>
+
+<style>
+  .rows { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+  .row { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+  .line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .kind { border: 0; background: var(--accent-wash); color: var(--accent); border-radius: 999px; padding: 4px 12px; font: inherit; cursor: pointer; }
+  .role { flex: 0 1 12rem; min-width: 8rem; }
+  .slot { flex: 0 1 auto; }
+  .slot :global(.combo), input.slot { width: 16rem; max-width: 100%; }
+  .note { flex: 0 1 16rem; }
+  .more, .remove { border: 0; background: none; line-height: 1; padding: 2px 6px; color: var(--muted); }
+  .more.on { color: var(--accent); }
+  .remove { font-size: 1.2rem; }
+  .extra { padding-left: 4px; }
+</style>

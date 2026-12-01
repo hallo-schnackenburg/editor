@@ -1,5 +1,4 @@
-// Finds the persons, organizations, places, events and things the contents talk about, makes entities of them (a name only, tagged
-// `_stub`) and sets them as `about` of the content.
+// Finds the persons, organizations, places, events and things the contents talk about, makes entities of them (a name only) and sets them as `about` of the content.
 //
 //   npm run extract-entities -- <data repository> [--write] [--limit=N] [--only=slug,slug]
 //
@@ -179,7 +178,7 @@ export class Plan {
 }
 
 export const entityYaml = (e: Planned): string =>
-  YAML.stringify({ id: e.id, type: e.type, name: e.name, ...(e.kind ? { kind: e.kind } : {}), ...(e.parent ? { parent: e.parent } : {}), tags: ['_stub'] }, { lineWidth: 0 })
+  YAML.stringify({ id: e.id, type: e.type, name: e.name, ...(e.kind ? { kind: e.kind } : {}), ...(e.parent ? { parent: e.parent } : {}) }, { lineWidth: 0 })
 
 /** The text of a content file with `about` set to these ids (the ones it has stay, in front). Changes nothing else. */
 export function withAbout(text: string, ids: string[]): string {

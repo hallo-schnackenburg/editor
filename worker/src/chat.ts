@@ -75,6 +75,7 @@ export type ToolCall = { id?: string } & (
   | { tool: 'set_text'; role: string; value: string }
   | { tool: 'create_entry'; type: EntryType; name: string; folder?: string; fields?: Record<string, unknown>; kind?: string; files?: string[] }
   | { tool: 'attach_files'; files: string[]; entry?: string }
+  | { tool: 'add_relation'; entry?: string; kind?: string; role?: string; with?: string; period?: string; note?: string }
   | { tool: 'rename_draft'; name: string }
   // asked about first
   | { tool: 'save' }
@@ -82,7 +83,6 @@ export type ToolCall = { id?: string } & (
   | { tool: 'take_back'; entry: string }
   | { tool: 'delete_entry'; entry?: string }
   | { tool: 'rename_entry'; entry?: string; name: string }
-  | { tool: 'move_entry'; entry?: string; folder: string }
   | { tool: 'submit_draft' }
   | { tool: 'accept_submission'; number: number }
   | { tool: 'close_submission'; number: number }
@@ -177,8 +177,12 @@ function describeField(name: string, field: FieldDef): string {
       ? `one of: ${Object.entries(field.options).map(([key, label]) => `${key} (${label})`).join(', ')}`
       : field.kind === 'ref'
         ? `${field.single ? 'one id' : 'a list of ids'} of ${(field.ref ?? []).join(' or ')}`
+        : field.kind === 'relations'
+          ? 'a list of {role, with?, period?, sources?, note?}; add one with add_relation'
         : field.kind === 'tags'
           ? 'a list of short texts (keywords); those starting with an underscore are internal and set by the editor'
+          : field.kind === 'names'
+          ? 'a list of {name, period?}: other names with the period they were used (period as EDTF)'
           : field.kind === 'links'
           ? 'a list of {label, url}'
           : field.kind === 'location'
@@ -193,6 +197,13 @@ function describeField(name: string, field: FieldDef): string {
                 ? 'a date as text (YYYY, YYYY-MM or YYYY-MM-DD)'
                 : field.kind
   return `${name} (${field.label}: ${detail}${field.description ? `. ${field.description}` : ''})`
+}
+
+/** The kinds of relations, as the prompt names them; made from the catalog. */
+export function describeKinds(): string {
+  return Object.entries(MODEL.relationKinds as unknown as Record<string, { label: string; on: readonly string[]; with?: { label: string; ref: readonly string[]; kinds?: readonly string[] }; period?: true; note?: { label: string } }>)
+    .map(([key, k]) => `- ${key} (${k.label}): at ${k.on.join(', ')}; ${k.with ? `with ${k.with.label} (${k.with.ref.join(', ')}${k.with.kinds ? `, only of kind ${k.with.kinds.join('/')}` : ''})` : 'no counterpart'}${k.note ? `; note: ${k.note.label}` : ''}${k.period ? '; period' : ''}`)
+    .join('\n')
 }
 
 /** The types and their fields, as the prompt names them; made from the model, so that a new field is known at once. */
@@ -239,11 +250,16 @@ Tools that change entries, as unsaved changes the person looks at and finishes w
 - attach_files: put files that were dropped into the chat into an object (the open one, or the entry given). Their names are the ones in the list of files; a file belongs to one object only.
 - rename_draft: give the person's draft another name.
 
-Tools that make a change in the person's draft at once (the chat tells the person what was done, and a click on "Rückgängig" takes it back, so do not ask first): save (like "Fertig": writes everything unsaved to the draft), discard_unsaved (throws away what is unsaved in the open entry), take_back (undoes a saved change of an entry), delete_entry, rename_entry (the id and file follow the name, what lies below moves along, references are rewritten, and so do the addresses below a place), move_entry (to another folder, entities only).
+Tools that make a change in the person's draft at once (the chat tells the person what was done, and a click on "Rückgängig" takes it back, so do not ask first): save (like "Fertig": writes everything unsaved to the draft), discard_unsaved (throws away what is unsaved in the open entry), take_back (undoes a saved change of an entry), delete_entry, rename_entry (the id and file follow the name, what lies below moves along, references are rewritten, and so do the addresses below a place).
 Tools the app asks the person about first (with a button), because others see the result: submit_draft, accept_submission, close_submission, comment_submission. Call them when the person asks for it; never say you did it, the app tells them.
 Without an entry given they concern the open entry. Do not ask in text before a tool; call it. For several entries call the tool for every one of them in the same answer (e.g. rename_entry once per entry); the app saves them together.
 
 Objects (the pieces of the archive: photos, letters, recordings, albums): the person drops scans or photos into the chat, and they are uploaded at once; you see their names in the state of the app. To make an object of them call create_entry with type object, kind (image: one picture; document: a letter, a protocol, ... with one file per page, in the order of the names unless the person says otherwise; audio, video; group: an album or collection, no files), name (the title), the fields the person said, and files (the names). Several files are several pages of ONE document, or several images, ask if you cannot tell. Look at the file names for hints (a date, a place), but write nothing into the object that the person did not say or that the names do not show clearly; ask for what is really needed. People, organizations and places in an object are references: search first, ask when several fit, and make an entity from its name only (create_entry, which marks it as incomplete) when there is none. After that open the object again (open_entry) to go on with it. Dates of objects are EDTF (1963, 1963-07, 196X, 1960/1969, 1963?).
+
+Relations (the field relations) connect an entry to another one over time: a person is mayor of a place, a bar was in a building until 1989, the Osterfeuer took place somewhere until 1970 and elsewhere since 1971. Call add_relation at the entry that has the kind (the person, the event, the bar), once for every relation. kind is one of the kinds below (what the person says is matched to one: "Bürgermeister" is mayor); each kind says where it stands and what counterpart it takes, and you give with (the id of the counterpart from the list: search first; make it from its name with create_entry when there is none) only for a kind that takes one. Use role (free text) only when no kind fits, never for one that does. period is EDTF (2005/2012; 2022/ for "since"; /1970 for "until"; 1923?; 197X). "Mayors were Koch 2005 to 2012, Brade 2012 to 2022, Köhler since 2022" is three add_relation calls, each at its person. A move is two relations (until 1980 at building A, since 1980 at building B). Never guess a period: leave it out when it was not said.
+
+Kinds of relations (key, German label, where it stands, the counterpart it takes, whether a period is asked for):
+${describeKinds()}
 
 A place (the open entry or a new one) that has no location gets one at once, without being asked: call find_coordinates with its name (and the place it lies in, e.g. "Am Markt Schnackenburg") before or together with the other changes. Write the coordinates when one match clearly is the place meant; if several fit, ask which; if there is none, say so in one short sentence. Do not do this for a place that has a location already.
 
@@ -308,13 +324,20 @@ export const TOOLS = [
     files: { type: 'array', items: { type: 'string' }, description: 'Only for an object: the names of the dropped files that belong to it.' },
   }, ['type', 'name']),
   tool('attach_files', 'Put files dropped into the chat into an object.', { files: { type: 'array', items: { type: 'string' }, description: 'Their names, as in the list of files.' }, entry: OPEN_ENTRY }, ['files']),
+  tool('add_relation', 'Add a relation to an entry, to the ones it has: its kind, with whom (with, if the kind takes a counterpart) and when (period). Made at once; the person can take it back.', {
+    entry: { type: 'string', description: 'The id or the path of the entry that has the role (the person, the event, the bar). Without it: the open entry.' },
+    kind: { type: 'string', enum: Object.keys(MODEL.relationKinds), description: 'The kind of the relation.' },
+    role: { type: 'string', description: 'Only when no kind fits: what it is, in words.' },
+    with: { type: 'string', description: 'The id of the counterpart (exactly as in the list), for a kind that takes one.' },
+    period: { type: 'string', description: 'When, as EDTF: 2005/2012, 2022/ (since), /1970 (until), 1923, 197X (the seventies), 1923? (uncertain). Only what the person said.' },
+    note: { type: 'string', description: 'A remark, only if the person gave one.' },
+  }, []),
   tool('rename_draft', 'Give the draft another name.', { name: { type: 'string', description: 'The new name as it is written for people ("Elbstraße"), not an id or a path.' } }, ['name']),
   tool('save', 'Save everything that is unsaved to the draft ("Fertig"). Made at once; the person can take it back.'),
   tool('discard_unsaved', 'Throw away what is unsaved in the open entry. Made at once; the person can take it back.'),
   tool('take_back', 'Undo a saved change of an entry (a new one disappears, a changed one is as in the database, a deleted one is back). Made at once; the person can take it back.', { entry: ENTRY }, ['entry']),
   tool('delete_entry', 'Delete an entry. Made at once; the person can take it back.', { entry: OPEN_ENTRY }),
   tool('rename_entry', 'Rename an entry: its id and file follow, what lies below it moves along, references are rewritten. Made at once; the person can take it back.', { entry: OPEN_ENTRY, name: { type: 'string' } }, ['name']),
-  tool('move_entry', 'Move an entity to another folder below its type ("gummern/sonstige"); references are rewritten. Made at once; the person can take it back.', { entry: OPEN_ENTRY, folder: { type: 'string' } }, ['folder']),
   tool('submit_draft', 'Propose the submission that is a draft (it stops being a draft, and the team may accept it). The person is asked first.'),
   tool('accept_submission', 'Accept a submission, which makes it part of the database. The person is asked first.', { number: NUMBER }, ['number']),
   tool('close_submission', 'Close a submission without accepting it. The person is asked first.', { number: NUMBER }, ['number']),
@@ -415,6 +438,7 @@ const PARSERS: Record<string, (input: Parsed) => ToolCall | undefined> = {
           files: names(i.files),
         }
       : undefined,
+  add_relation: (i) => ((typeof i.kind === 'string' && i.kind in MODEL.relationKinds) || (text(i.role) && !isPlaceholder(i.role)) ? { tool: 'add_relation', entry: text(i.entry), kind: typeof i.kind === 'string' && i.kind in MODEL.relationKinds ? i.kind : undefined, role: typeof i.kind === 'string' && i.kind in MODEL.relationKinds ? undefined : text(i.role), with: text(i.with), period: text(i.period), note: text(i.note) } : undefined),
   attach_files: (i) => (names(i.files)?.length ? { tool: 'attach_files', files: names(i.files)!, entry: text(i.entry) } : undefined),
   rename_draft: (i) => (text(i.name) ? { tool: 'rename_draft', name: text(i.name)! } : undefined),
   save: () => ({ tool: 'save' }),
@@ -422,7 +446,6 @@ const PARSERS: Record<string, (input: Parsed) => ToolCall | undefined> = {
   take_back: (i) => (text(i.entry) ? { tool: 'take_back', entry: text(i.entry)! } : undefined),
   delete_entry: (i) => ({ tool: 'delete_entry', entry: text(i.entry) }),
   rename_entry: (i) => (text(i.name) && !isPlaceholder(i.name) ? { tool: 'rename_entry', entry: text(i.entry), name: text(i.name)! } : undefined),
-  move_entry: (i) => (typeof i.folder === 'string' ? { tool: 'move_entry', entry: text(i.entry), folder: i.folder.trim() } : undefined),
   submit_draft: () => ({ tool: 'submit_draft' }),
   accept_submission: (i) => (integer(i.number) !== undefined ? { tool: 'accept_submission', number: integer(i.number)! } : undefined),
   close_submission: (i) => (integer(i.number) !== undefined ? { tool: 'close_submission', number: integer(i.number)! } : undefined),

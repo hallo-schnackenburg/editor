@@ -43,7 +43,7 @@
   const preview = $derived.by(() => {
     if (!label.trim() || isObject) return undefined
     try {
-      return newEntry(type, label, folder, undefined, { taken: (id) => ws.entries.some((e) => idOf(e) === id) })
+      return newEntry(type, label, folder, undefined, { taken: (path) => ws.entries.some((e) => e.path === path) })
     } catch (error) {
       return { error: (error as Error).message }
     }
@@ -54,7 +54,7 @@
     problem = undefined
     if (isObject && !group && objectKind !== 'group') return void (problem = 'Bitte eine Gruppe wählen.')
     try {
-      ws.create(type, label, isObject ? '' : folder, { parent: isPlace ? parent || undefined : undefined, kind: isObject ? objectKind : isPlace ? kind || undefined : undefined, group: isObject ? group || undefined : undefined, numbered: true })
+      ws.create(type, label, isObject ? '' : folder, { parent: isPlace ? parent || undefined : undefined, kind: isObject ? objectKind : isPlace ? kind || undefined : undefined, group: isObject ? group || undefined : undefined })
       if (hasDescription && description.trim()) ws.edit(setValue(ws.selected!, 'description', 'string', description.trim()))
       if (hasLinks && links.some((l) => l.label.trim() && l.url.trim())) ws.edit(setValue(ws.selected!, 'links', 'links', links))
       ondone(ws.selectedPath!)
@@ -100,8 +100,8 @@
 
   {#if isPlace}
     <label>
-      Teil von
-      <Combobox label="Teil von" empty="–" value={parent} options={places.map((p) => ({ value: idOf(p), label: `${titleOf(p)}${kindOf(idOf(p)) ? ` (${kindOf(idOf(p))})` : ''}` }))} onpick={(v) => (parent = v)} />
+      In
+      <Combobox label="In" empty="–" value={parent} options={places.map((p) => ({ value: idOf(p), label: `${titleOf(p)}${kindOf(idOf(p)) ? ` (${kindOf(idOf(p))})` : ''}` }))} onpick={(v) => (parent = v)} />
     </label>
     <label>
       Typ
@@ -129,7 +129,7 @@
   {#if preview && 'error' in preview}
     <p class="muted small">{preview.error}</p>
   {:else if preview}
-    <p class="muted small mono">{preview.path}<br />ID: {idOf(preview)}</p>
+    <p class="muted small mono">{preview.path}</p>
   {/if}
 
   {#if problem}<p class="error-box">{problem}</p>{/if}
@@ -147,5 +147,5 @@
   .field { display: flex; flex-direction: column; gap: 4px; }
   .lbl { font-weight: 600; }
   p { margin: 0; }
-  .small { font-size: 12px; }
+  .small { font-size: 0.8rem; }
 </style>

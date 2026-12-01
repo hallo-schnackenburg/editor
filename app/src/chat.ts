@@ -4,10 +4,10 @@
 // prepared: the chat shows a question with a button, and the action is done when the person presses it, not by the assistant.
 // The rights and rules are those of the screens: what a button there does not allow, the assistant cannot do.
 
-import { MODEL, isWhen, readValue, ruleProblem, setField, setText, TEXT_ROLES } from '@editor/core'
+import { MODEL, isWhen, kindSpec, readPeriod, periodText, readValue, relationLabel, ruleProblem, setField, setText, TEXT_ROLES } from '@editor/core'
 import type { ToolCall } from './agent.js'
 import { SignedOut } from './api.js'
-import { autoAddress, holderOf, idOf, nameFieldOf, planRename, setValue, titleOf, typeOf, withFile, withText, type Entry } from './logic.js'
+import { autoAddress, cleanRelation, holderOf, idOf, nameFieldOf, namesOf, planRename, relationsOf, setValue, titleOf, typeOf, withFile, withRelation, withText, type Entry, type Relation } from './logic.js'
 import type { FileEntry } from './prepare.js'
 import type { Workspace } from './workspace.svelte.js'
 
@@ -60,11 +60,26 @@ const isEmpty = (value: unknown): boolean => value === undefined || value === nu
 const clip = (text: string, max = MAX_TEXT): string => (text.length > max ? `${text.slice(0, max)}\n… (gekürzt)` : text)
 const describe = (e: Entry): string => `${typeOf(e) ?? '?'}: ${idOf(e)} — ${titleOf(e)} (${e.path})`
 
+/** What is wrong with a relation at an entry of this type, in words for the person; nothing when it is right. `target`: the type of the counterpart. */
+function relationFault(holder: string, relation: Relation, target?: string, targetKind?: string): string | undefined {
+  const label = relationLabel(relation)
+  const spec = kindSpec(relation)
+  if (!relation.kind && !relation.role) return 'Jede Relation braucht eine Art.'
+  if (relation.kind && !spec) return `Die Art „${relation.kind}“ gibt es nicht.`
+  if (spec && !spec.on.includes(holder)) return `„${label}“ gibt es bei ${MODEL.types[holder as keyof typeof MODEL.types]?.label ?? holder} nicht (nur bei ${spec.on.map((t) => MODEL.types[t as keyof typeof MODEL.types]?.label ?? t).join(', ')}).`
+  if (spec?.with && !relation.with) return `„${label}“ braucht ein Gegenüber (${spec.with.label}).`
+  if (spec && !spec.with && relation.with) return `„${label}“ hat kein Gegenüber.`
+  if (spec?.note && !relation.note) return `„${label}“ braucht ${spec.note.label}.`
+  if (spec?.with && relation.with && target && !spec.with.ref.includes(target)) return `„${label}“ braucht als Gegenüber: ${spec.with.label}.`
+  if (spec?.with?.kinds && relation.with && targetKind && !spec.with.kinds.includes(targetKind)) return `„${label}“ braucht als Gegenüber: ${spec.with.label} (${spec.with.kinds.map((k) => (MODEL.types.place.fields.kind.options as Record<string, string>)[k] ?? k).join(', ')}).`
+  return undefined
+}
+
 /**
  * Checks a value against the field it is for, and brings it into shape (a single reference may come as a list of one, a list of
  * references as one id). Returns the value, or the reason it cannot be used.
  */
-function fitted(def: FieldDef, value: unknown, ids: Set<string>): { value: unknown } | { problem: string } {
+function fitted(def: FieldDef, value: unknown, ids: Set<string>, holder?: string): { value: unknown } | { problem: string } {
   if (isEmpty(value)) return { value: undefined }
   const no = (problem: string) => ({ problem: `${def.label}: ${problem}` })
   switch (def.kind) {
@@ -106,6 +121,26 @@ function fitted(def: FieldDef, value: unknown, ids: Set<string>): { value: unkno
       if (!isRecord(value) || typeof value.rrule !== 'string' || typeof value.start !== 'string') return no('Eine Regel besteht aus rrule und start.')
       const problem = ruleProblem({ rrule: value.rrule, start: value.start })
       return problem ? no(`Die Regel stimmt nicht (${problem}).`) : { value: { rrule: value.rrule.trim(), start: value.start } }
+    }
+    case 'relations': {
+      const list = Array.isArray(value) ? value : []
+      const out: Relation[] = []
+      for (const item of list) {
+        if (!isRecord(item)) return no('Jede Relation braucht eine Art.')
+        const relation = cleanRelation(item as unknown as Relation)
+        const fault = holder ? relationFault(holder, relation) : !relation.kind && !relation.role ? 'Jede Relation braucht eine Art.' : undefined
+        if (fault) return { problem: fault }
+        if (relation.with && !ids.has(relation.with)) return no(`Den Eintrag „${relation.with}“ gibt es nicht.`)
+        if (relation.period) {
+          const period = readPeriod(relation.period)
+          if (!period) return no(`„${relation.period}“ ist kein Zeitraum.`)
+          relation.period = period
+        }
+        const missing = relation.sources?.find((id) => !ids.has(id))
+        if (missing !== undefined) return no(`Den Eintrag „${missing}“ gibt es nicht.`)
+        out.push(relation)
+      }
+      return { value: out }
     }
     default:
       return no('Dieses Feld kann ich nicht ändern.')
@@ -183,7 +218,7 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
     }
     const def = fields[field]
     if (!def || def.kind === 'files' || def.kind === 'text') return note(`Das Feld „${field}“ gibt es bei ${MODEL.types[type].label} nicht.`)
-    const fit = fitted(def, value, ids())
+    const fit = fitted(def, value, ids(), type)
     if ('problem' in fit) return note(fit.problem)
     try {
       const result = setField(entry.text, field, fit.value, old)
@@ -229,27 +264,25 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
 
   /** What the call answers (shown to the person as notes, told to the assistant as text). */
   /** What a rename or move would do, to ask the person about: the question, the button, one line for it, and what the button does. Or why it is not possible. */
-  async function prepareMove(call: Extract<ToolCall, { tool: 'rename_entry' | 'move_entry' }>): Promise<string | { line: string; run: () => Promise<string | undefined> }> {
+  async function prepareMove(call: Extract<ToolCall, { tool: 'rename_entry' }>): Promise<string | { line: string; run: () => Promise<string | undefined> }> {
       const found = which(call.entry)
       if ('problem' in found) return note(found.problem), found.problem
       const { entry } = found
       const type = typeOf(entry)
       if (!type || !entry.data) return note('Der Eintrag ist noch kein gültiges YAML.'), 'Kein gültiges YAML.'
-      const renaming = call.tool === 'rename_entry'
-      if (renaming && call.name.includes('/')) return note('Das ist eine ID oder ein Pfad, kein Name; ich benenne nicht um.'), 'Der Name muss so geschrieben sein, wie ihn Leute lesen ("Elbstraße"), keine ID und kein Pfad.'
-      if (!renaming && MODEL.types[type].class !== 'entity') return note('Verschieben kann man nur Dinge mit Ordnern (Orte, Personen ...).'), 'Nur Entitäten haben Ordner.'
+      if (call.name.includes('/')) return note('Das ist eine ID oder ein Pfad, kein Name; ich benenne nicht um.'), 'Der Name muss so geschrieben sein, wie ihn Leute lesen ("Elbstraße"), keine ID und kein Pfad.'
 
       /** The entry with its new name, and what the change would move. */
       const plan = () => {
         const current = ws.entries.find((e) => e.path === entry.path)!
         let renamed = current
-        if (renaming) {
+        {
           const result = setField(current.text, nameFieldOf(type), call.name, readValue(current.text, nameFieldOf(type)))
           if (!result.ok) throw new Error('Der Name lässt sich nicht setzen.')
           renamed = withText(current, result.text)
         }
         const all = ws.entries.map((e) => (e.path === renamed.path ? renamed : e))
-        return { renamed, plan: planRename(renamed, all, (p) => all.some((e) => e.path === p), renaming ? undefined : call.folder) }
+        return { renamed, plan: planRename(renamed, all, (p) => all.some((e) => e.path === p)) }
       }
       await ws.ensureAround(entry.path)
       let preview: ReturnType<typeof plan>
@@ -258,16 +291,14 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
       } catch (error) {
         return note((error as Error).message), (error as Error).message
       }
-      if (!preview.plan && !renaming) return note('Der Eintrag liegt schon dort.'), 'Liegt schon dort.'
       const run = async (): Promise<string | undefined> => {
         const again = plan()
         await ws.select(entry.path)
-        if (renaming) ws.edit(again.renamed.text)
-        else ws.setFolder(call.folder)
+        ws.edit(again.renamed.text)
         // Saved together by the caller: one commit, not one per entry.
         return (await ws.finish(() => true, { sync: false })) ? undefined : ws.error || 'Das hat nicht geklappt.'
       }
-      return { line: renaming ? `${titleOf(entry)} → ${call.name}` : `${titleOf(entry)} → ${call.folder}`, run }
+      return { line: `${titleOf(entry)} → ${call.name}`, run }
   }
 
   /** Renames or moves, made at once and saved in one commit; the chat tells them in one line each, with "Rückgängig". */
@@ -314,7 +345,7 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
         const hits = ws.entries
           .filter((e) => (call.type ? typeOf(e) === call.type : true))
           .filter((e) => {
-            const hay = `${e.path} ${titleOf(e)}`.toLowerCase()
+            const hay = `${e.path} ${namesOf(e).join(' ')}`.toLowerCase()
             return words.every((w) => hay.includes(w))
           })
           .sort((a, b) => Number(titleOf(b).toLowerCase().includes(words[0] ?? '')) - Number(titleOf(a).toLowerCase().includes(words[0] ?? '')))
@@ -446,7 +477,7 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
           // An object needs its kind first (it decides the files and fields): the one the assistant named, else by what the files are.
           const staged = (call.files ?? []).map((n) => ws.staged.find((s) => s.entry && s.name === n)?.entry)
           const kind = call.type === 'object' ? (call.kind ?? (staged.length === 1 && String(staged[0]?.mime ?? '').startsWith('image/') ? 'image' : 'document')) : undefined
-          ws.create(call.type, call.name, call.folder, { numbered: true, kind })
+          ws.create(call.type, call.name, call.folder, { kind })
           path = ws.selectedPath!
         } catch (error) {
           note((error as Error).message)
@@ -464,15 +495,42 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
           ws.edit(setValue(homeless, 'parent', 'string', idOf(holder.parent)))
           const moved = ws.entries.find((e) => e.path === path)
           if (moved && moved.data?.kind === undefined) ws.edit(setValue(moved, 'kind', 'string', 'building'))
-          if (ws.selectedPath === path) ws.setFolder(idOf(holder.parent))
         }
         // A building named like "Gummern 3" in a place gets its address from there (unless the chat gave one).
         const placed = ws.entries.find((e) => e.path === path)
         const address = placed && !('address' in (call.fields ?? {})) ? autoAddress(placed, ws.entries) : undefined
         if (placed && address) ws.edit(setValue(placed, 'address', 'string', address))
-        // An entity the chat makes from a name only is to be completed: it gets the internal tag _stub, so that it can be found later.
-        const made = ws.entries.find((e) => e.path === path)
-        if (made && MODEL.types[call.type].class === 'entity' && 'tags' in MODEL.types[call.type].fields && !('description' in (call.fields ?? {})) && !('tags' in (call.fields ?? {}))) ws.edit(setValue(made, 'tags', 'tags', ['_stub']))
+        return undefined
+      }
+      case 'add_relation': {
+        const found = which(call.entry)
+        if ('problem' in found) return note(found.problem), found.problem
+        const type = typeOf(found.entry)
+        if (!type || !('relations' in MODEL.types[type].fields)) {
+          const problem = `${type ? MODEL.types[type].label : 'Dieser Eintrag'} hat keine Relationen.`
+          return note(problem), problem
+        }
+        await ws.ensure([found.entry.path])
+        const entry = ws.entries.find((e) => e.path === found.entry.path)
+        const def = MODEL.types[type].fields.relations as unknown as FieldDef
+        const fit = fitted(def, [{ kind: call.kind, role: call.role, with: call.with, period: call.period, note: call.note }], ids(), type)
+        if (!entry || 'problem' in fit) {
+          const problem = !entry ? 'Der Eintrag ist nicht mehr da.' : (fit as { problem: string }).problem
+          return note(problem), problem
+        }
+        const relation = (fit.value as Relation[])[0]
+        if (relation.with === idOf(entry)) return note('Ein Eintrag kann keine Relation mit sich selbst haben.'), 'Mit sich selbst geht nicht.'
+        const counterpart = relation.with ? ws.entries.find((e) => idOf(e) === relation.with) : undefined
+        const fault = relationFault(type, relation, counterpart && typeOf(counterpart), counterpart && String(counterpart.data?.kind ?? ''))
+        if (fault) return note(fault), fault
+        if (relationsOf(entry).some((r) => r.kind === relation.kind && r.role === relation.role && r.with === relation.with && r.period === relation.period)) return note(`Die Relation „${relationLabel(relation)}“ gibt es schon.`), 'Gibt es schon.'
+        try {
+          ws.setTextOf(entry.path, withRelation(entry, relation))
+        } catch (error) {
+          return note((error as Error).message), (error as Error).message
+        }
+        show = entry.path
+        logged(`Relation „${relationLabel(relation)}“ (${[counterpart ? titleOf(counterpart) : '', relation.period ? periodText(relation.period) : ''].filter(Boolean).join(', ')}) bei „${titleOf(entry)}“ hinzugefügt.`)
         return undefined
       }
       case 'attach_files': {
@@ -530,11 +588,10 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
         done(`Gelöscht: ${titleOf(entry)}${refs > 0 ? ` (${refs === 1 ? 'ein Verweis' : `${refs} Verweise`} entfernt)` : ''}`, before)
         return 'Gelöscht.'
       }
-      case 'rename_entry':
-      case 'move_entry': {
+      case 'rename_entry': {
         const prepared = await prepareMove(call)
         if (typeof prepared === 'string') return prepared
-        return performMoves([prepared], call.tool === 'rename_entry' ? 'Umbenannt' : 'Verschoben')
+        return performMoves([prepared], 'Umbenannt')
       }
       case 'submit_draft': {
         if (!ws.draft && ws.dirty.length === 0) return note('Es gibt keine Einreichung im Entwurf, die sich vorschlagen ließe.'), 'Kein Entwurf.'

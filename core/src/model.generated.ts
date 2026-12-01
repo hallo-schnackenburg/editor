@@ -39,11 +39,53 @@ export const MODEL = {
           "kind": "string",
           "required": true
         },
-        "description": {
-          "label": "Beschreibung",
-          "kind": "string",
+        "other_names": {
+          "label": "Weitere Namen",
+          "kind": "names",
+          "required": false
+        },
+        "relations": {
+          "label": "Relationen",
+          "kind": "relations",
           "required": false,
-          "multiline": true
+          "parts": {
+            "kind": {
+              "label": "Art",
+              "kind": "string"
+            },
+            "role": {
+              "label": "Andere Art",
+              "kind": "string"
+            },
+            "with": {
+              "label": "Gegenüber",
+              "kind": "ref",
+              "ref": [
+                "person",
+                "organization",
+                "place",
+                "event",
+                "thing"
+              ],
+              "single": true
+            },
+            "period": {
+              "label": "Zeitraum",
+              "kind": "string"
+            },
+            "sources": {
+              "label": "Quellen",
+              "kind": "ref",
+              "ref": [
+                "content",
+                "object"
+              ]
+            },
+            "note": {
+              "label": "Notiz",
+              "kind": "string"
+            }
+          }
         },
         "links": {
           "label": "Links",
@@ -54,7 +96,13 @@ export const MODEL = {
           "label": "Tags",
           "kind": "tags",
           "required": false,
-          "description": "Free keywords. One that starts with an underscore is internal (_stub: made from a name only, to be completed); it is not shown on the website."
+          "description": "Free keywords. One that starts with an underscore is internal; it is not shown on the website."
+        },
+        "note": {
+          "label": "Anmerkungen",
+          "kind": "string",
+          "required": false,
+          "multiline": true
         }
       }
     },
@@ -70,11 +118,10 @@ export const MODEL = {
           "kind": "string",
           "required": true
         },
-        "description": {
-          "label": "Beschreibung",
-          "kind": "string",
-          "required": false,
-          "multiline": true
+        "other_names": {
+          "label": "Weitere Namen",
+          "kind": "names",
+          "required": false
         },
         "places": {
           "label": "Orte",
@@ -83,6 +130,49 @@ export const MODEL = {
           "ref": [
             "place"
           ]
+        },
+        "relations": {
+          "label": "Relationen",
+          "kind": "relations",
+          "required": false,
+          "parts": {
+            "kind": {
+              "label": "Art",
+              "kind": "string"
+            },
+            "role": {
+              "label": "Andere Art",
+              "kind": "string"
+            },
+            "with": {
+              "label": "Gegenüber",
+              "kind": "ref",
+              "ref": [
+                "person",
+                "organization",
+                "place",
+                "event",
+                "thing"
+              ],
+              "single": true
+            },
+            "period": {
+              "label": "Zeitraum",
+              "kind": "string"
+            },
+            "sources": {
+              "label": "Quellen",
+              "kind": "ref",
+              "ref": [
+                "content",
+                "object"
+              ]
+            },
+            "note": {
+              "label": "Notiz",
+              "kind": "string"
+            }
+          }
         },
         "links": {
           "label": "Links",
@@ -93,7 +183,19 @@ export const MODEL = {
           "label": "Tags",
           "kind": "tags",
           "required": false,
-          "description": "Free keywords. One that starts with an underscore is internal (_stub: made from a name only, to be completed); it is not shown on the website."
+          "description": "Free keywords. One that starts with an underscore is internal; it is not shown on the website."
+        },
+        "description": {
+          "label": "Beschreibung",
+          "kind": "string",
+          "required": false,
+          "multiline": true
+        },
+        "note": {
+          "label": "Anmerkungen",
+          "kind": "string",
+          "required": false,
+          "multiline": true
         }
       }
     },
@@ -118,7 +220,7 @@ export const MODEL = {
           "description": "Where it stands in the hierarchy: a locality (Ort: town, village, quarter; may lie in another locality) contains streets and squares, those contain buildings (or a building lies directly in a locality); any other place is filed in a locality or has no parent. Without a kind the place is not checked."
         },
         "parent": {
-          "label": "Teil von",
+          "label": "In",
           "kind": "ref",
           "required": false,
           "ref": [
@@ -132,20 +234,19 @@ export const MODEL = {
           "kind": "string",
           "required": true
         },
-        "description": {
-          "label": "Beschreibung",
-          "kind": "string",
-          "required": false,
-          "multiline": true
-        },
-        "location": {
-          "label": "Koordinaten",
-          "kind": "location",
+        "other_names": {
+          "label": "Weitere Namen",
+          "kind": "names",
           "required": false
         },
         "address": {
           "label": "Adresse",
           "kind": "string",
+          "required": false
+        },
+        "location": {
+          "label": "Koordinaten",
+          "kind": "location",
           "required": false
         },
         "postal_code": {
@@ -157,6 +258,49 @@ export const MODEL = {
             "locality"
           ]
         },
+        "relations": {
+          "label": "Relationen",
+          "kind": "relations",
+          "required": false,
+          "parts": {
+            "kind": {
+              "label": "Art",
+              "kind": "string"
+            },
+            "role": {
+              "label": "Andere Art",
+              "kind": "string"
+            },
+            "with": {
+              "label": "Gegenüber",
+              "kind": "ref",
+              "ref": [
+                "person",
+                "organization",
+                "place",
+                "event",
+                "thing"
+              ],
+              "single": true
+            },
+            "period": {
+              "label": "Zeitraum",
+              "kind": "string"
+            },
+            "sources": {
+              "label": "Quellen",
+              "kind": "ref",
+              "ref": [
+                "content",
+                "object"
+              ]
+            },
+            "note": {
+              "label": "Notiz",
+              "kind": "string"
+            }
+          }
+        },
         "links": {
           "label": "Links",
           "kind": "links",
@@ -166,7 +310,19 @@ export const MODEL = {
           "label": "Tags",
           "kind": "tags",
           "required": false,
-          "description": "Free keywords. One that starts with an underscore is internal (_stub: made from a name only, to be completed); it is not shown on the website."
+          "description": "Free keywords. One that starts with an underscore is internal; it is not shown on the website."
+        },
+        "description": {
+          "label": "Beschreibung",
+          "kind": "string",
+          "required": false,
+          "multiline": true
+        },
+        "note": {
+          "label": "Anmerkungen",
+          "kind": "string",
+          "required": false,
+          "multiline": true
         }
       }
     },
@@ -182,11 +338,10 @@ export const MODEL = {
           "kind": "string",
           "required": true
         },
-        "description": {
-          "label": "Beschreibung",
-          "kind": "string",
-          "required": false,
-          "multiline": true
+        "other_names": {
+          "label": "Weitere Namen",
+          "kind": "names",
+          "required": false
         },
         "recurring": {
           "label": "Wiederkehrend",
@@ -228,6 +383,49 @@ export const MODEL = {
             "organization"
           ]
         },
+        "relations": {
+          "label": "Relationen",
+          "kind": "relations",
+          "required": false,
+          "parts": {
+            "kind": {
+              "label": "Art",
+              "kind": "string"
+            },
+            "role": {
+              "label": "Andere Art",
+              "kind": "string"
+            },
+            "with": {
+              "label": "Gegenüber",
+              "kind": "ref",
+              "ref": [
+                "person",
+                "organization",
+                "place",
+                "event",
+                "thing"
+              ],
+              "single": true
+            },
+            "period": {
+              "label": "Zeitraum",
+              "kind": "string"
+            },
+            "sources": {
+              "label": "Quellen",
+              "kind": "ref",
+              "ref": [
+                "content",
+                "object"
+              ]
+            },
+            "note": {
+              "label": "Notiz",
+              "kind": "string"
+            }
+          }
+        },
         "links": {
           "label": "Links",
           "kind": "links",
@@ -237,7 +435,19 @@ export const MODEL = {
           "label": "Tags",
           "kind": "tags",
           "required": false,
-          "description": "Free keywords. One that starts with an underscore is internal (_stub: made from a name only, to be completed); it is not shown on the website."
+          "description": "Free keywords. One that starts with an underscore is internal; it is not shown on the website."
+        },
+        "description": {
+          "label": "Beschreibung",
+          "kind": "string",
+          "required": false,
+          "multiline": true
+        },
+        "note": {
+          "label": "Anmerkungen",
+          "kind": "string",
+          "required": false,
+          "multiline": true
         }
       }
     },
@@ -253,6 +463,11 @@ export const MODEL = {
           "kind": "string",
           "required": true
         },
+        "other_names": {
+          "label": "Weitere Namen",
+          "kind": "names",
+          "required": false
+        },
         "places": {
           "label": "Orte",
           "kind": "ref",
@@ -260,12 +475,6 @@ export const MODEL = {
           "ref": [
             "place"
           ]
-        },
-        "description": {
-          "label": "Beschreibung",
-          "kind": "string",
-          "required": false,
-          "multiline": true
         },
         "owners": {
           "label": "Gehört zu",
@@ -276,6 +485,49 @@ export const MODEL = {
             "organization"
           ]
         },
+        "relations": {
+          "label": "Relationen",
+          "kind": "relations",
+          "required": false,
+          "parts": {
+            "kind": {
+              "label": "Art",
+              "kind": "string"
+            },
+            "role": {
+              "label": "Andere Art",
+              "kind": "string"
+            },
+            "with": {
+              "label": "Gegenüber",
+              "kind": "ref",
+              "ref": [
+                "person",
+                "organization",
+                "place",
+                "event",
+                "thing"
+              ],
+              "single": true
+            },
+            "period": {
+              "label": "Zeitraum",
+              "kind": "string"
+            },
+            "sources": {
+              "label": "Quellen",
+              "kind": "ref",
+              "ref": [
+                "content",
+                "object"
+              ]
+            },
+            "note": {
+              "label": "Notiz",
+              "kind": "string"
+            }
+          }
+        },
         "links": {
           "label": "Links",
           "kind": "links",
@@ -285,7 +537,19 @@ export const MODEL = {
           "label": "Tags",
           "kind": "tags",
           "required": false,
-          "description": "Free keywords. One that starts with an underscore is internal (_stub: made from a name only, to be completed); it is not shown on the website."
+          "description": "Free keywords. One that starts with an underscore is internal; it is not shown on the website."
+        },
+        "description": {
+          "label": "Beschreibung",
+          "kind": "string",
+          "required": false,
+          "multiline": true
+        },
+        "note": {
+          "label": "Anmerkungen",
+          "kind": "string",
+          "required": false,
+          "multiline": true
         }
       }
     },
@@ -347,7 +611,7 @@ export const MODEL = {
           "label": "Tags",
           "kind": "tags",
           "required": false,
-          "description": "Free keywords. One that starts with an underscore is internal (_stub: made from a name only, to be completed); it is not shown on the website."
+          "description": "Free keywords. One that starts with an underscore is internal; it is not shown on the website."
         }
       }
     },
@@ -550,7 +814,7 @@ export const MODEL = {
           "label": "Tags",
           "kind": "tags",
           "required": false,
-          "description": "Free keywords. One that starts with an underscore is internal (_stub: made from a name only, to be completed); it is not shown on the website."
+          "description": "Free keywords. One that starts with an underscore is internal; it is not shown on the website."
         },
         "files": {
           "label": "Dateien",
@@ -654,12 +918,306 @@ export const MODEL = {
         "teaser"
       ]
     }
+  },
+  "relationKinds": {
+    "mayor": {
+      "label": "Bürgermeister",
+      "on": [
+        "person"
+      ],
+      "with": {
+        "label": "Ort",
+        "ref": [
+          "place"
+        ],
+        "kinds": [
+          "locality"
+        ]
+      },
+      "period": true
+    },
+    "deputy_mayor": {
+      "label": "Stellvertretender Bürgermeister",
+      "on": [
+        "person"
+      ],
+      "with": {
+        "label": "Ort",
+        "ref": [
+          "place"
+        ],
+        "kinds": [
+          "locality"
+        ]
+      },
+      "period": true
+    },
+    "member": {
+      "label": "Mitglied",
+      "on": [
+        "person"
+      ],
+      "with": {
+        "label": "Organisation",
+        "ref": [
+          "organization"
+        ]
+      },
+      "period": true
+    },
+    "chair": {
+      "label": "Vorsitzender",
+      "on": [
+        "person"
+      ],
+      "with": {
+        "label": "Organisation",
+        "ref": [
+          "organization"
+        ]
+      },
+      "period": true
+    },
+    "board_member": {
+      "label": "Vorstandsmitglied",
+      "on": [
+        "person"
+      ],
+      "with": {
+        "label": "Organisation",
+        "ref": [
+          "organization"
+        ]
+      },
+      "period": true
+    },
+    "fire_chief": {
+      "label": "Wehrführer",
+      "on": [
+        "person"
+      ],
+      "with": {
+        "label": "Organisation",
+        "ref": [
+          "organization"
+        ]
+      },
+      "period": true
+    },
+    "pastor": {
+      "label": "Pfarrer",
+      "on": [
+        "person"
+      ],
+      "with": {
+        "label": "Gemeinde",
+        "ref": [
+          "organization"
+        ]
+      },
+      "period": true
+    },
+    "teacher": {
+      "label": "Lehrer",
+      "on": [
+        "person"
+      ],
+      "with": {
+        "label": "Schule",
+        "ref": [
+          "organization"
+        ]
+      },
+      "period": true
+    },
+    "employee": {
+      "label": "Mitarbeiter",
+      "on": [
+        "person"
+      ],
+      "with": {
+        "label": "Arbeitgeber",
+        "ref": [
+          "organization"
+        ]
+      },
+      "period": true
+    },
+    "founder": {
+      "label": "Gründer",
+      "on": [
+        "person"
+      ],
+      "with": {
+        "label": "Organisation",
+        "ref": [
+          "organization"
+        ]
+      },
+      "period": true
+    },
+    "participant": {
+      "label": "Teilnehmer",
+      "on": [
+        "person",
+        "organization"
+      ],
+      "with": {
+        "label": "Ereignis",
+        "ref": [
+          "event"
+        ]
+      },
+      "period": true
+    },
+    "resident": {
+      "label": "Bewohner",
+      "on": [
+        "person"
+      ],
+      "with": {
+        "label": "Ort",
+        "ref": [
+          "place"
+        ]
+      },
+      "period": true
+    },
+    "owner": {
+      "label": "Eigentümer",
+      "on": [
+        "person",
+        "organization"
+      ],
+      "with": {
+        "label": "Ort oder Ding",
+        "ref": [
+          "place",
+          "thing"
+        ]
+      },
+      "period": true
+    },
+    "operator": {
+      "label": "Betreiber",
+      "on": [
+        "person",
+        "organization"
+      ],
+      "with": {
+        "label": "Betrieb",
+        "ref": [
+          "organization",
+          "place",
+          "thing"
+        ]
+      },
+      "period": true
+    },
+    "venue": {
+      "label": "Standort",
+      "on": [
+        "event",
+        "organization",
+        "thing"
+      ],
+      "with": {
+        "label": "Ort",
+        "ref": [
+          "place"
+        ]
+      },
+      "period": true
+    },
+    "seat": {
+      "label": "Sitz",
+      "on": [
+        "organization"
+      ],
+      "with": {
+        "label": "Ort",
+        "ref": [
+          "place"
+        ]
+      },
+      "period": true
+    },
+    "part_of": {
+      "label": "Ortsteil von",
+      "on": [
+        "place"
+      ],
+      "with": {
+        "label": "Ort",
+        "ref": [
+          "place"
+        ],
+        "kinds": [
+          "locality"
+        ]
+      },
+      "period": true
+    },
+    "pub": {
+      "label": "Kneipe",
+      "on": [
+        "place",
+        "organization"
+      ],
+      "period": true
+    },
+    "shop": {
+      "label": "Geschäft",
+      "on": [
+        "place",
+        "organization"
+      ],
+      "period": true
+    },
+    "parent_of": {
+      "label": "Elternteil von",
+      "on": [
+        "person"
+      ],
+      "with": {
+        "label": "Person",
+        "ref": [
+          "person"
+        ]
+      }
+    },
+    "partner": {
+      "label": "Ehepartner",
+      "on": [
+        "person"
+      ],
+      "with": {
+        "label": "Person",
+        "ref": [
+          "person"
+        ]
+      },
+      "period": true
+    },
+    "sibling": {
+      "label": "Geschwister",
+      "on": [
+        "person"
+      ],
+      "with": {
+        "label": "Person",
+        "ref": [
+          "person"
+        ]
+      }
+    }
   }
 } as const
 
 export type EntryType = keyof typeof MODEL.types
 export type EntryClass = keyof typeof MODEL.classes
 export type TextRole = keyof typeof MODEL.textRoles
+export type RelationKind = keyof typeof MODEL.relationKinds
 
 export const ENTRY_TYPES = Object.keys(MODEL.types) as EntryType[]
 export const TEXT_ROLES = Object.keys(MODEL.textRoles) as TextRole[]

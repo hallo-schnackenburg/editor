@@ -45,10 +45,10 @@
   .item.on { background: var(--accent-wash); }
   .item > button { border: 0; background: none; padding: 5px 6px; }
   .open { display: flex; gap: 8px; align-items: center; flex: 1; min-width: 0; text-align: left; }
-  .x { flex: none; color: var(--muted); font-size: 16px; line-height: 1; opacity: 0; }
+  .x { flex: none; color: var(--muted); font-size: 1.0667rem; line-height: 1; opacity: 0; }
   .item:hover .x, .x:focus-visible { opacity: 1; }
   .what { display: flex; flex-direction: column; min-width: 0; flex: 1; }
   .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .t.gone { text-decoration: line-through; color: var(--muted); }
-  .h { font-size: 12px; }
+  .h { font-size: 0.8rem; }
 </style>

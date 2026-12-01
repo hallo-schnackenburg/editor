@@ -78,7 +78,7 @@ describe('what the model is asked', () => {
 
   it('has every tool the app knows, and says which ones it asks about first', () => {
     const names = TOOLS.map((t) => t.name)
-    for (const name of ['search', 'read_entry', 'open_entry', 'patch', 'save', 'delete_entry', 'rename_entry', 'move_entry', 'submit_draft', 'accept_submission', 'close_submission', 'comment_submission', 'say', 'clarify']) expect(names).toContain(name)
+    for (const name of ['search', 'read_entry', 'open_entry', 'patch', 'save', 'delete_entry', 'rename_entry', 'submit_draft', 'accept_submission', 'close_submission', 'comment_submission', 'say', 'clarify', 'add_relation']) expect(names).toContain(name)
     expect(new Set(names).size).toBe(names.length)
     expect(SYSTEM_PROMPT).toContain('asks the person about first')
   })
@@ -118,6 +118,22 @@ describe('what the model is asked', () => {
 
 describe('the answer of the model', () => {
   const use = (name: string, input: object) => ({ type: 'tool_use', name, input })
+
+  it('takes a relation of a kind, or with a free role, and drops one with neither', () => {
+    const relation = (input: object) => toToolCalls({ content: [use('add_relation', input)] })
+    expect(relation({ kind: 'mayor', with: 'schnackenburg', period: '2005/2012' })).toEqual([{ tool: 'add_relation', entry: undefined, kind: 'mayor', role: undefined, with: 'schnackenburg', period: '2005/2012', note: undefined }])
+    expect(relation({ entry: 'kneipe', kind: 'pub', period: '/1989' })[0]).toMatchObject({ tool: 'add_relation', entry: 'kneipe', kind: 'pub', period: '/1989' })
+    expect(relation({ role: ' Küster ', with: 'kirche' })[0]).toMatchObject({ kind: undefined, role: 'Küster', with: 'kirche' })
+    expect(relation({ kind: 'king', with: 'schnackenburg' })).toEqual([{ tool: 'say', text: 'Das habe ich nicht verstanden. Formuliere es bitte anders.' }])
+    expect(relation({ with: 'schnackenburg' })).toEqual([{ tool: 'say', text: 'Das habe ich nicht verstanden. Formuliere es bitte anders.' }])
+    expect(relation({ role: '<UNKNOWN>', with: 'x' })).toEqual([{ tool: 'say', text: 'Das habe ich nicht verstanden. Formuliere es bitte anders.' }])
+  })
+
+  it('tells the model the kinds of relations, with where they stand and what they take', () => {
+    expect(SYSTEM_PROMPT).toContain('- mayor (Bürgermeister): at person; with Ort (place, only of kind locality); period')
+    expect(SYSTEM_PROMPT).toContain('- pub (Kneipe): at place, organization; no counterpart; period')
+    expect(TOOLS.find((t) => t.name === 'add_relation')!.input_schema.properties.kind).toMatchObject({ enum: expect.arrayContaining(['mayor', 'pub']) })
+  })
 
   it('takes a question with two to four options as a clarification, and drops one without', () => {
     const use2 = (input: object) => ({ type: 'tool_use', name: 'clarify', input })
@@ -193,7 +209,6 @@ describe('the answer of the model', () => {
         use('take_back', { entry: 'x' }),
         use('delete_entry', {}),
         use('rename_entry', { name: 'Neu' }),
-        use('move_entry', { entry: 'a', folder: 'gummern/sonstige' }),
         use('submit_draft', {}),
         use('accept_submission', { number: 4 }),
         use('close_submission', { number: 5 }),
@@ -203,8 +218,7 @@ describe('the answer of the model', () => {
     expect(calls[0]).toEqual({ tool: 'search', query: 'Gasthof', type: 'place', id: 'a1' })
     expect(calls[1]).toEqual({ tool: 'search', query: 'x', type: undefined, id: 'a2' })
     expect(calls[2]).toEqual({ tool: 'read_entry', entry: 'holtorf/gasthof', id: 'a3' })
-    expect(calls.slice(3).map((c) => c.tool)).toEqual(['list_changes', 'read_submission', 'open_entry', 'open_submission', 'show_own_work', 'rename_draft', 'save', 'discard_unsaved', 'take_back', 'delete_entry', 'rename_entry', 'move_entry', 'submit_draft', 'accept_submission', 'close_submission', 'comment_submission'])
-    expect(calls.find((c) => c.tool === 'move_entry')).toEqual({ tool: 'move_entry', entry: 'a', folder: 'gummern/sonstige' })
+    expect(calls.slice(3).map((c) => c.tool)).toEqual(['list_changes', 'read_submission', 'open_entry', 'open_submission', 'show_own_work', 'rename_draft', 'save', 'discard_unsaved', 'take_back', 'delete_entry', 'rename_entry', 'submit_draft', 'accept_submission', 'close_submission', 'comment_submission'])
     expect(calls.find((c) => c.tool === 'comment_submission')).toEqual({ tool: 'comment_submission', number: 4, text: 'Danke!' })
   })
 
@@ -217,7 +231,6 @@ describe('the answer of the model', () => {
         use('accept_submission', {}),
         use('comment_submission', { number: 4 }),
         use('rename_entry', { name: '?' }),
-        use('move_entry', {}),
         use('say', { text: '  ' }),
       ],
     })

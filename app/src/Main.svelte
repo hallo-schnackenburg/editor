@@ -53,7 +53,7 @@
   .app { display: flex; flex-direction: column; height: 100vh; }
   header { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 8px 16px; background: var(--paper); border-bottom: 1px solid var(--line); }
   .spacer { flex: 1; }
-  .live { color: var(--line); font-size: 12px; }
+  .live { color: var(--line); font-size: 0.8rem; }
   .live.on { color: var(--ok); }
   .banner { margin: 8px 16px 0; }
 </style>

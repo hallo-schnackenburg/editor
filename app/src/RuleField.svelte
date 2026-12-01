@@ -166,8 +166,8 @@
   .inline { display: flex; gap: 4px; align-items: center; font-weight: normal; margin: 0; }
   .inline input[type='number'] { width: 4.5rem; }
   .kit input[type='number'] { width: 5rem; }
-  .issue { color: var(--bad); font-size: 13px; }
-  .sentence { font-size: 14px; }
-  .next { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
+  .issue { color: var(--bad); font-size: 0.8667rem; }
+  .sentence { font-size: 0.9333rem; }
+  .next { margin: 0; padding-left: 18px; color: var(--muted); font-size: 0.8667rem; }
   summary { cursor: pointer; color: var(--accent); }
 </style>

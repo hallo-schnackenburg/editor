@@ -53,16 +53,16 @@
 
 <style>
   .team { display: flex; align-items: center; gap: 6px; position: relative; }
-  .person { width: 24px; height: 24px; border-radius: 50%; background: var(--line); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; overflow: hidden; }
+  .person { width: 24px; height: 24px; border-radius: 50%; background: var(--line); display: inline-flex; align-items: center; justify-content: center; font-size: 0.8rem; overflow: hidden; }
   .person img { width: 100%; height: 100%; object-fit: cover; }
   .bell { position: relative; }
-  .badge { position: absolute; top: -6px; right: -6px; background: var(--accent, #c33); color: white; border-radius: 8px; font-size: 10px; padding: 0 4px; }
+  .badge { position: absolute; top: -6px; right: -6px; background: var(--accent, #c33); color: white; border-radius: 8px; font-size: 0.6667rem; padding: 0 4px; }
   .panel { position: absolute; top: 100%; right: 0; z-index: 10; width: 360px; max-height: 60vh; overflow: auto; background: var(--bg, white); border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
   .filters { display: flex; gap: 4px; margin-bottom: 6px; }
   .filters .on { font-weight: 600; }
   ul { list-style: none; margin: 0; padding: 0; }
-  li { padding: 4px 0; font-size: 13px; border-bottom: 1px solid var(--line); }
+  li { padding: 4px 0; font-size: 0.8667rem; border-bottom: 1px solid var(--line); }
   li.new { font-weight: 500; }
   .who { font-weight: 600; }
-  .when { color: var(--muted); font-size: 11px; margin-left: 6px; }
+  .when { color: var(--muted); font-size: 0.7333rem; margin-left: 6px; }
 </style>

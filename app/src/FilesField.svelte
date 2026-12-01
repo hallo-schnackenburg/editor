@@ -138,12 +138,12 @@
 <style>
   .files { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
   li { display: flex; align-items: center; gap: 10px; padding: 6px; border: 1px solid var(--line); border-radius: 8px; }
-  img, .blank { width: 48px; height: 48px; object-fit: cover; border-radius: 4px; background: var(--accent-wash); flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+  img, .blank { width: 48px; height: 48px; object-fit: cover; border-radius: 4px; background: var(--accent-wash); flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 0.8rem; }
   .what { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .what span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .zoom { padding: 0; border: 0; background: none; cursor: zoom-in; display: flex; flex-shrink: 0; }
   progress { width: 100%; }
-  .issue { color: var(--bad); font-size: 13px; white-space: normal; }
+  .issue { color: var(--bad); font-size: 0.8667rem; white-space: normal; }
   .drop { display: block; padding: 14px; text-align: center; border: 2px dashed var(--line); border-radius: 8px; cursor: pointer; }
   .drop.over { border-color: var(--accent); background: var(--accent-wash); }
 </style>

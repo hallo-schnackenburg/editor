@@ -20,7 +20,7 @@
 </span>
 
 <style>
-  .chip { display: inline-flex; align-items: center; gap: 8px; padding: 2px 10px; border: 1px solid var(--accent, #36c); border-radius: 12px; font-size: 13px; }
+  .chip { display: inline-flex; align-items: center; gap: 8px; padding: 2px 10px; border: 1px solid var(--accent, #36c); border-radius: 12px; font-size: 0.8667rem; }
   .chip.main, .chip.done { border-color: var(--line); color: var(--muted); }
   .state, .owner { color: var(--muted); }
   .owner::before { content: '·'; margin-right: 8px; }

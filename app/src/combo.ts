@@ -5,6 +5,8 @@ export interface Option {
   label: string
   /** The heading it is listed under (options are kept in the order they come in; a group is shown where its first option is). */
   group?: string
+  /** Other names it is found by (not shown). */
+  also?: string[]
 }
 
 /** Lower case, without accents and with ß as ss: "Fähre" is found by "faehre" and by "fahre". */
@@ -23,7 +25,7 @@ export function matching(options: readonly Option[], query: string): Option[] {
   const words = fold(query).split(/\s+/).filter(Boolean)
   if (words.length === 0) return [...options]
   const found = options.filter((o) => {
-    const label = fold(o.label)
+    const label = fold([o.label, ...(o.also ?? [])].join(' '))
     return words.every((w) => label.includes(w))
   })
   const first = fold(query.trim())

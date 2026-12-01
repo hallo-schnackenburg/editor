@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, SignedOut, type Api } from '../src/api.js'
 import { FakeApi } from '../src/fake.js'
-import { titleOf } from '../src/logic.js'
+import { idOf, titleOf } from '../src/logic.js'
 import { MemoryTextStore, type TextStore } from '../src/texts.js'
 import { POLL_MS, Workspace, defaultName } from '../src/workspace.svelte.js'
 
@@ -105,18 +105,20 @@ describe('the changes', () => {
     expect(ws.unfinished.map((u) => u.entry.path)).toEqual([ERIKA])
   })
 
-  it('make entries in a folder with a parent, numbered when the id is in use', async () => {
+  it('make entries with a parent, the file name numbered when it is in use', async () => {
     const ws = await started()
-    ws.create('place', 'Haus', 'gummern', { parent: 'gummern', kind: 'building', numbered: true })
-    expect(ws.selected?.path).toBe('entities/places/gummern/haus.yaml')
-    ws.create('place', 'Haus', 'gummern', { parent: 'gummern', kind: 'building', numbered: true })
-    expect(ws.selected?.path).toBe('entities/places/gummern/haus-2.yaml')
+    ws.create('place', 'Haus', 'gummern', { parent: 'gummern', kind: 'building' })
+    expect(ws.selected?.path).toBe('entities/places/haus.yaml')
+    ws.create('place', 'Haus', 'gummern', { parent: 'gummern', kind: 'building' })
+    expect(ws.selected?.path).toBe('entities/places/haus-2.yaml')
     expect(ws.selected?.text).toContain('parent: gummern')
   })
 
-  it('cannot make an entry with an id that is in use', async () => {
+  it('gives every entry its own id, also when the name is in use', async () => {
     const ws = await started()
-    expect(() => ws.create('person', 'Erika Mustermann')).toThrow(/schon einen Eintrag/)
+    ws.create('person', 'Erika Mustermann')
+    expect(ws.selected?.path).toBe('entities/people/erika-mustermann-2.yaml')
+    expect(ws.entries.filter((e) => idOf(e) === idOf(ws.selected!))).toHaveLength(1)
   })
 
   it('stay when the entries are loaded again (what is typed is not lost to news)', async () => {

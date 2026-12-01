@@ -98,7 +98,7 @@
   li { padding: 4px 8px; border-radius: 4px; cursor: pointer; white-space: nowrap; }
   li.active { background: var(--accent-wash); }
   li.current { font-weight: 600; }
-  li.heading { cursor: default; color: var(--muted); font-size: 12px; padding-top: 8px; }
+  li.heading { cursor: default; color: var(--muted); font-size: 0.8rem; padding-top: 8px; }
   li.none, li.plain { color: var(--muted); }
   li.none { cursor: default; }
 </style>

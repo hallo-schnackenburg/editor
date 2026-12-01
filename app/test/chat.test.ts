@@ -68,15 +68,15 @@ describe('what the assistant is told', () => {
 
 describe('changing a field', () => {
   it('sets it as an unsaved change of the open entry and asks for its form to be opened; nothing is saved', async () => {
-    const ws = await started(new Scripted([{ tool: 'patch', field: 'description', value: 'Die Chronistin.' }]))
+    const ws = await started(new Scripted([{ tool: 'patch', field: 'note', value: 'Die Chronistin.' }]))
     await ws.select(ERIKA)
     await ws.send('Beschreibe sie')
-    expect(ws.selected!.text).toContain('description: Die Chronistin.')
+    expect(ws.selected!.text).toContain('note: Die Chronistin.')
     expect(ws.dirty.map((e) => e.path)).toEqual([ERIKA])
     expect(ws.changes).toEqual([])
     expect(ws.openForm).toBe(ERIKA)
     expect(texts(ws)).toEqual(['user: Beschreibe sie', 'status: Erledigt.'])
-    expect(ws.log.map((l) => l.text)).toEqual(['Beschreibung geändert.'])
+    expect(ws.log.map((l) => l.text)).toEqual(['Anmerkungen geändert.'])
   })
 
   it('sets the dates and the rule of an event, and refuses ones that make no sense', async () => {
@@ -101,13 +101,13 @@ describe('changing a field', () => {
     let ws!: Workspace
     const agent = new Scripted(async () => {
       await ws.select(FESTPLATZ)
-      return [{ tool: 'patch', field: 'description', value: 'Beschreibung.' }]
+      return [{ tool: 'patch', field: 'note', value: 'Anmerkung.' }]
     })
     ws = await started(agent)
     await ws.select(ERIKA)
     await ws.send('x')
-    expect(ws.entries.find((e) => e.path === ERIKA)!.text).toContain('description: Beschreibung.')
-    expect(ws.entries.find((e) => e.path === FESTPLATZ)!.text).not.toContain('Beschreibung.')
+    expect(ws.entries.find((e) => e.path === ERIKA)!.text).toContain('note: Anmerkung.')
+    expect(ws.entries.find((e) => e.path === FESTPLATZ)!.text).not.toContain('Anmerkung.')
   })
 
   it('leaves a field alone that the person changed since the assistant saw it', async () => {
@@ -163,7 +163,7 @@ describe('changing a field', () => {
     const notes = texts(ws).slice(1)
     expect(notes[0]).toBe('status: Das Feld „published“ gibt es bei Ort nicht.')
     expect(notes[1]).toContain('„galaxy“ ist keine Möglichkeit')
-    expect(notes[2]).toBe('status: Teil von: Den Eintrag „nirgendwo“ gibt es nicht.')
+    expect(notes[2]).toBe('status: In: Den Eintrag „nirgendwo“ gibt es nicht.')
     expect(notes[3]).toBe('status: Adresse: Text erwartet.')
     expect(notes[4]).toContain('Jeder Link braucht')
   })
@@ -205,22 +205,15 @@ describe('making an entry', () => {
     await ws.select(ERIKA)
     await ws.send('Lege die Alte Fähre an')
     const entry = ws.selected!
-    expect(entry.path).toBe('entities/places/gummern/alte-faehre.yaml')
-    expect(entry.data).toMatchObject({ id: 'gummern/alte-faehre', name: 'Alte Fähre', description: 'Hier fuhr die Fähre.', kind: 'other' })
+    expect(entry.path).toBe('entities/places/alte-faehre.yaml')
+    expect(entry.data).toMatchObject({ id: expect.stringMatching(/^[0-7][0-9a-hjkmnp-tv-z]{25}$/), name: 'Alte Fähre', description: 'Hier fuhr die Fähre.', kind: 'other' })
     expect(ws.openForm).toBe(entry.path)
     expect(ws.dirty.map((e) => e.path)).toEqual([entry.path])
     expect(texts(ws)).toEqual(['user: Lege die Alte Fähre an', 'status: Erledigt.'])
     expect(ws.log.map((l) => l.text)).toEqual(['Ort „Alte Fähre“ angelegt.', 'Beschreibung geändert.', 'Typ geändert.'])
   })
 
-  it('gives an entity that is made from a name only the internal tag _stub, and one with a description not', async () => {
-    const ws = await started(new Scripted([{ tool: 'create_entry', type: 'person', name: 'Max Ketterer' }, { tool: 'create_entry', type: 'place', name: 'Leipzig', fields: { description: 'Eine Stadt.' } }]))
-    await ws.send('Lege beide an')
-    expect(ws.entries.find((e) => e.path === 'entities/people/max-ketterer.yaml')!.data).toMatchObject({ name: 'Max Ketterer', tags: ['_stub'] })
-    expect(ws.entries.find((e) => e.path === 'entities/places/leipzig.yaml')!.data?.tags).toBeUndefined()
-  })
-
-  it('numbers an id that is in use, and says when it cannot (a content without a topic)', async () => {
+  it('numbers a file name that is in use, and says when it cannot (a content without a topic)', async () => {
     const ws = await started(
       new Scripted([
         { tool: 'create_entry', type: 'place', name: 'Feuerwehrhaus' },
@@ -285,13 +278,13 @@ describe('when nothing can be changed, or something goes wrong', () => {
 })
 
 describe('the stand-in for the demo', () => {
-  it('sets the description, and says what it cannot do', async () => {
+  it('sets the note, and says what it cannot do', async () => {
     const ws = await started(new FakeAgent(0))
     await ws.send('Hallo')
     expect(texts(ws)[1]).toContain('Öffne zuerst einen Eintrag')
     await ws.select(ERIKA)
-    await ws.send('Beschreibung: Chronistin des Ortes.')
-    expect(ws.selected!.text).toContain('description: Chronistin des Ortes.')
+    await ws.send('Anmerkung: Chronistin des Ortes.')
+    expect(ws.selected!.text).toContain('note: Chronistin des Ortes.')
     await ws.send('Was kannst du?')
     expect(texts(ws).at(-1)).toContain('Demo-KI')
   })

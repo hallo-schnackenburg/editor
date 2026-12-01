@@ -23,11 +23,11 @@ describe('validateRepo', () => {
     expect(problem.issues.map((i) => i.message)).toEqual(['"gibts-nicht" does not exist', expect.stringMatching(/01kb4z8m3q7xv2n5r6t9c0d1ae/)])
   })
 
-  it('finds an id that is used twice, and an entry that is not where its id says', () => {
+  it('finds an id that is used twice', () => {
     const erika = files().find((f) => f.path.endsWith('erika-mustermann.yaml'))!
     const problems = validateRepo([...files(), { path: 'entities/people/zweite-erika.yaml', text: erika.text }])
     expect(problems.map((p) => p.path)).toEqual(['entities/people/zweite-erika.yaml'])
-    expect(problems[0].issues.map((i) => i.message).join(' ')).toMatch(/id must be the path below entities\/people\/ without \.yaml \(zweite-erika\)/)
+    expect(problems[0].issues.map((i) => i.message).join(' ')).toMatch(/is also used by entities\/people\/erika-mustermann\.yaml/)
   })
 
   it('refuses a file in our folders that is not the path of an entry, and leaves the rest of the repository alone', () => {
@@ -82,12 +82,10 @@ describe('validateRepo and the places', () => {
     })
   })
 
-  it('names a parent that does not exist, and an id that is not the path', () => {
+  it('names a parent that does not exist', () => {
     const lost = place('verloren', 'other', 'nirgendwo')
-    const wrong = { path: 'entities/places/gummern/7.yaml', text: 'id: gummern-7\ntype: place\nname: Sieben\nkind: building\nparent: gummern\n' }
-    const problems = Object.fromEntries(validateRepo([...files(), ...tree, lost, wrong]).map((p) => [p.path, p.issues.map((i) => i.message)]))
+    const problems = Object.fromEntries(validateRepo([...files(), ...tree, lost]).map((p) => [p.path, p.issues.map((i) => i.message)]))
     expect(problems['entities/places/verloren.yaml']).toEqual(['"nirgendwo" does not exist'])
-    expect(problems['entities/places/gummern/7.yaml'][0]).toMatch(/id must be the path below entities\/places\/ without \.yaml \(gummern\/7\)/)
   })
 
   it('refuses a place that lies in itself, directly or round a circle', () => {

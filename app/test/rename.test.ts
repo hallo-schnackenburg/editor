@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FakeApi } from '../src/fake.js'
-import { makeEntry, planRename, type Entry } from '../src/logic.js'
+import { idOf, makeEntry, planRename, type Entry } from '../src/logic.js'
 import { ASK_ABOVE, Workspace } from '../src/workspace.svelte.js'
 
 const SEED: Record<string, string> = {
@@ -163,14 +163,16 @@ describe('renaming in the workspace', () => {
     expect(ws.dirty).toEqual([])
   })
 
-  it('moves a new entry without leaving a deleted one behind', async () => {
+  it('keeps the id and the file of a new entry when its name changes: it is one new entry, not a renaming', async () => {
     const ws = await started()
     ws.create('place', 'Alte Fähre', 'gummern')
+    const id = idOf(ws.selected!)
     expect(await renameTo(ws, 'Neue Fähre')).toBeUndefined()
-    expect(ws.selectedPath).toBe('entities/places/gummern/neue-faehre.yaml')
+    expect(ws.selectedPath).toBe('entities/places/alte-faehre.yaml')
+    expect(idOf(ws.selected!)).toBe(id)
+    expect(ws.selected!.data?.name).toBe('Neue Fähre')
     await ws.finish()
-    expect(ws.changes.map((c) => c.kind)).toEqual(['renamed'])
-    expect(ws.changes[0]).toMatchObject({ moved: 0, references: 0 })
+    expect(ws.changes.map((c) => c.kind)).toEqual(['new'])
   })
 
   it('is saved as one commit with "Fertig": the old files are gone, the new ones and the references are there', async () => {
@@ -208,44 +210,4 @@ describe('renaming in the workspace', () => {
     expect(ws.draft).toBeUndefined()
   })
 
-  it('moves a place to another folder with "Fertig": id and file change, what lies below goes along, references follow', async () => {
-    const api = new FakeApi(SEED)
-    const ws = new Workspace(api)
-    await ws.start()
-    ws.stopLive()
-    await ws.select(GUMMERN)
-    ws.setFolder('Holtorf / Ortsteile')
-    expect(ws.previewRename()).toEqual({ path: 'entities/places/holtorf/ortsteile/gummern.yaml' })
-    expect(ws.selectedPath).toBe(GUMMERN) // only shown
-    expect(ws.changes).toEqual([])
-    expect(await ws.finish()).toBe(true)
-    expect(ws.selectedPath).toBe('entities/places/holtorf/ortsteile/gummern.yaml')
-    expect(ws.moveTo).toEqual({})
-    const paths = (await api.index(ws.draft!.branch)).entries.map((e) => e.path)
-    expect(paths).toContain('entities/places/holtorf/ortsteile/gummern/3.yaml')
-    expect(paths).not.toContain(GUMMERN)
-    expect(ws.changes[0]).toMatchObject({ kind: 'renamed', moved: 1 })
-    expect(ws.entries.find((e) => e.path === 'entities/events/fest.yaml')!.text).toContain('holtorf/ortsteile/gummern/3')
-  })
-
-  it('does not move a place into itself, or onto an id that is in use, and says why', async () => {
-    const ws = await started()
-    await ws.select(GUMMERN)
-    ws.setFolder('gummern')
-    expect(ws.previewRename().error).toMatch(/nicht in sich selbst/)
-    expect(await ws.finish()).toBe(false)
-    ws.setFolder('')
-    await ws.select('entities/places/gummern/3.yaml')
-    ws.setFolder('')
-    expect(ws.previewRename().error ?? ws.previewRename().path).toBeDefined()
-  })
-
-  it('is taken back with "Verwerfen" before it is saved', async () => {
-    const ws = await started()
-    await ws.select(GUMMERN)
-    ws.setFolder('holtorf')
-    ws.revert()
-    expect(ws.moveTo).toEqual({})
-    expect(ws.previewRename()).toEqual({})
-  })
 })

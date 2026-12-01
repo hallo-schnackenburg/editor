@@ -1,6 +1,7 @@
-// Where an entry lives and what its id looks like. The id of an entity is its path below the folder of its type, without
-// .yaml (the folders below are free); the id of a content or an object is the file name without .yaml. Contents are filed
-// by topic in folders of their own choosing, objects below the last two characters of the id (a ULID begins with the time).
+// Where an entry lives and what its id looks like. The id of an entity or a content is a ULID in the file (`id:`), unrelated to
+// where the file lies or what it is called (older entries may still have readable ids). Entities lie in the folder of their type,
+// contents in a topic folder of their own choosing; objects lie below the last two characters of their id (a ULID begins with
+// the time) and are named by it.
 
 import { MODEL, type EntryType } from './model.generated.js'
 import type { Issue } from './types.js'
@@ -45,7 +46,7 @@ export function objectId(now: number = Date.now(), random: (bytes: Uint8Array) =
   return time + Array.from(random(new Uint8Array(16)), (b) => CROCKFORD[b % 32]).join('')
 }
 
-/** The folder and file name of an entry. Entities: the id is the path below the folder of the type. Contents: the folder is the topic (one level), as the author chose it. */
+/** The folder and file name of an entry: for entities and contents `id` is only the name of the file (made from the name when the entry is made, never changed after), for objects it is the id. Contents: the folder is the topic (one level), as the author chose it. */
 export function entryPath(type: EntryType, id: string, topic?: string): string {
   const t = MODEL.types[type]
   if (t.class === 'object') return `${t.dir}/${id.slice(-2)}/${id}.yaml`
@@ -64,18 +65,18 @@ export function checkPath(path: string, entry: { id?: unknown; type?: unknown })
   const issues: Issue[] = []
   if (!path.endsWith('.yaml')) issues.push({ path: '/', message: 'the file must end in .yaml' })
   if (t.class === 'entity') {
-    const expected = entryPath(type as EntryType, id)
-    if (path !== expected) issues.push(path.startsWith(`${t.dir}/`) ? { path: '/id', message: `the id must be the path below ${t.dir}/ without .yaml (${path.slice(t.dir.length + 1).replace(/\.yaml$/, '')})` } : { path: '/', message: `this belongs in ${t.dir}/ (the folders below are free)` })
+    if (!path.startsWith(`${t.dir}/`)) issues.push({ path: '/', message: `this belongs in ${t.dir}/` })
+    return issues
+  }
+  if (t.class === 'content') {
+    const folder = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
+    if (!new RegExp(`^${t.dir}/${SEGMENT}$`).test(folder)) issues.push({ path: '/', message: `a content belongs in a topic folder: ${t.dir}/<topic>/ (one level)` })
     return issues
   }
   const name = path.slice(path.lastIndexOf('/') + 1).replace(/\.yaml$/, '')
   if (name !== id) issues.push({ path: '/id', message: `the id must be the file name (${name})` })
   const folder = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
-  if (t.class === 'content') {
-    if (!new RegExp(`^${t.dir}/${SEGMENT}$`).test(folder)) issues.push({ path: '/', message: `a content belongs in a topic folder: ${t.dir}/<topic>/ (one level)` })
-  } else if (folder !== entryPath(type as EntryType, id).slice(0, entryPath(type as EntryType, id).lastIndexOf('/'))) {
-    issues.push({ path: '/', message: `this belongs in ${entryPath(type as EntryType, id)}` })
-  }
+  if (folder !== entryPath(type as EntryType, id).slice(0, entryPath(type as EntryType, id).lastIndexOf('/'))) issues.push({ path: '/', message: `this belongs in ${entryPath(type as EntryType, id)}` })
   return issues
 }
 

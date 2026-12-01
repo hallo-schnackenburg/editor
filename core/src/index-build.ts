@@ -34,6 +34,10 @@ export interface IndexEntry {
   refs?: string[]
   /** The tags of the entry (those that start with an underscore are internal). */
   tags?: string[]
+  /** The ids its relations are with (`with`): who has a relation with an entry is found here, without reading the files. */
+  relates?: string[]
+  /** The other names of the entry (`other_names`): it is found by them too. */
+  names?: string[]
 }
 
 export interface RepoIndex {
@@ -65,6 +69,14 @@ export function indexEntry(file: RepoFile, sha: string): IndexEntry | undefined 
   if (data.recurring === true) entry.recurring = true
   const refs = refsOf(data)
   if (refs.length > 0) entry.refs = refs
+  if (Array.isArray(data.relations)) {
+    const relates = [...new Set(data.relations.flatMap((r: unknown) => (typeof r === 'object' && r !== null && typeof (r as { with?: unknown }).with === 'string' ? [(r as { with: string }).with] : [])))]
+    if (relates.length > 0) entry.relates = relates
+  }
+  if (Array.isArray(data.other_names)) {
+    const names = data.other_names.flatMap((n: unknown) => (typeof n === 'object' && n !== null && typeof (n as { name?: unknown }).name === 'string' && (n as { name: string }).name ? [(n as { name: string }).name] : []))
+    if (names.length > 0) entry.names = names
+  }
   if (Array.isArray(data.tags)) {
     const tags = data.tags.filter((t): t is string => typeof t === 'string')
     if (tags.length > 0) entry.tags = tags

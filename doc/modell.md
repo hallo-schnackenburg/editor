@@ -10,6 +10,12 @@ Quelle ist `contents.yaml`. `npm run generate` macht daraus das JSON-Schema und 
 
 Bei Objekten ist „Datei“ das, was im Store liegt, und „Objekt“ die Beschreibung davon. Ein Objekt hat null bis viele Dateien.
 
+## IDs und Dateien
+
+- **ID** jedes Eintrags: eine ULID in Kleinbuchstaben, einmal beim Anlegen erzeugt und nie geändert; sie steht im Feld `id`. Einträge aus der Zeit davor haben eine lesbare ID (`gummern/3`), die gültig bleibt.
+- **Dateiname** bei Entitäten und Inhalten: frei, beim Anlegen aus dem Namen gebildet (`entities/<typ>/<name>.yaml`, Inhalte im Themenordner) und danach nie geändert. Eine Umbenennung ändert nur `name`.
+- **Orte** bilden den Baum über `parent`, nicht über Ordner. Ziehen im Baum ändert nur `parent`; ID und Datei bleiben.
+
 ## Objekte
 
 - **ID**: eine ULID in Kleinbuchstaben, beim Anlegen des Entwurfs erzeugt. Die Datei liegt unter `objects/<letzte zwei Zeichen>/<id>.yaml`.
@@ -20,9 +26,33 @@ Bei Objekten ist „Datei“ das, was im Store liegt, und „Objekt“ die Besch
 - **Gruppen**: `parents` am Mitglied nennt die Gruppen. Eine Gruppe kann in Gruppen liegen, aber nicht in sich selbst, auch nicht über andere.
 - **Datum**: EDTF (`1963`, `1963-07`, `196X`, `1960/1969`, `1963?`).
 
+## Namen
+
+Jeder Eintrag hat `name` (der heutige) und eine Liste `other_names` (Weitere Namen), je mit Name und optionalem Zeitraum (EDTF). Frühere Namen sind keine Relationen. Der Index führt sie als `names`; Baum, Auswahlfelder und Suche finden einen Eintrag auch über sie.
+
+## Relationen
+
+Person, Organisation, Ort, Ereignis und Ding haben ein Feld `relations`: eine Liste von Relationen zu anderen Einträgen, mit Zeitbezug. Eine Relation steht an dem Eintrag, der die Art trägt (die Person ist Bürgermeister, das Osterfeuer fand am Ort statt, die Kneipe war im Gebäude). Die Gegenseite wird abgeleitet: Der Index kennt zu jedem Eintrag die Gegenüber seiner Relationen (`relates`), der Editor zeigt sie am anderen Eintrag als Satz („Andreas Koch · Bürgermeister Schnackenburg · 2005–2012“), sortiert nach Art und Zeitraum, und legt von dort auch neue an.
+
+Die Arten stehen im Katalog `relation_kinds` in `contents.yaml`. Eine Art bringt ihre Valenzen mit:
+
+- `on`: an welchen Typen sie stehen kann (Bürgermeister an einer Person, Standort an Ereignis, Organisation oder Ding).
+- `with`: das Gegenüber, das sie nimmt: wie das Feld heißt (Ort, Organisation) und welche Typen es sein dürfen. Ohne `with` steht die Art allein („Kneipe“).
+- `period`: ein Zeitraum wird erwartet.
+
+Gespeichert wird der Schlüssel (`kind: mayor`), der deutsche Wortlaut steht nur im Katalog. Im Editor tippt man „Bür“, wählt „Bürgermeister“, und die Zeile zeigt genau die Felder, die die Art braucht. Der Assistent kennt denselben Katalog.
+
+Was in keine Art passt, schreibt man mit `role` (Freitext, „Andere Art …“) statt `kind`; es nimmt jedes Gegenüber und einen Zeitraum. Eine Relation hat `kind` oder `role`, nie beides.
+
+- `with`: das Gegenüber, eine Entität; wo die Art es nicht nimmt, fehlt es.
+- `period`: der Zeitraum als EDTF: ein Datum (`1923`, `197X`, `1923?`) oder ein Intervall, bei dem ein Ende offen sein darf (`2005/2012`, `2022/` für „seit“, `/1970` für „bis“). Das Ende darf nicht vor dem Anfang liegen.
+- `sources`: Inhalte oder Objekte, aus denen es bekannt ist. `note`: eine Anmerkung.
+
+Ein Umzug sind zwei Relationen („bis 1980 im Gebäude A“, „seit 1980 im Gebäude B“). Beim Umbenennen eines Eintrags ziehen `with` und `sources` mit, beim Löschen fallen die Relationen weg, die ihn als Gegenüber haben. Eine neue Art ist eine Zeile im Katalog, danach `npm run generate` in `core`.
+
 ## Tags
 
-Jeder Eintrag kann `tags` haben: freie Schlagworte (Text ohne Komma, höchstens 60 Zeichen, jedes nur einmal). Ein Tag, das mit einem Unterstrich beginnt, ist intern und gehört dem Editor: `_stub` markiert eine Entität, die der Chat nur aus einem Namen angelegt hat. Wer sie vervollständigt, nimmt das Tag heraus. Die Tags stehen im Index, damit Listen und Vorschläge ohne das Lesen der Dateien auskommen.
+Jeder Eintrag kann `tags` haben: freie Schlagworte (Text ohne Komma, höchstens 60 Zeichen, jedes nur einmal). Ein Tag, das mit einem Unterstrich beginnt, ist intern und gehört dem Editor: Der Editor vergibt derzeit keines. Die Tags stehen im Index, damit Listen und Vorschläge ohne das Lesen der Dateien auskommen.
 
 ## Anlegen durch den Chat
 

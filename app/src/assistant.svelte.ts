@@ -134,8 +134,6 @@ export class Assistant {
       } catch {
         continue
       }
-      // A place the helper put somewhere goes into the folder of that place, as when the person chooses it.
-      if (field === 'parent' && typeOf(now) === 'place' && typeof value === 'string') this.ws.setFolder(value)
       this.filled = { ...this.filled, [path]: { ...this.filled[path], [field]: { at: Date.now(), ...(answer.source?.[field] ? { source: answer.source[field] } : {}) } } }
     }
   }
