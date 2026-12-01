@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { contentPathsIn } from './labeling.js'
   import { tick } from 'svelte'
   import type { Workspace } from './workspace.svelte.js'
 
   let { ws, folder, onnew, ondeleted }: { ws: Workspace; folder: string; onnew: (folder: string) => void; ondeleted: () => void } = $props()
+  const correctable = $derived(contentPathsIn(ws.entries, folder))
 
   const own = $derived(folder.slice(folder.lastIndexOf('/') + 1))
   const title = $derived(ws.folders[folder] ?? own.charAt(0).toLocaleUpperCase('de') + own.slice(1))
@@ -56,6 +58,7 @@
     {#if ws.editable && !editing}
       <div class="actions">
         <button onclick={() => onnew(folder)} title="Neuer Inhalt in {title}" aria-label="Neuer Inhalt in {title}">+</button>
+        {#if ws.editable && ws.labeling.available && correctable.length > 0}<button onclick={() => void ws.labeling.run(correctable)} disabled={ws.labeling.running}>Hübschen</button>{/if}
         <button class="primary" onclick={edit}>Bearbeiten</button>
         <button onclick={remove} disabled={!empty} title={empty ? 'Thema löschen' : `${count} ${count === 1 ? 'Eintrag' : 'Einträge'} darin`}>Löschen</button>
       </div>

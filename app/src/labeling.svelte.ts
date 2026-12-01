@@ -2,8 +2,8 @@
 // collects what differs. Nothing is entered until the person has looked at the proposals (`LabelReview.svelte`) and takes them.
 
 import type { Agent, LabelAnswer } from './agent.js'
-import { imageContexts, knownTags, shrink, LABEL_FIELDS, type LabelField } from './labeling.js'
-import { idOf, refsIn, setValue, titleOf, typeOf, nameFieldOf, type Entry } from './logic.js'
+import { imageContexts, knownTags, roleText, shrink, textForModel, LABEL_FIELDS, type LabelField } from './labeling.js'
+import { idOf, refsIn, setRole, setValue, titleOf, typeOf, nameFieldOf, type Entry } from './logic.js'
 import { MODEL } from '@editor/core'
 import { untrack } from 'svelte'
 import { bucketPreview } from './viewer.js'
@@ -11,9 +11,11 @@ import type { Workspace } from './workspace.svelte.js'
 
 export interface Proposal {
   path: string
+  /** What is corrected: a picture (an object; also the proposals kept before there were contents) or a content. */
+  type?: 'object' | 'content'
   /** The preview of the picture, to show beside the proposal. */
   picture?: string
-  current: { title: string; subtype: string; date: string; description: string; caption: string; alt: string; tags: string[] }
+  current: { title: string; subtype: string; date: string; description: string; caption: string; alt: string; teaser?: string; summary?: string; tags: string[] }
   /** What the object is ("Bild", "Foto") and the subtypes it could be given (key to name). */
   kind: string
   subtypes: Record<string, string>
@@ -30,7 +32,7 @@ export interface Proposal {
 export const BATCH = 5
 
 /** The internal tag of a picture that was corrected: a new run leaves it out. */
-export const CORRECTED = '_korrigiert'
+export const CORRECTED = '_huebsch'
 
 /** How long an unfinished correction is kept in the browser. */
 const KEEP_MS = 7 * 24 * 3600 * 1000
@@ -215,7 +217,7 @@ export class Labeling {
     this.#abort = controller
     const known = knownTags(this.ws.entries)
     try {
-      await this.ws.busy.run('Korrigiert Bilder', async (handle) => {
+      await this.ws.busy.run(this.#label(batch), async (handle) => {
         for (const path of batch) {
           if (controller.signal.aborted) {
             this.queue = []
@@ -252,9 +254,16 @@ export class Labeling {
     }
   }
 
+  /** What the run is called while it works: pictures, contents, or both. */
+  #label(paths: string[]): string {
+    const contents = paths.filter((p) => { const e = this.ws.entries.find((x) => x.path === p); return !!e && typeOf(e) === 'content' }).length
+    return contents === 0 ? 'Hübscht Bilder' : contents === paths.length ? 'Hübscht Inhalte' : 'Hübscht Einträge'
+  }
+
   async #one(agent: Agent, path: string, known: string[], signal: AbortSignal, extra: string[] = []): Promise<Proposal | undefined> {
     await this.ws.ensure([path])
     const entry = this.ws.entries.find((e) => e.path === path)
+    if (entry && typeOf(entry) === 'content') return this.#content(agent, entry, known, signal, extra)
     if (!entry || typeOf(entry) !== 'object') return undefined
     const id = idOf(entry)
     const users = this.ws.entries.filter((e) => typeOf(e) === 'content' && refsIn(e).includes(id))
@@ -281,7 +290,25 @@ export class Labeling {
     }
     const answer = await agent.label!({ ...current, hint: [...this.hints, ...extra].join('\n') || undefined, notes: text('notes'), description: current.description || undefined, date: current.date || undefined, subtype: current.subtype || undefined, subtypes: Object.keys(subtypes).length > 0 ? subtypes : undefined, object: otherFields(entry), contexts, known, image }, signal)
     if (!LABEL_FIELDS.some((f) => answer[f] !== undefined)) return undefined
-    return { path, picture: preview, current, kind, subtypes, answer, pick: { title: true, subtype: true, date: true, description: true, caption: true, alt: true, tags: true }, tagsText: (answer.tags ?? []).join(', '), remarks: [...extra] }
+    return { path, picture: preview, current, kind, subtypes, answer, pick: { title: true, subtype: true, date: true, description: true, caption: true, alt: true, teaser: true, summary: true, tags: true }, tagsText: (answer.tags ?? []).join(', '), remarks: [...extra] }
+  }
+
+  /** A content: the helper writes the teaser and the summary where there are none and proposes tags, from its text and the pictures it shows. */
+  async #content(agent: Agent, entry: Entry, known: string[], signal: AbortSignal, extra: string[]): Promise<Proposal | undefined> {
+    const folder = entry.path.slice(0, entry.path.lastIndexOf('/'))
+    const ids = Array.isArray(entry.data?.objects) ? (entry.data!.objects as unknown[]).filter((x): x is string => typeof x === 'string') : []
+    const shown = this.ws.entries.filter((e) => typeOf(e) === 'object' && ids.includes(idOf(e))).slice(0, 12)
+    await this.ws.ensure(shown.map((e) => e.path))
+    const objects = shown.flatMap((e) => {
+      const fresh = this.ws.entries.find((x) => x.path === e.path)
+      return fresh ? [{ title: titleOf(fresh), description: typeof fresh.data?.description === 'string' ? fresh.data.description : undefined }] : []
+    })
+    const current = { title: titleOf(entry), subtype: '', date: '', description: '', caption: '', alt: '', teaser: roleText(entry, 'teaser'), summary: roleText(entry, 'summary'), tags: tagsOf(entry) }
+    const content = { body: textForModel(entry), teaser: current.teaser, summary: current.summary, topic: this.ws.folders[folder] ?? folder.split('/').pop() ?? '', objects }
+    if (!content.body) return undefined
+    const answer = await agent.label!({ title: current.title, caption: '', alt: '', notes: '', tags: current.tags, contexts: [], known, hint: [...this.hints, ...extra].join('\n') || undefined, content }, signal)
+    if (!LABEL_FIELDS.some((f) => answer[f] !== undefined)) return undefined
+    return { path: entry.path, type: 'content', current, kind: '', subtypes: {}, answer, pick: { title: true, subtype: true, date: true, description: true, caption: true, alt: true, teaser: true, summary: true, tags: true }, tagsText: (answer.tags ?? []).join(', '), remarks: [...extra] }
   }
 
   /**
@@ -289,8 +316,8 @@ export class Labeling {
    * are made again with it. A fact for all also counts for the pictures still to come. Returns what is wrong, in words.
    */
   async refine(note: string, all: boolean): Promise<string | undefined> {
-    if (!this.agent?.label || !this.open) return 'Es ist keine Korrektur offen.'
-    if (this.running) return 'Es läuft schon eine Korrektur.'
+    if (!this.agent?.label || !this.open) return 'Es ist nichts zum Hübschen offen.'
+    if (this.running) return 'Es läuft schon ein Lauf.'
     const agent = this.agent
     const targets = all ? [...this.items] : this.items.filter((i) => i.path === this.focus)
     if (!all && targets.length === 0) return 'Es ist kein Vorschlag ausgewählt.'
@@ -301,7 +328,7 @@ export class Labeling {
     this.#abort = controller
     const known = knownTags(this.ws.entries)
     try {
-      await this.ws.busy.run('Korrigiert Bilder', async (handle) => {
+      await this.ws.busy.run(this.#label(targets.map((t) => t.path)), async (handle) => {
         let done = 0
         for (const old of targets) {
           if (controller.signal.aborted) break
@@ -337,6 +364,12 @@ export class Labeling {
         this.ws.setTextOf(item.path, text)
         entry = this.ws.entries.find((e) => e.path === item.path)
       }
+      const role = (name: 'teaser' | 'summary') => {
+        this.ws.setTextOf(item.path, setRole(entry!, name, item.answer[name]!))
+        entry = this.ws.entries.find((e) => e.path === item.path)
+      }
+      if (item.pick.teaser && item.answer.teaser) role('teaser')
+      if (item.pick.summary && item.answer.summary) role('summary')
       if (item.pick.title && item.answer.title) write(nameFieldOf('object'), 'string', item.answer.title)
       if (item.pick.description && item.answer.description) write('description', 'string', item.answer.description)
       if (item.pick.date && item.answer.date) write('date', 'string', item.answer.date)

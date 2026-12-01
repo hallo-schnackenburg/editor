@@ -59,9 +59,20 @@
       topicPath = folder
     })
   }
+  /** The right column while corrections are open: the corrections, or the versions (the list of the submissions). */
+  let sideTab = $state<'corrections' | 'versions'>('corrections')
+  $effect(() => {
+    if (ws.labeling.open) untrack(() => (sideTab = 'corrections'))
+  })
   const pick = (path: string | undefined) => {
     if (path !== ws.selectedPath) leave(() => show(path))
   }
+  /** The detail page of an entry (not its form), e.g. from the changes of a submission. */
+  const look = (path: string) =>
+    leave(() => {
+      show(path)
+      editingPath = undefined
+    })
   const edit = (path: string) => {
     if (path === ws.selectedPath && editingPath === path) return
     leave(() => {
@@ -183,7 +194,7 @@
       if (route.submission !== have) {
         const target = route.submission === undefined ? undefined : ws.submissions.find((c) => c.number === route.submission && (c.state === 'draft' || c.state === 'submitted'))
         if (route.submission !== undefined && !target) {
-          ws.error = `Die Sitzung #${route.submission} gibt es nicht oder sie ist abgeschlossen.`
+          ws.error = `Die Fassung #${route.submission} gibt es nicht oder sie ist abgeschlossen.`
           route = { view: 'none' }
         }
         // What is not saved asks first (and the address goes back to where the person is).
@@ -303,7 +314,7 @@
   }
 
   const selected = $derived(ws.selected)
-  /** The pictures that "Korrigieren" works on: the picture that is open, or the pictures of the group that is open and of the groups below it. */
+  /** The pictures that "Hübschen" works on: the picture that is open, or the pictures of the group that is open and of the groups below it. */
   const labelPaths = $derived.by(() => {
     return selected ? imagePathsOf(selected, ws.entries) : []
   })
@@ -355,7 +366,7 @@
 
   <section class="detail">
     {#if reviewing}
-      <SubmissionDetail {ws} onopen={edit} />
+      <SubmissionDetail {ws} onopen={look} />
     {:else if creating?.type === 'content' && creating.folder === ''}
       <TopicForm {ws} oncancel={() => (creating = undefined)} ondone={() => (creating = undefined)} />
     {:else if creating}
@@ -374,7 +385,7 @@
           </div>
           <div class="actions">
             <button class:on={yamlPath === selected.path} onclick={() => (yamlPath = yamlPath === selected.path ? undefined : selected.path)}>YAML</button>
-            {#if ws.editable && ws.labeling.available && labelPaths.length > 0}<button onclick={() => void ws.labeling.run(labelPaths)} disabled={ws.labeling.running}>Korrigieren</button>{/if}
+            {#if ws.editable && ws.labeling.available && labelPaths.length > 0}<button onclick={() => void ws.labeling.run(labelPaths)} disabled={ws.labeling.running}>Hübschen</button>{/if}
             {#if ws.editable}<button class="primary" onclick={() => edit(selected.path)}>Bearbeiten</button>{/if}
           </div>
         </header>
@@ -492,6 +503,12 @@
 
   <div class="side">
     {#if ws.labeling.open}
+      <div class="sidetabs" role="tablist">
+        <button role="tab" aria-selected={sideTab === 'corrections'} class:on={sideTab === 'corrections'} onclick={() => (sideTab = 'corrections')}>Hübschen ({ws.labeling.items.length})</button>
+        <button role="tab" aria-selected={sideTab === 'versions'} class:on={sideTab === 'versions'} onclick={() => (sideTab = 'versions')}>Fassungen</button>
+      </div>
+    {/if}
+    {#if ws.labeling.open && sideTab === 'corrections'}
       <LabelReview {ws} onopen={pick} />
     {:else}
       <SubmissionsPane {ws} onopen={() => (creating = undefined)} />
@@ -540,6 +557,9 @@
   .cancelled { text-decoration: line-through; opacity: 0.6; }
   .side { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
   .gap { height: 12px; flex: none; }
+  .sidetabs { display: flex; gap: 4px; margin-bottom: 6px; flex: none; border-bottom: 1px solid var(--line); }
+  .sidetabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 5px 10px; }
+  .sidetabs button.on { border-bottom-color: var(--accent); color: var(--accent); }
   .panes { flex: 1; display: grid; grid-template-columns: var(--left) 12px minmax(0, 1fr) 12px var(--right); padding: 12px 16px; min-height: 0; }
   aside { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; min-height: 0; }
   .tools { padding: 10px; position: relative; }
@@ -574,7 +594,7 @@
   .tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); }
   .tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 5px 10px; }
   .tabs button.on { border-bottom-color: var(--accent); color: var(--accent); }
-  .missing { font-size: 0.8667rem; padding: 5px 10px; color: #b9bfca; text-decoration: line-through; }
+  .missing { font-size: 0.8667rem; padding: 5px 10px; color: var(--muted); opacity: 0.6; }
   .body { padding: 12px 2px; max-width: 42rem; }
   .markdown :global(> :first-child) { margin-top: 0; }
   .markdown :global(h1), .markdown :global(h2), .markdown :global(h3), .markdown :global(h4) { margin: 1.4em 0 0.4em; line-height: 1.3; text-transform: none; letter-spacing: normal; color: inherit; }

@@ -35,9 +35,13 @@ export interface LabelRequest {
   known: string[]
   /** A small copy of the picture, base64. */
   image?: { mime: string; data: string }
+  /** Set for a content (an article) instead of a picture: the model writes its teaser and summary and proposes tags. */
+  content?: { body: string; teaser: string; summary: string; topic: string; objects: { title: string; description?: string }[] }
 }
 
 export interface LabelAnswer {
+  teaser?: string
+  summary?: string
   description?: string
   date?: string
   subtype?: string
@@ -52,6 +56,7 @@ const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === 'obj
 const text = (x: unknown, max: number): string => (typeof x === 'string' ? x.trim().slice(0, max) : '')
 const MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
 const MAX_IMAGE = 330_000
+const MAX_TEXT = 6500
 
 export function parseLabelRequest(data: unknown): LabelRequest {
   if (!isRecord(data)) throw new BadLabel('Body must be an object.')
@@ -73,6 +78,15 @@ export function parseLabelRequest(data: unknown): LabelRequest {
     subtypes: isRecord(data.subtypes) ? Object.fromEntries(Object.entries(data.subtypes).flatMap(([k, v]) => (typeof v === 'string' ? [[text(k, 40), text(v, 60)]] : [])).slice(0, 12)) : undefined,
     object: isRecord(data.object) && JSON.stringify(data.object).length <= 4000 ? data.object : undefined,
     image,
+    content: isRecord(data.content)
+      ? {
+          body: text(data.content.body, MAX_TEXT),
+          teaser: text(data.content.teaser, 400),
+          summary: text(data.content.summary, 600),
+          topic: text(data.content.topic, 100),
+          objects: (Array.isArray(data.content.objects) ? data.content.objects : []).slice(0, 12).flatMap((o) => (isRecord(o) ? [{ title: text(o.title, 200), description: text(o.description, 400) || undefined }] : [])),
+        }
+      : undefined,
   }
 }
 
@@ -93,6 +107,30 @@ Rules (answer in German):
 - Never make up facts, and never copy wording from these rules. When the texts and the picture do not tell, say less. Leaving a field out is right when what the object has is already good.
 - Answer by calling suggest.`
 
+export const CONTENT_PROMPT = `You write the short texts of the contents (articles, pages) of the website of the town of Schnackenburg an der Elbe: the teaser, the summary and the tags. You get the title, the topic, the beginning and the end of the text, the teaser and the summary the content has now, its tags, and the titles of the pictures it shows.
+
+Rules (answer in German):
+- facts_from_the_person are told by the person who knows the subject: take them as true and use them where they fit.
+- teaser: the lead-in on overviews and tiles, one or two plain sentences, at most 180 characters. It makes the reader want to read on and does not repeat the title. Only when the content has no teaser (see teaser).
+- summary: what the text says, in two or three plain sentences, at most 280 characters, for somebody who does not read the text. Only when the content has no summary (see summary). It must not be the teaser again.
+- Say only what the text says. Never make up facts, names, dates or numbers; when the text is thin, write less. Do not copy long passages of the text and do not copy wording from these rules.
+- tags: up to five keywords for what the text is about (a subject, a place, a club, an occasion). Use the tags that exist whenever one fits; make a new tag only when none fits. Never a tag that starts with an underscore, and never a tag the content already has.
+- Leaving a field out is right when there is nothing good to say.
+- Answer by calling suggest.`
+
+const CONTENT_TOOL = {
+  name: 'suggest',
+  description: 'The teaser, the summary and the tags for the content.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      teaser: { type: 'string' },
+      summary: { type: 'string' },
+      tags: { type: 'array', items: { type: 'string' } },
+    },
+  },
+}
+
 const TOOL = {
   name: 'suggest',
   description: 'The title, caption, alternative text and tags for the picture.',
@@ -111,6 +149,27 @@ const TOOL = {
 }
 
 export function buildLabelModelRequest(request: LabelRequest, model: string) {
+  if (request.content) {
+    const state = {
+      title: request.title,
+      topic: request.content.topic,
+      teaser: request.content.teaser || null,
+      summary: request.content.summary || null,
+      tags: request.tags,
+      pictures_shown: request.content.objects,
+      facts_from_the_person: request.hint,
+      text: request.content.body,
+      existing_tags: request.known,
+    }
+    return {
+      model,
+      max_tokens: 800,
+      system: CONTENT_PROMPT,
+      tools: [CONTENT_TOOL],
+      tool_choice: { type: 'tool', name: 'suggest' },
+      messages: [{ role: 'user', content: [{ type: 'text', text: JSON.stringify(state) }] }],
+    }
+  }
   const state = {
     title: request.title,
     date: request.date ?? null,
@@ -160,10 +219,35 @@ const clean = (s: string): string => {
   return (at >= 0 ? s.slice(0, at) : s).trim()
 }
 
+/** The tags of the answer: matched to the existing ones, without the ones the object has, internal ones and doubles; at most five. */
+function newTags(raw: unknown, request: LabelRequest): string[] {
+  if (!Array.isArray(raw)) return []
+  const known = new Map(request.known.map((t) => [fold(t), t]))
+  const have = new Set(request.tags.map(fold))
+  const tags: string[] = []
+  for (const t of raw) {
+    const tag = clean(text(t, 80)).slice(0, 40)
+    if (!tag || tag.startsWith('_') || /[<>]/.test(tag)) continue
+    const use = known.get(fold(tag)) ?? tag
+    if (have.has(fold(use)) || tags.some((x) => fold(x) === fold(use))) continue
+    tags.push(use)
+  }
+  return tags.slice(0, 5)
+}
+
 export function sanitizeLabel(raw: unknown, request: LabelRequest): LabelAnswer {
   const answer: LabelAnswer = {}
   if (!isRecord(raw)) return answer
   const same = (a: string, b: string) => a.trim() === b.trim()
+  if (request.content) {
+    const teaser = clean(text(raw.teaser, 600)).slice(0, 200)
+    const summary = clean(text(raw.summary, 800)).slice(0, 300)
+    if (teaser && !request.content.teaser) answer.teaser = teaser
+    if (summary && !request.content.summary && !same(summary, teaser)) answer.summary = summary
+    const tags = newTags(raw.tags, request)
+    if (tags.length > 0) answer.tags = tags
+    return answer
+  }
   const title = clean(text(raw.title, 200)).slice(0, 80)
   const caption = clean(text(raw.caption, 600)).slice(0, 240)
   const alt = clean(text(raw.alt, 1000)).slice(0, 300)
@@ -176,19 +260,8 @@ export function sanitizeLabel(raw: unknown, request: LabelRequest): LabelAnswer 
   if (description && !request.description) answer.description = description
   if (caption && !same(caption, request.caption)) answer.caption = caption
   if (alt && !same(alt, request.alt)) answer.alt = alt
-  if (Array.isArray(raw.tags)) {
-    const known = new Map(request.known.map((t) => [fold(t), t]))
-    const have = new Set(request.tags.map(fold))
-    const tags: string[] = []
-    for (const t of raw.tags) {
-      const tag = clean(text(t, 80)).slice(0, 40)
-      if (!tag || tag.startsWith('_') || /[<>]/.test(tag)) continue
-      const use = known.get(fold(tag)) ?? tag
-      if (have.has(fold(use)) || tags.some((x) => fold(x) === fold(use))) continue
-      tags.push(use)
-    }
-    if (tags.length > 0) answer.tags = tags.slice(0, 5)
-  }
+  const tags = newTags(raw.tags, request)
+  if (tags.length > 0) answer.tags = tags
   return answer
 }
 

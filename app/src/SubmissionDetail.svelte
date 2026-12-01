@@ -110,7 +110,7 @@
           {/if}
         </section>
       {:else}
-        {#if !waiting}<p class="muted">Diese Sitzung enthält noch nichts.</p>{/if}
+        {#if !waiting}<p class="muted">Diese Fassung enthält noch nichts.</p>{/if}
       {/each}
       {#if review.detail.truncated}<p class="muted">Es sind mehr Einträge betroffen, als hier gezeigt werden.</p>{/if}
     {/if}

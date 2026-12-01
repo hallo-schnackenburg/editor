@@ -76,8 +76,12 @@ export function imagesBelow(entries: Entry[], group: Entry, members: Map<string,
   return out
 }
 
+/** The contents of a topic folder and of the folders below it. */
+export const contentPathsIn = (entries: Entry[], folder: string): string[] => entries.filter((e) => typeOf(e) === 'content' && e.path.startsWith(`${folder}/`)).map((e) => e.path)
+
 /** The pictures the helper works on: the picture itself, or the pictures of the group and of the groups below it. */
 export function imagePathsOf(entry: Entry, entries: Entry[]): string[] {
+  if (typeOf(entry) === 'content') return [entry.path]
   if (typeOf(entry) !== 'object') return []
   if (entry.data?.kind === 'image') return [entry.path]
   if (entry.data?.kind !== 'group') return []
@@ -112,6 +116,25 @@ export async function shrink(url: string, max = 1024, load?: (url: string) => Pr
 }
 
 /** The fields a proposal may change, with their labels in the form. */
-export const LABEL_FIELDS = ['subtype', 'title', 'caption', 'description', 'alt', 'date', 'tags'] as const
+export const LABEL_FIELDS = ['subtype', 'title', 'caption', 'description', 'alt', 'date', 'teaser', 'summary', 'tags'] as const
 export type LabelField = (typeof LABEL_FIELDS)[number]
-export const labelOfField = (field: LabelField): string => (field === 'title' ? 'Titel' : (MODEL.types.object.fields as Record<string, { label: string }>)[field]?.label ?? field)
+export const labelOfField = (field: LabelField): string => {
+  if (field === 'title') return 'Titel'
+  if (field === 'teaser') return 'Teaser'
+  if (field === 'summary') return 'Zusammenfassung'
+  return (MODEL.types.object.fields as Record<string, { label: string }>)[field]?.label ?? field
+}
+
+/** The text of one role of a content ("teaser", "summary", "body"), trimmed; empty when it has none. */
+export function roleText(e: Entry, role: string): string {
+  const texts = e.data?.text && typeof e.data.text === 'object' ? (e.data.text as Record<string, unknown>) : {}
+  return typeof texts[role] === 'string' ? (texts[role] as string).trim() : ''
+}
+
+/** What the model reads of a text: the beginning, and when it is long, the end as well (at most `max` characters). */
+export function textForModel(e: Entry, max = 6000): string {
+  const body = roleText(e, 'body') || textsOf(e).join('\n\n')
+  if (body.length <= max) return body
+  const head = Math.round(max * 0.7)
+  return `${body.slice(0, head)}\n[…]\n${body.slice(body.length - (max - head))}`
+}

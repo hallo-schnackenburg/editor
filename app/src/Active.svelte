@@ -15,7 +15,7 @@
     <span class="state">{STATE[active.state]}</span>
     <span class="owner">{active.author}</span>
   {:else}
-    <strong>Hauptversion</strong>
+    <strong>Hauptfassung</strong>
   {/if}
 </span>
 

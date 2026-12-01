@@ -77,15 +77,14 @@
   <ul>
     <li class:open={ws.branch === undefined && !starting} class:plain={true}>
       <button class="card" onclick={() => void pickMain()}>
-        <span class="name">Datenbank</span>
-        <span class="meta muted"><span>main</span></span>
+        <span class="name">Hauptfassung</span>
       </button>
-      {#if ws.editable}<button class="new" title="Neue Sitzung" aria-label="Neue Sitzung" onclick={() => void start()}>+</button>{/if}
+      {#if ws.editable}<button class="new" title="Neue Fassung" aria-label="Neue Fassung" onclick={() => void start()}>+</button>{/if}
     </li>
     {#if starting}
       <li class="open">
         <form class="card" onsubmit={(event) => { event.preventDefault(); void ws.rename(name) }}>
-          <input type="text" bind:this={starter} bind:value={name} maxlength="100" placeholder="Name der Sitzung" aria-label="Name der Sitzung" onchange={() => void ws.rename(name)} />
+          <input type="text" bind:this={starter} bind:value={name} maxlength="100" placeholder="Name der Fassung" aria-label="Name der Fassung" onchange={() => void ws.rename(name)} />
         </form>
       </li>
     {/if}
@@ -101,12 +100,12 @@
           <div class="actions">
             {#if renaming}
               <form onsubmit={rename}>
-                <input type="text" bind:value={name} maxlength="100" aria-label="Name der Sitzung" />
+                <input type="text" bind:value={name} maxlength="100" aria-label="Name der Fassung" />
                 <button class="primary" type="submit" disabled={!name.trim()}>Speichern</button>
                 <button type="button" onclick={() => (renaming = false)}>Abbrechen</button>
               </form>
             {:else if asking}
-              <span>{asking === 'merge' ? 'Sitzung annehmen?' : 'Änderungen verwerfen?'}</span>
+              <span>{asking === 'merge' ? 'Fassung annehmen?' : 'Änderungen verwerfen?'}</span>
               <button class="primary" onclick={() => void confirm(asking!)} disabled={!!review.acting}>{review.acting ? 'Einen Moment ...' : 'Ja'}</button>
               <button onclick={() => (asking = undefined)} disabled={!!review.acting}>Nein</button>
             {:else}

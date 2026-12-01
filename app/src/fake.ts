@@ -57,7 +57,7 @@ export class FakeApi implements Api {
 
   private pull(number: number): Pull {
     const found = this.pulls.find((p) => p.submission.number === number)
-    if (!found) throw new ApiError('Diese Sitzung gibt es nicht.', 404)
+    if (!found) throw new ApiError('Diese Fassung gibt es nicht.', 404)
     return found
   }
 
@@ -90,10 +90,10 @@ export class FakeApi implements Api {
 
   /** The branch to commit to, made from main if there is none; refuses a submission that is finished. */
   private target(submission: SubmissionRef): { files: Files; pull?: Pull } {
-    if (!isSubmissionBranch(submission.branch)) throw new ApiError('Keine Sitzung.', 400)
+    if (!isSubmissionBranch(submission.branch)) throw new ApiError('Keine Fassung.', 400)
     let files = this.branches.get(submission.branch)
     const pull = files ? this.pulls.filter((p) => p.submission.branch === submission.branch).at(-1) : undefined
-    if (pull && ['merged', 'closed'].includes(pull.submission.state)) throw new ApiError('Diese Sitzung ist schon abgeschlossen. Lege eine neue an.', 409)
+    if (pull && ['merged', 'closed'].includes(pull.submission.state)) throw new ApiError('Diese Fassung ist schon abgeschlossen. Lege eine neue an.', 409)
     if (!files) this.branches.set(submission.branch, (files = new Map(this.main)))
     return { files, pull }
   }
@@ -165,14 +165,14 @@ export class FakeApi implements Api {
 
   async submit(number: number): Promise<void> {
     const p = this.pull(number)
-    if (p.submission.state !== 'draft') throw new ApiError('Die Sitzung ist kein Entwurf.', 409)
+    if (p.submission.state !== 'draft') throw new ApiError('Die Fassung ist kein Entwurf.', 409)
     this.touch(p, 'submitted')
   }
 
   async merge(number: number): Promise<void> {
     const p = this.pull(number)
-    if (p.submission.state === 'draft') throw new ApiError('Die Sitzung ist noch ein Entwurf: erst einreichen.', 409)
-    if (p.submission.state !== 'submitted') throw new ApiError('Diese Sitzung ist schon abgeschlossen.', 409)
+    if (p.submission.state === 'draft') throw new ApiError('Die Fassung ist noch ein Entwurf: erst einreichen.', 409)
+    if (p.submission.state !== 'submitted') throw new ApiError('Diese Fassung ist schon abgeschlossen.', 409)
     this.main = new Map(this.branches.get(p.submission.branch))
     // The branch is gone, but what the submission did stays to be looked at.
     this.merged.set(number, this.branches.get(p.submission.branch)!)
@@ -182,7 +182,7 @@ export class FakeApi implements Api {
 
   async rename(number: number, name: string): Promise<void> {
     const p = this.pull(number)
-    if (['merged', 'closed'].includes(p.submission.state)) throw new ApiError('Diese Sitzung ist schon abgeschlossen.', 409)
+    if (['merged', 'closed'].includes(p.submission.state)) throw new ApiError('Diese Fassung ist schon abgeschlossen.', 409)
     const title = name.replace(/\s+/g, ' ').trim()
     if (!title) throw new ApiError('Der Name fehlt.', 400)
     p.submission = { ...p.submission, name: title, updated: new Date().toISOString() }
@@ -191,7 +191,7 @@ export class FakeApi implements Api {
 
   async close(number: number): Promise<void> {
     const p = this.pull(number)
-    if (['merged', 'closed'].includes(p.submission.state)) throw new ApiError('Diese Sitzung ist schon abgeschlossen.', 409)
+    if (['merged', 'closed'].includes(p.submission.state)) throw new ApiError('Diese Fassung ist schon abgeschlossen.', 409)
     // Like the Worker: the branch goes, what the submission did stays to be looked at.
     const files = this.branches.get(p.submission.branch)
     if (files) this.merged.set(number, files)

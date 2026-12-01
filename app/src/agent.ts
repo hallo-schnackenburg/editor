@@ -119,8 +119,12 @@ export interface LabelRequest {
   /** All the other fields of the object, with the original file names. */
   object?: Record<string, unknown>
   image?: { mime: string; data: string }
+  /** Set for a content instead of a picture: the model writes its teaser and summary and proposes tags. */
+  content?: { body: string; teaser: string; summary: string; topic: string; objects: { title: string; description?: string }[] }
 }
 export interface LabelAnswer {
+  teaser?: string
+  summary?: string
   description?: string
   date?: string
   subtype?: string
@@ -153,6 +157,7 @@ export class FakeAgent implements Agent {
   /** Knows only places named in the name: "Freiwillige Feuerwehr Schnackenburg" lies in Schnackenburg. */
   /** Takes the title of the first content that shows the picture, when its own is a number. */
   async label(request: LabelRequest): Promise<LabelAnswer> {
+    if (request.content) return request.content.summary || !request.content.body ? {} : { summary: request.content.body.split(/(?<=[.!?])\s/)[0].slice(0, 300) }
     const first = request.contexts[0]?.title
     return first && /^[\d\s-]*$/.test(request.title) ? { title: `${first}, Bild` } : {}
   }

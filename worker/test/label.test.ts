@@ -151,3 +151,23 @@ describe('the description', () => {
     expect(sanitizeLabel({ description: 'Ein Tor.' }, parseLabelRequest({ title: 'x', description: 'Schon da.' }))).toEqual({})
   })
 })
+
+describe('a content', () => {
+  const content = { body: 'Der Chor singt seit 1950.', teaser: '', summary: '', topic: 'Kultur', objects: [{ title: 'Auftritt' }] }
+  const asked = () => request({ content, contexts: [], tags: ['Chor'] })
+
+  it('is read from the request and given its own prompt and tool', () => {
+    const parsed = parseLabelRequest({ title: 'Chor', content: { ...content, body: 'x'.repeat(9000) } })
+    expect(parsed.content?.body).toHaveLength(6500)
+    const model = buildLabelModelRequest(asked(), 'm') as { system: string; tools: { input_schema: { properties: object } }[] }
+    expect(model.system).toContain('teaser')
+    expect(Object.keys(model.tools[0].input_schema.properties)).toEqual(['teaser', 'summary', 'tags'])
+  })
+  it('takes a teaser and a summary only where there are none, cut to length, and new tags', () => {
+    const answer = sanitizeLabel({ teaser: 'T'.repeat(300), summary: 'Der Chor singt.', tags: ['chor', 'Musik', '_x'] }, asked())
+    expect(answer.teaser).toHaveLength(200)
+    expect(answer.summary).toBe('Der Chor singt.')
+    expect(answer.tags).toEqual(['Musik'])
+    expect(sanitizeLabel({ teaser: 'Neu', summary: 'Neu 2' }, request({ content: { ...content, teaser: 'alt', summary: 'alt' } }))).toEqual({})
+  })
+})

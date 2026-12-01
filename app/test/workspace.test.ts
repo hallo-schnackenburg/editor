@@ -137,7 +137,7 @@ describe('the draft', () => {
     expect(ws.draft).toBeUndefined()
     ws.create('place', 'Alte Fähre')
     expect(await ws.finish()).toBe(true)
-    expect(ws.draft).toMatchObject({ name: defaultName(), author: 'anna', state: 'draft' })
+    expect(ws.draft).toMatchObject({ name: defaultName('Anna Beispiel'), author: 'anna', state: 'draft' })
     const branch = ws.draft!.branch
     expect((await api.index(branch)).entries.map((e) => e.path)).toContain('entities/places/alte-faehre.yaml')
     // the base has nothing of it

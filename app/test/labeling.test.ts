@@ -66,7 +66,7 @@ describe('the run', () => {
     await labeling.apply()
     const saved = ws.entries.find((e) => e.path === image.path)!
     expect(titleOf(saved)).toBe('Gemischter Chor, Auftritt in den 1980er Jahren')
-    expect(saved.data?.tags).toEqual(['_import', '_korrigiert'])
+    expect(saved.data?.tags).toEqual(['_import', '_huebsch'])
     expect(labeling.open).toBe(false)
   })
 
@@ -108,7 +108,7 @@ describe('the run', () => {
       seen.push(request.title)
       return { title: 'Neu' }
     })
-    const done = { ...image, path: 'objects/a/done.yaml', text: image.text.replace(/id: \S+/, 'id: done').replace('tags:\n', 'tags:\n  - _korrigiert\n'), data: { ...image.data, id: 'done', tags: ['_import', '_korrigiert'] } }
+    const done = { ...image, path: 'objects/a/done.yaml', text: image.text.replace(/id: \S+/, 'id: done').replace('tags:\n', 'tags:\n  - _huebsch\n'), data: { ...image.data, id: 'done', tags: ['_import', '_huebsch'] } }
     ws.entries = [...ws.entries, done]
     await labeling.run([image.path, done.path])
     expect(labeling.skipped).toEqual([done.path])
@@ -190,12 +190,12 @@ describe('the run', () => {
   it('shows the work in the header while it runs, and ends it', async () => {
     let seenWhile = 0
     const { ws, labeling } = await make(async () => {
-      seenWhile = ws.busy.list.filter((a) => a.label === 'Korrigiert Bilder').length
+      seenWhile = ws.busy.list.filter((a) => a.label === 'Hübscht Bilder').length
       return {}
     })
     await labeling.run([image.path])
     expect(seenWhile).toBe(1)
-    expect(ws.busy.list.some((a) => a.label === 'Korrigiert Bilder')).toBe(false)
+    expect(ws.busy.list.some((a) => a.label === 'Hübscht Bilder')).toBe(false)
   })
 })
 
@@ -214,5 +214,27 @@ describe('taking single proposals', () => {
     expect(ws.entries.find((e) => e.path === a.path)?.data?.title).toBe('Korrigiert')
     expect(ws.entries.find((e) => e.path === b.path)?.data?.title).toBe('B')
     expect(l.items.map((i) => i.path)).toEqual([b.path])
+  })
+})
+
+describe('the run on a content', () => {
+  it('asks with the text and the pictures it shows, and writes the teaser and the summary into their roles', async () => {
+    const seen: LabelRequest[] = []
+    const ws = new Workspace(new FakeApi())
+    await ws.start()
+    ws.stopLive()
+    ws.entries = [...ws.entries, image, content]
+    const labeling = new Labeling(ws, { respond: async () => [], label: async (r) => (seen.push(r), { teaser: 'Der Chor in Schnackenburg.', summary: 'Er singt seit Jahrzehnten.', tags: ['Chor'] }) }, async () => undefined)
+    await labeling.run([content.path])
+    expect(seen[0].content?.body).toContain('Er singt seit Jahrzehnten.')
+    expect(seen[0].content?.topic).toBe('kultur')
+    expect(seen[0].content?.objects).toEqual([{ title: '1', description: undefined }])
+    expect(labeling.items[0].type).toBe('content')
+    expect(await labeling.apply()).toBe(true)
+    const entry = ws.entries.find((e) => e.path === content.path)!
+    expect((entry.data!.text as Record<string, string>).teaser.trim()).toBe('Der Chor in Schnackenburg.')
+    expect((entry.data!.text as Record<string, string>).summary.trim()).toBe('Er singt seit Jahrzehnten.')
+    expect(entry.data!.tags).toEqual(['Chor', '_huebsch'])
+    expect((entry.data!.text as Record<string, string>).body).toContain('Proben sind donnerstags.')
   })
 })

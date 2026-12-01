@@ -64,12 +64,12 @@ export const ASK_ABOVE = 5
 /** How often the server is asked for news while the page is visible and the live connection is not there. */
 export const POLL_MS = 60_000
 
-/** The name of a submission when the person gives none: the day and the time, so that several in a day can be told apart. */
-export const defaultName = (): string => {
+/** The name of a submission when the person gives none: who made it, the day and the time, so that several in a day can be told apart. */
+export const defaultName = (who?: string): string => {
   const now = new Date()
   const day = now.toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', year: 'numeric' })
   const time = now.toLocaleTimeString('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' })
-  return `Sitzung vom ${day} ${time}`
+  return `Fassung${who ? ` von ${who}` : ''} vom ${day} ${time}`
 }
 
 /** A submission that can still be changed: a draft, or one that is handed in and waits. */
@@ -300,7 +300,7 @@ export class Workspace implements Host {
   /** Whether changes can be made: somebody is signed in, and the submission is not finished (anybody may change an open one). */
   editable = $derived(this.user != null && (this.active === undefined || isOpen(this.active)))
   /** Why not, in words. */
-  readonlyReason = $derived(this.editable ? undefined : this.user ? 'Diese Sitzung ist abgeschlossen, sie lässt sich nicht mehr ändern.' : 'Du bist nicht angemeldet.')
+  readonlyReason = $derived(this.editable ? undefined : this.user ? 'Diese Fassung ist abgeschlossen, sie lässt sich nicht mehr ändern.' : 'Du bist nicht angemeldet.')
   /** What is typed and not saved, without the new entries that still have their placeholder: switching away asks about it. */
   unsavedWork = $derived(this.dirty.filter((e) => !this.isUntouched(e.path)))
 
@@ -532,9 +532,9 @@ export class Workspace implements Host {
       const name = titleOf(typed.get(e.path)!)
       for (const { field, theirs: other } of merged.conflicts) {
         const shown = typeof other === 'string' ? other : JSON.stringify(other)
-        this.chat.push({ role: 'status', text: `„${name}“: Das Feld „${fields[field]?.label ?? field}“ wurde hier und in der Sitzung verschieden geändert. Ich habe deinen Wert behalten. Dort stand: ${shown || '(leer)'}` })
+        this.chat.push({ role: 'status', text: `„${name}“: Das Feld „${fields[field]?.label ?? field}“ wurde hier und in der Fassung verschieden geändert. Ich habe deinen Wert behalten. Dort stand: ${shown || '(leer)'}` })
       }
-      if (merged.taken.length > 0 && merged.conflicts.length === 0) this.chat.push({ role: 'status', text: `„${name}“ wurde mit der Änderung aus der Sitzung zusammengeführt.` })
+      if (merged.taken.length > 0 && merged.conflicts.length === 0) this.chat.push({ role: 'status', text: `„${name}“ wurde mit der Änderung aus der Fassung zusammengeführt.` })
     }
   }
 
@@ -879,7 +879,7 @@ export class Workspace implements Host {
     const taken = (candidate: string) => this.submissions.some((c) => c.branch === submissionBranch(login, candidate) && c.state !== 'merged' && c.state !== 'closed')
     const wanted = this.#wanted.trim()
     if (wanted) return wanted
-    const base = defaultName()
+    const base = defaultName(this.user?.name || login)
     let name = base
     for (let n = 2; taken(name); n++) name = `${base} (${n})`
     return name
@@ -916,7 +916,7 @@ export class Workspace implements Host {
   #submissionRef(): SubmissionRef {
     if (this.active) return { branch: this.active.branch, name: this.active.name }
     // The branch was made by an earlier save, but GitHub has no pull request for it yet (it did not differ from the base).
-    if (this.branch !== undefined) return { branch: this.branch, name: this.#named || this.#wanted.trim() || defaultName() }
+    if (this.branch !== undefined) return { branch: this.branch, name: this.#named || this.#wanted.trim() || defaultName(this.user?.name || this.user?.login) }
     const name = this.#nameForNew(this.user!.login)
     this.#named = name
     return { branch: submissionBranch(this.user!.login, name), name }

@@ -78,7 +78,7 @@ describe('looking things up', () => {
     const [one, missing] = agent.asked[1].trail[0].results
     expect(one.text).toContain('„Feuerwehr Texte“ von bernd')
     expect(one.text).toContain('Einträge')
-    expect(missing.text).toBe('Die Sitzung #99 gibt es nicht.')
+    expect(missing.text).toBe('Die Fassung #99 gibt es nicht.')
     expect(ws.review.selected).toBeUndefined()
   })
 
@@ -273,7 +273,7 @@ describe('what asks first', () => {
     const ws = await started(new Rounds((_r, round) => (round === 0 ? [{ id: 'x', tool: 'save' }, { id: 'y', tool: 'submit_draft' }] : [{ tool: 'say', text: 'ok' }])))
     await ws.send('Alles')
     expect(confirms(ws)).toHaveLength(0)
-    expect(notes(ws)).toEqual(['Es gibt nichts zu speichern.', 'Es gibt keine Sitzung im Entwurf, die sich vorschlagen ließe.'])
+    expect(notes(ws)).toEqual(['Es gibt nichts zu speichern.', 'Es gibt keine Fassung im Entwurf, die sich vorschlagen ließe.'])
   })
 
   it('accepts a submission of somebody else after the yes', async () => {
@@ -284,7 +284,7 @@ describe('what asks first', () => {
     expect(ws.submissions.find((s) => s.number === 1)!.state).toBe('submitted')
     await ws.confirm(question)
     expect(ws.submissions.find((s) => s.number === 1)!.state).toBe('merged')
-    expect(notes(ws).at(-1)).toBe('Sitzung #1 angenommen.')
+    expect(notes(ws).at(-1)).toBe('Fassung #1 angenommen.')
   })
 
   it('closes and comments only after the yes', async () => {
