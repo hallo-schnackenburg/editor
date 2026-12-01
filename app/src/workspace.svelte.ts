@@ -1203,6 +1203,29 @@ export class Workspace implements Host {
     return message
   }
 
+  /**
+   * Moves a content to another topic (dragged onto its folder in the tree): its file changes, its id and everything that refers to it
+   * stay. Done and saved at once. Returns what went wrong, in words.
+   */
+  async moveContent(path: string, topic: string): Promise<string | undefined> {
+    if (!this.editable) return this.readonlyReason
+    if (this.unsavedWork.some((e) => e.path !== path)) return 'Erst die offenen Änderungen fertigstellen, dann lässt sich der Inhalt verschieben.'
+    await this.select(path)
+    const entry = this.entries.find((e) => e.path === path)
+    if (!entry || typeOf(entry) !== 'content') return undefined
+    const after = `contents/${topic}/${path.slice(path.lastIndexOf('/') + 1)}`
+    if (this.entries.some((e) => e.path === after)) return 'Im Thema gibt es schon einen Inhalt mit dieser Datei.'
+    this.#applyRename({ moves: [{ before: entry, after: makeEntry(after, entry.text, undefined, '') }], rewrites: [], unread: [] })
+    this.selectedPath = after
+    this.refused = []
+    if (await this.sync()) return undefined
+    const message = this.error ?? 'Der Inhalt konnte nicht verschoben werden.'
+    const group = this.renames.find((g) => g.moves.some((m) => m.to === after))
+    if (group) this.#undoRename(group, this.#saved)
+    this.error = undefined
+    return message
+  }
+
   /** Moves the entries and rewrites the references, and keeps track of it: one renaming per entry, however often it is renamed. */
   #applyRename(plan: RenamePlan): void {
     let entries = this.entries.filter((e) => !plan.moves.some((m) => m.before.path === e.path))

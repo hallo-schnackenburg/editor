@@ -1,8 +1,10 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { MODEL, TEXT_ROLES, periodText, relationLabel, type EntryType } from '@editor/core'
-  import { idOf, nextDates, refsIn, shownTitle, titleOf, typeOf, whenText, type Entry, type NewContext, type PlaceMove } from './logic.js'
+  import { idOf, nextDates, refsIn, shownTitle, titleOf, typeOf, whenText, type Entry, type NewContext, type PlaceMove, type ContentMove } from './logic.js'
   import { ruleText } from './ruletext.js'
+  import { renderMarkdown } from './markdown.js'
+  import { bucketPreview } from './viewer.js'
   import Chat from './Chat.svelte'
   import Splitter from './Splitter.svelte'
   import EntryForm from './EntryForm.svelte'
@@ -61,11 +63,11 @@
    * types the name there; "Verwerfen" takes it back). Objects (they need a type) and a new topic still ask first.
    */
   /** A place was dragged onto another: it moves there (and is saved), or the reason it did not is shown. */
-  async function movePlace(path: string, move: PlaceMove) {
+  async function movePlace(path: string, move: PlaceMove | ContentMove) {
     ws.review.detailOpen = false
     creating = undefined
     editingPath = undefined
-    const error = await ws.movePlace(path, move, (count) => confirm(`Das Verschieben bewegt ${count} Einträge und schreibt die Verweise darauf um. Fortfahren?`))
+    const error = 'topic' in move ? await ws.moveContent(path, move.topic) : await ws.movePlace(path, move, (count) => confirm(`Das Verschieben bewegt ${count} Einträge und schreibt die Verweise darauf um. Fortfahren?`))
     if (error) ws.error = error
   }
 
@@ -269,6 +271,16 @@
     if (target) ws.select(target.path)
   }
   let role = $state<string>()
+  // The pictures of a content are objects: their files are known from the objects themselves, which are read when the content is shown.
+  $effect(() => {
+    const ids = selected && typeOf(selected) === 'content' && Array.isArray(selected.data?.objects) ? (selected.data!.objects as unknown[]).filter((o): o is string => typeof o === 'string') : []
+    if (ids.length > 0) void ws.ensure(ws.entries.filter((e) => ids.includes(idOf(e))).map((e) => e.path))
+  })
+  const pictureAddress = (id: string): string | undefined => {
+    const file = (ws.entries.find((e) => idOf(e) === id)?.data?.files as { path?: string }[] | undefined)?.[0]
+    const base = ws.user?.files
+    return file?.path && base ? `${base.replace(/\/$/, '')}/${file.path}` : undefined
+  }
   const roles = $derived(selected?.data?.text && typeof selected.data.text === 'object' ? Object.keys(selected.data.text as object) : [])
   const activeRole = $derived(role && roles.includes(role) ? role : roles[0])
 </script>
@@ -359,8 +371,10 @@
                   {value ? 'Ja' : 'Nein'}
                 {:else if field.kind === 'files' && Array.isArray(value)}
                   {#each value as f}
+                    {@const picture = ws.user?.files ? bucketPreview(f, ws.user.files) : undefined}
                     <div class="file">
-                      <span class="mono small">{f.original_name ?? f.path.split('/').pop()}</span>
+                      {#if picture}<a class="thumb" href={`${ws.user!.files!.replace(/\/$/, '')}/${f.path}`} target="_blank" rel="noopener noreferrer"><img src={picture} alt={String(value.length > 1 ? f.original_name ?? '' : shownTitle(selected))} loading="lazy" /></a>{/if}
+                      <span class="mono small path">{f.sha256}</span>
                       <span class="muted small">{f.mime} · {fmtBytes(f.bytes)}{#if f.width} · {f.width}×{f.height}{/if}{#if f.variants?.length} · {f.variants.length} Variante{f.variants.length > 1 ? 'n' : ''}{/if}</span>
                     </div>
                   {/each}
@@ -381,7 +395,7 @@
               {/each}
               {#each TEXT_ROLES.filter((r) => !roles.includes(r)) as r}<span class="missing" title="Fehlt; wird aus einer anderen Rolle abgeleitet, wenn möglich">{roleLabel(r)}</span>{/each}
             </div>
-            <div class="body">{(selected.data!.text as Record<string, string>)[activeRole!]}</div>
+            <div class="body markdown">{@html renderMarkdown((selected.data!.text as Record<string, string>)[activeRole!] ?? '', pictureAddress)}</div>
           </div>
         {/if}
 
@@ -464,7 +478,8 @@
   h2 { font-size: 0.8667rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 24px 0 6px; }
   h3 { font-size: 0.8667rem; margin: 10px 0 4px; }
   .small { font-size: 0.8rem; }
-  dl { display: grid; grid-template-columns: max-content 1fr; gap: 10px 14px; margin: 0; align-items: baseline; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 10px 14px; margin: 0; align-items: start; }
+  .path { overflow-wrap: anywhere; }
   dt { color: var(--muted); font-size: 0.8667rem; }
   dd { margin: 0; font-size: 0.9333rem; }
   dd a { color: var(--accent); text-decoration: none; }
@@ -473,10 +488,27 @@
   .ref { display: inline-flex; gap: 6px; align-items: center; border-radius: 999px; padding: 2px 10px; font-size: 0.8667rem; background: var(--wash); }
   .ref.broken { color: var(--bad); background: var(--bad-wash); padding: 2px 10px; border-radius: 999px; }
   .file { display: flex; flex-direction: column; margin-bottom: 4px; }
+  .thumb { display: block; margin-bottom: 6px; }
+  .thumb img { display: block; max-width: min(100%, 28rem); max-height: 24rem; border-radius: 6px; border: 1px solid var(--line); }
   .texts { margin-top: 22px; }
   .tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); }
   .tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 5px 10px; }
   .tabs button.on { border-bottom-color: var(--accent); color: var(--accent); }
   .missing { font-size: 0.8667rem; padding: 5px 10px; color: #b9bfca; text-decoration: line-through; }
-  .body { white-space: pre-wrap; padding: 12px 2px; max-width: 42rem; }
+  .body { padding: 12px 2px; max-width: 42rem; }
+  .markdown :global(> :first-child) { margin-top: 0; }
+  .markdown :global(h1), .markdown :global(h2), .markdown :global(h3), .markdown :global(h4) { margin: 1.4em 0 0.4em; line-height: 1.3; text-transform: none; letter-spacing: normal; color: inherit; }
+  .markdown :global(h1) { font-size: 1.5rem; }
+  .markdown :global(h2) { font-size: 1.2rem; }
+  .markdown :global(h3) { font-size: 1.05rem; }
+  .markdown :global(h4) { font-size: 1rem; }
+  .markdown :global(p), .markdown :global(ul), .markdown :global(ol), .markdown :global(blockquote) { margin: 0 0 0.9em; }
+  .markdown :global(ul), .markdown :global(ol) { padding-left: 1.4em; }
+  .markdown :global(blockquote) { border-left: 3px solid var(--line); padding-left: 12px; color: var(--muted); }
+  .markdown :global(img) { max-width: 100%; height: auto; border-radius: 6px; }
+  .markdown :global(a) { color: var(--accent); }
+  .markdown :global(code) { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 0.8667rem; }
+  .markdown :global(pre) { overflow: auto; background: var(--wash); padding: 8px 10px; border-radius: 6px; }
+  .markdown :global(table) { border-collapse: collapse; }
+  .markdown :global(th), .markdown :global(td) { border: 1px solid var(--line); padding: 4px 8px; }
 </style>

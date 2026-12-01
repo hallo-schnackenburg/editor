@@ -410,6 +410,8 @@ export function newContextBelow(e: Entry): NewContext | undefined {
 /** What a place is dropped on in the tree: a place that holds others (`parent`), or "Orte" itself (none). */
 export interface DropTarget {
   parent?: Entry
+  /** A topic folder of the contents (its name), where a content is dropped. */
+  topic?: string
 }
 
 /** What a place is as a target when something is dropped beside it, as its sibling: the place it lies in, or "Orte" if it lies in none. */
@@ -432,7 +434,7 @@ export interface PlaceMove {
 
 export function placeMove(dragged: Entry, target: DropTarget, entries: readonly Entry[]): PlaceMove | undefined {
   const d = dragged.data
-  if (typeOf(dragged) !== 'place' || !d) return undefined
+  if (typeOf(dragged) !== 'place' || !d || target.topic !== undefined) return undefined
   const kind = typeof d.kind === 'string' ? d.kind : undefined
   const parentId = typeof d.parent === 'string' && d.parent ? d.parent : undefined
   const holder = target.parent
@@ -448,6 +450,19 @@ export function placeMove(dragged: Entry, target: DropTarget, entries: readonly 
   if (kind !== undefined && !canLieIn(kind, String(holder.data?.kind))) return undefined
   return parentId === idOf(holder) ? undefined : { parent: idOf(holder) }
 }
+
+/** Where a content goes when it is dropped on a topic folder: only its file changes (its id stays, so nothing refers to a path). */
+export interface ContentMove {
+  topic: string
+}
+
+export function contentMove(dragged: Entry, target: DropTarget): ContentMove | undefined {
+  if (typeOf(dragged) !== 'content' || target.topic === undefined) return undefined
+  return dragged.path.split('/')[1] === target.topic ? undefined : { topic: target.topic }
+}
+
+/** What dropping `dragged` on `target` does, if it can be done: a place moves to another place, a content to another topic. */
+export const moveOf = (dragged: Entry, target: DropTarget, entries: readonly Entry[]): PlaceMove | ContentMove | undefined => placeMove(dragged, target, entries) ?? contentMove(dragged, target)
 
 /** How far apart two words are: the number of letters to change, add or take away. */
 function distance(a: string, b: string): number {

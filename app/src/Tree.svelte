@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { groupIndex, holds, idOf, isDirty, isGroup, newContextFor, newContextBelow, namesOf, placeMove, shortName, siblingTarget, titleOf, typeOf, type DropTarget, type Entry, type NewContext, type PlaceMove } from './logic.js'
+  import { groupIndex, holds, idOf, isDirty, isGroup, newContextFor, newContextBelow, namesOf, moveOf, shortName, siblingTarget, titleOf, typeOf, type DropTarget, type Entry, type NewContext, type PlaceMove, type ContentMove } from './logic.js'
 
-  let { entries, folders = {}, selected, filter = '', hint, repeating, canMove = false, onselect, oncreate, onmove }: { entries: Entry[]; folders?: Record<string, string>; selected?: string; filter?: string; hint?: (entry: Entry) => string; repeating?: (entry: Entry) => boolean; canMove?: boolean; onselect: (path: string) => void; oncreate?: (context: NewContext) => void; onmove?: (path: string, move: PlaceMove) => void } = $props()
+  let { entries, folders = {}, selected, filter = '', hint, repeating, canMove = false, onselect, oncreate, onmove }: { entries: Entry[]; folders?: Record<string, string>; selected?: string; filter?: string; hint?: (entry: Entry) => string; repeating?: (entry: Entry) => boolean; canMove?: boolean; onselect: (path: string) => void; oncreate?: (context: NewContext) => void; onmove?: (path: string, move: PlaceMove | ContentMove) => void } = $props()
 
   /** A folder of the tree; for a place that holds others `entry` is that place (named after it, opens on its click). */
   interface Node { name: string; path: string; count: number; folders: Node[]; entries: Entry[]; entry?: Entry }
@@ -197,9 +197,10 @@
   function targetOf(node: Node): DropTarget | undefined {
     if (node.entry) return holds(node.entry) ? { parent: node.entry } : undefined
     if (node.path === 'entities/places') return {}
+    if (/^contents\/[^/]+$/.test(node.path)) return { topic: node.name }
     return undefined
   }
-  const movableOf = (e?: Entry) => canMove && !!e && typeOf(e) === 'place'
+  const movableOf = (e?: Entry) => canMove && !!e && (typeOf(e) === 'place' || typeOf(e) === 'content')
   /**
    * What a row is as a target at the place of the pointer: in the middle of a place that holds others, the place itself (the dragged one
    * lies in it); at its upper or lower edge, and anywhere on a place that holds none, the place it lies in (the dragged one becomes its sibling).
@@ -228,7 +229,7 @@
   /** Over a row that can take the dragged place: it shows that, and a closed folder opens after a moment. */
   function hover(event: DragEvent, key: string, primary: DropTarget | undefined, own: Entry | undefined, node?: Node) {
     const { target, beside } = aim(event, primary, own)
-    if (!dragged || !target || !placeMove(dragged, target, entries)) {
+    if (!dragged || !target || !moveOf(dragged, target, entries)) {
       if (over === key) over = undefined
       return
     }
@@ -244,7 +245,7 @@
   function drop(event: DragEvent, primary: DropTarget | undefined, own: Entry | undefined) {
     event.preventDefault()
     const { target } = aim(event, primary, own)
-    const move = dragged && target ? placeMove(dragged, target, entries) : undefined
+    const move = dragged && target ? moveOf(dragged, target, entries) : undefined
     const path = dragging
     end()
     if (move && path) onmove?.(path, move)
