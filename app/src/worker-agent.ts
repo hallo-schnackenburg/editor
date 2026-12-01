@@ -37,7 +37,7 @@ export class WorkerAgent implements Agent {
     if (response.status === 401) throw new SignedOut()
     const data = (await response.json().catch(() => ({}))) as LabelAnswer & { error?: string }
     if (!response.ok) throw new Error(data.error ?? `Der Server antwortete mit ${response.status}.`)
-    return { subtype: data.subtype, title: data.title, caption: data.caption, alt: data.alt, tags: data.tags }
+    return { description: data.description, date: data.date, subtype: data.subtype, title: data.title, caption: data.caption, alt: data.alt, tags: data.tags }
   }
 
   async assist(request: AssistRequest, signal?: AbortSignal): Promise<AssistAnswer> {

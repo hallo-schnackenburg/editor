@@ -22,6 +22,10 @@ export interface LabelRequest {
   contexts: { title: string; topic: string; summary?: string; text: string }[]
   /** All the other fields of the object (also the original file names), as a hint: a name in a file name may be the person in the picture. */
   object?: Record<string, unknown>
+  /** The description the object has: the model writes one only when there is none. */
+  description?: string
+  /** The date the object has (EDTF); the model proposes one only when there is none. */
+  date?: string
   /** What the person said about the picture (or the pictures of the run): facts to be used, e.g. the occasion. */
   hint?: string
   /** The subtype the object has (a key), and the ones its kind may have (key to name): the model sets one only when it is clear. */
@@ -34,6 +38,8 @@ export interface LabelRequest {
 }
 
 export interface LabelAnswer {
+  description?: string
+  date?: string
   subtype?: string
   title?: string
   caption?: string
@@ -61,6 +67,8 @@ export function parseLabelRequest(data: unknown): LabelRequest {
     contexts: (Array.isArray(data.contexts) ? data.contexts : []).slice(0, 5).flatMap((c) => (isRecord(c) ? [{ title: text(c.title, 200), topic: text(c.topic, 100), summary: text(c.summary, 700) || undefined, text: text(c.text, 1500) }] : [])),
     known: list(data.known, 400, 60),
     hint: text(data.hint, 1200) || undefined,
+    date: text(data.date, 40) || undefined,
+    description: text(data.description, 1500) || undefined,
     subtype: text(data.subtype, 40) || undefined,
     subtypes: isRecord(data.subtypes) ? Object.fromEntries(Object.entries(data.subtypes).flatMap(([k, v]) => (typeof v === 'string' ? [[text(k, 40), text(v, 60)]] : [])).slice(0, 12)) : undefined,
     object: isRecord(data.object) && JSON.stringify(data.object).length <= 4000 ? data.object : undefined,
@@ -74,7 +82,10 @@ Rules (answer in German):
 - facts_from_the_person are told by the person who knows the occasion: take them as true and use them in title, caption, alternative text and tags where they fit what you see (for example the occasion or the year). They do not replace what the picture shows.
 - shown_in_contents has for each content its summary (when it has one, otherwise the beginning of its text) and the lines around the picture.
 - The picture comes first: look at it and say what it shows. The contents that show it only help to name the subject (the club, the place, the occasion) and only when they fit what you see. A picture is often used to illustrate a text about something else, so never take the topic of the article for the picture. When the picture and the texts disagree, trust the picture. Read what is legible in the picture (headings, signs, captions) and use it: a printed song, a letter, a poster, a newspaper clipping or a map is named as exactly that, with its own heading.
-- title: a short name that says what the picture shows, for a list of many pictures (up to about 60 characters). No file names, no numbers alone, no "Bild" or "Foto". Add the occasion or the time only when the picture or the old caption tells it. Write decades out ("1980er Jahre"), not "80er".
+- Keep what the object already tells: the occasion, the year, the place and the source in its old title, caption and alternative text must not get lost. Put them into the new title as far as it fits (a year belongs into it) and into the caption.
+- title: a short name that says what the picture shows, for a list of many pictures (up to about 60 characters). No file names, no numbers alone, no "Bild" or "Foto". Add the occasion and the time when the picture or the old texts tell it. Write decades out ("1980er Jahre"), not "80er".
+- date: the date of the picture as EDTF (1950, 1950-06, 1950-06-14, 195X for a decade, 1950? when it is not sure), only when the object has no date (see date) and the old title, caption, texts or file name tell it clearly: a year in the caption, a date in a file name such as 20230812_154131. Never guess it from how the picture looks.
+- description: two to four plain sentences for the archive: what the picture shows, and what the old texts and the contents tell about the occasion, the time and the place, so that somebody who knows nothing about it understands it. Only when the object has no description (see description); never make up facts, say less. Not the same as the caption or the alternative text.
 - subtype: only when the object has subtypes to offer (see the request) and the picture clearly is one of them, for example photo for a photograph; otherwise leave it out. Never change a subtype the object has already.
 - caption: one short sentence for the readers of the website. Keep the old one when it is already good.
 - alt: what can be seen, for people who cannot see the picture: one or two plain sentences, without "Bild von" and without guessing. Name people, places or dates only when the texts or the picture itself (a sign, a caption in the picture) say so.
@@ -90,6 +101,8 @@ const TOOL = {
     properties: {
       title: { type: 'string' },
       subtype: { type: 'string' },
+      date: { type: 'string' },
+      description: { type: 'string' },
       caption: { type: 'string' },
       alt: { type: 'string' },
       tags: { type: 'array', items: { type: 'string' } },
@@ -100,6 +113,8 @@ const TOOL = {
 export function buildLabelModelRequest(request: LabelRequest, model: string) {
   const state = {
     title: request.title,
+    date: request.date ?? null,
+    description: request.description ?? null,
     subtype: request.subtype,
     subtypes_to_choose_from: request.subtypes,
     caption: request.caption,
@@ -136,6 +151,9 @@ const fold = (s: string): string =>
     .replace(/[̀-ͯ]/g, '')
 
 /** What of the model's answer is taken: cut to length, only what differs from what the object has, tags matched to the existing ones. */
+/** An EDTF date or interval (the same form as the schema checks). */
+const EDTF = /^(?:\d{4}|\d{3}X|\d{2}XX)(?:-(?:\d{2}|XX)(?:-(?:\d{2}|XX))?)?[?~%]?(?:\/(?:\d{4}|\d{3}X|\d{2}XX)(?:-(?:\d{2}|XX)(?:-(?:\d{2}|XX))?)?[?~%]?)?$/
+
 /** Sometimes the model writes the markup of its own call into a text ("… zu sehen.</alt><parameter name=…"): what follows is cut off. */
 const clean = (s: string): string => {
   const at = s.search(/<\/?[a-z_]+[ >/]|<parameter|<\/[a-z_]*$/i)
@@ -152,6 +170,10 @@ export function sanitizeLabel(raw: unknown, request: LabelRequest): LabelAnswer 
   if (title && !same(title, request.title)) answer.title = title
   const subtype = text(raw.subtype, 40)
   if (subtype && !request.subtype && request.subtypes && Object.hasOwn(request.subtypes, subtype)) answer.subtype = subtype
+  const date = text(raw.date, 40)
+  if (date && !request.date && EDTF.test(date)) answer.date = date
+  const description = clean(text(raw.description, 1500)).slice(0, 800)
+  if (description && !request.description) answer.description = description
   if (caption && !same(caption, request.caption)) answer.caption = caption
   if (alt && !same(alt, request.alt)) answer.alt = alt
   if (Array.isArray(raw.tags)) {

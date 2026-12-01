@@ -112,6 +112,8 @@ export interface LabelRequest {
   contexts: { title: string; topic: string; text: string }[]
   known: string[]
   hint?: string
+  description?: string
+  date?: string
   subtype?: string
   subtypes?: Record<string, string>
   /** All the other fields of the object, with the original file names. */
@@ -119,6 +121,8 @@ export interface LabelRequest {
   image?: { mime: string; data: string }
 }
 export interface LabelAnswer {
+  description?: string
+  date?: string
   subtype?: string
   title?: string
   caption?: string

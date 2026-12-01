@@ -125,11 +125,17 @@
   const shownPath = $derived(preview.path ?? entry.path)
   const nameError = $derived(preview.error)
 
+  /** The fields of one paragraph that may be longer than the line. */
+  const WRAP = new Set(['title', 'caption', 'alt'])
+  const noNewline = (event: KeyboardEvent) => {
+    if (event.key === 'Enter' && !event.isComposing) event.preventDefault()
+  }
+
   // A new entry comes with a name to be replaced: the cursor is there, with the name selected.
   onMount(() => {
     if (entry.sha !== undefined || !labelField) return
     const input = document.getElementById(`f-${labelField}`)
-    if (input instanceof HTMLInputElement) {
+    if (input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement) {
       input.focus()
       input.select()
     }
@@ -204,6 +210,11 @@
     {#if !collapsible.has(name) || isOpen(name)}
     {#if kind === 'string' && (field as { multiline?: boolean }).multiline}
       <textarea id={`f-${name}`} rows="5" value={data(name) ?? ''} oninput={(event) => set(name, kind, event.currentTarget.value)}></textarea>
+    {:else if kind === 'string' && WRAP.has(name)}
+      <textarea id={`f-${name}`} class="wrap" rows="1" value={data(name) ?? ''} onkeydown={noNewline} oninput={(event) => set(name, kind, event.currentTarget.value)}></textarea>
+      {#if name === labelField && similar.length > 0}
+        <div class="similar"><span>Ähnlich:</span>{#each similar as other (other.path)}<button type="button" onclick={() => ws.select(other.path)}>{titleOf(other)}</button>{/each}</div>
+      {/if}
     {:else if kind === 'string'}
       <input id={`f-${name}`} type="text" autocomplete="off" value={data(name) ?? ''} oninput={(event) => ((name === labelField || name === 'address') && type === 'place' ? setName(name, event.currentTarget.value) : set(name, kind, event.currentTarget.value))} onchange={() => name === labelField && type === 'place' && fullNameOf(name)} />
       {#if name === labelField && similar.length > 0}

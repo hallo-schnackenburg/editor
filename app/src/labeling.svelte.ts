@@ -13,7 +13,7 @@ export interface Proposal {
   path: string
   /** The preview of the picture, to show beside the proposal. */
   picture?: string
-  current: { title: string; subtype: string; caption: string; alt: string; tags: string[] }
+  current: { title: string; subtype: string; date: string; description: string; caption: string; alt: string; tags: string[] }
   /** What the object is ("Bild", "Foto") and the subtypes it could be given (key to name). */
   kind: string
   subtypes: Record<string, string>
@@ -273,13 +273,15 @@ export class Labeling {
     const current = {
       title: titleOf(entry),
       subtype: text('subtype'),
+      date: text('date'),
+      description: text('description'),
       caption: text('caption'),
       alt: text('alt'),
       tags: Array.isArray(entry.data?.tags) ? (entry.data!.tags as unknown[]).filter((t): t is string => typeof t === 'string') : [],
     }
-    const answer = await agent.label!({ ...current, hint: [...this.hints, ...extra].join('\n') || undefined, notes: text('notes'), subtype: current.subtype || undefined, subtypes: Object.keys(subtypes).length > 0 ? subtypes : undefined, object: otherFields(entry), contexts, known, image }, signal)
+    const answer = await agent.label!({ ...current, hint: [...this.hints, ...extra].join('\n') || undefined, notes: text('notes'), description: current.description || undefined, date: current.date || undefined, subtype: current.subtype || undefined, subtypes: Object.keys(subtypes).length > 0 ? subtypes : undefined, object: otherFields(entry), contexts, known, image }, signal)
     if (!LABEL_FIELDS.some((f) => answer[f] !== undefined)) return undefined
-    return { path, picture: preview, current, kind, subtypes, answer, pick: { title: true, subtype: true, caption: true, alt: true, tags: true }, tagsText: (answer.tags ?? []).join(', '), remarks: [...extra] }
+    return { path, picture: preview, current, kind, subtypes, answer, pick: { title: true, subtype: true, date: true, description: true, caption: true, alt: true, tags: true }, tagsText: (answer.tags ?? []).join(', '), remarks: [...extra] }
   }
 
   /**
@@ -336,6 +338,8 @@ export class Labeling {
         entry = this.ws.entries.find((e) => e.path === item.path)
       }
       if (item.pick.title && item.answer.title) write(nameFieldOf('object'), 'string', item.answer.title)
+      if (item.pick.description && item.answer.description) write('description', 'string', item.answer.description)
+      if (item.pick.date && item.answer.date) write('date', 'string', item.answer.date)
       if (item.pick.subtype && item.answer.subtype) write('subtype', 'string', item.answer.subtype)
       if (item.pick.caption && item.answer.caption) write('caption', 'string', item.answer.caption)
       if (item.pick.alt && item.answer.alt) write('alt', 'string', item.answer.alt)

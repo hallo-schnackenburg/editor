@@ -131,3 +131,23 @@ describe('markup the model leaks into its answer', () => {
     expect(sanitizeLabel({ title: 'Plakat 3 < 5 Jahre' }, request).title).toBe('Plakat 3 < 5 Jahre')
   })
 })
+
+describe('the date', () => {
+  it('is taken as EDTF when the object has none', () => {
+    const none = parseLabelRequest({ title: 'x' })
+    expect(sanitizeLabel({ date: '1950' }, none)).toEqual({ date: '1950' })
+    expect(sanitizeLabel({ date: '195X' }, none)).toEqual({ date: '195X' })
+    expect(sanitizeLabel({ date: '1950-06-14' }, none)).toEqual({ date: '1950-06-14' })
+  })
+  it('is not taken when it is no EDTF, or when the object has a date already', () => {
+    expect(sanitizeLabel({ date: 'um 1950' }, parseLabelRequest({ title: 'x' }))).toEqual({})
+    expect(sanitizeLabel({ date: '1950' }, parseLabelRequest({ title: 'x', date: '1951' }))).toEqual({})
+  })
+})
+
+describe('the description', () => {
+  it('is taken only when the object has none', () => {
+    expect(sanitizeLabel({ description: 'Ein Tor.' }, parseLabelRequest({ title: 'x' }))).toEqual({ description: 'Ein Tor.' })
+    expect(sanitizeLabel({ description: 'Ein Tor.' }, parseLabelRequest({ title: 'x', description: 'Schon da.' }))).toEqual({})
+  })
+})

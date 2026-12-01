@@ -28,6 +28,8 @@ input[type='text'], input[type='url'], input[type='number'], input[type='date'],
 }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-wash); border-color: var(--accent); }
 textarea { resize: vertical; min-height: 4.5em; }
+/* A text of one paragraph that may be longer than the line: it wraps and grows, and Enter makes no new line. */
+textarea.wrap { resize: none; min-height: 0; field-sizing: content; }
 .mono { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 0.8667rem; }
 .muted { color: var(--muted); }
 .error-box { background: var(--bad-wash); color: var(--bad); border-radius: 6px; padding: 8px 12px; }

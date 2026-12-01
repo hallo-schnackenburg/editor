@@ -21,6 +21,9 @@
       applying = false
     }
   }
+  const noNewline = (e: KeyboardEvent) => {
+    if (e.key === 'Enter' && !e.isComposing) e.preventDefault()
+  }
   const text = (item: Proposal, field: Exclude<LabelField, 'tags'>, value: string) => {
     item.answer[field] = value
     item.pick[field] = true
@@ -77,11 +80,13 @@
             <div class="field">
               <label class="name"><input type="checkbox" bind:checked={item.pick[field]} />{labelOfField(field)}</label>
               {#if field === 'tags'}
-                <input type="text" autocomplete="off" data-1p-ignore data-lpignore="true" value={item.tagsText} oninput={(e) => tags(item, e.currentTarget.value)} />
-              {:else if field === 'alt'}
-                <textarea rows="1" value={item.answer.alt ?? ''} oninput={(e) => text(item, 'alt', e.currentTarget.value)}></textarea>
+                <textarea class="wrap" rows="1" autocomplete="off" data-1p-ignore data-lpignore="true" value={item.tagsText} onkeydown={noNewline} oninput={(e) => tags(item, e.currentTarget.value)}></textarea>
+              {:else if field === 'date'}
+                <input type="text" autocomplete="off" data-1p-ignore data-lpignore="true" value={item.answer.date ?? ''} oninput={(e) => text(item, 'date', e.currentTarget.value)} />
+              {:else if field === 'description'}
+                <textarea class="wrap" rows="2" value={item.answer.description ?? ''} oninput={(e) => text(item, 'description', e.currentTarget.value)}></textarea>
               {:else}
-                <input type="text" autocomplete="off" data-1p-ignore data-lpignore="true" value={item.answer[field] ?? ''} oninput={(e) => text(item, field, e.currentTarget.value)} />
+                <textarea class="wrap" rows="1" autocomplete="off" data-1p-ignore data-lpignore="true" value={item.answer[field] ?? ''} onkeydown={noNewline} oninput={(e) => text(item, field, e.currentTarget.value)}></textarea>
               {/if}
               <span class="old">{was(item, field)}</span>
             </div>
