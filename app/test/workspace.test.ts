@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, SignedOut, type Api } from '../src/api.js'
+import { ApiError, PENDING, SignedOut, type Api } from '../src/api.js'
 import { FakeApi } from '../src/fake.js'
 import { idOf, titleOf } from '../src/logic.js'
 import { MemoryTextStore, type TextStore } from '../src/texts.js'
@@ -131,6 +131,16 @@ describe('the changes', () => {
 })
 
 describe('the draft', () => {
+  it('is proposed and accepted in one step ("sofort annehmen"): the base has it afterwards and nothing is left to accept', async () => {
+    const api = new FakeApi()
+    const ws = await started(api)
+    ws.create('place', 'Alte Fähre')
+    expect(await ws.finish()).toBe(true)
+    expect(await ws.acceptNow()).toBe(true)
+    expect((await api.index()).entries.map((e) => e.path)).toContain('entities/places/alte-faehre.yaml')
+    expect(ws.submissions.some((c) => c.author === 'anna' && (c.state === 'draft' || c.state === 'submitted'))).toBe(false)
+  })
+
   it('is made with the first thing that is finished, named after the day, and every finish is a commit on it', async () => {
     const api = new FakeApi()
     const ws = await started(api)
@@ -184,6 +194,44 @@ describe('the draft', () => {
     expect(await ws.finish()).toBe(false)
     expect(ws.refused).toEqual([{ path: '/name', message: 'zu kurz' }])
     expect(ws.dirty.length).toBe(2)
+  })
+
+  it('shows the new submission at once, before the server has made it, and replaces it with the real one', async () => {
+    const api = new FakeApi()
+    const real = api.commit.bind(api)
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    api.commit = async (...args: Parameters<Api['commit']>) => {
+      await gate
+      return real(...args)
+    }
+    const ws = await started(api)
+    ws.create('place', 'Alte Fähre')
+    const saving = ws.finish()
+    await vi.waitFor(() => expect(ws.active?.number).toBe(PENDING))
+    expect(ws.active).toMatchObject({ number: PENDING, state: 'draft', author: 'anna', name: defaultName('Anna Beispiel') })
+    expect(ws.review.shown.some((c) => c.number === PENDING)).toBe(true)
+    // a refresh of the list in the meantime does not make it go away
+    await ws.loadSubmissions()
+    expect(ws.active?.number).toBe(PENDING)
+    release()
+    expect(await saving).toBe(true)
+    expect(ws.submissions.filter((c) => c.number === PENDING)).toHaveLength(0)
+    expect(ws.active).toMatchObject({ state: 'draft', author: 'anna' })
+    expect(ws.active!.number).not.toBe(PENDING)
+    expect(ws.review.selected).toBe(ws.active!.number)
+  })
+
+  it('takes the submission that was shown at once away again when the first save fails', async () => {
+    const api = new FakeApi()
+    api.commit = async () => {
+      throw new ApiError('Der Server ist nicht erreichbar.', 502)
+    }
+    const ws = await started(api)
+    ws.create('place', 'Alte Fähre')
+    expect(await ws.finish()).toBe(false)
+    expect(ws.submissions.some((c) => c.number === PENDING)).toBe(false)
+    expect(ws.review.selected).toBeUndefined()
   })
 
   it('is proposed: it is not a draft any more, and it stays the one that is worked on', async () => {

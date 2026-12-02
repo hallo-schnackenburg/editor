@@ -9,7 +9,6 @@
   const filled = (item: Proposal, field: LabelField) => (field === 'tags' ? (item.answer.tags?.length ?? 0) > 0 : !!item.answer[field])
   const takes = (item: Proposal, field: LabelField) => item.pick[field] && filled(item, field)
   const count = (item: Proposal) => LABEL_FIELDS.filter((f) => takes(item, f)).length
-  const taken = $derived(l.items.reduce((n, i) => n + count(i), 0))
   const was = (item: Proposal, field: LabelField) => (field === 'tags' ? item.current.tags.filter((t) => !t.startsWith('_')).join(', ') : field === 'subtype' ? (item.subtypes[item.current.subtype] ?? item.current.subtype) : item.current[field])
   const kindOf = (item: Proposal) => item.type === 'content' ? 'Inhalt' : ((MODEL.types.object as unknown as { kinds: Record<string, { label: string }> }).kinds[item.kind]?.label ?? 'Objekt')
   let applying = $state(false)
@@ -58,14 +57,13 @@
   <header>
     <div>
       <h2>Hübschen</h2>
-      <div class="muted small">{l.done} / {l.total}{#if l.items.length > 0}<span> · {l.items.length} mit Vorschlag</span>{/if}</div>
+      <div class="muted small">{l.done} / {l.total}{#if l.items.length > 0}{` · ${l.items.length} mit Vorschlag`}{/if}</div>
     </div>
     <div class="actions">
       {#if l.running}<button onclick={() => l.stop()}>Stopp</button>{/if}
       {#if l.skipped.length > 0}<button onclick={() => l.includeSkipped()}>{l.skipped.length} schon gehübscht · trotzdem prüfen</button>{/if}
       {#if !l.running && l.queue.length > 0}<button onclick={() => void l.more()}>Nächste {Math.min(BATCH, l.queue.length)} prüfen ({l.queue.length} übrig)</button>{/if}
       <button onclick={() => l.close()} disabled={applying}>Abbrechen</button>
-      <button class="primary" onclick={() => apply()} disabled={applying || l.running || taken === 0}>Alle übernehmen ({taken})</button>
     </div>
   </header>
 
@@ -124,10 +122,10 @@
 
 <style>
   aside { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; min-height: 0; flex: 1; }
-  header { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
   h2 { margin: 0; font-size: 1rem; }
   .actions, .each { display: flex; gap: 6px; }
-  .actions { flex-wrap: wrap; }
+  .actions { flex-wrap: wrap; justify-content: flex-end; }
   .list { overflow: auto; padding: 6px; display: grid; gap: 8px; align-content: start; min-height: 0; }
   .item { display: grid; gap: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
   .item.open { border-color: var(--accent); }

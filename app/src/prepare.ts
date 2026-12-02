@@ -2,6 +2,7 @@
 // the SHA-256 (the file's identity), size, image dimensions and a small preview.
 // Nothing is uploaded here.
 
+import { readExif, type Exif } from './exif.js'
 import { blobChunks, hashBlob, hashChunks, originalPath, variantPath } from '@editor/core'
 
 /** An entry of `files` in the YAML of an object. */
@@ -12,6 +13,8 @@ const PREVIEW_SIZE = 400
 const WEB_SIZE = 2000
 
 export interface Prepared {
+  /** What the camera wrote into the file, if anything. */
+  exif?: Exif
   /** The entry for `files` in the YAML, including the preview as a variant. */
   entry: FileEntry
   /** The preview image, for showing it in the list (and for uploading). */
@@ -91,8 +94,9 @@ export async function prepareFile(file: File, onProgress: (fraction: number) => 
     bytes: file.size,
   }
 
+  const exif = await readExif(file)
   const decoded = await decode(file)
-  if (!decoded) return { entry }
+  if (!decoded) return { entry, exif }
 
   entry.width = decoded.width
   entry.height = decoded.height
@@ -125,5 +129,5 @@ export async function prepareFile(file: File, onProgress: (fraction: number) => 
     })
   }
   if (variants.length > 0) entry.variants = variants
-  return { entry, preview: decoded.preview, web: decoded.web?.blob }
+  return { entry, exif, preview: decoded.preview, web: decoded.web?.blob }
 }

@@ -1,6 +1,7 @@
 <script lang="ts">
   import LabelReview from './LabelReview.svelte'
   import { imagePathsOf } from './labeling.js'
+  import { fieldChanges } from './diff.js'
   import { untrack } from 'svelte'
   import { MODEL, TEXT_ROLES, periodText, relationLabel, type EntryType } from '@editor/core'
   import { idOf, nextDates, refsIn, shownTitle, titleOf, typeOf, whenText, type Entry, type NewContext, type PlaceMove, type ContentMove, type ObjectMove, type TopicMove } from './logic.js'
@@ -15,6 +16,7 @@
   import TopicForm from './TopicForm.svelte'
   import LeaveDialog from './LeaveDialog.svelte'
   import SubmissionDetail from './SubmissionDetail.svelte'
+  import StagedPane from './StagedPane.svelte'
   import SubmissionsPane from './SubmissionsPane.svelte'
   import Tree from './Tree.svelte'
   import { formatRoute, parseRoute, sameStep, type Route } from './route.js'
@@ -60,9 +62,14 @@
     })
   }
   /** The right column while corrections are open: the corrections, or the versions (the list of the submissions). */
-  let sideTab = $state<'corrections' | 'versions'>('corrections')
+  let sideTab = $state<'corrections' | 'versions' | 'files'>('versions')
   $effect(() => {
     if (ws.labeling.open) untrack(() => (sideTab = 'corrections'))
+    else untrack(() => sideTab === 'corrections' && (sideTab = 'versions'))
+  })
+  // Files that are put in are shown at once.
+  $effect(() => {
+    if (ws.dropped > 0) untrack(() => (sideTab = 'files'))
   })
   const pick = (path: string | undefined) => {
     if (path !== ws.selectedPath) leave(() => show(path))
@@ -108,6 +115,13 @@
     if (topicPath === folder) topicPath = undefined
   }
 
+  /** Staged files were dropped on an object: it has them, and is shown. */
+  function attachFiles(path: string, ids: number[]) {
+    const { taken, problems } = ws.attachStaged(path, ids)
+    if (problems.length > 0) ws.error = problems.join(' ')
+    if (taken.length > 0) pick(path)
+  }
+
   function create(context: NewContext) {
     leave(() => make(context))
   }
@@ -116,9 +130,10 @@
     ws.review.detailOpen = false
     if (!ws.editable) return void (creating = undefined)
     const type = context.type
-    if (type === undefined || type === 'object' || (type === 'content' && context.folder === '')) return void (creating = context)
+    if (type === undefined || (type === 'content' && context.folder === '')) return void (creating = context)
     try {
-      ws.create(type, 'Neu', context.folder, { parent: context.parent, kind: context.kind, placeholder: true })
+      // Objects are made by hand only as groups: no form of their own, the group is made where the "+" was used.
+      ws.create(type, 'Neu', type === 'object' ? '' : context.folder, { parent: context.parent, kind: type === 'object' ? 'group' : context.kind, group: type === 'object' ? context.group : undefined, placeholder: true })
       creating = undefined
       editingPath = ws.selectedPath
       editingKey++
@@ -130,7 +145,7 @@
   // The address: where the person is shows in it (every step is one in the history of the browser), and an address (typed, passed on,
   // back and forward) brings the person there. What the address says is the same for everybody.
   const current = $derived<Route>({
-    submission: ws.branch === undefined ? undefined : ws.active?.number,
+    submission: ws.branch === undefined ? undefined : ws.active?.number || undefined,
     ...(creating
       ? { view: 'new' as const, context: creating }
       : topicPath && !reviewing
@@ -313,10 +328,16 @@
     return []
   }
 
+  let searchInput: HTMLInputElement | undefined = $state()
   const selected = $derived(ws.selected)
   /** The pictures that "Hübschen" works on: the picture that is open, or the pictures of the group that is open and of the groups below it. */
   const labelPaths = $derived.by(() => {
     return selected ? imagePathsOf(selected, ws.entries) : []
+  })
+  /** What the open Fassung changed in the open entry, field by field (before and after); none for a new entry or one it left alone. */
+  const changedHere = $derived.by(() => {
+    const item = selected && ws.active && ws.review.selected === ws.active.number ? ws.review.detail?.items.find((i) => i.path === selected.path) : undefined
+    return item?.before !== undefined && item.kind === 'modified' ? fieldChanges(item.before, selected!.text) : []
   })
   const type = $derived(selected ? typeOf(selected) : undefined)
   const model = $derived(type ? MODEL.types[type] : undefined)
@@ -356,10 +377,13 @@
 <div class="panes" class:busy={moving} style:--left="{Math.max(SIDE_MIN, Math.min(left, leftMax))}px" style:--right="{Math.max(SIDE_MIN, Math.min(right, rightMax))}px">
   <aside>
     <div class="tools">
-      <input type="text" placeholder="{ws.entries.length} Einträge durchsuchen ..." bind:value={filter} />
+      <div class="search">
+        <input type="text" placeholder="{ws.entries.length} Einträge durchsuchen ..." bind:value={filter} bind:this={searchInput} onkeydown={(e) => e.key === 'Escape' && filter && (filter = '')} />
+        {#if filter}<button class="clear" type="button" title="Leeren" aria-label="Suche leeren" onclick={() => { filter = ''; searchInput?.focus() }}>×</button>{/if}
+      </div>
     </div>
     <!-- The new entry that is being made is not in the tree yet: until "Fertig" it only has its form. -->
-    <Tree entries={ws.entries.filter((e) => !(ws.isNew(e.path) && e.path === ws.selectedPath))} folders={ws.folders} selected={ws.selectedPath} {filter} {hint} {pills} repeating={(e) => typeOf(e) === 'event' && e.data?.recurring === true} canMove={ws.editable} onselect={pick} oncreate={create} onmove={movePlace} ondelete={(folder) => void deleteTopic(folder)} topic={topicPath} ontopic={showTopic} ontag={(tag) => (filter = `#${tag}`)} />
+    <Tree entries={ws.entries.filter((e) => !(ws.isNew(e.path) && e.path === ws.selectedPath))} folders={ws.folders} selected={ws.selectedPath} {filter} {hint} {pills} repeating={(e) => typeOf(e) === 'event' && e.data?.recurring === true} canMove={ws.editable} onselect={pick} oncreate={create} onmove={movePlace} onfiles={attachFiles} ondelete={(folder) => void deleteTopic(folder)} topic={topicPath} ontopic={showTopic} ontag={(tag) => (filter = `#${tag}`)} />
   </aside>
 
   <Splitter direction="vertical" value={left} min={SIDE_MIN} max={leftMax} label="Breite der Liste ändern" onchange={(v) => (left = v)} />
@@ -393,6 +417,22 @@
         {#if yamlPath === selected.path}
           <pre class="yaml mono">{selected.text}</pre>
         {:else}
+        {#if changedHere.length > 0}
+          <section class="changed">
+            <h2>In dieser Fassung geändert</h2>
+            {#each changedHere as field (field.field)}
+              <div class="cf">
+                <div class="cl">{field.label}</div>
+                {#if field.list}
+                  {#each field.list as line}<div class="cr {line.kind}">{line.text}</div>{/each}
+                {:else}
+                  {#if field.before !== undefined}<div class="cr del">{field.before}</div>{/if}
+                  {#if field.after !== undefined}<div class="cr add">{field.after}</div>{/if}
+                {/if}
+              </div>
+            {/each}
+          </section>
+        {/if}
         <dl>
           {#each Object.entries(model.fields) as [name, field]}
             {@const value = selected.data?.[name]}
@@ -502,14 +542,21 @@
   <Splitter direction="vertical" value={right} min={SIDE_MIN} max={rightMax} invert label="Breite der Änderungen ändern" onchange={(v) => (right = v)} />
 
   <div class="side">
-    {#if ws.labeling.open}
-      <div class="sidetabs" role="tablist">
-        <button role="tab" aria-selected={sideTab === 'corrections'} class:on={sideTab === 'corrections'} onclick={() => (sideTab = 'corrections')}>Hübschen ({ws.labeling.items.length})</button>
-        <button role="tab" aria-selected={sideTab === 'versions'} class:on={sideTab === 'versions'} onclick={() => (sideTab = 'versions')}>Fassungen</button>
-      </div>
-    {/if}
+    <div class="sidetabs" role="tablist">
+      {#if ws.labeling.open}<button role="tab" aria-selected={sideTab === 'corrections'} class:on={sideTab === 'corrections'} onclick={() => (sideTab = 'corrections')}>Hübschen <span class="n">{ws.labeling.items.length}</span></button>{/if}
+      <button role="tab" aria-selected={sideTab === 'versions'} class:on={sideTab === 'versions'} onclick={() => (sideTab = 'versions')}>Fassungen</button>
+      <button role="tab" aria-selected={sideTab === 'files'} class:on={sideTab === 'files'} onclick={() => (sideTab = 'files')}>Dateien{#if ws.listed.length > 0} <span class="n">{ws.listed.length}</span>{/if}</button>
+      {#if sideTab === 'files'}
+        <label class="add" title="Dateien hinzufügen" aria-label="Dateien hinzufügen">
+          +
+          <input type="file" multiple hidden onchange={(event) => { ws.stage([...(event.currentTarget.files ?? [])]); event.currentTarget.value = '' }} />
+        </label>
+      {/if}
+    </div>
     {#if ws.labeling.open && sideTab === 'corrections'}
       <LabelReview {ws} onopen={pick} />
+    {:else if sideTab === 'files'}
+      <StagedPane {ws} />
     {:else}
       <SubmissionsPane {ws} onopen={() => (creating = undefined)} />
     {/if}
@@ -557,9 +604,14 @@
   .cancelled { text-decoration: line-through; opacity: 0.6; }
   .side { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
   .gap { height: 12px; flex: none; }
-  .sidetabs { display: flex; gap: 4px; margin-bottom: 6px; flex: none; border-bottom: 1px solid var(--line); }
-  .sidetabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 5px 10px; }
-  .sidetabs button.on { border-bottom-color: var(--accent); color: var(--accent); }
+  /* The tabs of the right column: a grey bar, the open tab is a white pill. */
+  .sidetabs { display: flex; align-items: center; gap: 2px; margin: 0 0 8px; padding: 3px; flex: none; border-radius: 999px; background: #f0f0ee; }
+  .sidetabs button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 1.8rem; padding: 0 16px; border: 1px solid transparent; border-radius: 999px; background: none; color: #666; font-weight: 600; font-size: 0.82rem; }
+  .sidetabs button:hover:not(.on) { color: var(--accent); }
+  .sidetabs button.on { background: #fff; border-color: var(--line); color: var(--accent); cursor: default; box-shadow: 0 1px 2px rgb(0 0 0 / 0.06); }
+  .sidetabs .add { margin-left: auto; width: 1.6rem; height: 1.6rem; display: grid; place-items: center; border-radius: 50%; color: var(--accent); font-size: 1.3rem; line-height: 1; cursor: pointer; }
+  .sidetabs .add:hover { background: var(--accent-wash); }
+  .sidetabs .n { font-size: 0.7rem; min-width: 1.2rem; padding: 0 5px; border-radius: 999px; background: #fdebd7; color: #a85408; line-height: 1.2rem; text-align: center; }
   .panes { flex: 1; display: grid; grid-template-columns: var(--left) 12px minmax(0, 1fr) 12px var(--right); padding: 12px 16px; min-height: 0; }
   aside { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; min-height: 0; }
   .tools { padding: 10px; position: relative; }
@@ -611,4 +663,15 @@
   .markdown :global(pre) { overflow: auto; background: var(--wash); padding: 8px 10px; border-radius: 6px; }
   .markdown :global(table) { border-collapse: collapse; }
   .markdown :global(th), .markdown :global(td) { border: 1px solid var(--line); padding: 4px 8px; }
+  .changed { margin: 0 0 18px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
+  .changed h2 { margin: 0 0 8px; font-size: 0.9rem; }
+  .cf { margin-bottom: 10px; }
+  .cl { font-weight: 600; font-size: 0.8667rem; margin-bottom: 2px; }
+  .cr { white-space: pre-wrap; overflow-wrap: anywhere; padding: 2px 8px; border-radius: 4px; }
+  .cr.del { background: var(--bad-wash); text-decoration: line-through; color: var(--bad); }
+  .cr.add { background: #e9f5ec; margin-top: 2px; }
+  .search { position: relative; }
+  .search input { padding-right: 30px; }
+  .clear { position: absolute; right: 7px; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; padding: 0; border: 0; border-radius: 50%; background: #c5cbd6; color: #fff; font-size: 12px; line-height: 15px; text-align: center; }
+  .clear:hover:not(:disabled) { background: var(--muted); border: 0; }
 </style>

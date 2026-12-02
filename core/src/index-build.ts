@@ -38,10 +38,13 @@ export interface IndexEntry {
   relates?: string[]
   /** The other names of the entry (`other_names`): it is found by them too. */
   names?: string[]
+  /** The sha256 of the files of an object (its `files`): whether a file in the store is still in use is found here. */
+  files?: string[]
 }
 
 export interface RepoIndex {
-  version: 1
+  /** 2 has the hashes of the files of objects (`files`); 1 (older) has not. */
+  version: 1 | 2
   /** The commit of the base branch the index was made from. */
   commit: string
   entries: IndexEntry[]
@@ -77,6 +80,10 @@ export function indexEntry(file: RepoFile, sha: string): IndexEntry | undefined 
     const names = data.other_names.flatMap((n: unknown) => (typeof n === 'object' && n !== null && typeof (n as { name?: unknown }).name === 'string' && (n as { name: string }).name ? [(n as { name: string }).name] : []))
     if (names.length > 0) entry.names = names
   }
+  if (Array.isArray(data.files)) {
+    const hashes = data.files.flatMap((f: unknown) => (typeof f === 'object' && f !== null && typeof (f as { sha256?: unknown }).sha256 === 'string' ? [(f as { sha256: string }).sha256] : []))
+    if (hashes.length > 0) entry.files = hashes
+  }
   if (Array.isArray(data.tags)) {
     const tags = data.tags.filter((t): t is string => typeof t === 'string')
     if (tags.length > 0) entry.tags = tags
@@ -101,5 +108,5 @@ export function buildBundle(files: RepoFile[], commit: string, shaOf: (text: str
 /** The index of the files of a repository, in path order so that the same repository gives the same index. */
 export function buildIndex(files: RepoFile[], commit: string, shaOf: (text: string) => string): RepoIndex {
   const entries = files.flatMap((file) => indexEntry(file, shaOf(file.text)) ?? []).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
-  return { version: 1, commit, entries }
+  return { version: 2, commit, entries }
 }

@@ -52,7 +52,7 @@ async function storedIndex(token: string, repo: string, fetchFn: typeof fetch): 
   try {
     const text = new TextDecoder().decode(Uint8Array.from(atob(blob.content.replace(/\s/g, '')), (c) => c.charCodeAt(0)))
     const data = JSON.parse(text) as Partial<RepoIndex>
-    if (data.version !== 1 || typeof data.commit !== 'string' || !Array.isArray(data.entries)) return null
+    if ((data.version !== 1 && data.version !== 2) || typeof data.commit !== 'string' || !Array.isArray(data.entries)) return null
     parsed.set(repo, { sha, index: data as RepoIndex })
     return data as RepoIndex
   } catch {
@@ -87,12 +87,13 @@ async function indexed(token: string, repo: string, commit: string, fetchFn: typ
 }
 
 /** The index of the base branch as of its newest commit. */
-async function baseIndex(token: string, repo: string, base: string, fetchFn: typeof fetch): Promise<{ commit: string; entries: IndexEntry[] }> {
+/** With `files`, the entries carry the hashes of their files: an index of an older version does not, so everything is read then. */
+async function baseIndex(token: string, repo: string, base: string, fetchFn: typeof fetch, files = false): Promise<{ commit: string; entries: IndexEntry[] }> {
   const repository = new Repo(token, repo, base, fetchFn)
   const head = await headOf(token, repo, base, fetchFn)
   if (!head) throw new Refused(`The base branch "${base}" does not exist (is the repository empty?).`, 409)
   const stored = await storedIndex(token, repo, fetchFn)
-  if (stored) {
+  if (stored && (!files || stored.version === 2)) {
     const since = stored.commit === head ? { head, files: [] } : await repository.changes(stored.commit)
     if (since) return { commit: since.head, entries: await applied(token, repo, stored.entries, since.files, since.head, fetchFn) }
   }
@@ -100,8 +101,8 @@ async function baseIndex(token: string, repo: string, base: string, fetchFn: typ
 }
 
 /** The index of the base branch, or (with `branch`) of the base branch with the changes of that submission. A branch that is not there (yet) is the base. */
-export async function readIndex(token: string, repo: string, base: string, branch: string | undefined, fetchFn: typeof fetch): Promise<IndexAnswer & { exists: boolean }> {
-  const main = await baseIndex(token, repo, base, fetchFn)
+export async function readIndex(token: string, repo: string, base: string, branch: string | undefined, fetchFn: typeof fetch, files = false): Promise<IndexAnswer & { exists: boolean }> {
+  const main = await baseIndex(token, repo, base, fetchFn, files)
   const head = branch === undefined ? undefined : await headOf(token, repo, branch, fetchFn)
   if (!head) return { ...main, head: main.commit, exists: false }
   const found = await new Repo(token, repo, base, fetchFn).compare(main.commit, head)

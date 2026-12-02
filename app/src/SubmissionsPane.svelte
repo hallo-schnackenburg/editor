@@ -1,7 +1,7 @@
 <script lang="ts">
   import ChangesPane from './ChangesPane.svelte'
   import type { Workspace } from './workspace.svelte.js'
-  import type { Submission } from './api.js'
+  import { PENDING, type Submission } from './api.js'
 
   // The submissions that can still be changed, in one list, and the database (the main branch) above them. A click makes one the one
   // that is worked on (its details show in the middle, and it opens here: what it changes, and what can be done with it); another click on it folds what is below it away, the next unfolds it.
@@ -30,7 +30,7 @@
   }
 
   const when = (iso: string) => new Date(iso).toLocaleDateString('de-DE', { dateStyle: 'short' })
-  const canPropose = $derived(ws.editable && ws.draft !== undefined && !ws.formOpen)
+  const canPropose = $derived(ws.editable && ws.draft !== undefined && ws.draft.number !== PENDING && !ws.formOpen)
 
   // Whatever was asked for belongs to the submission that was active.
   $effect(() => {
@@ -56,6 +56,24 @@
     await ws.switchTo(undefined)
   }
 
+  /** Alt (Option on the Mac) is held: "Vorschlagen" becomes "Sofort annehmen". */
+  let shortcut = $state(false)
+  const modifier = (e: KeyboardEvent) => (shortcut = e.altKey)
+  let dialog: HTMLDialogElement | undefined = $state()
+  const propose = (e: MouseEvent) => {
+    if (e.altKey) dialog?.showModal()
+    else void ws.submit()
+  }
+  let accepting = $state(false)
+  async function acceptNow() {
+    accepting = true
+    try {
+      if (await ws.acceptNow()) dialog?.close()
+    } finally {
+      accepting = false
+    }
+  }
+
   async function confirm(action: 'merge' | 'close') {
     await review.act(action, ws.active?.number)
     asking = undefined
@@ -72,6 +90,8 @@
     renaming = false
   }
 </script>
+
+<svelte:window onkeydown={modifier} onkeyup={modifier} onblur={() => (shortcut = false)} />
 
 <aside>
   <ul>
@@ -90,6 +110,7 @@
     {/if}
     {#each review.shown as submission (submission.number)}
       {@const current = ws.active?.number === submission.number}
+      {@const made = submission.number !== PENDING}
       <li class:open={current} class:expanded={current && !folded}>
         <button class="card" onclick={() => void pick(submission)}>
           <span class="name">{submission.name}</span>
@@ -109,13 +130,13 @@
               <button class="primary" onclick={() => void confirm(asking!)} disabled={!!review.acting}>{review.acting ? 'Einen Moment ...' : 'Ja'}</button>
               <button onclick={() => (asking = undefined)} disabled={!!review.acting}>Nein</button>
             {:else}
-              {#if submission.state === 'draft'}<button class="primary" disabled={!canPropose} onclick={() => void ws.submit()}>Vorschlagen</button>{/if}
+              {#if submission.state === 'draft'}<button class="primary" disabled={!canPropose || (shortcut && !!review.blocked)} onclick={propose}>{shortcut ? 'Sofort annehmen' : 'Vorschlagen'}</button>{/if}
               {#if submission.state === 'submitted'}
                 <span title={review.blocked ?? ''}><button class="primary" disabled={!!review.blocked} onclick={() => (asking = 'merge')}>Annehmen</button></span>
               {/if}
-              <button onclick={startRename}>Umbenennen</button>
-              <button class="danger" onclick={() => (asking = 'close')}>Verwerfen</button>
-              <a href={submission.url} target="_blank" rel="noreferrer">Auf GitHub ansehen</a>
+              <button onclick={startRename} disabled={!made}>Umbenennen</button>
+              <button class="danger" onclick={() => (asking = 'close')} disabled={!made}>Verwerfen</button>
+              {#if made}<a href={submission.url} target="_blank" rel="noreferrer">Auf GitHub ansehen</a>{/if}
             {/if}
           </div>
         {/if}
@@ -123,6 +144,25 @@
     {/each}
   </ul>
 </aside>
+
+<dialog bind:this={dialog} autofocus tabindex="-1" onclose={() => (accepting = false)}>
+  <div class="band">
+    <svg viewBox="0 0 48 48" width="64" height="64" aria-hidden="true">
+      <path d="M24 6.5 43.5 40.5H4.5Z" fill="none" stroke="#fff" stroke-width="3.2" stroke-linejoin="round" />
+      <path d="M24 17.5v11" stroke="#fff" stroke-width="3.2" stroke-linecap="round" />
+      <circle cx="24" cy="34" r="1.9" fill="#fff" />
+    </svg>
+  </div>
+  <div class="body">
+    <h3>Sicher?</h3>
+    <p>Die Fassung „{ws.draft?.name ?? ''}“ wird sofort Teil der Hauptfassung, ohne jede Durchsicht von anderen.</p>
+    {#if review.error}<p class="error">{review.error}</p>{/if}
+    <div class="row">
+      <button class="pill" onclick={() => dialog?.close()} disabled={accepting}>Abbrechen</button>
+      <button class="pill danger-fill" onclick={() => void acceptNow()} disabled={accepting}>{accepting ? 'Einen Moment ...' : 'Ja, annehmen'}</button>
+    </div>
+  </div>
+</dialog>
 
 <style>
   aside { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; min-height: 0; flex: 1; }
@@ -142,4 +182,15 @@
   .actions form { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
   .actions input { flex: 1; min-width: 8rem; }
   .actions a { margin-left: auto; color: var(--accent); font-size: 0.8667rem; }
+  dialog { border: 0; border-radius: 18px; padding: 0; width: 24rem; max-width: calc(100vw - 32px); overflow: hidden; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.28); }
+  dialog:focus { outline: none; }
+  dialog::backdrop { background: rgba(0, 0, 0, 0.3); }
+  .band { background: #e5625c; display: flex; justify-content: center; align-items: center; height: 7.5rem; }
+  .body { padding: 22px 28px 24px; text-align: center; }
+  dialog h3 { margin: 0 0 10px; font-size: 1.5rem; font-weight: 700; color: #34405a; }
+  dialog p { margin: 0 0 20px; color: #5b6580; overflow-wrap: anywhere; }
+  dialog .error { color: var(--bad); }
+  dialog .row { display: flex; gap: 10px; justify-content: center; }
+  .pill { border-radius: 999px; padding: 7px 20px; font-weight: 600; }
+  .pill.danger-fill { background: #e5625c; border-color: #e5625c; color: #fff; }
 </style>

@@ -30,13 +30,13 @@
     void tick().then(() => log && (log.scrollTop = log.scrollHeight))
   })
 
-  const ready = $derived(ws.staged.filter((s) => s.entry))
-  const busy = $derived(ws.staged.some((s) => !s.entry && !s.error))
+  // Files that are still on their way count: the message waits for them.
+  const ready = $derived(ws.listed)
   let over = $state(false)
   let showLog = $state(false)
 
   function submit() {
-    if (ws.thinking || busy || (!text.trim() && ready.length === 0)) return
+    if (ws.thinking || (!text.trim() && ready.length === 0)) return
     const message = text.trim() ? text : 'Ich habe Dateien hochgeladen.'
     history.add(text)
     search = undefined
@@ -188,15 +188,15 @@
       {/if}
     </div>
 
-    {#if ws.staged.length > 0}
-      <ul class="staged">
-        {#each ws.staged as file (file.id)}
-          <li class:bad={file.error}>
-            <span class="name" title={file.error ?? file.name}>{file.name}</span>
-            {#if file.error}<span class="muted">{file.error}</span>{:else if !file.entry}<progress value={file.fraction}></progress>{/if}
-            <button class="link" onclick={() => ws.unstage([file.id])} aria-label="Entfernen">×</button>
+    {#if ws.stagedTarget.length > 0}
+      <ul class="staged" aria-label="Dateien dieser Nachricht">
+        {#each ws.stagedTarget.slice(0, 4) as file (file.id)}
+          <li>
+            <span class="name" title={file.name}>Datei: {file.name}</span>
+            {#if ws.picked.includes(file.id)}<button class="link" onclick={() => ws.pick(file.id, { toggle: true })} aria-label="Abwählen">×</button>{/if}
           </li>
         {/each}
+        {#if ws.stagedTarget.length > 4}<li><span class="muted">+ {ws.stagedTarget.length - 4}</span></li>{/if}
       </ul>
     {/if}
     <div class="composer">
@@ -208,7 +208,7 @@
         <input class="search" type="text" bind:this={searchInput} bind:value={search.query} oninput={() => look()} onkeydown={onsearchkey} onblur={() => closeSearch(true)} placeholder="Verlauf durchsuchen ..." aria-label="Verlauf durchsuchen" />
       {/if}
       <textarea bind:this={input} bind:value={text} {onkeydown} rows="1" placeholder="Schreib in den Chat ..."></textarea>
-      <button class="send" onclick={submit} disabled={ws.thinking || busy || (!text.trim() && ready.length === 0)} aria-label="Senden" class:working={ws.thinking}>
+      <button class="send" onclick={submit} disabled={ws.thinking || (!text.trim() && ready.length === 0)} aria-label="Senden" class:working={ws.thinking}>
         {#if ws.thinking}<span class="spinner light" aria-hidden="true"></span>{:else}<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7" /></svg>{/if}
       </button>
     </div>
@@ -226,9 +226,7 @@
   .chat.over { border-color: var(--accent); background: var(--accent-wash); }
   .staged { list-style: none; margin: 0 12px 6px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
   .staged li { display: flex; align-items: center; gap: 6px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; font-size: 0.8rem; max-width: 100%; }
-  .staged li.bad { border-color: var(--bad); }
   .staged .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 16rem; }
-  .staged progress { width: 60px; height: 6px; }
   .attach { display: grid; place-items: center; width: 26px; flex: none; cursor: pointer; color: var(--muted); }
   .chat.closed { height: auto; flex: none; }
   header { display: flex; align-items: center; gap: 10px; padding: 6px 12px; min-width: 0; }

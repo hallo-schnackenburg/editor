@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, setContext } from 'svelte'
   import { REF_CREATE } from './refcreate.js'
+  import { ENTER_DONE, noNewline } from './text.js'
   import { MODEL, setField, type EntryType, type TextRole } from '@editor/core'
   import { autoAddress, similarEntries, fullName, holderOf, idOf, excludedTargets, fieldOfIssue, issueText, nameFieldOf, setRole, setValue, titleOf, typeOf, type FieldKind } from './logic.js'
   import type { Workspace } from './workspace.svelte.js'
@@ -50,6 +51,18 @@
   // A group has no files of its own.
   const noFiles = $derived((kinds?.[String(data('kind'))] as { files?: { max?: number } } | undefined)?.files?.max === 0 && data('storage') !== 'external')
   const subtypes = $derived(kinds?.[String(data('kind'))]?.subtypes ?? {})
+  // A plain group is only a folder for other objects: title and place; the rest is for albums and collections.
+  const plainGroup = $derived(type === 'object' && data('kind') === 'group' && !data('subtype'))
+  const PLAIN = ['kind', 'title']
+  // The group(s) an object is in are shown as text, at the top: it is moved by dragging it in the tree, not here.
+  const parentTitles = $derived.by(() => {
+    const titles = (Array.isArray(data('parents')) ? (data('parents') as unknown[]) : []).flatMap((id) => {
+      const parent = ws.entries.find((e) => idOf(e) === id)
+      return parent ? [titleOf(parent)] : []
+    })
+    // A group in no group is at the top of the objects ("Objekte" in the tree).
+    return titles.length === 0 && data('kind') === 'group' ? ['Objekte'] : titles
+  })
   // The subtype belongs to the kind: when the kind changes, a subtype of the old one goes.
   function setKind(value: string) {
     ws.assistant.touch(entry.path, 'kind')
@@ -126,10 +139,6 @@
   const nameError = $derived(preview.error)
 
   /** The fields of one paragraph that may be longer than the line. */
-  const WRAP = new Set(['title', 'caption', 'alt'])
-  const noNewline = (event: KeyboardEvent) => {
-    if (event.key === 'Enter' && !event.isComposing) event.preventDefault()
-  }
 
   // A new entry comes with a name to be replaced: the cursor is there, with the name selected.
   onMount(() => {
@@ -140,6 +149,23 @@
       input.select()
     }
   })
+
+  /** Return in a field (one that is not busy with Return itself) finishes the form. */
+  function finishing(node: HTMLElement) {
+    const keydown = (event: KeyboardEvent) => {
+      if (event.key !== 'Enter' || event.isComposing || event.defaultPrevented) return
+      const target = event.target as HTMLElement
+      const plain = target instanceof HTMLInputElement && ['text', 'search', 'url', 'email', 'number', ''].includes(target.type)
+      const several = target instanceof HTMLTextAreaElement && (event.metaKey || event.ctrlKey)
+      if (!plain && !several) return
+      event.preventDefault()
+      void done()
+    }
+    const enter = () => void done()
+    node.addEventListener('keydown', keydown)
+    node.addEventListener(ENTER_DONE, enter)
+    return { destroy: () => { node.removeEventListener('keydown', keydown); node.removeEventListener(ENTER_DONE, enter) } }
+  }
 
   async function done() {
     if (await ws.finish((count) => confirm(`Das Umbenennen verschiebt ${count} Einträge und schreibt die Verweise darauf um. Fortfahren?`), { wait: false })) ondone()
@@ -184,10 +210,15 @@
   {#if shown === 'yaml'}
     <textarea class="mono yaml" spellcheck="false" readonly={!editable} value={entry.text} oninput={(event) => ws.edit(event.currentTarget.value)}></textarea>
   {:else if model}
-    <fieldset class="fields" disabled={!editable}>
+    <!-- Return in a field finishes the form (as "Fertig"); in a text with several lines Cmd/Ctrl+Return does. -->
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+    <fieldset class="fields" disabled={!editable} use:finishing>
+      {#if type === 'object' && parentTitles.length > 0}
+        <div class="field in"><span class="inl">In</span><span>{parentTitles.join(', ')}</span></div>
+      {/if}
       {#each Object.entries(model.fields) as [name, field] (name)}
         {@const kind = field.kind as FieldKind}
-        {#if !(type === 'event' && (name === 'schedule' || name === 'rule') && data('recurring') !== true) && applies(field) && !(name === 'files' && noFiles)}
+        {#if !(type === 'event' && (name === 'schedule' || name === 'rule') && data('recurring') !== true) && applies(field) && !(name === 'files' && noFiles) && !(plainGroup && !PLAIN.includes(name)) && !(type === 'object' && name === 'parents')}
         {#if name === 'kind' && Object.keys(subtypes).length > 0}
           <div class="pair">{@render box(name, field, kind)}{@render subtype()}</div>
         {:else}
@@ -210,13 +241,8 @@
     {#if !collapsible.has(name) || isOpen(name)}
     {#if kind === 'string' && (field as { multiline?: boolean }).multiline}
       <textarea id={`f-${name}`} rows="5" value={data(name) ?? ''} oninput={(event) => set(name, kind, event.currentTarget.value)}></textarea>
-    {:else if kind === 'string' && WRAP.has(name)}
-      <textarea id={`f-${name}`} class="wrap" rows="1" value={data(name) ?? ''} onkeydown={noNewline} oninput={(event) => set(name, kind, event.currentTarget.value)}></textarea>
-      {#if name === labelField && similar.length > 0}
-        <div class="similar"><span>Ähnlich:</span>{#each similar as other (other.path)}<button type="button" onclick={() => ws.select(other.path)}>{titleOf(other)}</button>{/each}</div>
-      {/if}
     {:else if kind === 'string'}
-      <input id={`f-${name}`} type="text" autocomplete="off" value={data(name) ?? ''} oninput={(event) => ((name === labelField || name === 'address') && type === 'place' ? setName(name, event.currentTarget.value) : set(name, kind, event.currentTarget.value))} onchange={() => name === labelField && type === 'place' && fullNameOf(name)} />
+      <textarea id={`f-${name}`} class="wrap" rows="1" autocomplete="off" value={data(name) ?? ''} onkeydown={noNewline} oninput={(event) => ((name === labelField || name === 'address') && type === 'place' ? setName(name, event.currentTarget.value) : set(name, kind, event.currentTarget.value))} onchange={() => name === labelField && type === 'place' && fullNameOf(name)}></textarea>
       {#if name === labelField && similar.length > 0}
         <div class="similar"><span>Ähnlich:</span>{#each similar as other (other.path)}<button type="button" onclick={() => ws.select(other.path)}>{titleOf(other)}</button>{/each}</div>
       {/if}
@@ -263,7 +289,7 @@
             {:else if spec.kind === 'ref'}
               <RefField value={data(name)?.[part] ?? []} targets={spec.ref ?? []} entries={ws.entries} exclude={[]} onchange={(ids) => setPart(name, part, ids)} />
             {:else}
-              <input id={`f-${name}-${part}`} type="text" value={data(name)?.[part] ?? ''} oninput={(event) => setPart(name, part, event.currentTarget.value)} />
+              <textarea id={`f-${name}-${part}`} class="wrap" rows="1" value={data(name)?.[part] ?? ''} onkeydown={noNewline} oninput={(event) => setPart(name, part, event.currentTarget.value)}></textarea>
             {/if}
           </div>
         {/each}
@@ -322,7 +348,7 @@
   .field > label { display: block; font-weight: 600; margin-bottom: 4px; }
   .req { color: var(--bad); }
   .issue { color: var(--bad); font-size: 0.8667rem; margin-top: 3px; }
-  .field.bad input[type='text'], .field.bad input[type='date'], .field.bad select { border-color: var(--bad); }
+  .field.bad textarea, .field.bad input[type='date'], .field.bad select { border-color: var(--bad); }
   .parts { display: flex; flex-direction: column; gap: 10px; }
   .part > label { display: block; font-size: 0.8667rem; font-weight: 500; color: var(--muted); margin-bottom: 3px; }
   .yaml { min-height: 28rem; }
@@ -339,4 +365,6 @@
   .similar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; font-size: 0.8667rem; color: var(--muted, #667); }
   .similar button { padding: 1px 8px; border: 1px solid var(--line, #d0d4dc); border-radius: 999px; background: none; color: inherit; font: inherit; cursor: pointer; }
   .similar button:hover { border-color: var(--accent, #3b5bdb); color: var(--accent, #3b5bdb); }
+  .in { display: flex; flex-direction: column; gap: 4px; }
+  .inl { font-weight: 600; }
 </style>

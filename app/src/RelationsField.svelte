@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { noNewline } from './text.js'
   import { tick, untrack } from 'svelte'
   import { KINDS, kindSpec, kindsFor, relationLabel } from '@editor/core'
   import { cleanRelation, completeRelations, idOf, typeOf, type Entry, type Relation } from './logic.js'
@@ -22,13 +23,13 @@
     rows.push({})
     await tick()
     const made = box?.querySelectorAll(':scope > .row')
-    made?.[made.length - 1]?.querySelector<HTMLInputElement>('input')?.focus()
+    made?.[made.length - 1]?.querySelector<HTMLInputElement | HTMLTextAreaElement>('input, textarea')?.focus()
   }
   /** The cursor goes to the next field of the row that is still empty (kind chosen: the counterpart; counterpart chosen: the period). */
   async function advance(i: number) {
     await tick()
     const row = box?.querySelectorAll(':scope > .row')[i]
-    const fields = [...(row?.querySelectorAll<HTMLInputElement>('.line input') ?? [])]
+    const fields = [...(row?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('.line input, .line textarea') ?? [])]
     fields.find((f) => f.value === '')?.focus()
   }
   const emit = () => onchange(rows.map(cleanRelation))
@@ -77,10 +78,10 @@
             <div class="slot"><RefField value={row.with ? [row.with] : []} targets={spec.with.ref} kinds={spec.with.kinds} placeholder={spec.with.label} max={1} {entries} exclude={[self]} onchange={(ids) => { row.with = ids[0]; emit(); if (ids[0]) void advance(i) }} /></div>
           {/if}
           {#if spec.note}
-            <input class="slot" type="text" autocomplete="off" placeholder={spec.note.label} aria-label={spec.note.label} bind:value={row.note} oninput={emit} />
+            <textarea class="slot wrap" rows="1" autocomplete="off" placeholder={spec.note.label} aria-label={spec.note.label} bind:value={row.note} onkeydown={noNewline} oninput={emit}></textarea>
           {/if}
         {:else if row.role !== undefined}
-          <input class="role" type="text" autocomplete="off" placeholder="Art" aria-label="Art" bind:value={row.role} oninput={emit} />
+          <textarea class="role wrap" rows="1" autocomplete="off" placeholder="Art" aria-label="Art" bind:value={row.role} onkeydown={noNewline} oninput={emit}></textarea>
           <div class="slot"><RefField value={row.with ? [row.with] : []} targets={anyTarget} placeholder="Gegenüber" max={1} {entries} exclude={[self]} onchange={(ids) => { row.with = ids[0]; emit(); if (ids[0]) void advance(i) }} /></div>
         {:else}
           <Combobox options={kinds} label="Art" placeholder="Relation" onpick={(choice) => pick(row, choice)} />
@@ -96,7 +97,7 @@
       {#if (row.kind || row.role !== undefined) && (more[i] || hasMore(row))}
         <div class="line extra">
           <div class="slot"><RefField value={row.sources ?? []} targets={sourceTargets} placeholder="Quellen" {entries} exclude={[]} onchange={(ids) => { row.sources = ids; emit() }} /></div>
-          {#if !spec?.note}<input class="note" type="text" autocomplete="off" placeholder="Notiz" aria-label="Notiz" bind:value={row.note} oninput={emit} />{/if}
+          {#if !spec?.note}<textarea class="note wrap" rows="1" autocomplete="off" placeholder="Notiz" aria-label="Notiz" bind:value={row.note} onkeydown={noNewline} oninput={emit}></textarea>{/if}
         </div>
       {/if}
     </div>
@@ -107,11 +108,11 @@
 <style>
   .rows { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
   .row { display: flex; flex-direction: column; gap: 6px; width: 100%; }
-  .line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .line { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
   .kind { border: 0; background: var(--accent-wash); color: var(--accent); border-radius: 999px; padding: 4px 12px; font: inherit; cursor: pointer; }
   .role { flex: 0 1 12rem; min-width: 8rem; }
   .slot { flex: 0 1 auto; }
-  .slot :global(.combo), input.slot { width: 16rem; max-width: 100%; }
+  .slot :global(.combo), textarea.slot { width: 16rem; max-width: 100%; }
   .note { flex: 0 1 16rem; }
   .more, .remove { border: 0; background: none; line-height: 1; padding: 2px 6px; color: var(--muted); }
   .more.on { color: var(--accent); }

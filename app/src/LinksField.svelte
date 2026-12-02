@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { noNewline } from './text.js'
   import { tick, untrack } from 'svelte'
 
   type Link = { label: string; url: string }
@@ -13,7 +14,7 @@
     rows.push({ label: '', url: '' })
     await tick()
     const made = box?.querySelectorAll(':scope > .row')
-    made?.[made.length - 1]?.querySelector('input')?.focus()
+    made?.[made.length - 1]?.querySelector<HTMLElement>('textarea, input')?.focus()
   }
   const emit = () => onchange(rows.map((r) => ({ ...r })))
 
@@ -31,8 +32,8 @@
 <div class="rows" bind:this={box}>
   {#each rows as row, i}
     <div class="row">
-      <input type="text" placeholder="Bezeichnung" bind:value={row.label} oninput={emit} />
-      <input type="url" placeholder="https://..." bind:value={row.url} oninput={emit} />
+      <textarea class="wrap" rows="1" placeholder="Bezeichnung" bind:value={row.label} onkeydown={noNewline} oninput={emit}></textarea>
+      <textarea class="wrap" rows="1" placeholder="https://..." bind:value={row.url} onkeydown={noNewline} oninput={emit}></textarea>
       <button type="button" title="Entfernen" onclick={() => { rows.splice(i, 1); emit() }}>×</button>
     </div>
   {/each}
@@ -41,5 +42,5 @@
 
 <style>
   .rows { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
-  .row { display: grid; grid-template-columns: 1fr 2fr auto; gap: 6px; width: 100%; }
+  .row { display: grid; grid-template-columns: 1fr 2fr auto; gap: 6px; width: 100%; align-items: start; }
 </style>

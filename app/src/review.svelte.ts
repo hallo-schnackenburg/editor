@@ -3,7 +3,7 @@
 // The state is GitHub's; this only reads it and asks for the actions.
 
 import { validateEntryYaml, type Issue } from '@editor/core'
-import { ApiError, SignedOut, type Api, type Submission, type SubmissionDetail, type SubmissionItem, type Comment, type News } from './api.js'
+import { ApiError, PENDING, SignedOut, type Api, type Submission, type SubmissionDetail, type SubmissionItem, type Comment, type News } from './api.js'
 
 export type Action = 'submit' | 'merge' | 'close'
 
@@ -101,6 +101,13 @@ export class Review {
       this.#remote = undefined
       this.comments = []
       this.detailState = 'idle'
+      return
+    }
+    // Not made on the server yet: what the workspace has is all there is to show.
+    if (number === PENDING) {
+      this.#remote = undefined
+      this.comments = []
+      this.detailState = 'ready'
       return
     }
     const seen = this.#seen.get(number)

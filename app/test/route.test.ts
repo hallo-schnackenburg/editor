@@ -21,7 +21,7 @@ describe('the address', () => {
     roundtrip({ submission: 4, view: 'details', focus: 'entities/people/a.yaml' })
     roundtrip({ submission: 4, view: 'entry', path: 'contents/ort/die-faehre.yaml' })
     roundtrip({ submission: 4, view: 'edit', path: 'contents/ort/die-faehre.yaml' })
-    expect(formatRoute({ submission: 4, view: 'entry', path: 'entities/people/a.yaml' })).toBe('#/einreichung/4/e/entities/people/a.yaml')
+    expect(formatRoute({ submission: 4, view: 'entry', path: 'entities/people/a.yaml' })).toBe('#/fassung/4/e/entities/people/a.yaml')
     expect(formatRoute({ view: 'none' })).toBe('#/')
   })
 
@@ -37,9 +37,11 @@ describe('the address', () => {
     expect(parseRoute('#/e/../../secret.yaml')).toEqual({ view: 'none' })
     expect(parseRoute('#/e/entities/people/a.txt')).toEqual({ view: 'none' })
     expect(parseRoute('#/e/%zz')).toEqual({ view: 'none' })
+    expect(parseRoute('#/fassung/4/e/x')).toEqual({ submission: 4, view: 'details' })
+    expect(parseRoute('#/fassung/abc')).toEqual({ view: 'none' })
+    // links from before the rename still work
     expect(parseRoute('#/einreichung/4/e/x')).toEqual({ submission: 4, view: 'details' })
-    expect(parseRoute('#/einreichung/abc')).toEqual({ view: 'none' })
-    expect(parseRoute('#/einreichung/4?markiert=../x.yaml')).toEqual({ submission: 4, view: 'details' })
+    expect(parseRoute('#/fassung/4?markiert=../x.yaml')).toEqual({ submission: 4, view: 'details' })
   })
 
   it('knows what the app changes by itself', () => {

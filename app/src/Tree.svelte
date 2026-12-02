@@ -1,7 +1,7 @@
 <script lang="ts">
   import { groupIndex, holds, idOf, isDirty, isGroup, newContextFor, newContextBelow, namesOf, moveOf, shortName, siblingTarget, titleOf, typeOf, type DropTarget, type Entry, type NewContext, type PlaceMove, type ContentMove, type ObjectMove, type TopicMove, topicMove } from './logic.js'
 
-  let { entries, folders = {}, selected, filter = '', hint, repeating, canMove = false, onselect, oncreate, onmove, ondelete, topic, ontopic, ontag, pills }: { entries: Entry[]; folders?: Record<string, string>; selected?: string; filter?: string; hint?: (entry: Entry) => string; repeating?: (entry: Entry) => boolean; canMove?: boolean; onselect: (path: string) => void; oncreate?: (context: NewContext) => void; onmove?: (path: string, move: PlaceMove | ContentMove | ObjectMove | TopicMove) => void; ondelete?: (folder: string) => void; topic?: string; ontopic?: (folder: string) => void; ontag?: (tag: string) => void; pills?: (entry: Entry) => { text: string; type?: boolean }[] } = $props()
+  let { entries, folders = {}, selected, filter = '', hint, repeating, canMove = false, onselect, oncreate, onmove, onfiles, ondelete, topic, ontopic, ontag, pills }: { entries: Entry[]; folders?: Record<string, string>; selected?: string; filter?: string; hint?: (entry: Entry) => string; repeating?: (entry: Entry) => boolean; canMove?: boolean; onselect: (path: string) => void; oncreate?: (context: NewContext) => void; onmove?: (path: string, move: PlaceMove | ContentMove | ObjectMove | TopicMove) => void; onfiles?: (path: string, ids: number[]) => void; ondelete?: (folder: string) => void; topic?: string; ontopic?: (folder: string) => void; ontag?: (tag: string) => void; pills?: (entry: Entry) => { text: string; type?: boolean }[] } = $props()
 
   /** A folder of the tree; for a place that holds others `entry` is that place (named after it, opens on its click). */
   interface Node { name: string; path: string; count: number; folders: Node[]; entries: Entry[]; entry?: Entry }
@@ -254,8 +254,23 @@
     over = undefined
     clearTimeout(openTimer)
   }
+  // --- files: a tile of the pane of the staged files is dropped on an object, which then has it ---
+  const STAGED = 'application/x-staged'
+  const carriesFiles = (event: DragEvent) => !!event.dataTransfer?.types.includes(STAGED)
+  /** Whether an object takes files: any but a group. */
+  const takesFiles = (own?: Entry) => canMove && !!own && typeOf(own) === 'object' && own.data?.kind !== undefined && own.data.kind !== 'group'
+
   /** Over a row that can take the dragged place: it shows that, and a closed folder opens after a moment. */
   function hover(event: DragEvent, key: string, primary: DropTarget | undefined, own: Entry | undefined, node?: Node, reveal?: () => void) {
+    if (carriesFiles(event)) {
+      if (takesFiles(own)) {
+        event.preventDefault()
+        if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
+        over = key
+        overBeside = false
+      } else if (over === key) over = undefined
+      return
+    }
     const { target, beside } = aim(event, primary, own)
     if (!(dragged || draggedTopic) || !target || !moveFor(target)) {
       if (over === key) over = undefined
@@ -273,6 +288,16 @@
   }
   function drop(event: DragEvent, primary: DropTarget | undefined, own: Entry | undefined) {
     event.preventDefault()
+    if (carriesFiles(event)) {
+      over = undefined
+      try {
+        const ids = JSON.parse(event.dataTransfer?.getData(STAGED) ?? '[]') as number[]
+        if (own && takesFiles(own) && Array.isArray(ids)) onfiles?.(own.path, ids)
+      } catch {
+        // not ours
+      }
+      return
+    }
     const { target } = aim(event, primary, own)
     const move = target ? moveFor(target) : undefined
     const path = dragging

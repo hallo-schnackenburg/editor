@@ -69,19 +69,20 @@ const contentsUrl = (repo: string, path: string) => `/repos/${repo}/contents/${p
  */
 async function prepare(data: Record<string, unknown>, session: Auth, repo: string, base: string, fetchFn: typeof fetch, makeBranch = true) {
   const branch = branchOf(data.branch)
-  const exists = !!(await headOf(session.access, repo, branch, fetchFn))
+  const head = await headOf(session.access, repo, branch, fetchFn)
+  const exists = !!head
   const latest = exists ? await pullFor(session.access, repo, branch, fetchFn) : undefined
   if (latest && latest.state !== 'open') throw new Refused('Diese Fassung ist schon abgeschlossen. Lege eine neue an.', 409)
   const name = typeof data.name === 'string' ? data.name.trim().slice(0, 200) : ''
   if (!latest && !name) throw new Refused('The name of the submission is missing.')
   if (!exists && makeBranch) await ensureBranch(session.access, repo, base, branch, fetchFn)
-  return { branch, name, pull: latest?.number }
+  return { branch, name, pull: latest?.number, head, fresh: !exists }
 }
 
 /** Opens the pull request after the first commit. A submission that does not differ from the base (yet) has none: the next save tries again. */
 async function afterCommit(prepared: Awaited<ReturnType<typeof prepare>>, repository: Repo): Promise<number | undefined> {
   if (prepared.pull !== undefined) return prepared.pull
-  return (await repository.draft(prepared.branch, prepared.name, ''))?.number
+  return (await repository.draft(prepared.branch, prepared.name, '', prepared.fresh))?.number
 }
 
 export async function handleRepo(request: Request, route: string, session: Auth, env: Env, fetchFn: typeof fetch): Promise<Response | null> {
@@ -154,7 +155,7 @@ export async function handleRepo(request: Request, route: string, session: Auth,
       const prepared = await prepare(data, session, repo, base, fetchFn, false)
       const repository = new Repo(session.access, repo, base, fetchFn)
       // One commit; the branch is made from the base if it is not there yet. Nothing differs (everything written is there already): no commit.
-      const commit = await repository.save(prepared.branch, files.map((f) => ({ path: f.path, content: f.text })), gone, message(data.message, `Update ${files.length + gone.length} entries`))
+      const commit = await repository.save(prepared.branch, files.map((f) => ({ path: f.path, content: f.text })), gone, message(data.message, `Update ${files.length + gone.length} entries`), undefined, { head: prepared.head })
       return json({ ...(commit ? { commit } : {}), branch: prepared.branch, pull: await afterCommit(prepared, repository) })
     }
 

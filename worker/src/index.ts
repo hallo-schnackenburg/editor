@@ -20,6 +20,7 @@ import { handleSubmissions } from './submissions.js'
 import { handleUpload, type UploadEnv } from './upload.js'
 import { hubOf, type HubNamespace } from './hub.js'
 import { handleRepo } from './repo.js'
+import { handleStaged } from './staged.js'
 import type { Auth } from './session.js'
 import { handleActivity } from './activity-api.js'
 import { handleHook } from './webhook.js'
@@ -81,7 +82,7 @@ export async function handle(request: Request, env: Env, fetchFn: typeof fetch =
 async function signedRoute(request: Request, route: string, session: Auth, env: Env, fetchFn: typeof fetch): Promise<Response> {
   if (route === '/live' && request.method === 'GET') return live(request, env, session)
   const response =
-    (await handleRepo(request, route, session, env, fetchFn)) ?? (await handleSubmissions(request, route, session, env, fetchFn)) ?? (await handleUpload(request, route, env, fetchFn)) ?? (await handleActivity(request, route, session, env)) ?? (await handleAssist(request, route, session, env, fetchFn)) ?? (await handleLabel(request, route, session, env, fetchFn)) ?? (await handleChat(request, route, env, fetchFn))
+    (await handleRepo(request, route, session, env, fetchFn)) ?? (await handleStaged(request, route, session, env, fetchFn)) ?? (await handleSubmissions(request, route, session, env, fetchFn)) ?? (await handleUpload(request, route, env, fetchFn)) ?? (await handleActivity(request, route, session, env)) ?? (await handleAssist(request, route, session, env, fetchFn)) ?? (await handleLabel(request, route, session, env, fetchFn)) ?? (await handleChat(request, route, env, fetchFn))
   return response ?? json({ error: 'Not found.' }, 404, env)
 }
 

@@ -7,10 +7,10 @@
 //   #/yaml/<path>                           the YAML of an entry, to read
 //   #/t/<folder>                            a topic folder of the contents (contents/natur)
 //   #/neu/<type>?ordner=&eltern=&art=&gruppe=   the form for a new entry (what a "+" in the lists knows)
-//   #/einreichung/<n>                       the details of a submission (it is the active one); `?markiert=<path>` marks one of its changes
-//   #/einreichung/<n>/e/<path>              the same three, in a submission
-//   #/einreichung/<n>/bearbeiten/<path>
-//   #/einreichung/<n>/neu/<type>
+//   #/fassung/<n>                       the details of a submission (it is the active one); `?markiert=<path>` marks one of its changes
+//   #/fassung/<n>/e/<path>              the same three, in a submission
+//   #/fassung/<n>/bearbeiten/<path>
+//   #/fassung/<n>/neu/<type>
 //
 // No hash at all is not an address: the person comes back to where they were last.
 
@@ -49,7 +49,7 @@ export function parseRoute(hash: string | null | undefined): Route | undefined {
   const parts = path.split('/').filter((part, i) => part !== '' || i > 0).filter((part) => part !== '')
   const params = new URLSearchParams(query)
   let submission: number | undefined
-  if (parts[0] === 'einreichung' && /^\d{1,9}$/.test(parts[1] ?? '')) {
+  if ((parts[0] === 'fassung' || parts[0] === 'einreichung') && /^\d{1,9}$/.test(parts[1] ?? '')) {
     submission = Number(parts[1])
     parts.splice(0, 2)
   }
@@ -76,7 +76,7 @@ const encoded = (path: string) => path.split('/').map(encodeURIComponent).join('
 
 /** The address of a route. */
 export function formatRoute(route: Route): string {
-  const base = route.submission === undefined ? '#' : `#/einreichung/${route.submission}`
+  const base = route.submission === undefined ? '#' : `#/fassung/${route.submission}`
   if (route.view === 'entry' && route.path) return `${base}/e/${encoded(route.path)}`
   if (route.view === 'edit' && route.path) return `${base}/bearbeiten/${encoded(route.path)}`
   if (route.view === 'yaml' && route.path) return `${base}/yaml/${encoded(route.path)}`

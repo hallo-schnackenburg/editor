@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { FakeAgent, type Agent, type AgentRequest, type ToolCall } from '../src/agent.js'
 import { SignedOut } from '../src/api.js'
 import { FakeApi } from '../src/fake.js'
+import { idOf } from '../src/logic.js'
 import { Workspace } from '../src/workspace.svelte.js'
 
 const ERIKA = 'entities/people/erika-mustermann.yaml'
@@ -14,6 +15,7 @@ class Scripted implements Agent {
   constructor(public calls: ToolCall[] | (() => ToolCall[] | Promise<ToolCall[]>)) {}
   async respond(request: AgentRequest): Promise<ToolCall[]> {
     this.asked.push(request)
+    if (request.trail.length > 0) return [] // it has seen what came of its calls and has nothing to add
     return typeof this.calls === 'function' ? await this.calls() : this.calls
   }
 }
@@ -67,13 +69,13 @@ describe('what the assistant is told', () => {
 })
 
 describe('changing a field', () => {
-  it('sets it as an unsaved change of the open entry and asks for its form to be opened; nothing is saved', async () => {
+  it('sets it on the open entry, saves it at once and asks for its form to be opened', async () => {
     const ws = await started(new Scripted([{ tool: 'patch', field: 'note', value: 'Die Chronistin.' }]))
     await ws.select(ERIKA)
     await ws.send('Beschreibe sie')
     expect(ws.selected!.text).toContain('note: Die Chronistin.')
-    expect(ws.dirty.map((e) => e.path)).toEqual([ERIKA])
-    expect(ws.changes).toEqual([])
+    await vi.waitFor(() => expect(ws.dirty).toEqual([]))
+    expect(ws.changes.map((c) => c.kind)).toEqual(['changed'])
     expect(ws.openForm).toBe(ERIKA)
     expect(texts(ws)).toEqual(['user: Beschreibe sie', 'status: Erledigt.'])
     expect(ws.log.map((l) => l.text)).toEqual(['Anmerkungen geändert.'])
@@ -208,9 +210,17 @@ describe('making an entry', () => {
     expect(entry.path).toBe('entities/places/alte-faehre.yaml')
     expect(entry.data).toMatchObject({ id: expect.stringMatching(/^[0-7][0-9a-hjkmnp-tv-z]{25}$/), name: 'Alte Fähre', description: 'Hier fuhr die Fähre.', kind: 'other' })
     expect(ws.openForm).toBe(entry.path)
-    expect(ws.dirty.map((e) => e.path)).toEqual([entry.path])
+    await vi.waitFor(() => expect(ws.dirty).toEqual([]))
     expect(texts(ws)).toEqual(['user: Lege die Alte Fähre an', 'status: Erledigt.'])
     expect(ws.log.map((l) => l.text)).toEqual(['Ort „Alte Fähre“ angelegt.', 'Beschreibung geändert.', 'Typ geändert.'])
+  })
+
+  it('goes on after an entity was made, with its id (to use it in the next object)', async () => {
+    const agent = new Scripted(() => [{ tool: 'create_entry', type: 'person', name: 'Max Neu' }])
+    const ws = await started(agent)
+    await ws.send('Lege Max Neu an')
+    expect(agent.asked).toHaveLength(2)
+    expect(agent.asked[1].trail[0].results[0].text).toMatch(/^Angelegt: person „Max Neu“, id /)
   })
 
   it('numbers a file name that is in use, and says when it cannot (a content without a topic)', async () => {
@@ -272,8 +282,10 @@ describe('when nothing can be changed, or something goes wrong', () => {
   it('starts afresh', async () => {
     const ws = await started(new Scripted([{ tool: 'say', text: 'Ok' }]))
     await ws.send('Hallo')
+    ws.log.push({ time: '12:00', text: 'Etwas geändert.' })
     ws.clearChat()
     expect(ws.chat).toEqual([])
+    expect(ws.log).toEqual([])
   })
 })
 
@@ -295,7 +307,136 @@ describe('objects made from files dropped into the chat', () => {
     const sha = [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(16).padStart(8, '0').repeat(8)
     return { sha256: sha, original_name: name, path: `files/${sha.slice(0, 2)}/${sha.slice(2, 4)}/${sha}/original.tif`, mime, bytes: 2048 }
   }
-  const staged = (ws: Workspace, ...names: string[]) => names.forEach((name, i) => ws.staged.push({ id: i + 1, name, fraction: 1, entry: file(name) }))
+  const staged = (ws: Workspace, ...names: string[]) => names.forEach((name, i) => ws.staged.push({ id: i + 1, name, fraction: 1, entry: file(name), registered: true, sha256: file(name).sha256, added: '2026-12-02T12:00:00.000Z' }))
+
+  it('sets the subtype and the origin of an object (a field made of parts)', async () => {
+    let erika = ''
+    const agent = new Scripted(() => [
+      { tool: 'create_entry', type: 'object', name: 'Winterlandschaft', kind: 'image', subtype: 'photo', files: ['Elbe.tif'] },
+      { tool: 'patch', field: 'origin', value: { by: erika } },
+      { tool: 'patch', field: 'subtype', value: 'letter' },
+    ])
+    const ws = await started(agent)
+    staged(ws, 'Elbe.tif')
+    erika = idOf(ws.entries.find((e) => e.path === ERIKA)!)
+    await ws.send('Das ist ein Foto von Erika')
+    expect(ws.selected!.data).toMatchObject({ kind: 'image', subtype: 'photo', origin: { by: [erika] } })
+    expect(texts(ws).some((t) => t.includes('passt nicht'))).toBe(true)
+  })
+
+  it('saves every object of one answer, the last (open) one too', async () => {
+    const names = ['a.tif', 'b.tif', 'c.tif', 'd.tif']
+    const ws = await started(new Scripted([
+      { tool: 'create_entry', type: 'object', name: 'Winter', kind: 'group' },
+      ...names.map((n) => ({ tool: 'create_entry' as const, type: 'object' as const, name: `Foto ${n[0]}`, kind: 'image', subtype: 'photo', group: 'Winter', files: [n] })),
+    ]))
+    staged(ws, ...names)
+    await ws.send('Vier Fotos in die Gruppe Winter')
+    await vi.waitFor(() => expect(ws.dirty).toEqual([]))
+    expect(ws.refused).toEqual([])
+    const group = ws.entries.find((e) => e.data?.type === 'object' && e.data?.kind === 'group' && e.data?.title === 'Winter')!
+    const photos = ws.entries.filter((e) => String(e.data?.title ?? '').startsWith('Foto '))
+    expect(photos).toHaveLength(4)
+    expect(photos.every((e) => JSON.stringify(e.data?.parents).includes(idOf(group)))).toBe(true)
+    expect(ws.changes.length).toBe(5)
+    expect(texts(ws).filter((t) => t.startsWith('status:'))).toEqual(['status: Erledigt.'])
+  })
+
+  it('has the pictures of the group of this answer labeled, not only the last one', async () => {
+    const ws = await started(new Scripted([
+      { tool: 'create_entry', type: 'object', name: 'Winter', kind: 'group' },
+      { tool: 'create_entry', type: 'object', name: 'Winterbild 1', kind: 'image', files: ['a.tif'] },
+      { tool: 'create_entry', type: 'object', name: 'Winterbild 2', kind: 'image', files: ['b.tif'] },
+      { tool: 'label_images' },
+    ]))
+    staged(ws, 'a.tif', 'b.tif')
+    await ws.send('Hübsche die Winterbilder')
+    // The group is taken (two pictures in it), not the last picture; the demo has no labeling.
+    const said = texts(ws).join('\n')
+    expect(said).not.toContain('Da sind keine Bilder')
+    expect(said).toContain('Das Hübschen steht hier nicht zur Verfügung.')
+  })
+
+  it('goes on after a group was made (the photos go in it), and everything is saved', async () => {
+    const agent: Agent = {
+      respond: async (request) => (request.trail.length === 0
+        ? [{ tool: 'create_entry', type: 'object', name: 'Winter', kind: 'group' }]
+        : request.trail.length === 1
+          ? [{ tool: 'create_entry', type: 'object', name: 'Winterbild 1', kind: 'image', files: ['a.tif'] }, { tool: 'create_entry', type: 'object', name: 'Winterbild 2', kind: 'image', files: ['b.tif'] }]
+          : []) as ToolCall[],
+    }
+    const ws = await started(agent)
+    staged(ws, 'a.tif', 'b.tif')
+    await ws.send('Gruppe Winter, die Fotos einzeln')
+    await vi.waitFor(() => expect(ws.dirty).toEqual([]))
+    expect(ws.refused).toEqual([])
+    expect(ws.entries.filter((e) => String(e.data?.title ?? '').startsWith('Winter')).map((e) => e.data?.title)).toEqual(expect.arrayContaining(['Winter', 'Winterbild 1', 'Winterbild 2']))
+    expect(ws.changes.length).toBe(3)
+  })
+
+  it('person, group and photos in one request: all saved, the last one too, and "Fertig" has nothing left to do', async () => {
+    const agent: Agent = {
+      respond: async (request) => {
+        const told = request.trail.map((t) => t.results.map((r) => r.text).join(' ')).join(' ')
+        const personId = /person „Sven Fuchs“, id (\S+?)\./.exec(told)?.[1]
+        if (request.trail.length === 0) return [{ tool: 'create_entry', type: 'person', name: 'Sven Fuchs' }] as ToolCall[]
+        if (request.trail.length === 1) return [{ tool: 'create_entry', type: 'object', name: 'Winter', kind: 'group' }] as ToolCall[]
+        if (request.trail.length === 2) return ['a', 'b', 'c'].map((n) => ({ tool: 'create_entry', type: 'object', name: `Winterbild ${n}`, kind: 'image', subtype: 'photo', files: [`${n}.tif`], fields: { origin: { by: [personId] }, date: '2026-01-05T14:03:22' } })) as ToolCall[]
+        return []
+      },
+    }
+    const ws = await started(agent)
+    staged(ws, 'a.tif', 'b.tif', 'c.tif')
+    await ws.send('Gruppe Winter, Fotos von Sven Fuchs')
+    await vi.waitFor(() => expect(ws.dirty).toEqual([]))
+    console.log(JSON.stringify(texts(ws)), ws.error, JSON.stringify(ws.refused), ws.entries.filter((e) => ws.isNew(e.path)).map((e) => e.path))
+    expect(await ws.finish()).toBe(true)
+    expect(ws.error).toBeUndefined()
+    expect(ws.dirty).toEqual([])
+    expect(ws.changes.length).toBe(5)
+  })
+
+  it('waits for files that are still on their way, then asks the assistant with them', async () => {
+    const agent = new Scripted([{ tool: 'say', text: 'ok' }])
+    const ws = await started(agent)
+    ws.staged.push({ id: 1, name: 'a.tif', fraction: 0.2, added: '2026-12-02T12:00:00.000Z' } as never)
+    const sending = ws.send('Lege das an')
+    await new Promise((r) => setTimeout(r, 300))
+    expect(agent.asked).toHaveLength(0)
+    expect(texts(ws).at(-1)).toBe('status: Wartet auf 1 Datei')
+    // read here (hash, type, size): the upload and the registration are still to come, the assistant does not wait for them
+    Object.assign(ws.staged[0], { entry: file('a.tif'), sha256: file('a.tif').sha256, fraction: 0.5 })
+    await sending
+    expect(agent.asked).toHaveLength(1)
+    expect(agent.asked[0].app.files.map((f) => f.name)).toEqual(['a.tif'])
+    expect(texts(ws).some((t) => t.includes('Wartet'))).toBe(false)
+  })
+
+  it('works with a file that is still being uploaded, and saves the object when the file is on the list', async () => {
+    const ws = await started(new Scripted([{ tool: 'create_entry', type: 'object', name: 'Winter', kind: 'group' }, { tool: 'create_entry', type: 'object', name: 'Winterbild', kind: 'image', files: ['a.tif'] }]))
+    ws.staged.push({ id: 1, name: 'a.tif', fraction: 0.5, entry: file('a.tif'), sha256: file('a.tif').sha256, added: '2026-12-02T12:00:00.000Z' })
+    await ws.send('Ein Winterbild')
+    await new Promise((r) => setTimeout(r, 400))
+    expect(ws.saving).toBe(true)
+    expect(ws.error).toBeUndefined()
+    Object.assign(ws.staged[0], { registered: true, fraction: 1 })
+    await vi.waitFor(() => expect(ws.saving).toBe(false))
+    expect(ws.dirty).toEqual([])
+    expect(ws.error).toBeUndefined()
+  })
+
+  it('sets the date of an object without a time of day, and refuses one that is none', async () => {
+    const answers = [
+      [{ tool: 'create_entry', type: 'object', name: 'Foto', kind: 'image', group: undefined, fields: { date: '2026-01-05T14:03:22' } }],
+      [{ tool: 'patch', field: 'date', value: 'gestern' }],
+    ]
+    let round = 0
+    const ws = await started(new Scripted(() => answers[round++] as never))
+    await ws.send('Ein Foto')
+    expect(ws.entries.find((e) => e.path === ws.selectedPath)?.data?.date).toBe('2026-01-05')
+    await ws.send('Datum gestern')
+    expect(texts(ws).some((t) => t.includes('kein Datum'))).toBe(true)
+  })
 
   it('tells the assistant which files wait, and makes a document with numbered pages', async () => {
     const agent = new Scripted([{ tool: 'create_entry', type: 'object', name: 'Brief an Anna', kind: 'document', files: ['Brief 1.tif', 'Brief 2.tif'], fields: { date: '1963-07' } }])
@@ -309,7 +450,9 @@ describe('objects made from files dropped into the chat', () => {
     const made = ws.selected!
     expect(made.data).toMatchObject({ type: 'object', kind: 'document', title: 'Brief an Anna', date: '1963-07' })
     expect((made.data!.files as { role: string; num: number }[]).map((f) => [f.role, f.num])).toEqual([['page', 1], ['page', 2]])
-    expect(ws.staged).toEqual([]) // taken
+    // taken: they stay in the pane, with the object that has them
+    expect(ws.staged.map((s) => s.object)).toEqual([idOf(made), idOf(made)])
+    expect(ws.stagedTarget).toEqual([])
   })
 
   it('makes an image from one picture when it is not told the kind', async () => {
@@ -326,7 +469,7 @@ describe('objects made from files dropped into the chat', () => {
     await ws.send('Protokoll')
     expect((ws.selected!.data!.files as unknown[]).length).toBe(1)
     expect(texts(ws).join('\n')).toContain('„fehlt.tif“ gibt es nicht')
-    expect(ws.staged).toEqual([])
+    expect(ws.staged.map((s) => s.object)).toEqual([idOf(ws.selected!)])
   })
 
   it('keeps a file that does not fit (a group has none)', async () => {

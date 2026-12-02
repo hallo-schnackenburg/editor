@@ -35,6 +35,7 @@ interface FieldDef {
   kind: string
   options?: Record<string, string>
   single?: boolean
+  parts?: Record<string, FieldDef>
 }
 
 /**
@@ -50,7 +51,7 @@ export interface Outcome {
   more: boolean
 }
 
-/** The calls that only look or move; if an answer holds nothing else, the assistant sees what came out and goes on. */
+/** The calls that only look or move (and the making of an entity, whose id the assistant needs next); if an answer holds nothing else, the assistant sees what came out and goes on. */
 const LOOKING = new Set(['search', 'read_entry', 'list_changes', 'read_submission', 'open_entry', 'open_submission', 'show_own_work'])
 /** The calls the person is asked about with a button (what others see); the question says it all, so words of the assistant beside them are not shown. */
 const ASKING = new Set(['submit_draft', 'accept_submission', 'close_submission', 'comment_submission'])
@@ -139,6 +140,19 @@ function fitted(def: FieldDef, value: unknown, ids: Set<string>, holder?: string
       }
       return { value: out }
     }
+    case 'group': {
+      // A field made of parts (the origin: by whom, where): each part is checked as its own field; the parts that are empty are left out.
+      if (!isRecord(value) || !def.parts) return no('Ein Objekt mit Teilen erwartet.')
+      const out: Record<string, unknown> = {}
+      for (const [key, part] of Object.entries(value)) {
+        const partDef = def.parts[key]
+        if (!partDef) return no(`„${key}“ gibt es nicht (${Object.keys(def.parts).join(', ')}).`)
+        const fit = fitted(partDef, part, ids, holder)
+        if ('problem' in fit) return fit
+        if (fit.value !== undefined) out[key] = fit.value
+      }
+      return Object.keys(out).length > 0 ? { value: out } : { value: undefined }
+    }
     case 'relations': {
       const list = Array.isArray(value) ? value : []
       const out: Relation[] = []
@@ -165,6 +179,9 @@ function fitted(def: FieldDef, value: unknown, ids: Set<string>, holder?: string
 }
 
 /** The entry a reference means: its path, else its id. */
+const PART = String.raw`(?:\d{4}|\d{3}X|\d{2}XX)(?:-(?:\d{2}|XX)(?:-(?:\d{2}|XX))?)?[?~%]?`
+const DATE = new RegExp(`^${PART}(?:/${PART})?$`)
+
 function resolve(ref: string, pool: Entry[]): { entry: Entry } | { problem: string } {
   const wanted = ref.trim()
   const byPath = pool.find((e) => e.path === wanted || e.path === `${wanted}.yaml`)
@@ -182,6 +199,8 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
   let target = openPath
   let show: string | undefined
   let refused = false
+  /** The group that an object was made in last (or that was made last): the next objects of the answer go there too. */
+  let lastGroup: string | undefined
 
   const note = (text: string): void => {
     messages.push({ role: 'status', text })
@@ -233,8 +252,31 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
       if (!making && !calls.some((c) => c.tool === 'rename_entry')) note(`„${field === 'id' ? 'ID' : field === 'type' ? 'Typ' : fields[field]?.label}“ ändert man mit „Umbenennen“: Das verschiebt die Datei und schreibt die Verweise um.`)
       return
     }
+    // The subtype belongs to the kind of an object: one of the subtypes of that kind.
+    if (field === 'subtype' && type === 'object') {
+      const kind = (MODEL.types.object as unknown as { kinds: Record<string, { subtypes: Record<string, string> }> }).kinds[String(entry.data.kind)]
+      const options = Object.keys(kind?.subtypes ?? {})
+      if (value !== undefined && value !== '' && !options.includes(String(value))) return note(`Untertyp: „${String(value)}“ passt nicht (${options.length > 0 ? options.join(', ') : 'dieser Typ hat keine'}).`)
+      try {
+        const result = setField(entry.text, 'subtype', value === '' ? undefined : value, old)
+        if (!result.ok) return note('Untertyp: Das hast du inzwischen geändert; ich lasse es, wie es ist.')
+        if (result.text === entry.text) return
+        ws.setTextOf(path, result.text)
+        show = path
+        logged('Untertyp geändert.')
+      } catch (error) {
+        note((error as Error).message)
+      }
+      return
+    }
     const def = fields[field]
     if (!def || def.kind === 'files' || def.kind === 'text') return note(`Das Feld „${field}“ gibt es bei ${MODEL.types[type].label} nicht.`)
+    // The date of an object is an EDTF date: no time of day ("2026-01-05T14:03:22" is "2026-01-05"), and nothing that is none.
+    if (type === 'object' && field === 'date' && typeof value === 'string' && value !== '') {
+      const day = value.trim().replace(/^(\d{4}-\d{2}-\d{2})T.*$/, '$1')
+      if (!DATE.test(day)) return note(`Datum: „${day}“ ist kein Datum (1963, 1963-07, 1963-07-14, 196X, 1963?, 1963~, 1960/1969).`)
+      value = day
+    }
     const fit = fitted(def, value, ids(), type)
     if ('problem' in fit) return note(fit.problem)
     try {
@@ -253,30 +295,22 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
   function attach(path: string, names: string[]): string {
     const entry = ws.entries.find((e) => e.path === path)
     if (!entry?.data) return 'Der Eintrag ist noch kein gültiges YAML.'
-    let list = (Array.isArray(entry.data.files) ? entry.data.files : []) as FileEntry[]
-    const taken: number[] = []
+    const chosen: number[] = []
     const problems: string[] = []
     for (const name of names) {
-      const staged = ws.staged.find((s) => s.entry && !taken.includes(s.id) && s.name === name)
-      if (!staged?.entry) {
-        problems.push(`Eine fertig hochgeladene Datei „${name}“ gibt es nicht.`)
-        continue
-      }
-      const next = withFile(list, staged.entry, String(entry.data.kind), entry.data.storage === 'external')
-      if ('problem' in next) problems.push(`„${name}“: ${next.problem}`)
-      else {
-        list = next.files
-        taken.push(staged.id)
-      }
+      const staged = ws.free.find((s) => !chosen.includes(s.id) && s.name === name)
+      if (staged) chosen.push(staged.id)
+      else problems.push(`Eine fertig hochgeladene Datei „${name}“ gibt es nicht.`)
     }
-    if (taken.length > 0) {
-      ws.setTextOf(path, setValue(entry, 'files', 'files', list))
-      ws.unstage(taken)
+    const done = ws.attachStaged(path, chosen)
+    problems.push(...done.problems)
+    const taken = done.taken.length
+    if (taken > 0) {
       show = path
-      logged(`${taken.length === 1 ? 'Eine Datei' : `${taken.length} Dateien`} zu „${titleOf(entry)}“ hinzugefügt.`)
+      logged(`${taken === 1 ? 'Eine Datei' : `${taken} Dateien`} zu „${titleOf(entry)}“ hinzugefügt.`)
     }
     for (const problem of problems) note(problem)
-    return [taken.length > 0 ? `${taken.length} Datei(en) hinzugefügt.` : '', ...problems].filter(Boolean).join(' ')
+    return [taken > 0 ? `${taken} Datei(en) hinzugefügt.` : '', ...problems].filter(Boolean).join(' ')
   }
 
   /** What the call answers (shown to the person as notes, told to the assistant as text). */
@@ -429,7 +463,11 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
         if (!sub) return `Die Fassung #${call.number} gibt es nicht.`
         const label = `#${sub.number} „${sub.name}“ von ${sub.author}`
         if (call.tool === 'accept_submission') {
-          if (sub.state !== 'submitted') return 'Angenommen werden kann nur, was vorgeschlagen ist.'
+          const own = sub.state === 'draft' && ws.draft?.number === sub.number
+          if (sub.state !== 'submitted' && !own) return 'Angenommen werden kann nur, was vorgeschlagen ist, oder dein eigener Entwurf.'
+          if (own) {
+            return ask(`Deine Fassung ${label} sofort annehmen? Sie wird sofort Teil der Hauptfassung, ohne jede Durchsicht von anderen.`, 'Annehmen', async () => ((await ws.acceptNow()) ? `Fassung #${sub.number} angenommen.` : ws.review.error || ws.error || 'Das hat nicht geklappt.'))
+          }
           const { detail } = await ws.review.peek(sub.number)
           const blocked = ws.review.blockReason(detail)
           if (blocked) {
@@ -490,11 +528,27 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
       }
       case 'create_entry': {
         let path: string
+        let usedGroup: string | undefined
         try {
           // An object needs its kind first (it decides the files and fields): the one the assistant named, else by what the files are.
-          const staged = (call.files ?? []).map((n) => ws.staged.find((s) => s.entry && s.name === n)?.entry)
+          const staged = (call.files ?? []).map((n) => ws.free.find((s) => s.name === n)?.entry)
           const kind = call.type === 'object' ? (call.kind ?? (staged.length === 1 && String(staged[0]?.mime ?? '').startsWith('image/') ? 'image' : 'document')) : undefined
-          ws.create(call.type, call.name, call.folder, { kind })
+          // An object (but a group) is in a group: the one named (by id, path or name), else the open entry if that is one, else the one used last in this answer.
+          let group: string | undefined
+          if (call.type === 'object' && kind !== 'group') {
+            const groups = ws.entries.filter((e) => e.data?.type === 'object' && e.data?.kind === 'group')
+            const named = (ref: string): Entry | undefined => {
+              const found = resolve(ref, ws.entries)
+              if ('entry' in found) return found.entry
+              const same = groups.filter((e) => titleOf(e).trim().toLowerCase() === ref.trim().toLowerCase())
+              return same.length === 1 ? same[0] : undefined
+            }
+            const holder = call.group ? named(call.group) : ws.entries.find((e) => e.path === ws.selectedPath && e.data?.type === 'object' && e.data?.kind === 'group') ?? groups.find((e) => idOf(e) === lastGroup)
+            if (holder && holder.data?.type === 'object' && holder.data?.kind === 'group') group = idOf(holder)
+            else if (call.group) throw new Error(`„${call.group}“ ist keine Gruppe.`)
+          }
+          usedGroup = group
+          ws.create(call.type, call.name, call.folder, { kind, group })
           path = ws.selectedPath!
         } catch (error) {
           note((error as Error).message)
@@ -502,7 +556,11 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
         }
         target = path
         show = path
+        const madeEntry = ws.entries.find((e) => e.path === path)
+        if (madeEntry?.data?.type === 'object' && madeEntry.data.kind === 'group') lastGroup = idOf(madeEntry)
+        else if (usedGroup) lastGroup = usedGroup
         logged(`${MODEL.types[call.type].label} „${call.name}“ angelegt.`)
+        if (call.subtype) patch(path, 'subtype', call.subtype, undefined, true)
         for (const [field, value] of Object.entries(call.fields ?? {})) patch(path, field, value, undefined, true)
         if (call.type === 'object' && call.files?.length) attach(path, call.files)
         // A house that lies in no place yet goes where its name or address says (the parent and the kind; the folder follows).
@@ -517,7 +575,10 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
         const placed = ws.entries.find((e) => e.path === path)
         const address = placed && !('address' in (call.fields ?? {})) ? autoAddress(placed, ws.entries) : undefined
         if (placed && address) ws.edit(setValue(placed, 'address', 'string', address))
-        return undefined
+        // An entity that was made for a reference is told with its id, so that the assistant can go on with it.
+        const made = ws.entries.find((e) => e.path === path)
+        // An entity or a group that was made is told with its id, so that the assistant can go on (the objects of the group).
+        return made && (call.type !== 'object' || call.kind === 'group') ? `Angelegt: ${call.type === 'object' ? 'Gruppe' : call.type} „${call.name}“, id ${idOf(made)}. Lege jetzt die Objekte darin an (group: diese id).` : undefined
       }
       case 'add_relation': {
         const found = which(call.entry)
@@ -551,7 +612,8 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
         return undefined
       }
       case 'label_images': {
-        const found = which(call.entry)
+        // Without an entry: the group the objects of this answer were made in, else the open entry.
+        const found = call.entry === undefined && lastGroup ? resolve(lastGroup, ws.entries) : which(call.entry)
         if ('problem' in found) return note(found.problem), found.problem
         const paths = imagePathsOf(found.entry, ws.entries)
         if (paths.length === 0) return note('Da sind keine Bilder.'), 'Keine Bilder.'
@@ -651,5 +713,5 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
   }
   // What was done is said once: "Erledigt." (with "Rückgängig" where that is possible), the words are in the log.
   if (log.length > 0 && !messages.some((m) => m.undo)) messages.push({ role: 'status', text: 'Erledigt.' })
-  return { messages, log, results, show, more: calls.length > 0 && calls.every((c) => LOOKING.has(c.tool)) }
+  return { messages, log, results, show, more: calls.length > 0 && calls.every((c) => LOOKING.has(c.tool) || (c.tool === 'create_entry' && (c.type !== 'object' || c.kind === 'group'))) }
 }

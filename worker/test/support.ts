@@ -25,6 +25,8 @@ export function fakeGitHub(initial: Record<string, string> = {}, permissions = {
   const blob = (text: string) => `sha-${text.length}-${text.slice(0, 6)}`
   const pulls: any[] = []
   const staged: unknown[] = []
+  /** The trees that were made without a base (they start a branch of its own). */
+  const roots = new Set<number>()
   const comments = new Map<number, any[]>()
   /** How the checks of every head stand, and whether the base branch asks for them before a merge. */
   const options = { checks: 'success' as 'success' | 'failure' | 'pending' | 'none', protect: false, commenter: undefined as string | undefined }
@@ -50,7 +52,18 @@ export function fakeGitHub(initial: Record<string, string> = {}, permissions = {
     let m = path.match(/^\/repos\/o\/r\/git\/ref\/heads\/(.+)$/)
     if (m) return branches.has(m[1]) ? json({ object: { sha: `head-${m[1]}` } }) : json({ message: 'Not Found' }, 404)
     if (method === 'POST' && path === '/repos/o/r/git/refs') {
-      branches.set(body.ref.replace('refs/heads/', ''), new Map(branches.get('main')))
+      const name = body.ref.replace('refs/heads/', '')
+      if (branches.has(name)) return json({ message: 'Reference already exists' }, 422)
+      const made = roots.has(Number(String(body.sha).replace('commit-tree-', ''))) ? new Map<string, string>() : new Map(branches.get('main'))
+      branches.set(name, made)
+      // A branch made at a commit of the atomic commit has what that commit changes (as at GitHub).
+      const at = String(body.sha)
+      if (at.startsWith('commit-tree-')) {
+        for (const n of staged[Number(at.replace('commit-tree-', ''))] as { path: string; content?: string; sha?: null }[]) {
+          if (n.sha === null) made.delete(n.path)
+          else made.set(n.path, n.content!)
+        }
+      }
       return json({ ref: body.ref }, 201)
     }
     m = path.match(/^\/repos\/o\/r\/git\/refs\/heads\/(.+)$/)
@@ -64,6 +77,8 @@ export function fakeGitHub(initial: Record<string, string> = {}, permissions = {
     if (m && method === 'GET') return json({ tree: { sha: `tree-of-${m[1]}` } })
     if (method === 'POST' && path === '/repos/o/r/git/trees') {
       staged.push(body.tree)
+      // A tree without a base is a root: a branch made at it starts empty.
+      if (!body.base_tree) roots.add(staged.length - 1)
       return json({ sha: `tree-${staged.length - 1}` })
     }
     if (method === 'POST' && path === '/repos/o/r/git/commits') return json({ sha: `commit-${body.tree}` })

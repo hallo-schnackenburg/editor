@@ -1,4 +1,5 @@
 import { Activities, type Handle } from './activity.svelte.js'
+import type { Exif } from './exif.js'
 import { Labeling } from './labeling.svelte.js'
 // The state of the editor: who is signed in, the entries as loaded and as changed, which one is open, and the submissions (a branch
 // and a pull request each). The work is done on the active submission, which anybody may change: with none (a new draft), the first
@@ -14,8 +15,8 @@ import { Assistant } from './assistant.svelte.js'
 /** How many times the assistant may look things up for one message. */
 const MAX_STEPS = 8
 import { carryOut, type ChatMessage } from './chat.js'
-import { ApiError, SignedOut, type Api, type RemoteEntry, type Submission, type SubmissionItem, type SubmissionRef, type Comment, type Listener, type News, type User } from './api.js'
-import { autoAddress, planAddresses, idOf, setValue, describeIssue, isMarker, issuesOf, makeEntry, makeStub, marker, nameFieldOf, newEntry, planRemoval, planRename, refsIn, shownTitle, titleOf, typeOf, withText, type Entry, type PlaceMove, type RenamePlan } from './logic.js'
+import { ApiError, PENDING, SignedOut, type Api, type StagedChange, type RemoteEntry, type Submission, type SubmissionItem, type SubmissionRef, type Comment, type Listener, type News, type User } from './api.js'
+import { autoAddress, planAddresses, idOf, setValue, withFile, describeIssue, isMarker, issuesOf, makeEntry, makeStub, marker, nameFieldOf, newEntry, planRemoval, planRename, refsIn, shownTitle, titleOf, typeOf, withText, type Entry, type PlaceMove, type RenamePlan } from './logic.js'
 import { prepareFile, type FileEntry } from './prepare.js'
 import { MemoryTextStore, type TextStore } from './texts.js'
 import { Known, MemoryStore, type Listed, type Store, type View } from './known.js'
@@ -64,12 +65,13 @@ export const ASK_ABOVE = 5
 /** How often the server is asked for news while the page is visible and the live connection is not there. */
 export const POLL_MS = 60_000
 
-/** The name of a submission when the person gives none: who made it, the day and the time, so that several in a day can be told apart. */
+/** The name of a submission when the person gives none: who made it (first name only), the day and the time, so that several in a day can be told apart. */
 export const defaultName = (who?: string): string => {
   const now = new Date()
   const day = now.toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', year: 'numeric' })
   const time = now.toLocaleTimeString('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' })
-  return `Fassung${who ? ` von ${who}` : ''} vom ${day} ${time}`
+  const first = who?.trim().split(/\s+/)[0]
+  return `Fassung${first ? ` von ${first}` : ''} vom ${day} ${time}`
 }
 
 /** A submission that can still be changed: a draft, or one that is handed in and waits. */
@@ -99,14 +101,50 @@ function lastView(login: string): View | undefined {
   }
 }
 
-/** A file dropped into the chat. `entry` is there when it is uploaded: the entry for the `files` of an object. */
+/** A file in the pane of the staged files. `entry` is there when it is uploaded and on the list: the entry for the `files` of an object. */
 export interface StagedFile {
   id: number
   name: string
   fraction: number
+  /** The hash, as soon as it is known. */
+  sha256?: string
+  /** What the file is (hash, type, size, dimensions): known as soon as it is read here, long before it is uploaded. */
   entry?: FileEntry
+  /** Uploaded and on the list in the repository: saving an object that has the file waits for this. */
+  registered?: boolean
   error?: string
+  /** The pictures made here, until the page is left (the bucket has them afterwards). */
+  preview?: Blob
+  web?: Blob
+  added: string
+  /** The id of the object that holds the file. */
+  object?: string
+  /** What the camera wrote into the file (read when it was dropped; gone after a reload). */
+  exif?: Exif
 }
+
+/** One drop of files: what became of them, told in one message. */
+interface Drop {
+  total: number
+  uploaded: number
+  failed: string[]
+  duplicates: string[]
+  message: ChatMessage
+  /** Uploaded, and waiting to be put on the list with the others. */
+  waiting: { id: number; name: string; entry: FileEntry }[]
+  /** On their way to the list. */
+  committing: number
+  timer?: ReturnType<typeof setTimeout>
+}
+
+/** The files of one drop are put on the list together: when the last is uploaded, when this many are, or after this long (nothing waits for a slow file for ever). */
+const STAGED_BATCH = 50
+const STAGED_WAIT = 6000
+
+/** The changes to the list are sent together when nothing more comes for this long. */
+const STAGED_DELAY = 250
+/** The most the Worker takes of one kind in one request. */
+const STAGED_CHUNK = 100
 
 /** The entries (and renamings) at one moment, with the original texts of what was read since. */
 export interface Snapshot {
@@ -230,6 +268,8 @@ export class Workspace implements Host {
   #stopWatching: (() => void) | undefined
   /** Writes one after the other. */
   #queue: Promise<unknown> = Promise.resolve()
+  /** The branch of the submission that is shown before the server has made it (see `#hold`). */
+  #held: string | undefined
 
   readonly #agent: Agent | undefined
   /** Fills in the open form while the person types. */
@@ -246,37 +286,278 @@ export class Workspace implements Host {
     this.review = new Review(api, this)
   }
 
-  /** Files dropped into the chat: hashed and uploaded at once, they wait here until an object takes them. */
+  /** The files the person put into the object store (the pane lists them). They stay until the person takes them out. */
   staged = $state<StagedFile[]>([])
-  #stagedId = 0
+  /** What the pane shows: the files no object has taken. A file leaves it when an object has it, and the list when that is saved. */
+  get listed(): StagedFile[] {
+    if (!this.staged.some((s) => s.object)) return this.staged
+    // A file whose object is gone (its submission was thrown away) is free again.
+    const ids = new Set(this.entries.map((e) => idOf(e)))
+    return this.staged.filter((s) => !s.object || !ids.has(s.object))
+  }
 
-  /** Takes files for the chat: each is hashed, gets its pictures and is uploaded, and then listed as ready (or with what went wrong). */
-  stage(files: File[]): void {
-    for (const file of files) {
-      const item: StagedFile = { id: ++this.#stagedId, name: file.name, fraction: 0 }
-      this.staged.push(item)
-      const mine = () => this.staged.find((s) => s.id === item.id)
-      void (async () => {
-        try {
-          const prepared = await prepareFile(file, (f) => mine() && (mine()!.fraction = f / 2))
-          const result = await this.upload(file, prepared.entry, (f) => mine() && (mine()!.fraction = 0.5 + f / 2), { preview: prepared.preview, web: prepared.web })
-          if (result.status === 'conflict') throw new Error(result.message ?? 'Der Speicher hat schon eine andere Datei unter diesem Pfad.')
-          const now = mine()
-          if (now) {
-            now.fraction = 1
-            now.entry = prepared.entry
-          }
-        } catch (error) {
-          const now = mine()
-          if (now) now.error = error instanceof Error ? error.message : String(error)
-        }
-      })()
+  /** The files the chat and the pane work with: the listed ones that are done (they have their entry). */
+  get free(): StagedFile[] {
+    return this.listed.filter((s) => s.entry && !s.error)
+  }
+  /** The ones that are picked in the pane (what a message in the chat is about). */
+  picked = $state<number[]>([])
+  /** Counts the drops: the screen shows the pane when it changes. */
+  dropped = $state(0)
+  #stagedId = 0
+  /** Files that an object on main has already, as the server told (sha256 → title of the object). */
+  readonly #existing = new Map<string, string>()
+  readonly #dropQueue: { file: File; id: number; drop: Drop }[] = []
+  #preparing = false
+  #changes: StagedChange = {}
+  #waiting: { resolve: () => void; reject: (error: unknown) => void }[] = []
+  #changeTimer: ReturnType<typeof setTimeout> | undefined
+  #sending: Promise<void> = Promise.resolve()
+
+  /** What a message in the chat is about: the picked files, or without a pick the ones that no object has. */
+  get stagedTarget(): StagedFile[] {
+    const ready = this.free
+    return this.picked.length > 0 ? ready.filter((s) => this.picked.includes(s.id)) : ready
+  }
+
+  /** Reads the list of the person (when somebody is signed in); what is on its way here stays. */
+  async loadStaged(): Promise<void> {
+    try {
+      const items = await this.#api.staged()
+      const known = new Map(this.staged.flatMap((s) => (s.sha256 ? [[s.sha256, s] as const] : [])))
+      const listed = items.map((item): StagedFile => {
+        const have = known.get(item.entry.sha256 as string)
+        return { ...(have ?? { id: ++this.#stagedId, fraction: 1 }), name: item.name, added: item.added, sha256: item.entry.sha256 as string, entry: item.entry, registered: true, object: item.object, error: undefined }
+      })
+      this.staged = [...listed, ...this.staged.filter((s) => !s.registered && (!s.sha256 || !listed.some((l) => l.sha256 === s.sha256)))]
+    } catch (error) {
+      this.#fail(error)
     }
   }
 
-  /** A staged file is not wanted any more (or an object has taken it). */
+  /** Takes files: each is hashed (one after the other), gets its pictures and is uploaded and put on the list, in the background. */
+  stage(files: File[]): void {
+    const list = [...files].sort((a, b) => a.name.localeCompare(b.name, 'de', { numeric: true })) // scans are numbered
+    if (list.length === 0) return
+    this.dropped++
+    this.chat.push({ role: 'status', text: '' })
+    const drop: Drop = { total: list.length, uploaded: 0, failed: [], duplicates: [], waiting: [], committing: 0, message: this.chat[this.chat.length - 1] }
+    for (const file of list) {
+      const id = ++this.#stagedId
+      this.staged.push({ id, name: file.name, fraction: 0, added: new Date().toISOString() })
+      this.#dropQueue.push({ file, id, drop })
+    }
+    this.#report(drop)
+    void this.#prepareNext()
+  }
+
+  /** The one message of a drop, kept up to date. */
+  #report(drop: Drop): void {
+    const parts: string[] = []
+    const done = drop.uploaded + drop.failed.length + drop.duplicates.length
+    const names = (list: string[]) => `(${list.slice(0, 3).map((n) => `„${n}“`).join(', ')}${list.length > 3 ? ', …' : ''})`
+    if (drop.uploaded) parts.push(`${drop.uploaded} hochgeladen`)
+    if (drop.duplicates.length) parts.push(`${drop.duplicates.length} schon vorhanden ${names(drop.duplicates)}`)
+    if (drop.failed.length) parts.push(`${drop.failed.length} fehlgeschlagen ${names(drop.failed)}`)
+    if (done < drop.total) parts.push(`${drop.total - done} in Arbeit`)
+    drop.message.text = `${drop.total} ${drop.total === 1 ? 'Datei' : 'Dateien'} abgelegt: ${parts.join(', ')}`
+  }
+
+  /** Hashes one file after the other (a big scan needs memory); the uploads run on beside it. */
+  async #prepareNext(): Promise<void> {
+    if (this.#preparing) return
+    this.#preparing = true
+    for (let next = this.#dropQueue.shift(); next; next = this.#dropQueue.shift()) await this.#take(next.file, next.id, next.drop)
+    this.#preparing = false
+  }
+
+  async #take(file: File, id: number, drop: Drop): Promise<void> {
+    const mine = () => this.staged.find((s) => s.id === id)
+    try {
+      const prepared = await prepareFile(file, (f) => mine() && (mine()!.fraction = f / 2))
+      const sha = prepared.entry.sha256 as string
+      // The same file is not put in twice (one that failed may be tried again).
+      if (this.staged.some((s) => s.id !== id && s.sha256 === sha && !s.error)) {
+        this.staged = this.staged.filter((s) => s.id !== id)
+        drop.duplicates.push(file.name)
+        this.#report(drop)
+        this.#settle(drop)
+        return
+      }
+      const item = mine()
+      if (!item) return // taken out meanwhile
+      this.staged = this.staged.filter((s) => s.id === id || s.sha256 !== sha)
+      item.sha256 = sha
+      item.preview = prepared.preview
+      item.exif = prepared.exif
+      item.web = prepared.web
+      // From here on the assistant can work with the file; the upload and the registration go on beside it.
+      item.entry = prepared.entry
+      void this.#put(file, prepared.entry, id, drop)
+    } catch (error) {
+      this.#failed(id, error, file.name, drop)
+    }
+  }
+
+  async #put(file: File, entry: FileEntry, id: number, drop: Drop): Promise<void> {
+    const mine = () => this.staged.find((s) => s.id === id)
+    try {
+      const item = mine()
+      const result = await this.upload(file, entry, (f) => mine() && (mine()!.fraction = 0.5 + f / 2), { preview: item?.preview, web: item?.web })
+      if (result.status === 'conflict') throw new Error(result.message ?? 'Der Speicher hat schon eine andere Datei unter diesem Pfad.')
+      // The reference is on GitHub before the file counts as done (nothing stays in the store that nobody knows of), in one commit for the drop.
+      drop.waiting.push({ id, name: file.name, entry })
+      this.#settle(drop)
+    } catch (error) {
+      this.#failed(id, error, file.name, drop)
+    }
+  }
+
+  /** Decides whether the files that wait are put on the list now. */
+  #settle(drop: Drop): void {
+    if (drop.waiting.length === 0) return
+    const left = drop.total - drop.uploaded - drop.failed.length - drop.duplicates.length - drop.waiting.length - drop.committing
+    if (left <= 0 || drop.waiting.length >= STAGED_BATCH) void this.#flush(drop)
+    else if (!drop.timer) drop.timer = setTimeout(() => void this.#flush(drop), STAGED_WAIT)
+  }
+
+  async #flush(drop: Drop): Promise<void> {
+    clearTimeout(drop.timer)
+    drop.timer = undefined
+    const batch = drop.waiting.splice(0)
+    if (batch.length === 0) return
+    drop.committing += batch.length
+    // Files that were taken out meanwhile are not put on the list.
+    const alive = batch.filter((b) => this.staged.some((s) => s.id === b.id))
+    try {
+      if (alive.length > 0) await this.#change({ add: alive.map((b) => ({ name: b.name, entry: b.entry })) })
+      for (const b of alive) {
+        const existing = this.#existing.get(b.entry.sha256 as string)
+        if (existing !== undefined) {
+          this.staged = this.staged.filter((s) => s.id !== b.id)
+          drop.duplicates.push(`${b.name}“ als Objekt „${existing}`)
+          continue
+        }
+        const now = this.staged.find((s) => s.id === b.id)
+        if (now) {
+          now.fraction = 1
+          now.entry = b.entry
+          now.registered = true
+          // An object took the file while it was on its way: the list learns of it now.
+          if (now.object) void this.#change({ assign: [{ sha256: b.entry.sha256 as string, object: now.object }] }).catch((error) => this.#fail(error))
+        }
+        drop.uploaded++
+      }
+    } catch (error) {
+      for (const b of alive) this.#failed(b.id, error, b.name, drop)
+    } finally {
+      drop.committing -= batch.length
+    }
+    this.#report(drop)
+    this.#settle(drop)
+  }
+
+  #failed(id: number, error: unknown, name: string, drop: Drop): void {
+    const item = this.staged.find((s) => s.id === id)
+    if (item) item.error = error instanceof Error ? error.message : String(error)
+    drop.failed.push(name)
+    this.#report(drop)
+    this.#settle(drop)
+  }
+
+  /** Puts a change of the list into the next request (changes that come close together are sent as one) and waits for it. */
+  #change(change: StagedChange): Promise<void> {
+    const have = this.#changes
+    if (change.add) have.add = [...(have.add ?? []), ...change.add]
+    if (change.remove) have.remove = [...(have.remove ?? []), ...change.remove]
+    if (change.assign) have.assign = [...(have.assign ?? []), ...change.assign]
+    if (change.release) have.release = [...(have.release ?? []), ...change.release]
+    return new Promise<void>((resolve, reject) => {
+      this.#waiting.push({ resolve, reject })
+      clearTimeout(this.#changeTimer)
+      this.#changeTimer = setTimeout(() => void this.#sendChanges(), STAGED_DELAY)
+    })
+  }
+
+  #sendChanges(): Promise<void> {
+    const changes = this.#changes
+    const waiting = this.#waiting
+    this.#changes = {}
+    this.#waiting = []
+    const chunks = (list: readonly unknown[] = []) => Math.max(1, Math.ceil(list.length / STAGED_CHUNK))
+    const part = <T,>(list: T[] | undefined, i: number) => list?.slice(i * STAGED_CHUNK, (i + 1) * STAGED_CHUNK)
+    this.#sending = this.#sending.then(async () => {
+      try {
+        for (let i = 0; i < Math.max(chunks(changes.add), chunks(changes.remove), chunks(changes.assign), chunks(changes.release)); i++) {
+          const change: StagedChange = { add: part(changes.add, i), remove: part(changes.remove, i), assign: part(changes.assign, i), release: part(changes.release, i) }
+          if ((change.add?.length ?? 0) + (change.remove?.length ?? 0) + (change.assign?.length ?? 0) + (change.release?.length ?? 0) > 0) {
+            const answer = await this.#api.changeStaged(change)
+            for (const [sha, title] of Object.entries(answer.duplicates)) this.#existing.set(sha, title)
+          }
+        }
+        for (const w of waiting) w.resolve()
+      } catch (error) {
+        for (const w of waiting) w.reject(error)
+      }
+    })
+    return this.#sending
+  }
+
+  /** Puts staged files into the `files` of an object. Says which it took (and which not, with the reason). */
+  attachStaged(path: string, ids: number[]): { taken: StagedFile[]; problems: string[] } {
+    const entry = this.entries.find((e) => e.path === path)
+    if (!entry?.data) return { taken: [], problems: ['Der Eintrag ist noch kein gültiges YAML.'] }
+    let list = (Array.isArray(entry.data.files) ? entry.data.files : []) as FileEntry[]
+    const taken: StagedFile[] = []
+    const problems: string[] = []
+    for (const id of ids) {
+      const staged = this.staged.find((s) => s.id === id)
+      if (!staged?.entry) continue
+      const next = withFile(list, staged.entry, String(entry.data.kind), entry.data.storage === 'external')
+      if ('problem' in next) problems.push(`„${staged.name}“: ${next.problem}`)
+      else {
+        list = next.files
+        taken.push(staged)
+      }
+    }
+    if (taken.length > 0) {
+      this.setTextOf(path, setValue(entry, 'files', 'files', list))
+      this.assignStaged(taken.map((s) => s.id), idOf(entry))
+    }
+    return { taken, problems }
+  }
+
+  /** Takes files off the list (and out of the pane) and out of the object store, unless something still refers to them. */
   unstage(ids: number[]): void {
-    this.staged = this.staged.filter((s) => !ids.includes(s.id))
+    const gone = this.listed.filter((s) => ids.includes(s.id))
+    this.staged = this.staged.filter((s) => !gone.includes(s))
+    this.picked = this.picked.filter((id) => !ids.includes(id))
+    const done = gone.filter((s) => s.registered && s.sha256)
+    // A file that still names an object that is gone (a submission thrown away) is freed first: the store keeps what an object has.
+    const freed = done.filter((s) => s.object)
+    const shas = done.map((s) => s.sha256!)
+    if (shas.length === 0) return
+    const removing = () => this.#change({ remove: shas })
+    void (freed.length > 0 ? this.#change({ assign: freed.map((s) => ({ sha256: s.sha256!, object: null })) }).then(removing) : removing()).catch((error) => this.#fail(error))
+  }
+
+  /** Files that an object has taken (or lost again, with `null`). */
+  assignStaged(ids: number[], object: string | null): void {
+    const mine = this.staged.filter((s) => ids.includes(s.id) && s.entry && s.sha256)
+    for (const s of mine) s.object = object ?? undefined
+    const known = mine.filter((s) => s.registered)
+    if (known.length > 0) void this.#change({ assign: known.map((s) => ({ sha256: s.sha256!, object })) }).catch((error) => this.#fail(error))
+  }
+
+  /** A click on a file in the pane. */
+  pick(id: number, { range = false, toggle = false } = {}): void {
+    if (toggle) this.picked = this.picked.includes(id) ? this.picked.filter((p) => p !== id) : [...this.picked, id]
+    else if (range && this.picked.length > 0) {
+      const last = this.staged.findIndex((s) => s.id === this.picked[this.picked.length - 1])
+      const here = this.staged.findIndex((s) => s.id === id)
+      const [from, to] = [Math.min(last, here), Math.max(last, here)]
+      this.picked = this.staged.slice(from, to + 1).map((s) => s.id)
+    } else this.picked = this.picked.length === 1 && this.picked[0] === id ? [] : [id]
   }
 
   /** Puts a file into the object store (see Api.upload). */
@@ -391,6 +672,7 @@ export class Workspace implements Host {
       shown = null
       view = undefined
     } else this.user = user
+    void this.loadStaged()
     await this.loadSubmissions()
     // The submission the address names was not known yet (somebody else started it): it is there now.
     if (this.route?.submission !== undefined && this.branch === undefined) {
@@ -441,8 +723,11 @@ export class Workspace implements Host {
 
   async loadSubmissions(): Promise<void> {
     try {
-      this.submissions = await this.#api.submissions()
-      this.#known.submissions = this.submissions
+      const fetched = await this.#api.submissions()
+      const held = this.#held === undefined ? undefined : this.submissions.find((c) => c.number === PENDING)
+      this.#known.submissions = fetched
+      // A submission that is on its way stays in the list until the server has it.
+      this.submissions = held && !fetched.some((c) => c.branch === held.branch) ? [...fetched, held] : fetched
       this.#persist()
     } catch (error) {
       this.#fail(error)
@@ -947,6 +1232,7 @@ export class Workspace implements Host {
     }
     this.error = undefined
     this.branch = job.ref.branch
+    if (job.made) this.#hold(job.ref)
     this.#setFolders({ ...this.folders, [folder]: name })
     void this.#enqueue(job)
     return folder
@@ -1012,19 +1298,48 @@ export class Workspace implements Host {
     this.error = undefined
     this.refused = []
     this.branch = job.ref.branch
+    if (job.made) this.#hold(job.ref)
     this.#saved = texts(this.entries)
     this.entries = this.entries.map((e) => (e.unloaded ? e : { ...e, saved: e.text, sha: 'saved' }))
     this.#wanted = ''
     return job
   }
 
+  /** Shows the submission that the first save makes at once: its card is there while the branch and the pull request are made. */
+  #hold(ref: SubmissionRef): void {
+    this.#held = ref.branch
+    const mine: Submission = { number: PENDING, name: ref.name, branch: ref.branch, author: this.user!.login, state: 'draft', url: '', updated: new Date().toISOString(), head: '' }
+    this.submissions = [...this.submissions.filter((c) => c.number !== PENDING), mine]
+    void this.review.select(PENDING)
+  }
+
+  /** The first save did not work out: the card that was shown for it goes away. */
+  #release(): void {
+    this.#held = undefined
+    if (this.submissions.some((c) => c.number === PENDING)) this.submissions = this.submissions.filter((c) => c.number !== PENDING)
+    if (this.review.selected === PENDING) void this.review.select(undefined)
+  }
+
+  /** Entries that have files wait until these are uploaded and on the list (nothing refers to a file that is not there). */
+  async #filesReady(texts: string[]): Promise<void> {
+    const mine = () => this.staged.filter((s) => s.sha256 && !s.registered && texts.some((t) => t.includes(s.sha256!)))
+    for (const until = Date.now() + 15 * 60_000; mine().some((s) => !s.error) && Date.now() < until; ) await new Promise((resolve) => setTimeout(resolve, 200))
+    const broken = mine()
+    if (broken.length > 0) throw new Error(`${broken.map((s) => s.name).join(', ')} ${broken.length === 1 ? 'ist' : 'sind'} noch nicht hochgeladen${broken[0].error ? `: ${broken[0].error}` : ''}. Gespeichert wird, wenn die Datei da ist.`)
+  }
+
   /** Sends what `#plan` made to the server. If that fails, the entries are unsaved again. */
   async #commit(job: Job): Promise<boolean> {
+    let pull: number | undefined
     try {
+      const texts = job.writes.map((w) => w.text)
+      if (this.staged.some((s) => s.sha256 && !s.registered && texts.some((t) => t.includes(s.sha256!)))) await this.#filesReady(texts)
       const result = await this.#api.commit(job.writes, job.removals, job.ref, job.message)
+      pull = result.pull
       if (result.commit) this.#own = [...this.#own, result.commit].slice(-20)
       this.#known.forget(job.ref.branch)
     } catch (error) {
+      if (job.made) this.#release()
       const before = job.before
       if (job.undo) job.undo()
       else if (before) {
@@ -1041,11 +1356,25 @@ export class Workspace implements Host {
         this.#saveHandle?.end()
       }
     }
-    await this.loadSubmissions()
-    // The submission that the first save made is the one worked on: its details are the ones kept up to date.
-    if (job.made && this.active) await this.review.select(this.active.number)
+    if (job.made) this.#held = undefined
+    this.#releaseSaved(job.writes.map((w) => w.path))
+    // The submission that the first save made is the one worked on: its details are the ones kept up to date. The server told its number, so
+    // the list and the details are read together.
+    const own = job.made && pull !== undefined && this.branch === job.ref.branch
+    await Promise.all([this.loadSubmissions(), own ? this.review.select(pull) : undefined])
+    if (job.made && !own && this.active) await this.review.select(this.active.number)
     await this.#closeIfEmpty()
     return true
+  }
+
+  /** Files that an object has taken leave the list once that object is saved in the submission (the reference is on GitHub then). */
+  #releaseSaved(paths: string[]): void {
+    const ids = new Set(this.entries.filter((e) => paths.includes(e.path)).map((e) => idOf(e)))
+    const done = this.staged.filter((s) => s.object && s.sha256 && ids.has(s.object))
+    if (done.length === 0) return
+    this.staged = this.staged.filter((s) => !done.includes(s))
+    this.picked = this.picked.filter((id) => !done.some((s) => s.id === id))
+    void this.#change({ release: done.map((s) => s.sha256!) }).catch((error) => this.#fail(error))
   }
 
   /** A draft that does not differ from the base any more (everything was taken back) has no use: it is closed. */
@@ -1433,6 +1762,13 @@ export class Workspace implements Host {
     }
   }
 
+  /** Proposes the draft and accepts it at once, without waiting for the team: both steps in one. Returns whether it worked (a failed accept leaves it proposed). */
+  async acceptNow(): Promise<boolean> {
+    if (!(await this.submit())) return false
+    const number = this.active?.number
+    return number === undefined ? false : this.review.act('merge', number)
+  }
+
   /** A submission was accepted (here or elsewhere): the base branch changed, and the changes shown are the difference to it. */
   async accepted(submission: Submission): Promise<void> {
     this.#known.forget(submission.branch)
@@ -1571,6 +1907,8 @@ export class Workspace implements Host {
     this.#base = new Map()
     this.#baseLines = new Map()
     this.submissions = []
+    this.staged = []
+    this.picked = []
     this.branch = undefined
     this.switching = undefined
     this.#picked = false
@@ -1677,7 +2015,7 @@ export class Workspace implements Host {
       unsaved: this.dirty.map((e) => e.path),
       changes: this.changes.length,
       correction: this.labeling.focused ? { path: this.labeling.focused.path, title: this.labeling.focused.current.title } : null,
-      files: this.staged.flatMap((s) => (s.entry ? [{ name: s.name, mime: String(s.entry.mime ?? ''), bytes: Number(s.entry.bytes ?? 0) }] : [])),
+      files: this.stagedTarget.flatMap((s) => (s.entry ? [{ name: s.name, mime: String(s.entry.mime ?? ''), bytes: Number(s.entry.bytes ?? 0), width: Number(s.entry.width) || undefined, height: Number(s.entry.height) || undefined, ...s.exif }] : [])),
       submissions: this.submissions
         .filter((c) => c.number !== own && (c.state === 'submitted' || c.state === 'draft'))
         .slice(0, 60)
@@ -1707,7 +2045,9 @@ export class Workspace implements Host {
     }
     this.thinking = true
     const trail: TrailStep[] = []
+    let changed = false
     try {
+      await this.#awaitUploads()
       for (let step = 0; step < MAX_STEPS; step++) {
         const open = this.selected
         const calls = await this.#agent.respond({
@@ -1722,6 +2062,7 @@ export class Workspace implements Host {
         this.chat.push(...outcome.messages)
         const time = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
         this.log.push(...outcome.log.map((text) => ({ time, text })))
+        if (outcome.log.length > 0) changed = true
         if (outcome.show) this.openForm = outcome.show
         if (!outcome.more) return
         const ids = calls.map((c, i) => c.id ?? `call_${step}_${i}`)
@@ -1736,7 +2077,34 @@ export class Workspace implements Host {
       this.chat.push({ role: 'status', text: `Das hat nicht geklappt: ${(error as Error).message}` })
     } finally {
       this.thinking = false
+      // What the assistant changed is saved at once (into the submission; "Rückgängig" saves again): it is looked at there.
+      if (changed && this.editable) {
+        // The entry that is open was made with a name only: it gets its id and file now, as "Fertig" would give them (the form follows).
+        const open = this.selectedPath
+        if (!this.renameOpen() && open && this.openForm === open) this.openForm = this.selectedPath
+        // Whatever was changed meanwhile (the form that opens may still touch the entry) is saved after it.
+        void (async () => {
+          for (let round = 0; round < 3; round++) if (!(await this.sync()) || this.dirty.length === 0) return
+        })()
+      }
     }
+  }
+
+  /** Files that are on their way (uploaded, registered) when a message is sent: the assistant is asked when they are there (or failed). */
+  async #awaitUploads(): Promise<void> {
+    const pending = () => this.staged.filter((s) => !s.entry && !s.error)
+    const ids = new Set(pending().map((s) => s.id))
+    if (ids.size === 0) return
+    const note: ChatMessage = { role: 'status', text: '' }
+    this.chat.push(note)
+    const shown = this.chat.at(-1)!
+    for (const until = Date.now() + 10 * 60_000; Date.now() < until; ) {
+      const left = pending().filter((s) => ids.has(s.id)).length
+      if (left === 0) break
+      shown.text = `Wartet auf ${left} ${left === 1 ? 'Datei' : 'Dateien'}`
+      await new Promise((resolve) => setTimeout(resolve, 200))
+    }
+    this.chat = this.chat.filter((m) => m !== shown)
   }
 
   /** The entries that are read while a snapshot is taken: they are read with the text they had before anything changed them. */
@@ -1811,7 +2179,9 @@ export class Workspace implements Host {
 
   /** Starts the conversation afresh. */
   clearChat(): void {
-    if (!this.thinking) this.chat = []
+    if (this.thinking) return
+    this.chat = []
+    this.log = []
   }
 
   #fail(error: unknown): void {

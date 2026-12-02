@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { noNewline } from './text.js'
   import { untrack } from 'svelte'
 
   type Date_ = { start: string; end?: string; note?: string; cancelled?: boolean }
@@ -41,7 +42,7 @@
       <input type="time" aria-label="Uhrzeit" bind:value={row.startTime} oninput={emit} />
       <input type="date" aria-label="Ende" bind:value={row.endDate} oninput={emit} />
       <input type="time" aria-label="Ende, Uhrzeit" bind:value={row.endTime} oninput={emit} />
-      <input type="text" placeholder="Notiz" bind:value={row.note} oninput={emit} />
+      <textarea class="wrap" rows="1" placeholder="Notiz" bind:value={row.note} onkeydown={noNewline} oninput={emit}></textarea>
       <label class="check"><input type="checkbox" bind:checked={row.cancelled} onchange={emit} /> ausgefallen</label>
       <button type="button" title="Entfernen" onclick={() => { rows.splice(i, 1); emit() }}>×</button>
     </div>
@@ -52,7 +53,7 @@
 <style>
   .rows { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
   .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; width: 100%; }
-  .row input[type='text'] { flex: 1 1 10rem; min-width: 8rem; }
+  .row textarea { flex: 1 1 10rem; min-width: 8rem; }
   .row.cancelled { opacity: 0.6; }
   .check { display: flex; gap: 4px; align-items: center; font-weight: normal; margin: 0; white-space: nowrap; }
 </style>

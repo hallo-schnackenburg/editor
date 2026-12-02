@@ -7,7 +7,7 @@ import { FOLDER_PATH, authorOf, indexEntry, checkPath, isSubmissionBranch, readO
 import type { FileEntry } from './prepare.js'
 import type { ActivityEvent, Doing, TeamMessage } from './team.js'
 import { FakeStore, type UploadResult, type Variants } from './uploader.js'
-import { ApiError, type Api, type Submission, type SubmissionDetail, type SubmissionItem, type SubmissionRef, type Comment, type IndexResult, type RemoteEntry, type Listener, type News, type User } from './api.js'
+import { ApiError, type Api, type StagedChange, type StagedItem, type Submission, type SubmissionDetail, type SubmissionItem, type SubmissionRef, type Comment, type IndexResult, type RemoteEntry, type Listener, type News, type User } from './api.js'
 
 const SEED = import.meta.glob('../../core/test/fixtures/examples/**/*.yaml', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 
@@ -25,6 +25,30 @@ interface Pull {
 export class FakeApi implements Api {
   upload(file: File, entry: FileEntry, onProgress: (fraction: number) => void, pictures?: Variants): Promise<UploadResult> {
     return new FakeStore().upload(file, entry, onProgress, pictures)
+  }
+
+  private listed: StagedItem[] = []
+
+  async staged(): Promise<StagedItem[]> {
+    return structuredClone(this.listed)
+  }
+
+  /** Like the Worker: the list of the person, changed by what is added, taken out and given to objects. */
+  async changeStaged(change: StagedChange): Promise<{ files: StagedItem[]; duplicates: Record<string, string> }> {
+    for (const { name, entry } of change.add ?? []) {
+      const at = this.listed.findIndex((i) => i.entry.sha256 === entry.sha256)
+      if (at < 0) this.listed.push({ name, added: new Date().toISOString(), entry: structuredClone(entry) })
+    }
+    const gone = new Set([...(change.remove ?? []), ...(change.release ?? [])])
+    this.listed = this.listed.filter((i) => !gone.has(i.entry.sha256 as string))
+    for (const { sha256, object } of change.assign ?? []) {
+      this.listed = this.listed.map((i) => {
+        if (i.entry.sha256 !== sha256) return i
+        const { object: _was, ...rest } = i
+        return object === null ? rest : { ...rest, object }
+      })
+    }
+    return { files: structuredClone(this.listed), duplicates: {} }
   }
 
   private main: Files

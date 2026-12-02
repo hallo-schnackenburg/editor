@@ -40,6 +40,9 @@ export interface IndexResult {
 /** A submission is a branch with a pull request: draft (being worked on), submitted (waits for somebody to accept it), merged (accepted) or closed. */
 export type SubmissionState = 'draft' | 'submitted' | 'merged' | 'closed'
 
+/** The number of a submission that is shown before the server has made it (its pull request does not exist yet). */
+export const PENDING = 0
+
 export interface Submission {
   number: number
   name: string
@@ -94,7 +97,30 @@ export interface Listener {
   say(doing: Doing): void
 }
 
+/** A file in the list of the person's staged files: put into the object store, listed on the branch `staged-objects`. */
+export interface StagedItem {
+  name: string
+  added: string
+  /** The id of the object that holds the file, once there is one. */
+  object?: string
+  entry: FileEntry
+}
+
+/** What is changed in the list: files added (by their entry), taken out, or given to an object (or freed again with `null`). */
+export interface StagedChange {
+  add?: { name: string; entry: FileEntry }[]
+  /** Off the list and out of the store (unless something still refers to the file). */
+  remove?: string[]
+  /** Off the list only: an object has the file now. */
+  release?: string[]
+  assign?: { sha256: string; object: string | null }[]
+}
+
 export interface Api {
+  /** The staged files of the signed-in person. */
+  staged(): Promise<StagedItem[]>
+  /** Changes the list; the answer is the list as it is then, and the files that an object has on main already (by their sha256, with its title) and so were not put on it. */
+  changeStaged(change: StagedChange): Promise<{ files: StagedItem[]; duplicates: Record<string, string> }>
   /** Puts a file (and its pictures) into the object store; only what is not there yet is sent. */
   upload(file: File, entry: FileEntry, onProgress: (fraction: number) => void, pictures?: Variants): Promise<UploadResult>
   /** Null if nobody is signed in. */
@@ -181,6 +207,15 @@ export class HttpApi implements Api {
 
   private send<T>(method: string, path: string, body?: unknown): Promise<T> {
     return this.call(path, { method, ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }) }).then((r) => this.json<T>(r))
+  }
+
+  async staged(): Promise<StagedItem[]> {
+    return (await this.call('/repo/staged').then((r) => this.json<{ files: StagedItem[] }>(r))).files
+  }
+
+  async changeStaged(change: StagedChange): Promise<{ files: StagedItem[]; duplicates: Record<string, string> }> {
+    const answer = await this.send<{ files: StagedItem[]; duplicates?: Record<string, string> }>('POST', '/repo/staged', change)
+    return { files: answer.files, duplicates: answer.duplicates ?? {} }
   }
 
   async me(): Promise<User | null> {

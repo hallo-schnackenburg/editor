@@ -350,7 +350,7 @@ types:
         schema: { enum: [image, document, audio, video, group] }
         options: { image: Bild, document: Dokument, audio: Audio, video: Video, group: Gruppe }
       parents:
-        label: Gehört zu
+        label: In
         description: "The groups this object is in (album, collection); several are possible. Only this side is written. A group can be in groups, but not in itself, not through others."
         ref: [object]
       date:

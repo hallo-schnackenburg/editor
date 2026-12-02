@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { noNewline } from './text.js'
   import { tick, untrack } from 'svelte'
   import PeriodInput from './PeriodInput.svelte'
 
@@ -14,7 +15,7 @@
     rows.push({ name: '' })
     await tick()
     const made = box?.querySelectorAll(':scope > .row')
-    made?.[made.length - 1]?.querySelector('input')?.focus()
+    made?.[made.length - 1]?.querySelector<HTMLElement>('textarea, input')?.focus()
   }
   const emit = () => onchange(rows.map((r) => ({ ...r })))
 
@@ -32,7 +33,7 @@
 <div class="rows" bind:this={box}>
   {#each rows as row, i}
     <div class="row">
-      <input type="text" placeholder="Name" aria-label="Name" bind:value={row.name} oninput={emit} />
+      <textarea class="wrap" rows="1" placeholder="Name" aria-label="Name" bind:value={row.name} onkeydown={noNewline} oninput={emit}></textarea>
       <PeriodInput value={row.period} onchange={(period) => { if (period) row.period = period; else delete row.period; emit() }} />
       <button type="button" title="Entfernen" onclick={() => { rows.splice(i, 1); emit() }}>×</button>
     </div>
@@ -42,6 +43,6 @@
 
 <style>
   .rows { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
-  .row { display: flex; gap: 6px; align-items: center; }
-  .row > input[type='text'] { width: 16rem; }
+  .row { display: flex; gap: 6px; align-items: flex-start; }
+  .row > textarea { width: 16rem; }
 </style>

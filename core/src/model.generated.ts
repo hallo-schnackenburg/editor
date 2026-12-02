@@ -732,7 +732,7 @@ export const MODEL = {
           }
         },
         "parents": {
-          "label": "Gehört zu",
+          "label": "In",
           "kind": "ref",
           "required": false,
           "ref": [

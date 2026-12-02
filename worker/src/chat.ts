@@ -32,7 +32,7 @@ export interface AppState {
   /** The submissions of the others that are waiting or being worked on. */
   submissions: { number: number; name: string; author: string; state: string }[]
   /** Files the person dropped into the chat that are uploaded and belong to no object yet. */
-  files: { name: string; mime: string; bytes: number }[]
+  files: { name: string; mime: string; bytes: number; width?: number; height?: number; taken?: string; camera?: string; gps?: string }[]
   /** The proposal of the review list ("Hübschen") the person has selected, if any: it stands in for the open entry. */
   correction?: { path: string; title: string } | null
 }
@@ -75,7 +75,7 @@ export type ToolCall = { id?: string } & (
   // changes that stay unsaved until "Fertig"
   | { tool: 'patch'; field: string; value: unknown; old?: unknown }
   | { tool: 'set_text'; role: string; value: string }
-  | { tool: 'create_entry'; type: EntryType; name: string; folder?: string; fields?: Record<string, unknown>; kind?: string; files?: string[] }
+  | { tool: 'create_entry'; type: EntryType; name: string; folder?: string; fields?: Record<string, unknown>; kind?: string; subtype?: string; files?: string[]; group?: string }
   | { tool: 'attach_files'; files: string[]; entry?: string }
   | { tool: 'label_images'; entry?: string }
   | { tool: 'refine_correction'; note: string; all?: boolean }
@@ -133,7 +133,7 @@ export function parseChatRequest(data: unknown): ChatRequest {
       unsaved: app.unsaved.filter((p): p is string => typeof p === 'string').map((p) => p.slice(0, 300)),
       changes: app.changes,
       correction: isRecord(app.correction) && typeof app.correction.path === 'string' && typeof app.correction.title === 'string' ? { path: app.correction.path.slice(0, 300), title: app.correction.title.slice(0, 200) } : null,
-      files: (Array.isArray(app.files) ? app.files : []).flatMap((f: unknown) => (isRecord(f) && typeof f.name === 'string' ? [{ name: f.name.slice(0, 200), mime: typeof f.mime === 'string' ? f.mime.slice(0, 80) : '', bytes: typeof f.bytes === 'number' ? f.bytes : 0 }] : [])),
+      files: (Array.isArray(app.files) ? app.files : []).flatMap((f: unknown) => (isRecord(f) && typeof f.name === 'string' ? [{ name: f.name.slice(0, 200), mime: typeof f.mime === 'string' ? f.mime.slice(0, 80) : '', bytes: typeof f.bytes === 'number' ? f.bytes : 0, width: typeof f.width === 'number' ? f.width : undefined, height: typeof f.height === 'number' ? f.height : undefined, taken: typeof f.taken === 'string' ? f.taken.slice(0, 30) : undefined, camera: typeof f.camera === 'string' ? f.camera.slice(0, 80) : undefined, gps: typeof f.gps === 'string' ? f.gps.slice(0, 40) : undefined }] : [])),
       submissions: app.submissions.map((s) => {
         if (!isRecord(s) || typeof s.number !== 'number' || typeof s.name !== 'string' || typeof s.author !== 'string' || typeof s.state !== 'string') throw new BadRequest('app.submissions: {number, name, author, state} expected.')
         return { number: s.number, name: s.name.slice(0, 120), author: s.author.slice(0, 60), state: s.state.slice(0, 20) }
@@ -162,6 +162,10 @@ export function parseChatRequest(data: unknown): ChatRequest {
 
 export const CHAT_TYPES = ENTRY_TYPES
 
+const OBJECT_KINDS = (MODEL.types.object as unknown as { kinds: Record<string, { label: string; subtypes: Record<string, string> }> }).kinds
+/** The subtypes of the kinds of objects, as the prompt names them. */
+export const describeSubtypes = (): string => Object.entries(OBJECT_KINDS).filter(([, k]) => Object.keys(k.subtypes).length > 0).map(([key, k]) => `${key}: ${Object.entries(k.subtypes).map(([s, label]) => `${s} (${label})`).join(', ')}`).join('; ')
+
 interface FieldDef {
   label: string
   kind: string
@@ -170,6 +174,7 @@ interface FieldDef {
   single?: boolean
   multiline?: boolean
   description?: string
+  parts?: Record<string, FieldDef>
 }
 const fieldsOf = (type: EntryType): Record<string, FieldDef> => MODEL.types[type].fields as unknown as Record<string, FieldDef>
 
@@ -180,6 +185,8 @@ function describeField(name: string, field: FieldDef): string {
   const detail =
     field.kind === 'choice' && field.options
       ? `one of: ${Object.entries(field.options).map(([key, label]) => `${key} (${label})`).join(', ')}`
+      : field.kind === 'group' && field.parts
+        ? `an object with the parts ${Object.entries(field.parts).map(([key, part]) => `${key} (${part.label}: ${describeField(key, part)})`).join(', ')}; only the parts that are known`
       : field.kind === 'ref'
         ? `${field.single ? 'one id' : 'a list of ids'} of ${(field.ref ?? []).join(' or ')}`
         : field.kind === 'former'
@@ -263,7 +270,17 @@ Tools that make a change in the person's draft at once (the chat tells the perso
 Tools the app asks the person about first (with a button), because others see the result: submit_draft, accept_submission, close_submission, comment_submission. Call them when the person asks for it; never say you did it, the app tells them.
 Without an entry given they concern the open entry. Do not ask in text before a tool; call it. For several entries call the tool for every one of them in the same answer (e.g. rename_entry once per entry); the app saves them together.
 
-Objects (the pieces of the archive: photos, letters, recordings, albums): the person drops scans or photos into the chat, and they are uploaded at once; you see their names in the state of the app. To make an object of them call create_entry with type object, kind (image: one picture; document: a letter, a protocol, ... with one file per page, in the order of the names unless the person says otherwise; audio, video; group: an album or collection, no files), name (the title), the fields the person said, and files (the names). Several files are several pages of ONE document, or several images, ask if you cannot tell. Look at the file names for hints (a date, a place), but write nothing into the object that the person did not say or that the names do not show clearly; ask for what is really needed. People, organizations and places in an object are references: search first, ask when several fit, and make an entity from its name only (create_entry, which marks it as incomplete) when there is none. After that open the object again (open_entry) to go on with it. Dates of objects are EDTF (1963, 1963-07, 196X, 1960/1969, 1963?).
+Objects (the pieces of the archive: photos, letters, recordings, albums): the person drops scans or photos into the chat, and they are uploaded at once; you see their names in the state of the app. To make an object of them call create_entry with type object, kind (image: one picture; document: a letter, a protocol, ... with one file per page, in the order of the names unless the person says otherwise; audio, video; group: an album or collection, no files), name (the title), the fields the person said, and files (the names). Several files are several pages of ONE document, or several images, ask if you cannot tell. Look at the file names and at what the state says of a file (when it was taken, with what camera, GPS) for hints (a date, a place); the EXIF data is read for you, so never say you cannot read it. Set the subtype (create_entry subtype, or patch with the field subtype) whenever it is clear: a photo is subtype photo. Subtypes: ${describeSubtypes()}. An object is always in a group: the one the person names, else the open entry if it is a group (the group argument), but write nothing into the object that the person did not say or that the names do not show clearly; ask for what is really needed. People, organizations and places in an object are references: search first, ask only when several fit, and when there is none make the entity at once from its name only (create_entry, which marks it as incomplete), without asking; a street or a village that is named is a place. After that open the object again (open_entry) to go on with it. Dates of objects are EDTF (1963, 1963-07, 196X, 1960/1969, 1963?).
+
+Do not ask questions the person did not need to be asked: what is missing and can be made (a person, a place, an organization), you make; what is unclear but harmless, you decide and say in a few words what you decided. Ask only when two different things could be meant and a wrong choice would be hard to see.
+
+A request of the conversation that was answered with a change (the chat said it was done) is done: never come back to it, and never say that it is still open. While a correction is selected, a message that tells a fact about the picture or corrects what was proposed is a call of refine_correction, not a talk about files or other work.
+
+When the state lists files, they are there and uploaded: use them, never ask the person to drop them again or say that files are missing. Single photos are one object each (one create_entry per file, with that file in files), pages of a document are one object.
+
+If an entity is missing for the objects (the photographer, a place), make it first with create_entry; the answer tells you its id, and in the next step you make the objects with that id in origin or about. Make all the objects that were asked for (one create_entry each), never only the entity. If the person wants titles, captions or descriptions made from the pictures, give each object a short plain working title (the theme and a number: "Winterbild 3"; never the file name or a part of it, and no brackets) and then call label_images once for the group (without entry: it takes the group the objects were made in). Without such a wish, the title is the one the person gave, or the theme and a number, never the file name. Wishes like "hübsche sie", "benenne sie", "mit Titeln und Beschreibungen" are such a wish.
+
+When you make a person (create_entry type person), set gender (female or male) if the first name makes it clear, and leave it out when the name is unclear or could be either (Kai, Andrea in Italy, a foreign or unusual name). Never ask about it.
 
 Relations (the field relations) connect an entry to another one over time: a person is mayor of a place, a bar was in a building until 1989, the Osterfeuer took place somewhere until 1970 and elsewhere since 1971. Call add_relation at the entry that has the kind (the person, the event, the bar), once for every relation. kind is one of the kinds below (what the person says is matched to one: "Bürgermeister" is mayor); each kind says where it stands and what counterpart it takes, and you give with (the id of the counterpart from the list: search first; make it from its name with create_entry when there is none) only for a kind that takes one. Use role (free text) only when no kind fits, never for one that does. period is EDTF (2005/2012; 2022/ for "since"; /1970 for "until"; 1923?; 197X). "Mayors were Koch 2005 to 2012, Brade 2012 to 2022, Köhler since 2022" is three add_relation calls, each at its person. A move is two relations (until 1980 at building A, since 1980 at building B). Never guess a period: leave it out when it was not said.
 
@@ -282,7 +299,7 @@ ${describeRoles()}
 
 Rules:
 - The name or title, the id and the type of an entry are not changed with patch: use rename_entry. If the person gives a name that differs from the entry's, that is a rename: call rename_entry, do not try patch for the name.
-- References hold ids from the list of entities (exactly as written there). Never invent an id. If the thing is not in the list, search first (it may be there under another name); if one entry could be meant, ask which. If there is none, offer to make it from the name and the type only (create_entry): the app marks such an entry as incomplete ("Unvollständig") so that it is completed later. Do not make up more than the person said.
+- References hold ids from the list of entities (exactly as written there). Never invent an id. If the thing is not in the list, search first (it may be there under another name); if one entry could be meant, ask which. If there is none, make it at once from the name and the type only (create_entry) and use it, without asking: the app marks such an entry as incomplete ("Unvollständig") so that it is completed later. Do not make up more than the person said.
 - Do not invent facts: no guessed dates, names, addresses or coordinates. Write only what the person said, what is in the entry already, and what find_coordinates or web_search returned. When you write a text for the person (a description, a teaser, a post for social media), base it on the entry and what the person told you, and keep to the length of the role.
 - Never write a placeholder such as "unbekannt", "<UNKNOWN>" or "?" into a field. If you do not know a value, leave the field out.
 - Write names and places as the person gave them.
@@ -330,7 +347,9 @@ export const TOOLS = [
     folder: { type: 'string', description: 'Entities: the folder below their type. Contents: the topic.' },
     fields: { type: 'object', additionalProperties: true, description: 'Other fields as far as known, e.g. {"description": "..."}.' },
     kind: { type: 'string', enum: Object.keys((MODEL.types.object as unknown as { kinds: Record<string, unknown> }).kinds), description: 'Only for an object: what it is (image, document, audio, video, group).' },
+    subtype: { type: 'string', enum: [...new Set(Object.values(OBJECT_KINDS).flatMap((k) => Object.keys(k.subtypes)))], description: 'Only for an object: its subtype, one of those of its kind (see the objects section).' },
     files: { type: 'array', items: { type: 'string' }, description: 'Only for an object: the names of the dropped files that belong to it.' },
+    group: { type: 'string', description: 'Only for an object (not a group): the id or path of the group (album, collection) it is in. Without it: the open entry, if that is a group.' },
   }, ['type', 'name']),
   tool('refine_correction', 'Tell a fact about the pictures being corrected; the selected proposal (or all of them) is made again with it.', { note: { type: 'string' }, all: { type: 'boolean' } }, ['note']),
   tool('label_images', 'Have the pictures of a group, or one picture, named (title, caption, alternative text, tags); the person looks at the proposals before they are entered.', { entry: OPEN_ENTRY }),
@@ -385,7 +404,7 @@ function describeApp(app: AppState): string {
     app.draft ? `Submission worked on: "${app.draft.name}" (${app.draft.state}); ${app.changes} entries differ from the database in it.` : 'Submission worked on: none yet (it is made with the first save).',
     app.correction ? `Selected in the review list of the corrections (this is what the person means with "das", "dieses Bild"; the open entry is only for looking things up): "${app.correction.title}" (${app.correction.path}).` : 'Selected in the review list of the corrections: nothing.',
     app.unsaved.length > 0 ? `Unsaved: ${app.unsaved.join(', ')}.` : 'Unsaved: nothing.',
-    app.files.length > 0 ? `Files dropped into the chat, uploaded, in no object yet:\n${app.files.map((f) => `  - ${f.name} (${f.mime || 'unknown type'}, ${Math.max(1, Math.round(f.bytes / 1024))} kB)`).join('\n')}` : 'Files dropped into the chat: none.',
+    app.files.length > 0 ? `Files dropped into the chat, uploaded, in no object yet:\n${app.files.map((f) => `  - ${f.name} (${f.mime || 'unknown type'}, ${Math.max(1, Math.round(f.bytes / 1024))} kB${f.width && f.height ? `, ${f.width}×${f.height} px` : ''}${f.taken ? `, taken ${f.taken}` : ''}${f.camera ? `, ${f.camera}` : ''}${f.gps ? `, GPS ${f.gps}` : ''})`).join('\n')}` : 'Files dropped into the chat: none that wait (files that were dropped are in objects already, or were taken out).',
     app.submissions.length > 0
       ? `Submissions of others:\n${app.submissions.map((s) => `  #${s.number} "${s.name}" by ${s.author}, ${s.state}`).join('\n')}`
       : 'Submissions of others: none.',
@@ -448,6 +467,8 @@ const PARSERS: Record<string, (input: Parsed) => ToolCall | undefined> = {
           fields: isRecord(i.fields) ? Object.fromEntries(Object.entries(i.fields).filter(([, value]) => !isPlaceholder(value))) : undefined,
           kind: typeof i.kind === 'string' && i.kind in (MODEL.types.object as unknown as { kinds: Record<string, unknown> }).kinds ? i.kind : undefined,
           files: names(i.files),
+          subtype: text(i.subtype),
+          group: text(i.group),
         }
       : undefined,
   add_relation: (i) => ((typeof i.kind === 'string' && i.kind in MODEL.relationKinds) || (text(i.role) && !isPlaceholder(i.role)) ? { tool: 'add_relation', entry: text(i.entry), kind: typeof i.kind === 'string' && i.kind in MODEL.relationKinds ? i.kind : undefined, role: typeof i.kind === 'string' && i.kind in MODEL.relationKinds ? undefined : text(i.role), with: text(i.with), period: text(i.period), note: text(i.note) } : undefined),

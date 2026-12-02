@@ -116,7 +116,7 @@ export async function shrink(url: string, max = 1024, load?: (url: string) => Pr
 }
 
 /** The fields a proposal may change, with their labels in the form. */
-export const LABEL_FIELDS = ['subtype', 'title', 'caption', 'description', 'alt', 'date', 'teaser', 'summary', 'tags'] as const
+export const LABEL_FIELDS = ['subtype', 'title', 'date', 'caption', 'description', 'alt', 'teaser', 'summary', 'tags'] as const
 export type LabelField = (typeof LABEL_FIELDS)[number]
 export const labelOfField = (field: LabelField): string => {
   if (field === 'title') return 'Titel'

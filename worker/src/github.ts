@@ -97,7 +97,8 @@ export async function call<T>(fetchFn: typeof fetch, token: string, method: stri
   })
   if (!response.ok) {
     const detail = (await response.json().catch(() => ({}))) as { message?: string }
-    throw new GitHubError(detail.message ?? `GitHub answered ${response.status}`, response.status)
+    // Without a message of its own, the answer says which request it was (a 500 of GitHub is otherwise not to be traced).
+    throw new GitHubError(detail.message ?? `GitHub answered ${response.status} (${method} ${path.split('?')[0]})`, response.status)
   }
   return (response.status === 204 ? undefined : await response.json()) as T
 }

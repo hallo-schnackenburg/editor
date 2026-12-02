@@ -38,7 +38,7 @@ describe('the address of a topic', () => {
   it('round-trips', () => {
     expect(formatRoute({ view: 'topic', path: 'contents/natur/radfahren' })).toBe('#/t/contents/natur/radfahren')
     expect(parseRoute('#/t/contents/natur/radfahren')).toEqual({ view: 'topic', path: 'contents/natur/radfahren' })
-    expect(parseRoute('#/einreichung/3/t/contents/natur')).toEqual({ view: 'topic', path: 'contents/natur', submission: 3 })
+    expect(parseRoute('#/fassung/3/t/contents/natur')).toEqual({ view: 'topic', path: 'contents/natur', submission: 3 })
   })
   it('knows no other folder', () => {
     expect(parseRoute('#/t/entities/places')?.view).toBe('none')

@@ -220,8 +220,26 @@ describe('committing several entries at once', () => {
     expect(branch.get('entities/places/feuerwehrhaus.yaml')).toBe(NEW)
     expect(branch.has('entities/people/erika-mustermann.yaml')).toBe(false)
     expect(gh.branches.get('main')!.has('entities/people/erika-mustermann.yaml')).toBe(true)
-    expect(gh.calls.filter((c) => c.method === 'PATCH' && c.url.includes('/git/refs/heads/'))).toHaveLength(1)
+    // A new branch is made at the commit: no ref at the base that is moved afterwards.
+    expect(gh.calls.filter((c) => c.method === 'PATCH' && c.url.includes('/git/refs/heads/'))).toHaveLength(0)
+    expect(gh.calls.filter((c) => c.method === 'POST' && c.url.endsWith('/git/refs'))).toHaveLength(1)
     expect(gh.pulls[0]).toMatchObject({ title: 'Umbenennung', draft: true })
+  })
+
+  it('asks for the branch once, and for pull requests not at all when the branch is new', async () => {
+    const { gh, cookie } = await setup()
+    await handle(commit(cookie, { writes: [{ path: 'entities/places/feuerwehrhaus.yaml', text: NEW }] }), env, gh.fn)
+    expect(gh.calls.filter((c) => c.method === 'GET' && c.url.includes(`/git/ref/heads/${BRANCH}`))).toHaveLength(1)
+    expect(gh.calls.filter((c) => c.method === 'GET' && c.url.includes('/pulls'))).toHaveLength(0)
+  })
+
+  it('moves a branch that is there with a second commit (the ref is moved, the pull request is the one that is there)', async () => {
+    const { gh, cookie } = await setup()
+    await handle(commit(cookie, { writes: [{ path: 'entities/places/feuerwehrhaus.yaml', text: NEW }] }), env, gh.fn)
+    const response = await handle(commit(cookie, { writes: [{ path: 'entities/places/feuerwehrhaus.yaml', text: `${NEW}note: x\n` }] }), env, gh.fn)
+    expect(await response.json()).toMatchObject({ pull: 1 })
+    expect(gh.calls.filter((c) => c.method === 'PATCH' && c.url.includes('/git/refs/heads/'))).toHaveLength(1)
+    expect(gh.pulls).toHaveLength(1)
   })
 
   it('writes nothing if one of the entries is not valid', async () => {

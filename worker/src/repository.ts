@@ -131,34 +131,38 @@ export class Repo {
    * it saw (`expected`): then a moved branch is a 409.
    */
   /** `message` may be made from the paths that were really removed (those that were not there are left out). */
-  async save(branch: string, files: RepoFile[], removals: string[], message: string | ((removed: string[]) => string), expected?: string): Promise<string | null> {
+  async save(branch: string, files: RepoFile[], removals: string[], message: string | ((removed: string[]) => string), expected?: string, known?: { head: string | undefined }, options: { orphan?: boolean } = {}): Promise<string | null> {
     for (let attempt = 0; ; attempt++) {
-      const head = await this.head(branch)
+      // What the caller read of the branch a moment ago is not asked for again (only on a second try, after somebody else was faster).
+      const head = known && attempt === 0 ? known.head ?? null : await this.head(branch)
       // The caller saw the branch at `expected`: if it moved since, somebody else's work is not seen yet, and nothing is written over it.
       if (expected && head && head !== expected) throw new GitHubError('Der Branch hat sich geändert.', 409)
+      // An orphan branch starts with a commit of its own, without the history of the base branch.
+      const root = options.orphan === true && !head
       let from = head
-      if (!from) {
+      if (!from && !root) {
         from = await this.head(this.base)
         if (!from) throw new GitHubError(`The branch ${this.base} does not exist.`, 404)
       }
       const gone: string[] = []
-      for (const path of removals) if (await this.exists(path, from)) gone.push(path)
+      if (from) for (const path of removals) if (await this.exists(path, from)) gone.push(path)
       if (files.length === 0 && gone.length === 0) return null
 
-      const parent = await this.call<{ tree: { sha: string } }>('GET', `/git/commits/${from}`)
+      const parent = from ? await this.call<{ tree: { sha: string } }>('GET', `/git/commits/${from}`) : undefined
       const tree = await this.call<{ sha: string }>('POST', '/git/trees', {
-        base_tree: parent.tree.sha,
+        ...(parent ? { base_tree: parent.tree.sha } : {}),
         tree: [
           ...files.map((file) => ({ path: file.path, mode: '100644', type: 'blob', content: file.content })),
           ...gone.map((path) => ({ path, mode: '100644', type: 'blob', sha: null })),
         ],
       })
       // Nothing differs from what is there: no commit (and no branch that would only point at the base).
-      if (tree.sha === parent.tree.sha) return null
-      if (!head) await this.call('POST', '/git/refs', { ref: `refs/heads/${branch}`, sha: from })
-      const commit = await this.call<{ sha: string }>('POST', '/git/commits', { message: typeof message === 'function' ? message(gone) : message, tree: tree.sha, parents: [from] })
+      if (parent && tree.sha === parent.tree.sha) return null
+      const commit = await this.call<{ sha: string }>('POST', '/git/commits', { message: typeof message === 'function' ? message(gone) : message, tree: tree.sha, parents: from ? [from] : [] })
       try {
-        await this.call('PATCH', `/git/refs/heads/${branch}`, { sha: commit.sha })
+        // A new branch is made at the new commit right away (no ref at the base first, which is moved afterwards).
+        if (!head) await this.call('POST', '/git/refs', { ref: `refs/heads/${branch}`, sha: commit.sha })
+        else await this.call('PATCH', `/git/refs/heads/${branch}`, { sha: commit.sha })
         return commit.sha
       } catch (error) {
         const raced = error instanceof GitHubError && (error.status === 422 || error.status === 409)
@@ -196,8 +200,9 @@ export class Repo {
    * The open pull request of the branch; if there is none, a new one as a draft. Returns nothing if
    * GitHub does not want one (e.g. the branch has no commit that is not in the base branch yet).
    */
-  async draft(branch: string, title: string, body: string): Promise<Pull | undefined> {
-    const existing = await this.openPull(branch)
+  async draft(branch: string, title: string, body: string, fresh = false): Promise<Pull | undefined> {
+    // A branch that was made a moment ago has no pull request.
+    const existing = fresh ? undefined : await this.openPull(branch)
     if (existing) return Repo.view(existing)
     try {
       const created = await this.call<OpenPull>('POST', '/pulls', { title, head: branch, base: this.base, body, draft: true })

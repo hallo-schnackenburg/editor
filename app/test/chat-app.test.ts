@@ -338,7 +338,7 @@ describe('relations', () => {
     expect(ws.selected!.data?.relations).toEqual([{ kind: 'member', with: 'feuerwehr-schnackenburg', period: '2005/2012' }])
     expect(notes(ws).at(-1)).toBe('Erledigt.')
     expect(ws.log.at(-1)!.text).toBe('Relation „Mitglied“ (Freiwillige Feuerwehr Schnackenburg, 2005–2012) bei „Erika Mustermann“ hinzugefügt.')
-    expect(ws.dirty.map((e) => e.path)).toEqual([ERIKA])
+    await vi.waitFor(() => expect(ws.dirty).toEqual([]))
   })
 
   it('adds one with a free role, and a second one beside the first', async () => {
