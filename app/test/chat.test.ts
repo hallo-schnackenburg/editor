@@ -4,10 +4,12 @@ import { SignedOut } from '../src/api.js'
 import { FakeApi } from '../src/fake.js'
 import { idOf } from '../src/logic.js'
 import { Workspace } from '../src/workspace.svelte.js'
+import { entryPath } from '@editor/core'
+import { ID, PATH } from './ids.js'
 
-const ERIKA = 'entities/people/erika-mustermann.yaml'
-const FESTPLATZ = 'entities/places/elbdeich-festplatz.yaml'
-const TRADITION = 'contents/traditionen/osterfeuer-tradition.yaml'
+const ERIKA = PATH.erika
+const FESTPLATZ = PATH.festplatz
+const TRADITION = PATH.tradition
 
 /** An assistant that answers with the calls it is given, and writes down what it was asked. */
 class Scripted implements Agent {
@@ -85,10 +87,10 @@ describe('what the assistant is told', () => {
     await ws.send('Hi')
     await ws.send('Und weiter?')
     const [first, second] = agent.asked
-    expect(first.entry).toMatchObject({ path: ERIKA, id: 'erika-mustermann' })
+    expect(first.entry).toMatchObject({ path: ERIKA, id: ID.erika })
     expect(first.entry!.text).toContain('Erika M.')
     expect(first.history).toEqual([])
-    expect(first.index).toContainEqual({ id: 'feuerwehrhaus', type: 'place', name: 'Feuerwehrhaus Schnackenburg' })
+    expect(first.index).toContainEqual({ id: ID.feuerwehrhaus, type: 'place', name: 'Feuerwehrhaus Schnackenburg' })
     // only entities: no contents, no objects
     expect(first.index.every((e) => ['person', 'organization', 'place', 'event', 'thing'].includes(e.type))).toBe(true)
     expect(first.index.some((e) => e.id === 'osterfeuer-tradition')).toBe(false)
@@ -139,7 +141,7 @@ describe('changing a field', () => {
         { tool: 'patch', field: 'dates', value: [{ start: 'bald' }] },
       ]),
     )
-    await ws.select('entities/events/osterfeuer.yaml')
+    await ws.select(PATH.osterfeuer)
     await ws.send('Trag die Termine ein')
     const text = ws.selected!.text
     expect(text).toContain('2026-11-28T17:00')
@@ -163,7 +165,7 @@ describe('changing a field', () => {
 
   it('leaves a field alone that the person changed since the assistant saw it', async () => {
     const ws = await started(new Scripted([{ tool: 'patch', field: 'address', value: 'Neu 1', old: 'Alt 2' }]))
-    await ws.select('entities/places/feuerwehrhaus.yaml')
+    await ws.select(PATH.feuerwehrhaus)
     await ws.send('Adresse')
     expect(ws.selected!.text).toContain('Am Markt 3')
     expect(ws.dirty).toEqual([])
@@ -173,7 +175,7 @@ describe('changing a field', () => {
 
   it('removes a field when the value is empty', async () => {
     const ws = await started(new Scripted([{ tool: 'patch', field: 'address', value: '', old: 'Am Markt 3, 29493 Schnackenburg' }]))
-    await ws.select('entities/places/feuerwehrhaus.yaml')
+    await ws.select(PATH.feuerwehrhaus)
     await ws.send('Adresse weg')
     expect(ws.selected!.text).not.toContain('address')
     expect(texts(ws)[1]).toBe('status: Erledigt.')
@@ -203,7 +205,7 @@ describe('changing a field', () => {
       new Scripted([
         { tool: 'patch', field: 'published', value: '2026-01-01' }, // a person has no such field
         { tool: 'patch', field: 'kind', value: 'galaxy' },
-        { tool: 'patch', field: 'parent', value: 'nirgendwo' },
+        { tool: 'patch', field: 'parents', value: ['nirgendwo'] },
         { tool: 'patch', field: 'address', value: ['a', 'b'] },
         { tool: 'patch', field: 'links', value: [{ label: 'Ohne Adresse' }] },
       ]),
@@ -220,10 +222,10 @@ describe('changing a field', () => {
   })
 
   it('sets references to ids that exist, a single one also given as a list', async () => {
-    const ws = await started(new Scripted([{ tool: 'patch', field: 'parent', value: ['feuerwehrhaus'] }, { tool: 'patch', field: 'kind', value: 'building' }]))
+    const ws = await started(new Scripted([{ tool: 'patch', field: 'parents', value: [ID.feuerwehrhaus] }, { tool: 'patch', field: 'kind', value: 'building' }]))
     await ws.select(FESTPLATZ)
     await ws.send('Gehört zum Feuerwehrhaus')
-    expect(ws.selected!.data).toMatchObject({ parent: 'feuerwehrhaus', kind: 'building' })
+    expect(ws.selected!.data).toMatchObject({ parents: [ID.feuerwehrhaus], kind: 'building' })
   })
 
   it('needs an open entry', async () => {
@@ -252,11 +254,11 @@ describe('setting a text', () => {
 
 describe('making an entry', () => {
   it('makes it with its fields, shows it and saves it', async () => {
-    const ws = await started(new Scripted([{ tool: 'create_entry', type: 'place', name: 'Alte Fähre', folder: 'gummern', fields: { description: 'Hier fuhr die Fähre.', kind: 'other', name: 'Ignoriert' } }]))
+    const ws = await started(new Scripted([{ tool: 'create_entry', type: 'place', name: 'Alte Fähre', fields: { description: 'Hier fuhr die Fähre.', kind: 'other', name: 'Ignoriert' } }]))
     await ws.select(ERIKA)
     await ws.send('Lege die Alte Fähre an')
     const entry = ws.selected!
-    expect(entry.path).toBe('entities/places/alte-faehre.yaml')
+    expect(entry.path).toBe(entryPath('place', idOf(entry)))
     expect(entry.data).toMatchObject({ id: expect.stringMatching(/^[0-7][0-9a-hjkmnp-tv-z]{25}$/), name: 'Alte Fähre', description: 'Hier fuhr die Fähre.', kind: 'other' })
     expect(ws.openForm).toBeUndefined()
     await vi.waitFor(() => expect(ws.dirty).toEqual([]))
@@ -272,16 +274,18 @@ describe('making an entry', () => {
     expect(agent.asked[1].trail[0].results[0].text).toMatch(/^Angelegt: person „Max Neu“, id /)
   })
 
-  it('numbers a file name that is in use, and says when it cannot (a content without a topic)', async () => {
+  it('makes an entry of its own, with its own id and file, when the name is in use; a content needs no topic', async () => {
     const ws = await started(
       new Scripted([
-        { tool: 'create_entry', type: 'place', name: 'Feuerwehrhaus' },
+        { tool: 'create_entry', type: 'place', name: 'Feuerwehrhaus Schnackenburg' },
         { tool: 'create_entry', type: 'content', name: 'Ohne Thema' },
       ]),
     )
     await ws.send('Mach zwei')
-    expect(ws.entries.some((e) => e.path === 'entities/places/feuerwehrhaus-2.yaml')).toBe(true)
-    expect(texts(ws).some((t) => t.includes('Ein Inhalt gehört in ein Thema'))).toBe(true)
+    const same = ws.entries.filter((e) => e.data?.name === 'Feuerwehrhaus Schnackenburg')
+    expect(same).toHaveLength(2)
+    expect(new Set(same.map(idOf)).size).toBe(2)
+    expect(ws.entries.some((e) => e.data?.title === 'Ohne Thema')).toBe(true)
   })
 })
 

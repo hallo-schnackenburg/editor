@@ -3,10 +3,10 @@ import { handle } from '../src/index.js'
 import { BadRequest, SYSTEM_PROMPT, TOOLS, buildModelRequest, parseChatRequest, toToolCalls, type ChatRequest } from '../src/chat.js'
 import { env, fakeGitHub, request, signIn } from './support.js'
 
-const TEXT = 'id: gummern/sportplatz\ntype: place\nname: Sportplatz\n'
+const TEXT = 'id: 01m8yr78b83bqy7jxhfs8fgfaa\ntype: place\nname: Sportplatz\n'
 const base = (): ChatRequest => ({
   message: 'Beschreibe den Sportplatz',
-  entry: { path: 'entities/places/gummern/sportplatz.yaml', id: 'gummern/sportplatz', text: TEXT },
+  entry: { path: 'entities/a/a/01m8yr78b83bqy7jxhfs8fgfaa.yaml', id: '01m8yr78b83bqy7jxhfs8fgfaa', text: TEXT },
   index: [{ id: 'gummern', type: 'place', name: 'Gummern' }],
   app: { viewing: null, draft: null, unsaved: [], changes: 0, submissions: [], files: [] },
   history: [],
@@ -44,7 +44,7 @@ describe('what the model is asked', () => {
     const app = {
       viewing: 'Feuerwehr Texte',
       draft: { name: 'Einreichung vom 22.11.2026', state: 'draft' },
-      unsaved: ['entities/people/erika.yaml'],
+      unsaved: ['entities/a/b/01m8yr78b83bqy7jxhfs8fgfab.yaml'],
       changes: 3,
       submissions: [{ number: 4, name: 'Fest', author: 'bernd', state: 'submitted' }],
       files: [{ name: 'Brief 1.tif', mime: 'image/tiff', bytes: 20480 }],
@@ -52,7 +52,7 @@ describe('what the model is asked', () => {
     const last = buildModelRequest({ ...base(), app }, 'm').messages.at(-1)!.content as string
     expect(last).toContain('Working in: the submission "Feuerwehr Texte", which somebody else started.')
     expect(last).toContain('Submission worked on: "Einreichung vom 22.11.2026" (draft); 3 entries differ from the database in it.')
-    expect(last).toContain('Unsaved: entities/people/erika.yaml.')
+    expect(last).toContain('Unsaved: entities/a/b/01m8yr78b83bqy7jxhfs8fgfab.yaml.')
     expect(last).toContain('Brief 1.tif (image/tiff, 20 kB)')
     expect(last).toContain('#4 "Fest" by bernd, submitted')
     expect(buildModelRequest(base(), 'm').messages.at(-1)!.content).toContain('Submission worked on: none yet')
@@ -106,7 +106,7 @@ describe('what the model is asked', () => {
     expect(model.messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user'])
     const last = model.messages[2].content as string
     expect(last).toContain('Today is 2026-11-22.')
-    expect(last).toContain('Open entry (entities/places/gummern/sportplatz.yaml)')
+    expect(last).toContain('Open entry (entities/a/a/01m8yr78b83bqy7jxhfs8fgfaa.yaml)')
     expect(last).toContain('name: Sportplatz')
     expect(last).toContain('- place: gummern — Gummern')
     expect(last).toContain('Beschreibe den Sportplatz')
@@ -148,7 +148,7 @@ describe('the answer of the model', () => {
       content: [
         use('patch', { field: 'description', value: 'Der Sportplatz.', old: undefined }),
         use('set_text', { role: 'teaser', value: 'Heute!' }),
-        use('create_entry', { type: 'place', name: ' Alte Fähre ', folder: 'gummern', fields: { description: 'Fähre' } }),
+        use('create_entry', { type: 'place', name: ' Alte Fähre ', parents: ['gummern'], fields: { description: 'Fähre' } }),
         use('say', { text: 'Fertig.' }),
         { type: 'text', text: 'Und noch etwas.' },
       ],
@@ -156,7 +156,7 @@ describe('the answer of the model', () => {
     expect(calls).toEqual([
       { tool: 'patch', field: 'description', value: 'Der Sportplatz.', old: undefined },
       { tool: 'set_text', role: 'teaser', value: 'Heute!' },
-      { tool: 'create_entry', type: 'place', name: 'Alte Fähre', folder: 'gummern', fields: { description: 'Fähre' }, kind: undefined, files: undefined },
+      { tool: 'create_entry', type: 'place', name: 'Alte Fähre', parents: ['gummern'], fields: { description: 'Fähre' }, kind: undefined, files: undefined },
       { tool: 'say', text: 'Fertig.' },
       { tool: 'say', text: 'Und noch etwas.' },
     ])
@@ -174,7 +174,7 @@ describe('the answer of the model', () => {
         use('unknown_tool', {}),
       ],
     })
-    expect(calls).toEqual([{ tool: 'create_entry', type: 'place', name: 'Fähre', folder: undefined, fields: { kind: 'street' }, kind: undefined, files: undefined }])
+    expect(calls).toEqual([{ tool: 'create_entry', type: 'place', name: 'Fähre', fields: { kind: 'street' }, kind: undefined, files: undefined }])
   })
 
   it('makes an object from dropped files, and attaches files to one', () => {
@@ -187,8 +187,8 @@ describe('the answer of the model', () => {
       ],
     })
     expect(calls).toEqual([
-      { tool: 'create_entry', type: 'object', name: 'Brief an Anna', folder: undefined, fields: { date: '1963-07' }, kind: 'document', files: ['Brief 1.tif', 'Brief 2.tif'] },
-      { tool: 'create_entry', type: 'object', name: 'Foto', folder: undefined, fields: undefined, kind: undefined, files: undefined },
+      { tool: 'create_entry', type: 'object', name: 'Brief an Anna', fields: { date: '1963-07' }, kind: 'document', files: ['Brief 1.tif', 'Brief 2.tif'] },
+      { tool: 'create_entry', type: 'object', name: 'Foto', fields: undefined, kind: undefined, files: undefined },
       { tool: 'attach_files', files: ['a.jpg'], entry: 'abc' },
     ])
   })

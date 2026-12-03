@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { validateEntry } from '../src/schema.js'
-import { example } from './fixtures.js'
+import { example, uid } from './fixtures.js'
 
 const person = () => example('erika-mustermann')
 const content = () => example('osterfeuer-tradition')
@@ -24,14 +24,14 @@ describe('an entry', () => {
   })
 
   it('needs the fields its type requires', () => {
-    expect(messages({ id: 'a', type: 'person' })).toEqual(['/: missing field "name"'])
+    expect(messages({ id: uid('a'), type: 'person' })).toEqual(['/: missing field "name"'])
     expect(messages({ ...content(), title: undefined })[0]).toMatch(/missing field "title"/)
   })
 
-  it('has an id as a slug, and for an object a ULID', () => {
+  it('has an id that is a ULID', () => {
     expect(messages({ ...person(), id: 'Erika Mustermann' })[0]).toMatch(/^\/id: not a valid id/)
+    expect(messages({ ...person(), id: 'erika-2' })[0]).toMatch(/^\/id: not a valid id/)
     expect(messages({ ...object(), id: 'ohne-ulid' })[0]).toMatch(/^\/id:/)
-    expect(messages({ ...person(), id: 'erika-2' })).toEqual([])
   })
 })
 
@@ -39,7 +39,7 @@ describe('references', () => {
   it('are lists of ids, not empty and without repeats', () => {
     expect(messages({ ...content(), authors: 'erika-mustermann' })[0]).toMatch(/^\/authors: must be array/)
     expect(messages({ ...content(), authors: [] })[0]).toMatch(/^\/authors:/)
-    expect(messages({ ...content(), authors: ['a', 'a'] })[0]).toMatch(/^\/authors:/)
+    expect(messages({ ...content(), authors: [uid('a'), uid('a')] })[0]).toMatch(/^\/authors:/)
     expect(messages({ ...content(), authors: ['Nicht Gültig'] })[0]).toMatch(/^\/authors\/0: not a valid id/)
   })
 })
@@ -76,7 +76,7 @@ describe('objects', () => {
 
 describe('follow-up messages', () => {
   it('reports a broken link once, not also the fields around it as unknown', () => {
-    const issues = validateEntry({ id: 'x', type: 'person', name: 'X', links: [{ label: 'a', url: '' }] })
+    const issues = validateEntry({ id: uid('x'), type: 'person', name: 'X', links: [{ label: 'a', url: '' }] })
     expect(issues.map((i) => i.path)).toEqual(['/links/0/url'])
   })
 })

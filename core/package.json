@@ -12,7 +12,7 @@
   },
   "scripts": {
     "generate": "node scripts/generate.mjs",
-    "generate-demo": "node scripts/generate-demo.mjs ../demo",
+    "generate-demo": "node scripts/generate-demo.mjs ../demo && tsx scripts/migrate-layout.ts ../demo --write",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
@@ -20,7 +20,8 @@
     "build-index": "tsx scripts/build-index.ts",
     "import-wordpress": "node scripts/import-wordpress.mjs",
     "extract-entities": "tsx scripts/extract-entities.ts",
-    "import-images": "tsx scripts/import-images.ts"
+    "import-images": "tsx scripts/import-images.ts",
+    "migrate-layout": "tsx scripts/migrate-layout.ts"
   },
   "dependencies": {
     "@noble/hashes": "^2.4.0",

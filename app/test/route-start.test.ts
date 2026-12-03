@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { FakeApi } from '../src/fake.js'
 import type { Route } from '../src/route.js'
 import { Workspace } from '../src/workspace.svelte.js'
+import { PATH } from './ids.js'
 
 const BERND = 'submission/bernd/feuerwehr-texte'
-const FEUERWEHR = 'entities/organizations/feuerwehr-schnackenburg.yaml'
+const FEUERWEHR = PATH.feuerwehr
 
 async function startedAt(route: Route | undefined) {
   const ws = new Workspace(new FakeApi())

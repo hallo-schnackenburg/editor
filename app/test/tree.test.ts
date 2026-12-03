@@ -3,7 +3,7 @@ import { render } from 'svelte/server'
 import Tree from '../src/Tree.svelte'
 import { makeEntry } from '../src/logic.js'
 
-const place = (id: string, name: string, kind: string, parent?: string) => makeEntry(`entities/places/${id}.yaml`, `id: ${id}\ntype: place\nname: ${name}\nkind: ${kind}\n${parent ? `parent: ${parent}\n` : ''}`)
+const place = (id: string, name: string, kind: string, parent?: string) => makeEntry(`entities/places/${id}.yaml`, `id: ${id}\ntype: place\nname: ${name}\nkind: ${kind}\n${parent ? `parents: [${parent}]\n` : ''}`)
 const places = [
   place('schnackenburg', 'Schnackenburg', 'locality'),
   place('schnackenburg/am-markt', 'Am Markt', 'street', 'schnackenburg'),

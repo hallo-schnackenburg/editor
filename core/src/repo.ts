@@ -2,11 +2,10 @@
 // files, texts), and the entries among each other (every reference leads to an entry of an allowed type, no id twice).
 
 import { adviseObject, checkRefs, type Lookup } from './consistency.js'
-import { validateFolderYaml } from './folder.js'
-import { checkGroups } from './groups.js'
+import { checkParents } from './groups.js'
 import { advisePlace, checkParent } from './places.js'
 import { checkEvent } from './recurrence.js'
-import { ENTRY_PATH, FOLDER_PATH, checkPath } from './paths.js'
+import { ENTRY_PATH, checkPath } from './paths.js'
 import type { Issue } from './types.js'
 import { readObject } from './yaml/read.js'
 import { validateEntryYaml } from './yaml/validate.js'
@@ -34,12 +33,8 @@ export function validateRepo(files: RepoFile[]): RepoProblem[] {
   const broken: { path: string; data: Record<string, unknown> }[] = []
   for (const file of files) {
     if (!OURS.test(file.path)) continue
-    if (FOLDER_PATH.test(file.path)) {
-      for (const issue of validateFolderYaml(file.text)) add(file.path, issue)
-      continue
-    }
     if (!ENTRY_PATH.test(file.path)) {
-      add(file.path, { path: '/', message: 'not the path of an entry: lower-case segments, ending in .yaml; a content lies in a topic folder (contents/<topic>/…/<id>.yaml)' })
+      add(file.path, { path: '/', message: 'not the path of an entry: <class>/<second last character of the id>/<last character>/<id>.yaml' })
       continue
     }
     const issues = validateEntryYaml(file.text)
@@ -62,7 +57,7 @@ export function validateRepo(files: RepoFile[]): RepoProblem[] {
     else index.set(id, { type: String(data.type), path, data })
   }
   const lookup: Lookup = (id) => index.get(id)
-  for (const { path, data } of entries) for (const issue of [...checkRefs(data, lookup), ...checkParent(data, lookup), ...checkGroups(data, lookup), ...checkEvent(data), ...adviseObject(data), ...advisePlace(data, lookup)]) add(path, issue)
+  for (const { path, data } of entries) for (const issue of [...checkRefs(data, lookup), ...checkParent(data, lookup), ...checkParents(data, lookup), ...checkEvent(data), ...adviseObject(data), ...advisePlace(data, lookup)]) add(path, issue)
 
   return [...problems].map(([path, issues]) => ({ path, issues })).sort((a, b) => a.path.localeCompare(b.path))
 }

@@ -2,9 +2,10 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Agent, AgentRequest, ToolCall } from '../src/agent.js'
 import { FakeApi } from '../src/fake.js'
 import { Workspace } from '../src/workspace.svelte.js'
+import { ID, PATH } from './ids.js'
 
-const ERIKA = 'entities/people/erika-mustermann.yaml'
-const FESTPLATZ = 'entities/places/elbdeich-festplatz.yaml'
+const ERIKA = PATH.erika
+const FESTPLATZ = PATH.festplatz
 
 /** An assistant that answers the first round with `first` and has nothing to add after that. */
 class Once implements Agent {
@@ -49,7 +50,7 @@ describe('saves that fail', () => {
 
 describe('what an answer saves', () => {
   const noteOf = (ws: Workspace, path: string) => ws.entries.find((e) => e.path === path)?.data?.note
-  const patchErika = () => new Once((round) => (round === 0 ? [{ tool: 'patch', entry: 'erika-mustermann', field: 'note', value: 'Die Chronistin.' }] : []))
+  const patchErika = () => new Once((round) => (round === 0 ? [{ tool: 'patch', entry: ID.erika, field: 'note', value: 'Die Chronistin.' }] : []))
 
   it('does not rename or save the entry the person is typing in', async () => {
     const ws = await started(patchErika())
@@ -88,7 +89,7 @@ describe('"Rückgängig" for an answer', () => {
   const noteOf = (ws: Workspace) => ws.entries.find((e) => e.path === ERIKA)?.data?.note
 
   it('takes the whole answer back, also after other entries were read in between', async () => {
-    const agent = new Once((round) => (round === 0 ? [{ tool: 'patch', entry: 'erika-mustermann', field: 'note', value: 'Die Chronistin.' }] : []))
+    const agent = new Once((round) => (round === 0 ? [{ tool: 'patch', entry: ID.erika, field: 'note', value: 'Die Chronistin.' }] : []))
     const ws = await started(agent)
     const before = noteOf(ws)
     await ws.send('Notiz an Erika')
@@ -117,7 +118,7 @@ describe('"Rückgängig" for an answer', () => {
   })
 
   it('refuses when something was changed after the answer', async () => {
-    const agent = new Once((round) => (round === 0 ? [{ tool: 'patch', entry: 'erika-mustermann', field: 'note', value: 'Die Chronistin.' }] : []))
+    const agent = new Once((round) => (round === 0 ? [{ tool: 'patch', entry: ID.erika, field: 'note', value: 'Die Chronistin.' }] : []))
     const ws = await started(agent)
     await ws.send('Notiz an Erika')
     await vi.waitFor(() => expect(ws.saving).toBe(false))
@@ -130,7 +131,7 @@ describe('"Rückgängig" for an answer', () => {
 
 describe('what the assistant is told about a call that did not work', () => {
   it('asks again, and keeps the failure in the conversation', async () => {
-    const agent = new Once((round) => (round === 0 ? [{ tool: 'patch', entry: 'erika-mustermann', field: 'gibtsnicht', value: 'x' }] : [{ tool: 'say', text: 'Das Feld gibt es nicht.' }]))
+    const agent = new Once((round) => (round === 0 ? [{ tool: 'patch', entry: ID.erika, field: 'gibtsnicht', value: 'x' }] : [{ tool: 'say', text: 'Das Feld gibt es nicht.' }]))
     const ws = await started(agent)
     await ws.send('Setz das Feld')
     expect(agent.asked).toHaveLength(2)
@@ -143,7 +144,7 @@ describe('what the assistant is told about a call that did not work', () => {
 
 describe('a fact about the open picture while no proposal is selected', () => {
   it('is not shown as a problem; the assistant is told to put it into the entry and goes on', async () => {
-    const agent = new Once((round) => (round === 0 ? [{ id: 'r', tool: 'refine_correction', note: 'Die Gartenstraße.' }] : [{ tool: 'patch', entry: 'erika-mustermann', field: 'note', value: 'Gartenstraße.' }]))
+    const agent = new Once((round) => (round === 0 ? [{ id: 'r', tool: 'refine_correction', note: 'Die Gartenstraße.' }] : [{ tool: 'patch', entry: ID.erika, field: 'note', value: 'Gartenstraße.' }]))
     const ws = await started(agent)
     await ws.send('Das ist die Gartenstraße')
     expect(agent.asked).toHaveLength(2)
@@ -166,9 +167,11 @@ describe('an entry named by its title', () => {
 describe('the diff of a reference', () => {
   it('tells the name of the entry, not its id', async () => {
     const { fieldChanges } = await import('../src/diff.js')
-    const before = 'id: sonstige/marktplatz\ntype: place\nname: Marktplatz\n'
-    const after = before + 'parent: sonstige/schnackenburg\n'
-    expect(fieldChanges(before, after).map((f) => f.after)).toEqual(['sonstige/schnackenburg'])
-    expect(fieldChanges(before, after, (id) => (id === 'sonstige/schnackenburg' ? 'Schnackenburg' : undefined)).map((f) => f.after)).toEqual(['Schnackenburg'])
+    const before = 'id: 01m8yr78b83bqy7jxhfs8fgfaa\ntype: place\nname: Marktplatz\n'
+    const after = before + 'parents:\n  - 01m8yr78b83bqy7jxhfs8fgfbb\n'
+    expect(JSON.stringify(fieldChanges(before, after))).toContain('01m8yr78b83bqy7jxhfs8fgfbb')
+    const named = JSON.stringify(fieldChanges(before, after, (id) => (id === '01m8yr78b83bqy7jxhfs8fgfbb' ? 'Schnackenburg' : undefined)))
+    expect(named).toContain('Schnackenburg')
+    expect(named).not.toContain('01m8yr78b83bqy7jxhfs8fgfbb')
   })
 })

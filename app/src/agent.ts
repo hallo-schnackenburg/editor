@@ -70,7 +70,7 @@ export type ToolCall = { id?: string } & (
   // changes that stay unsaved until "Fertig"; `patch` and `set_text` concern the open entry, `create_entry` opens the new one
   | { tool: 'patch'; field: string; value: unknown; old?: unknown; entry?: string; add?: boolean }
   | { tool: 'set_text'; role: string; value: string }
-  | { tool: 'create_entry'; type: EntryType; name: string; folder?: string; fields?: Record<string, unknown>; kind?: string; subtype?: string; files?: string[]; group?: string }
+  | { tool: 'create_entry'; type: EntryType; name: string; parents?: string[]; fields?: Record<string, unknown>; kind?: string; subtype?: string; files?: string[] }
   | { tool: 'attach_files'; files: string[]; entry?: string }
   | { tool: 'label_images'; entry?: string }
   | { tool: 'refine_correction'; note: string; all?: boolean }

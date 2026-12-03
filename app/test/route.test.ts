@@ -14,7 +14,7 @@ describe('the address', () => {
   it('says an entry, its form and a submission, and reads back what it wrote', () => {
     roundtrip({ view: 'none' })
     roundtrip({ view: 'entry', path: 'entities/people/sabrina-ulbrich.yaml' })
-    roundtrip({ view: 'edit', path: 'objects/ae/01kb4z8m3q7xv2n5r6t9c0d1ae.yaml' })
+    roundtrip({ view: 'edit', path: 'objects/a/e/01kb4z8m3q7xv2n5r6t9c0d1ae.yaml' })
     roundtrip({ view: 'yaml', path: 'entities/people/a.yaml' })
     roundtrip({ submission: 4, view: 'yaml', path: 'entities/people/a.yaml' })
     roundtrip({ submission: 4, view: 'details' })
@@ -26,11 +26,11 @@ describe('the address', () => {
   })
 
   it('says where a new entry is made', () => {
-    roundtrip({ view: 'new', context: { type: 'person', folder: '' } })
-    roundtrip({ view: 'new', context: { type: 'place', folder: 'gummern', parent: 'gummern', kind: 'building' } })
-    roundtrip({ submission: 7, view: 'new', context: { type: 'object', folder: '', group: '01kb4z8m3q7xv2n5r6t9c0d1gr' } })
-    roundtrip({ view: 'new', context: { type: 'content', folder: '' } })
-    expect(parseRoute('#/neu/nonsense')).toEqual({ view: 'new', context: { type: undefined, folder: '' } })
+    roundtrip({ view: 'new', context: { type: 'person' } })
+    roundtrip({ view: 'new', context: { type: 'place', parents: ['gummern'], kind: 'building' } })
+    roundtrip({ submission: 7, view: 'new', context: { type: 'object', parents: ['01kb4z8m3q7xv2n5r6t9c0d1gr'] } })
+    roundtrip({ view: 'new', context: { type: 'topic' } })
+    expect(parseRoute('#/neu/nonsense')).toEqual({ view: 'new', context: { type: undefined } })
   })
 
   it('does not take what is not a path of an entry', () => {

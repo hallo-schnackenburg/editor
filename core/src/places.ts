@@ -1,6 +1,6 @@
 // The places form a tree: a locality (Ort: a town, village or quarter) may lie in another locality and contains streets and squares,
 // a square may also lie in a street or another square, those contain buildings; a building may also lie directly in a locality (villages without street names). Other places (a bathing
-// spot, a lookout) lie in a locality, a street or a square, or have no parent. `parent` is one id; it is a relation, not the folder the file lies in.
+// spot, a lookout) lie in a locality, a street or a square, or have no parent. `parents` holds at most one id.
 // Only places that have a `kind` are checked, so that places made before the kinds existed stay valid.
 
 import { parseAddress, streetKey } from './address.js'
@@ -26,26 +26,13 @@ export const canLieIn = (kind: string, parentKind: string): boolean => (PARENT_K
 
 export type PlaceLookup = (id: string) => { type: string; data?: Record<string, unknown> } | undefined
 
-/** The id a place lies in (`parent`), if it has one. */
-export const parentOf = (entry: { parent?: unknown }): string | undefined => (typeof entry.parent === 'string' ? entry.parent : undefined)
+/** The id a place lies in (the one of its `parents`), if it has one. */
+export const parentOf = (entry: { parents?: unknown }): string | undefined => (Array.isArray(entry.parents) && typeof entry.parents[0] === 'string' ? entry.parents[0] : undefined)
 
-/** Whether a place lies in itself: following its parents leads back to it (or round in a circle). */
-function inCircle(id: unknown, parentId: string, find: PlaceLookup): boolean {
-  const seen = new Set<string>(typeof id === 'string' ? [id] : [])
-  for (let at: string | undefined = parentId; at !== undefined; ) {
-    if (seen.has(at)) return true
-    seen.add(at)
-    const found = find(at)
-    at = found?.type === 'place' ? parentOf(found.data ?? {}) : undefined
-  }
-  return false
-}
-
-/** Checks the kind of a place against the kind of its parent, and that it does not lie in itself. References that lead nowhere are the business of checkRefs. */
+/** Checks the kind of a place against the kind of its parent. That it does not lie in itself is checked with all parents (checkParents), references that lead nowhere by checkRefs. */
 export function checkParent(entry: unknown, find: PlaceLookup): Issue[] {
   if (typeof entry !== 'object' || entry === null) return []
-  const place = entry as { id?: unknown; type?: unknown; kind?: unknown; parent?: unknown }
-  if (place.type === 'place' && typeof place.parent === 'string' && inCircle(place.id, place.parent, find)) return [{ path: '/parent', message: 'a place cannot lie in itself or in one of its own places' }]
+  const place = entry as { id?: unknown; type?: unknown; kind?: unknown; parents?: unknown }
   if (place.type !== 'place' || typeof place.kind !== 'string' || !(place.kind in PARENT_KINDS)) return []
   const allowed = PARENT_KINDS[place.kind]
   const parentId = parentOf(place)
@@ -53,7 +40,7 @@ export function checkParent(entry: unknown, find: PlaceLookup): Issue[] {
   const parent = find(parentId)
   const parentKind = parent?.type === 'place' ? parent.data?.kind : undefined
   if (typeof parentKind !== 'string' || !(parentKind in PARENT_KINDS) || allowed.includes(parentKind)) return []
-  return [{ path: '/parent', message: `${WORDS[place.kind]} lies in ${list(allowed)}, not in ${WORDS[parentKind]}` }]
+  return [{ path: '/parents', message: `${WORDS[place.kind]} lies in ${list(allowed)}, not in ${WORDS[parentKind]}` }]
 }
 
 /**
@@ -62,11 +49,11 @@ export function checkParent(entry: unknown, find: PlaceLookup): Issue[] {
  */
 export function advisePlace(entry: unknown, find: PlaceLookup): Issue[] {
   if (typeof entry !== 'object' || entry === null) return []
-  const place = entry as { type?: unknown; kind?: unknown; parent?: unknown; address?: unknown }
+  const place = entry as { type?: unknown; kind?: unknown; parents?: unknown; address?: unknown }
   if (place.type !== 'place' || typeof place.kind !== 'string' || !(place.kind in PARENT_KINDS)) return []
   const parentId = parentOf(place)
   if (parentId === undefined) {
-    return NEEDS_PARENT.has(place.kind) ? [{ path: '/parent', message: `${WORDS[place.kind]} lies in ${list(PARENT_KINDS[place.kind])}: parent is missing`, warning: true }] : []
+    return NEEDS_PARENT.has(place.kind) ? [{ path: '/parents', message: `${WORDS[place.kind]} lies in ${list(PARENT_KINDS[place.kind])}: it has no parent yet`, warning: true }] : []
   }
   const parent = find(parentId)
   const name = parent?.type === 'place' ? parent.data?.name : undefined

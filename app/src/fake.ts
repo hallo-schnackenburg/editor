@@ -3,7 +3,7 @@
 // a pull request, saving checks what it saves, a draft is submitted, accepted (squashed into main) or closed.
 // Somebody else (bernd) has a submission waiting, so there is something to look at in the list of submissions.
 
-import { FOLDER_PATH, authorOf, indexEntry, checkPath, isSubmissionBranch, readObject, validateEntryYaml, validateFolderYaml } from '@editor/core'
+import { authorOf, indexEntry, checkPath, isSubmissionBranch, readObject, validateEntryYaml } from '@editor/core'
 import type { FileEntry } from './prepare.js'
 import type { ActivityEvent, Doing, TeamMessage } from './team.js'
 import { FakeStore, type UploadResult, type Variants } from './uploader.js'
@@ -63,8 +63,8 @@ export class FakeApi implements Api {
     this.main = new Map(seed ? Object.entries(seed) : Object.entries(SEED).map(([path, text]) => [path.replace(/^.*\/examples\//, ''), text]))
     const branch = 'submission/bernd/feuerwehr-texte'
     const files = new Map(this.main)
-    const path = files.has('entities/organizations/feuerwehr-schnackenburg.yaml') ? 'entities/organizations/feuerwehr-schnackenburg.yaml' : [...files.keys()].find((p) => p.startsWith('entities/organizations/'))!
-    files.set(path, files.get(path)!.replace(/^name: (.*?)(?: e\. V\.)?$/m, 'name: $1 e. V.'))
+    const path = [...files].find(([, text]) => /^type: organization$/m.test(text) && /^name: /m.test(text))?.[0]
+    if (path) files.set(path, files.get(path)!.replace(/^name: (.*?)(?: e\. V\.)?$/m, 'name: $1 e. V.'))
     this.branches.set(branch, files)
     this.pulls.push({ submission: { number: 1, name: 'Feuerwehr Texte', branch, author: 'bernd', state: 'submitted', url: 'https://github.com/example/contents/pull/1', updated: new Date().toISOString(), head: '' }, start: new Map(this.main), comments: [] })
   }
@@ -104,7 +104,7 @@ export class FakeApi implements Api {
 
   /** The bundle as CI makes it: lines of JSON, packed. */
   async bundle(): Promise<ReadableStream<Uint8Array> | null> {
-    const lines = [{ version: 1, commit: 'fake' }, ...[...this.main].flatMap(([path, text]) => (FOLDER_PATH.test(path) ? [] : [{ path, sha: sha(text), text }]))]
+    const lines = [{ version: 1, commit: 'fake' }, ...[...this.main].flatMap(([path, text]) => [{ path, sha: sha(text), text }])]
     return new Blob([lines.map((l) => JSON.stringify(l)).join('\n') + '\n']).stream().pipeThrough(new CompressionStream('gzip')) as ReadableStream<Uint8Array>
   }
 
@@ -153,7 +153,7 @@ export class FakeApi implements Api {
     for (const w of writes) {
       const object = readObject(w.text)
       // Like the Worker: unfinished entries are taken; text that is no YAML, and a file that is not where its id says, are not.
-      const issues = FOLDER_PATH.test(w.path) ? validateFolderYaml(w.text) : object ? checkPath(w.path, object) : validateEntryYaml(w.text)
+      const issues = object ? checkPath(w.path, object) : validateEntryYaml(w.text)
       if (issues.length > 0) throw new ApiError(`${w.path} ist nicht gültig.`, 422, issues)
     }
     const { files, pull } = this.target(submission)

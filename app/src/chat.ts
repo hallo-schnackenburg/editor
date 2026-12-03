@@ -7,7 +7,7 @@
 import { MODEL, isWhen, kindSpec, readPeriod, periodText, readValue, relationLabel, ruleProblem, setField, setText, slugify, TEXT_ROLES } from '@editor/core'
 import type { ToolCall } from './agent.js'
 import { SignedOut } from './api.js'
-import { autoAddress, cleanRelation, holderOf, idOf, nameFieldOf, namesOf, planRename, relationsOf, setValue, titleOf, typeOf, withFile, withRelation, withText, type Entry, type Relation } from './logic.js'
+import { autoAddress, cleanRelation, holderOf, holds, idOf, isGroup, isTopic, nameFieldOf, namesOf, parentIdOf, parentsIn, relationsOf, setValue, titleOf, typeOf, withFile, withRelation, withText, type Entry, type Relation } from './logic.js'
 import { imagePathsOf } from './labeling.js'
 import type { FileEntry } from './prepare.js'
 import type { Workspace } from './workspace.svelte.js'
@@ -265,10 +265,10 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
     const type = typeOf(entry)
     if (!type || !entry.data) return note('Der Eintrag ist noch kein gültiges YAML; ich fasse ihn nicht an. Das siehst du im Reiter „YAML“.')
     const fields = MODEL.types[type].fields as unknown as Record<string, FieldDef>
-    // The name decides the id and the file: renaming moves them and rewrites the references, which is asked about.
+    // The name is changed with the renaming (the addresses below a place follow); the id and the type are never changed.
     if (field === nameFieldOf(type) || field === 'id' || field === 'type') {
       // Beside a renaming of the same answer the hint is noise.
-      if (!making && !calls.some((c) => c.tool === 'rename_entry')) note(`„${field === 'id' ? 'ID' : field === 'type' ? 'Typ' : fields[field]?.label}“ ändert man mit „Umbenennen“: Das verschiebt die Datei und schreibt die Verweise um.`)
+      if (!making && !calls.some((c) => c.tool === 'rename_entry')) note(`„${field === 'id' ? 'ID' : field === 'type' ? 'Typ' : fields[field]?.label}“ ändert man mit „Umbenennen“.`)
       return
     }
     // The subtype belongs to the kind of an object: one of the subtypes of that kind.
@@ -345,31 +345,24 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
       if (!type || !entry.data) return note('Der Eintrag ist noch kein gültiges YAML.'), 'Kein gültiges YAML.'
       if (call.name.includes('/')) return note('Das ist eine ID oder ein Pfad, kein Name; ich benenne nicht um.'), 'Der Name muss so geschrieben sein, wie ihn Leute lesen ("Elbstraße"), keine ID und kein Pfad.'
 
-      /** The entry with its new name, and what the change would move. */
-      const plan = () => {
+      /** The entry with its new name. */
+      const named = () => {
         const current = ws.entries.find((e) => e.path === entry.path)!
-        let renamed = current
-        {
-          const result = setField(current.text, nameFieldOf(type), call.name, readValue(current.text, nameFieldOf(type)))
-          if (!result.ok) throw new Error('Der Name lässt sich nicht setzen.')
-          renamed = withText(current, result.text)
-        }
-        const all = ws.entries.map((e) => (e.path === renamed.path ? renamed : e))
-        return { renamed, plan: planRename(renamed, all, (p) => all.some((e) => e.path === p)) }
+        const result = setField(current.text, nameFieldOf(type), call.name, readValue(current.text, nameFieldOf(type)))
+        if (!result.ok) throw new Error('Der Name lässt sich nicht setzen.')
+        return withText(current, result.text)
       }
-      await ws.ensureAround(entry.path)
-      let preview: ReturnType<typeof plan>
+      await ws.ensure([entry.path])
       try {
-        preview = plan()
+        named()
       } catch (error) {
         return note((error as Error).message), (error as Error).message
       }
       const run = async (): Promise<string | undefined> => {
-        const again = plan()
         await ws.select(entry.path)
-        ws.edit(again.renamed.text)
+        ws.edit(named().text)
         // Saved together by the caller: one commit, not one per entry.
-        return (await ws.finish(() => true, { sync: false })) ? undefined : ws.error || 'Das hat nicht geklappt.'
+        return (await ws.finish(undefined, { sync: false })) ? undefined : ws.error || 'Das hat nicht geklappt.'
       }
       return { line: `${titleOf(entry)} → ${call.name}`, run }
   }
@@ -436,7 +429,7 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
       }
       case 'list_changes': {
         const lines = [
-          ...ws.changes.map((c) => `${c.kind === 'new' ? 'neu' : c.kind === 'changed' ? 'geändert' : c.kind === 'removed' ? 'gelöscht' : 'umbenannt'}: ${c.entry.path}${c.from ? ` (vorher ${c.from})` : ''}`),
+          ...ws.changes.map((c) => `${c.kind === 'new' ? 'neu' : c.kind === 'changed' ? 'geändert' : 'gelöscht'}: ${c.entry.path}`),
           ...ws.dirty.map((e) => `ungespeichert: ${e.path}`),
         ]
         return lines.length > 0 ? clip(lines.join('\n')) : 'Die Fassung hat keine Änderungen, und nichts ist ungespeichert.'
@@ -562,22 +555,32 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
           // An object needs its kind first (it decides the files and fields): the one the assistant named, else by what the files are.
           const staged = (call.files ?? []).map((n) => ws.stagedTarget.find((s) => s.name === n)?.entry)
           const kind = call.type === 'object' ? (call.kind ?? (staged.length === 1 && String(staged[0]?.mime ?? '').startsWith('image/') ? 'image' : 'document')) : undefined
-          // An object (but a group) is in a group: the one named (by id, path or name), else the open entry if that is one, else the one used last in this answer.
-          let group: string | undefined
-          if (call.type === 'object' && kind !== 'group') {
-            const groups = ws.entries.filter((e) => e.data?.type === 'object' && e.data?.kind === 'group')
-            const named = (ref: string): Entry | undefined => {
-              const found = resolve(ref, ws.entries)
-              if ('entry' in found) return found.entry
-              const same = groups.filter((e) => titleOf(e).trim().toLowerCase() === ref.trim().toLowerCase())
-              return same.length === 1 ? same[0] : undefined
-            }
-            const holder = call.group ? named(call.group) : ws.entries.find((e) => e.path === ws.selectedPath && e.data?.type === 'object' && e.data?.kind === 'group') ?? groups.find((e) => idOf(e) === lastGroup)
-            if (holder && holder.data?.type === 'object' && holder.data?.kind === 'group') group = idOf(holder)
-            else if (call.group) throw new Error(`„${call.group}“ ist keine Gruppe.`)
+          // What it is in (`parents`): the ones named (by id, path or name), else the open entry if that can hold it (an object, but a group, is in a group,
+          // a content in a topic), else the group used last in this answer.
+          const canHold = (e: Entry): boolean => (call.type === 'place' ? holds(e) : call.type === 'object' ? isGroup(e) : isTopic(e))
+          const wantsParent = call.type === 'object' ? kind !== 'group' : call.type === 'content' || call.type === 'place' || call.type === 'topic'
+          const candidates = ws.entries.filter(canHold)
+          const named = (ref: string): Entry | undefined => {
+            const found = resolve(ref, ws.entries)
+            if ('entry' in found) return found.entry
+            const same = candidates.filter((e) => titleOf(e).trim().toLowerCase() === ref.trim().toLowerCase())
+            return same.length === 1 ? same[0] : undefined
           }
-          usedGroup = group
-          ws.create(call.type, call.name, call.folder, { kind, group })
+          let parents: string[] = []
+          if (call.parents?.length) {
+            for (const ref of call.parents) {
+              const holder = named(ref)
+              if (!holder || !canHold(holder)) throw new Error(`„${ref}“ passt hier nicht als Oberbegriff.`)
+              parents.push(idOf(holder))
+            }
+          } else if (wantsParent && call.type !== 'place') {
+            const open = ws.entries.find((e) => e.path === ws.selectedPath)
+            const holder = open && canHold(open) ? open : candidates.find((e) => idOf(e) === lastGroup)
+            if (holder) parents = [idOf(holder)]
+          }
+          if (call.type === 'place' || call.type === 'topic') parents = parents.slice(0, 1)
+          usedGroup = call.type === 'object' ? parents[0] : undefined
+          ws.create(call.type, call.name, { parents, kind })
           path = ws.selectedPath!
         } catch (error) {
           note((error as Error).message)
@@ -593,11 +596,11 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
         if (call.subtype) patch(path, 'subtype', call.subtype, undefined, true)
         for (const [field, value] of Object.entries(call.fields ?? {})) patch(path, field, value, undefined, true)
         if (call.type === 'object' && call.files?.length) attach(path, call.files)
-        // A house that lies in no place yet goes where its name or address says (the parent and the kind; the folder follows).
+        // A house that lies in no place yet goes where its name or address says (the parents and the kind).
         const homeless = ws.entries.find((e) => e.path === path)
         const holder = homeless && holderOf(homeless, ws.entries)
         if (homeless && holder) {
-          ws.edit(setValue(homeless, 'parent', 'string', idOf(holder.parent)))
+          ws.edit(setValue(homeless, 'parents', 'ref', [idOf(holder.parent)]))
           const moved = ws.entries.find((e) => e.path === path)
           if (moved && moved.data?.kind === undefined) ws.edit(setValue(moved, 'kind', 'string', 'building'))
         }
@@ -701,10 +704,10 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
         return 'Verworfen.'
       }
       case 'take_back': {
-        const pool = ws.changes.flatMap((c) => [c.entry, ...(c.from ? [{ ...c.entry, path: c.from }] : [])])
+        const pool = ws.changes.map((c) => c.entry)
         const found = resolve(call.entry, pool)
         if ('problem' in found) return note(found.problem), found.problem
-        const change = ws.changes.find((c) => c.entry.path === found.entry.path || c.from === found.entry.path)
+        const change = ws.changes.find((c) => c.entry.path === found.entry.path)
         if (!change) return note('Dazu gibt es keine gespeicherte Änderung.'), 'Keine gespeicherte Änderung.'
         await ws.discard(change.entry.path)
         logged(`Änderung an „${titleOf(change.entry)}“ zurückgenommen.`)

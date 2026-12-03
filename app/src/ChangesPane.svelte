@@ -29,7 +29,7 @@
       <button class="open" onclick={() => mark(change.entry.path)}>
         <span class="what">
           <span class="t" class:gone={change.kind === 'removed'}>{shownTitle(change.entry)}</span>
-          <span class="muted h">{change.topic ? 'Thema' : type ? MODEL.types[type].label : ''}{#if change.kind === 'renamed'} · {idPart(change.from)} → {idPart(change.entry.path)}{#if change.moved}, {change.moved} darunter{/if}{#if change.references}, {change.references} Verweis{change.references > 1 ? 'e' : ''}{/if}{/if}{#if missing} · {missing.join(', ')}{/if}</span>
+          <span class="muted h">{type ? MODEL.types[type].label : ''}{#if missing} · {missing.join(', ')}{/if}</span>
         </span>
       </button>
       <button class="x" title={change.kind === 'removed' ? 'Wieder herstellen' : 'Änderung verwerfen'} aria-label="Verwerfen" onclick={() => discard(change.entry.path, change.kind, titleOf(change.entry))}>{change.kind === 'removed' ? '↺' : '×'}</button>

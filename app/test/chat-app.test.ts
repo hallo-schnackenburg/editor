@@ -3,9 +3,10 @@ import { FakeAgent, type Agent, type AgentRequest, type ToolCall } from '../src/
 import { FakeApi } from '../src/fake.js'
 import { makeEntry } from '../src/logic.js'
 import { Workspace } from '../src/workspace.svelte.js'
+import { ID, PATH } from './ids.js'
 
-const ERIKA = 'entities/people/erika-mustermann.yaml'
-const FESTPLATZ = 'entities/places/elbdeich-festplatz.yaml'
+const ERIKA = PATH.erika
+const FESTPLATZ = PATH.festplatz
 
 /** An assistant that answers each round with what `answer` makes of the request. */
 class Rounds implements Agent {
@@ -36,7 +37,7 @@ describe('looking things up', () => {
     const [step] = agent.asked[1].trail
     expect(step.calls).toEqual([{ id: 'a', tool: 'search', input: { query: 'Erika' } }])
     expect(step.results[0].id).toBe('a')
-    expect(step.results[0].text).toContain('erika-mustermann')
+    expect(step.results[0].text).toContain(ID.erika)
     expect(step.results[0].text).toContain(ERIKA)
     expect(ws.chat.at(-1)).toMatchObject({ role: 'assistant', text: 'Gefunden.' })
     expect(ws.thinking).toBe(false)
@@ -51,7 +52,7 @@ describe('looking things up', () => {
 
   it('reads an entry by id or path, and says when it is not clear or not there', async () => {
     const agent = new Rounds((_r, round) =>
-      round === 0 ? [{ id: '1', tool: 'read_entry', entry: 'erika-mustermann' }, { id: '2', tool: 'read_entry', entry: FESTPLATZ }, { id: '3', tool: 'read_entry', entry: 'nope' }] : [{ tool: 'say', text: 'ok' }],
+      round === 0 ? [{ id: '1', tool: 'read_entry', entry: ID.erika }, { id: '2', tool: 'read_entry', entry: FESTPLATZ }, { id: '3', tool: 'read_entry', entry: 'nope' }] : [{ tool: 'say', text: 'ok' }],
     )
     const ws = await started(agent)
     await ws.send('Lies')
@@ -62,7 +63,7 @@ describe('looking things up', () => {
   })
 
   it('opens an entry and shows its form', async () => {
-    const agent = new Rounds((_r, round) => (round === 0 ? [{ tool: 'open_entry', entry: 'erika-mustermann' }] : [{ tool: 'say', text: 'Offen.' }]))
+    const agent = new Rounds((_r, round) => (round === 0 ? [{ tool: 'open_entry', entry: ID.erika }] : [{ tool: 'say', text: 'Offen.' }]))
     const ws = await started(agent)
     await ws.send('Öffne Erika')
     expect(ws.selectedPath).toBe(ERIKA)
@@ -133,7 +134,7 @@ describe('what asks first', () => {
   })
 
   it('deletes at once, and one click on "Rückgängig" brings the entry back', async () => {
-    const agent = new Rounds(() => [{ tool: 'delete_entry', entry: 'erika-mustermann' }])
+    const agent = new Rounds(() => [{ tool: 'delete_entry', entry: ID.erika }])
     const ws = await started(agent)
     await ws.send('Lösche Erika')
     expect(confirms(ws)).toHaveLength(0)
@@ -152,25 +153,23 @@ describe('what asks first', () => {
     expect(notes(ws).filter((t) => t === 'Zurückgenommen.')).toHaveLength(1)
   })
 
-  it('renames at once and takes it back', async () => {
-    const agent = new Rounds(() => [{ tool: 'rename_entry', entry: 'erika-mustermann', name: 'Erika Beispiel' }])
+  it('renames at once and takes it back: only the name changes, the id and the file stay', async () => {
+    const agent = new Rounds(() => [{ tool: 'rename_entry', entry: ID.erika, name: 'Erika Beispiel' }])
     const ws = await started(agent)
     await ws.send('Benenne Erika um')
     expect(confirms(ws)).toHaveLength(0)
-    expect(ws.entries.some((e) => e.path === ERIKA)).toBe(false)
-    expect(ws.entries.some((e) => e.path.endsWith('erika-beispiel.yaml'))).toBe(true)
+    expect(ws.entries.find((e) => e.path === ERIKA)?.data).toMatchObject({ id: ID.erika, name: 'Erika Beispiel' })
     const line = ws.chat.find((m) => m.undo)!
     expect(line.text).toBe('Erledigt.')
     expect(ws.log[0].text).toMatch(/^Umbenannt: .* → Erika Beispiel$/)
     await ws.undo(line)
-    expect(ws.entries.some((e) => e.path === ERIKA)).toBe(true)
-    expect(ws.entries.some((e) => e.path.endsWith('erika-beispiel.yaml'))).toBe(false)
+    expect(ws.entries.find((e) => e.path === ERIKA)?.data?.name).toBe('Erika Mustermann')
   })
 
   it('renames several entries of one answer together, in one commit, with one line', async () => {
     const agent = new Rounds(() => [
-      { id: 'a', tool: 'rename_entry', entry: 'erika-mustermann', name: 'Erika Beispiel' },
-      { id: 'b', tool: 'rename_entry', entry: 'elbdeich-festplatz', name: 'Elbdeich Festwiese' },
+      { id: 'a', tool: 'rename_entry', entry: ID.erika, name: 'Erika Beispiel' },
+      { id: 'b', tool: 'rename_entry', entry: ID.festplatz, name: 'Elbdeich Festwiese' },
     ])
     const api = new FakeApi()
     let commits = 0
@@ -179,9 +178,8 @@ describe('what asks first', () => {
     const ws = await started(agent, api)
     await ws.send('Benenne beide um')
     expect(confirms(ws)).toHaveLength(0)
-    expect(ws.entries.some((e) => e.path === ERIKA)).toBe(false)
-    expect(ws.entries.some((e) => e.path.endsWith('erika-beispiel.yaml'))).toBe(true)
-    expect(ws.entries.some((e) => e.path === FESTPLATZ)).toBe(false)
+    expect(ws.entries.find((e) => e.path === ERIKA)?.data?.name).toBe('Erika Beispiel')
+    expect(ws.entries.find((e) => e.path === FESTPLATZ)?.data?.name).toBe('Elbdeich Festwiese')
     const lines = ws.chat.filter((m) => m.undo)
     expect(lines).toHaveLength(1)
     expect(lines[0].text).toBe('Erledigt.')
@@ -190,12 +188,12 @@ describe('what asks first', () => {
     expect(ws.dirty).toEqual([])
     expect(commits).toBe(1)
     await ws.undo(lines[0])
-    expect(ws.entries.some((e) => e.path === ERIKA)).toBe(true)
-    expect(ws.entries.some((e) => e.path === FESTPLATZ)).toBe(true)
+    expect(ws.entries.find((e) => e.path === ERIKA)?.data?.name).toBe('Erika Mustermann')
+    expect(ws.entries.find((e) => e.path === FESTPLATZ)?.data?.name).toBe('Festplatz am Elbdeich')
   })
 
-  it('offers "Rückgängig" also for a new name that keeps the id', async () => {
-    const agent = new Rounds(() => [{ tool: 'rename_entry', entry: 'erika-mustermann', name: 'ERIKA MUSTERMANN' }])
+  it('offers "Rückgängig" also for a new name that only differs in the case', async () => {
+    const agent = new Rounds(() => [{ tool: 'rename_entry', entry: ID.erika, name: 'ERIKA MUSTERMANN' }])
     const ws = await started(agent)
     await ws.send('Schreib Erika groß')
     const line = ws.chat.find((m) => m.undo)
@@ -218,15 +216,14 @@ describe('what asks first', () => {
   })
 
   it('does not take a change back when something was changed after it', async () => {
-    const ws = await started(new Rounds(() => [{ tool: 'rename_entry', entry: 'erika-mustermann', name: 'Erika Beispiel' }]))
+    const ws = await started(new Rounds(() => [{ tool: 'rename_entry', entry: ID.erika, name: 'Erika Beispiel' }]))
     await ws.send('Benenne Erika um')
     const line = ws.chat.find((m) => m.undo)!
-    const renamed = ws.entries.find((e) => e.path.endsWith('erika-beispiel.yaml'))!
-    await ws.select(renamed.path)
+    await ws.select(ERIKA)
     ws.edit(ws.selected!.text.replace('Erika Beispiel', 'Erika B.'))
     await ws.undo(line)
     expect(notes(ws).at(-1)).toBe('Seitdem wurde weiter geändert; ich nehme nichts zurück.')
-    expect(ws.entries.some((e) => e.path.endsWith('erika-beispiel.yaml'))).toBe(true)
+    expect(ws.entries.find((e) => e.path === ERIKA)?.data?.name).toBe('Erika B.')
   })
 
   it('asks a clarification with options, and sends the chosen one as the answer', async () => {
@@ -246,7 +243,7 @@ describe('what asks first', () => {
   })
 
   it('does not rename to an id or a path', async () => {
-    const ws = await started(new Rounds((_r, round) => (round === 0 ? [{ tool: 'rename_entry', entry: 'erika-mustermann', name: 'people/erika-beispiel' }] : [{ tool: 'say', text: 'ok' }])))
+    const ws = await started(new Rounds((_r, round) => (round === 0 ? [{ tool: 'rename_entry', entry: ID.erika, name: 'people/erika-beispiel' }] : [{ tool: 'say', text: 'ok' }])))
     await ws.send('Benenne Erika um')
     expect(confirms(ws)).toHaveLength(0)
     expect(notes(ws)).toEqual(['Das ist eine ID oder ein Pfad, kein Name; ich benenne nicht um.'])
@@ -333,10 +330,10 @@ describe('relations', () => {
   const add = (input: Partial<Extract<ToolCall, { tool: 'add_relation' }>>): ToolCall[] => [{ tool: 'add_relation', kind: 'member', ...input }]
 
   it('adds one to the open entry, to the ones it has, and says so in the log', async () => {
-    const ws = await started(new Rounds(() => add({ with: 'feuerwehr-schnackenburg', period: '2005/2012' })))
+    const ws = await started(new Rounds(() => add({ with: ID.feuerwehr, period: '2005/2012' })))
     await ws.select(ERIKA)
     await ws.send('Erika war 2005 bis 2012 Mitglied bei der Feuerwehr')
-    expect(ws.selected!.data?.relations).toEqual([{ kind: 'member', with: 'feuerwehr-schnackenburg', period: '2005/2012' }])
+    expect(ws.selected!.data?.relations).toEqual([{ kind: 'member', with: ID.feuerwehr, period: '2005/2012' }])
     expect(notes(ws).at(-1)).toBe('Erledigt.')
     expect(ws.log.at(-1)!.text).toBe('Relation „Mitglied“ (Freiwillige Feuerwehr Schnackenburg, 2005–2012) bei „Erika Mustermann“ hinzugefügt.')
     await vi.waitFor(() => expect(ws.dirty).toEqual([]))
@@ -344,23 +341,23 @@ describe('relations', () => {
 
   it('adds one with a free role, and a second one beside the first', async () => {
     let round = 0
-    const ws = await started(new Rounds(() => (round++ === 0 ? add({ entry: 'erika-mustermann', kind: undefined, role: 'Küster', with: 'feuerwehr-schnackenburg', period: '/1989' }) : add({ entry: 'erika-mustermann', kind: 'resident', with: 'elbdeich-festplatz', period: '1990/' }))))
+    const ws = await started(new Rounds(() => (round++ === 0 ? add({ entry: ID.erika, kind: undefined, role: 'Küster', with: ID.feuerwehr, period: '/1989' }) : add({ entry: ID.erika, kind: 'resident', with: ID.festplatz, period: '1990/' }))))
     await ws.send('Erst Küster')
     await ws.send('Dann Bewohner')
     const entry = ws.entries.find((e) => e.path === ERIKA)!
-    expect(entry.data?.relations).toEqual([{ role: 'Küster', with: 'feuerwehr-schnackenburg', period: '/1989' }, { kind: 'resident', with: 'elbdeich-festplatz', period: '1990/' }])
+    expect(entry.data?.relations).toEqual([{ role: 'Küster', with: ID.feuerwehr, period: '/1989' }, { kind: 'resident', with: ID.festplatz, period: '1990/' }])
   })
 
   it('refuses what the kind does not allow, a counterpart that does not exist, a period that is none, a relation twice and one with itself', async () => {
     const answers: ToolCall[][] = [
-      add({ kind: 'seat', with: 'elbdeich-festplatz' }),
+      add({ kind: 'seat', with: ID.festplatz }),
       add({ with: undefined }),
-      add({ kind: 'resident', with: 'feuerwehr-schnackenburg' }),
+      add({ kind: 'resident', with: ID.feuerwehr }),
       add({ with: 'gibts-nicht' }),
-      add({ with: 'feuerwehr-schnackenburg', period: 'seit gestern' }),
-      add({ with: 'feuerwehr-schnackenburg', period: '2005/' }),
-      add({ with: 'feuerwehr-schnackenburg', period: '2005/' }),
-      add({ kind: 'partner', with: 'erika-mustermann' }),
+      add({ with: ID.feuerwehr, period: 'seit gestern' }),
+      add({ with: ID.feuerwehr, period: '2005/' }),
+      add({ with: ID.feuerwehr, period: '2005/' }),
+      add({ kind: 'partner', with: ID.erika }),
     ]
     let round = 0
     const ws = await started(new Rounds((request) => (request.trail.length > 0 ? [] : answers[round++])))
@@ -375,7 +372,7 @@ describe('relations', () => {
       'Die Relation „Mitglied“ gibt es schon.',
       'Ein Eintrag kann keine Relation mit sich selbst haben.',
     ])
-    expect(ws.selected!.data?.relations).toEqual([{ kind: 'member', with: 'feuerwehr-schnackenburg', period: '2005/' }])
+    expect(ws.selected!.data?.relations).toEqual([{ kind: 'member', with: ID.feuerwehr, period: '2005/' }])
   })
 })
 

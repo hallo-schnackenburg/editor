@@ -38,8 +38,8 @@ function toIssue(error: ErrorObject): Issue {
     case 'type':
       return { path, message: `must be ${params.type}` }
     case 'pattern':
-      if (params.pattern === MODEL.ids.object.pattern) return { path, message: 'not a valid id: a ULID in lower case (26 characters)' }
-      return { path, message: path.endsWith('/id') || /\/\d+$/.test(path) || ID_PATTERNS.has(String(params.pattern)) ? 'not a valid id: lower-case letters, digits and single hyphens (an entity id may have folders: gummern/3)' : (error.message ?? 'invalid') }
+      if (params.pattern === MODEL.ids.ulid.pattern) return { path, message: 'not a valid id: a ULID in lower case (26 characters)' }
+      return { path, message: path.endsWith('/id') || /\/\d+$/.test(path) || ID_PATTERNS.has(String(params.pattern)) ? 'not a valid id: a ULID in lower case (26 characters)' : (error.message ?? 'invalid') }
     default:
       return { path, message: error.message ?? 'invalid' }
   }

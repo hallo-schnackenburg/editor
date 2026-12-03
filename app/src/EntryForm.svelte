@@ -22,7 +22,7 @@
   const collapsible = new Set(['original'])
   let expanded = $state<Record<string, boolean>>({})
   const isOpen = (name: string): boolean => expanded[name] ?? data(name) !== undefined
-  let { ws, ondone, onrenamed }: { ws: Workspace; ondone: () => void; onrenamed?: (path: string) => void } = $props()
+  let { ws, ondone }: { ws: Workspace; ondone: () => void } = $props()
   setContext(REF_CREATE, { allowed: () => ws.editable, make: (type: EntryType, label: string) => ws.make(type, label) })
 
   // The entry is fixed for the life of this form (Main keys it by path); its text changes.
@@ -132,11 +132,7 @@
     }
   }
 
-  // While the name is typed, the file is only shown as it will be; the entry itself moves with "Fertig".
   const labelField = $derived(type ? nameFieldOf(type) : undefined)
-  const preview = $derived(ws.previewRename())
-  const shownPath = $derived(preview.path ?? entry.path)
-  const nameError = $derived(preview.error)
 
   /** The fields of one paragraph that may be longer than the line. */
 
@@ -168,7 +164,7 @@
   }
 
   async function done() {
-    if (await ws.finish((count) => confirm(`Das Umbenennen verschiebt ${count} Einträge und schreibt die Verweise darauf um. Fortfahren?`), { wait: false })) ondone()
+    if (await ws.finish(undefined, { wait: false })) ondone()
   }
 
   let deleting = $state(false)
@@ -185,7 +181,7 @@
   <header>
     <div class="title">
       <h1>{entry.sha === undefined && model && labelField && !entry.data?.[labelField] ? `Neu: ${model.label}` : titleOf(entry)}</h1>
-      <div class="muted"><span>{model?.label ?? 'Unbekannter Typ'}</span> · <span class="mono">{shownPath}</span></div>
+      <div class="muted"><span>{model?.label ?? 'Unbekannter Typ'}</span> · <span class="mono">{idOf(entry)}</span></div>
     </div>
     <div class="actions">
       <button onclick={() => { const gone = entry.sha === undefined; ws.revert(); if (gone) ondone() }} disabled={!dirty || !editable}>Verwerfen</button>
@@ -304,7 +300,6 @@
     {/if}
     {/if}
     {#each forField(name) as issue}<div class="issue">{issueText(issue.message)}</div>{/each}
-    {#if nameError && name === labelField && type !== 'place'}<div class="issue">{nameError}</div>{/if}
   </div>
 {/snippet}
 

@@ -20,6 +20,7 @@
         "place",
         "event",
         "thing",
+        "topic",
         "content",
         "object"
       ]
@@ -99,6 +100,21 @@
       },
       "then": {
         "$ref": "#/$defs/entry_thing"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "topic"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/entry_topic"
       }
     },
     {
@@ -189,7 +205,7 @@
           "with": {
             "description": "Id of: person, organization, place, event, thing.",
             "type": "string",
-            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
+            "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
           },
           "period": {
             "$ref": "#/$defs/period"
@@ -201,7 +217,7 @@
             "uniqueItems": true,
             "items": {
               "type": "string",
-              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
+              "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
             }
           },
           "note": {
@@ -339,7 +355,7 @@
           "with": {
             "description": "Id of: place.",
             "type": "string",
-            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
+            "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
           },
           "period": {
             "$ref": "#/$defs/period"
@@ -360,7 +376,7 @@
           "with": {
             "description": "Id of: person, organization.",
             "type": "string",
-            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
+            "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
           },
           "period": {
             "$ref": "#/$defs/period"
@@ -557,7 +573,7 @@
       "properties": {
         "id": {
           "type": "string",
-          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
+          "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
         },
         "subtype": false,
         "name": {
@@ -596,7 +612,7 @@
       "properties": {
         "id": {
           "type": "string",
-          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
+          "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
         },
         "subtype": false,
         "name": {
@@ -613,7 +629,7 @@
           "uniqueItems": true,
           "items": {
             "type": "string",
-            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
+            "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
           }
         },
         "former_places": {
@@ -645,7 +661,7 @@
       "properties": {
         "id": {
           "type": "string",
-          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
+          "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
         },
         "subtype": false,
         "kind": {
@@ -657,10 +673,16 @@
             "other"
           ]
         },
-        "parent": {
-          "description": "Id of: place.",
-          "type": "string",
-          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
+        "parents": {
+          "description": "Ids of: place.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
+          }
         },
         "name": {
           "type": "string",
@@ -722,7 +744,7 @@
       "properties": {
         "id": {
           "type": "string",
-          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
+          "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
         },
         "subtype": false,
         "name": {
@@ -751,7 +773,7 @@
           "uniqueItems": true,
           "items": {
             "type": "string",
-            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
+            "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
           }
         },
         "former_places": {
@@ -764,7 +786,7 @@
           "uniqueItems": true,
           "items": {
             "type": "string",
-            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
+            "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
           }
         },
         "relations": {
@@ -793,7 +815,7 @@
       "properties": {
         "id": {
           "type": "string",
-          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
+          "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
         },
         "subtype": false,
         "name": {
@@ -810,7 +832,7 @@
           "uniqueItems": true,
           "items": {
             "type": "string",
-            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
+            "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
           }
         },
         "former_places": {
@@ -823,7 +845,7 @@
           "uniqueItems": true,
           "items": {
             "type": "string",
-            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
+            "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
           }
         },
         "former_owners": {
@@ -846,6 +868,35 @@
         }
       }
     },
+    "entry_topic": {
+      "required": [
+        "id",
+        "type",
+        "title"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "subtype": false,
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "parents": {
+          "description": "Ids of: topic.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
+          }
+        }
+      }
+    },
     "entry_content": {
       "required": [
         "id",
@@ -856,12 +907,22 @@
       "properties": {
         "id": {
           "type": "string",
-          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
         },
         "subtype": false,
         "title": {
           "type": "string",
           "minLength": 1
+        },
+        "parents": {
+          "description": "Ids of: topic.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
+          }
         },
         "authors": {
           "description": "Ids of: person, organization.",
@@ -870,7 +931,7 @@
           "uniqueItems": true,
           "items": {
             "type": "string",
-            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
+            "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
           }
         },
         "about": {
@@ -880,7 +941,7 @@
           "uniqueItems": true,
           "items": {
             "type": "string",
-            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
+            "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
           }
         },
         "objects": {
@@ -890,7 +951,7 @@
           "uniqueItems": true,
           "items": {
             "type": "string",
-            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
+            "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
           }
         },
         "published": {
@@ -947,7 +1008,7 @@
           "uniqueItems": true,
           "items": {
             "type": "string",
-            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
+            "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
           }
         },
         "date": {
@@ -978,13 +1039,13 @@
               "uniqueItems": true,
               "items": {
                 "type": "string",
-                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
+                "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
               }
             },
             "place": {
               "description": "Id of: place.",
               "type": "string",
-              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
+              "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
             }
           },
           "additionalProperties": false
@@ -996,7 +1057,7 @@
           "uniqueItems": true,
           "items": {
             "type": "string",
-            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
+            "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
           }
         },
         "original": {
@@ -1006,7 +1067,7 @@
             "holder": {
               "description": "Id of: person, organization.",
               "type": "string",
-              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
+              "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
             },
             "reference": {
               "type": "string",
@@ -1026,7 +1087,7 @@
         "owner": {
           "description": "Id of: person, organization.",
           "type": "string",
-          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
+          "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
         },
         "recipient": {
           "description": "Ids of: person, organization.",
@@ -1035,7 +1096,7 @@
           "uniqueItems": true,
           "items": {
             "type": "string",
-            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
+            "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
           }
         },
         "language": {

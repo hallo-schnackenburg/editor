@@ -65,7 +65,7 @@ Rules:
 - Fill only fields that are listed in "open", and only when you are sure from the name and the other fields. Leaving a field out is always right when in doubt.
 - If the type is not known, say which type it is (the "type" of the answer).
 - Never make up facts: no coordinates, dates, phone numbers, street addresses or descriptions that the person did not type.
-- References: use ids from the index only, never an id that is not in it. A place that lies in another place has that place as its parent.
+- References: use ids from the index only, never an id that is not in it. A place that lies in another place has that place in its parents.
 - Names of the town and places are German; "Freiwillige Feuerwehr Schnackenburg" is an organization in the place Schnackenburg.
 - A place has a kind: locality (town, village, quarter), street, square, building, or other.
 - Answer by calling fill. Put the fields in "fields", keyed by their names.
@@ -166,7 +166,8 @@ export function locationQuery(request: AssistRequest): string | undefined {
   const name = typeof d.name === 'string' ? d.name.trim() : typeof d.title === 'string' ? d.title.trim() : ''
   if (!name) return undefined
   if (typeof d.address === 'string' && d.address.trim()) return d.address.trim()
-  const parent = typeof d.parent === 'string' ? request.index.find((e) => e.id === d.parent)?.name : undefined
+  const parentId = Array.isArray(d.parents) && typeof d.parents[0] === 'string' ? d.parents[0] : undefined
+  const parent = parentId ? request.index.find((e) => e.id === parentId)?.name : undefined
   return parent && !name.includes(parent) ? `${name}, ${parent}` : name
 }
 

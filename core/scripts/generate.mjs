@@ -23,7 +23,7 @@ export function read(yamlText) {
   const data = parse(yamlText)
   if (!isRecord(data)) fail('the file must be a mapping.')
   for (const key of ['schema', 'classes', 'ids', 'types', 'text_roles', 'defs', 'relation_kinds']) if (!isRecord(data[key])) fail(`${key} is missing.`)
-  if (!isRecord(data.ids.path)) fail('ids.path is missing (the pattern references are checked with).')
+  if (!isRecord(data.ids.ulid)) fail('ids.ulid is missing (the pattern references are checked with).')
   for (const [name, c] of Object.entries(data.classes)) if (!NAME.test(name) || typeof c.label !== 'string' || typeof c.dir !== 'string') fail(`classes.${name} needs a label and a dir.`)
   for (const [name, rule] of Object.entries(data.ids)) {
     try {
@@ -99,8 +99,8 @@ const toSchema = (spec) =>
 /** The JSON Schema of an entry. */
 export function schemaOf(model) {
   const { types, text_roles: roles } = model
-  // A reference leads to an entry of any kind: the pattern allows the ids of all (a slug is a path of one segment).
-  const slug = model.ids.path.pattern
+  // A reference leads to an entry of any kind: the pattern allows the ids of all (all ids are ULIDs).
+  const slug = model.ids.ulid.pattern
   const patch = (node) => {
     if (Array.isArray(node)) return node.map(patch)
     if (!isRecord(node)) return node === '__SLUG__' ? slug : node

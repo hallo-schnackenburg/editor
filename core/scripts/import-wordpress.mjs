@@ -11,6 +11,8 @@
 //   Images stay as links to the original (`![caption](url)`) until the media are imported.
 // - Every entry gets the internal tags `_wp-<id>` (an import that runs again skips what is there) and `_import` (to look at).
 // - The topic folder follows the category (TOPICS below); folders are free to rearrange later.
+// - It writes the old layout (slugs, topic folders). Run `npm run migrate-layout -- <contents directory> --write` afterwards: that makes
+//   ULIDs, the topics as entries and `parents`.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

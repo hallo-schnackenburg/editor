@@ -2,7 +2,7 @@
 // collects what differs. Nothing is entered until the person has looked at the proposals (`LabelReview.svelte`) and takes them.
 
 import type { Agent, LabelAnswer } from './agent.js'
-import { imageContexts, knownTags, roleText, shrink, textForModel, LABEL_FIELDS, type LabelField } from './labeling.js'
+import { imageContexts, topicNameOf, knownTags, roleText, shrink, textForModel, LABEL_FIELDS, type LabelField } from './labeling.js'
 import { idOf, refsIn, setRole, setValue, titleOf, typeOf, nameFieldOf, type Entry } from './logic.js'
 import { MODEL } from '@editor/core'
 import { untrack } from 'svelte'
@@ -275,7 +275,7 @@ export class Labeling {
     const id = idOf(entry)
     const users = this.ws.entries.filter((e) => typeOf(e) === 'content' && refsIn(e).includes(id))
     await this.ws.ensure(users.map((e) => e.path))
-    const contexts = imageContexts(id, this.ws.entries.filter((e) => users.some((u) => u.path === e.path)), this.ws.folders)
+    const contexts = imageContexts(id, this.ws.entries.filter((e) => users.some((u) => u.path === e.path)), this.ws.entries)
     const files = Array.isArray(entry.data?.files) ? (entry.data!.files as Record<string, unknown>[]) : []
     const base = this.ws.user?.files
     const preview = base && files[0] ? bucketPreview(files[0] as never, base) : undefined
@@ -303,7 +303,6 @@ export class Labeling {
 
   /** A content: the helper writes the teaser and the summary where there are none and proposes tags, from its text and the pictures it shows. */
   async #content(agent: Agent, entry: Entry, known: string[], signal: AbortSignal, extra: string[]): Promise<Proposal | undefined> {
-    const folder = entry.path.slice(0, entry.path.lastIndexOf('/'))
     const ids = Array.isArray(entry.data?.objects) ? (entry.data!.objects as unknown[]).filter((x): x is string => typeof x === 'string') : []
     const shown = this.ws.entries.filter((e) => typeOf(e) === 'object' && ids.includes(idOf(e))).slice(0, 12)
     await this.ws.ensure(shown.map((e) => e.path))
@@ -312,7 +311,7 @@ export class Labeling {
       return fresh ? [{ title: titleOf(fresh), description: typeof fresh.data?.description === 'string' ? fresh.data.description : undefined }] : []
     })
     const current = { title: titleOf(entry), subtype: '', date: '', description: '', caption: '', alt: '', teaser: roleText(entry, 'teaser'), summary: roleText(entry, 'summary'), tags: tagsOf(entry) }
-    const content = { body: textForModel(entry), teaser: current.teaser, summary: current.summary, topic: this.ws.folders[folder] ?? folder.split('/').pop() ?? '', objects }
+    const content = { body: textForModel(entry), teaser: current.teaser, summary: current.summary, topic: topicNameOf(entry, this.ws.entries), objects }
     if (!content.body) return undefined
     const answer = await agent.label!({ title: current.title, caption: '', alt: '', notes: '', tags: current.tags, contexts: [], known, hint: [...this.hints, ...extra].join('\n') || undefined, content }, signal)
     if (!LABEL_FIELDS.some((f) => answer[f] !== undefined)) return undefined

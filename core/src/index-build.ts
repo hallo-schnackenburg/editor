@@ -3,8 +3,7 @@
 // (core/scripts/build-index.ts, templates/validate.yml); the Worker completes it with what is newer than `commit`.
 
 import { refsOf } from './consistency.js'
-import { FOLDER_PATH, isStoredPath } from './paths.js'
-import { folderTitle } from './folder.js'
+import { isStoredPath } from './paths.js'
 import { readObject } from './yaml/read.js'
 import type { RepoFile } from './repo.js'
 
@@ -12,16 +11,14 @@ export interface IndexEntry {
   path: string
   /** The git blob sha of the file: tells whether the file is still the one the line was made from. */
   sha: string
-  /** Only for entries; a folder has none. */
-  id?: string
-  /** An entry type, or `folder` for the .folder.yaml of a topic. */
+  id: string
+  /** The entry type. */
   type: string
   title: string
   /** For objects: the kind (image, document, …) and its subtype. */
   kind?: string
   subtype?: string
-  /** A place lies in one parent, an object in several groups. */
-  parent?: string
+  /** The groups the entry is in (a place in at most one). */
   parents?: string[]
   date?: string
   /** What tells entries of one type apart in a list: the day a content was published, the address of a place. */
@@ -43,8 +40,8 @@ export interface IndexEntry {
 }
 
 export interface RepoIndex {
-  /** 2 has the hashes of the files of objects (`files`); 1 (older) has not. */
-  version: 1 | 2
+  /** 3 has `parents` for every type (no `parent`, no folders); 2 has the hashes of the files of objects (`files`); 1 has not. */
+  version: 1 | 2 | 3
   /** The commit of the base branch the index was made from. */
   commit: string
   entries: IndexEntry[]
@@ -55,13 +52,12 @@ const text = (value: unknown): string | undefined => (typeof value === 'string' 
 /** The line of one file, with the sha git has for it; undefined for a file that is not stored by the editor or whose YAML is not an object. */
 export function indexEntry(file: RepoFile, sha: string): IndexEntry | undefined {
   if (!isStoredPath(file.path)) return undefined
-  if (FOLDER_PATH.test(file.path)) return { path: file.path, sha, type: 'folder', title: folderTitle(file.text) ?? file.path.split('/').slice(-2)[0] }
   const data = readObject(file.text)
   if (!data) return undefined
-  const id = text(data.id) ?? file.path.replace(/\.yaml$/, '')
+  const id = text(data.id) ?? file.path.slice(file.path.lastIndexOf('/') + 1).replace(/\.yaml$/, '')
   const parents = Array.isArray(data.parents) ? data.parents.filter((p): p is string => typeof p === 'string') : []
   const entry: IndexEntry = { path: file.path, sha, id, type: text(data.type) ?? '', title: text(data.name) ?? text(data.title) ?? id }
-  for (const key of ['kind', 'subtype', 'parent', 'date'] as const) {
+  for (const key of ['kind', 'subtype', 'date'] as const) {
     const value = text(data[key])
     if (value) entry[key] = value
   }
@@ -94,12 +90,11 @@ export function indexEntry(file: RepoFile, sha: string): IndexEntry | undefined 
 /**
  * The texts of all entries in one go, for the editor's first start (it would need a request for every hundred entries otherwise):
  * one line of JSON each, `{"version":1,"commit":…}` first, then `{"path":…,"sha":…,"text":…}`. CI packs it with gzip next to the index.
- * Folders (.folder.yaml) are not in it, the index has their titles.
  */
 export function buildBundle(files: RepoFile[], commit: string, shaOf: (text: string) => string): string {
   const lines = files.flatMap((file) => {
     const entry = indexEntry(file, shaOf(file.text))
-    return entry && entry.type !== 'folder' ? [{ path: file.path, sha: entry.sha, text: file.text }] : []
+    return entry ? [{ path: file.path, sha: entry.sha, text: file.text }] : []
   })
   lines.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
   return [JSON.stringify({ version: 1, commit }), ...lines.map((l) => JSON.stringify(l))].join('\n') + '\n'
@@ -108,5 +103,5 @@ export function buildBundle(files: RepoFile[], commit: string, shaOf: (text: str
 /** The index of the files of a repository, in path order so that the same repository gives the same index. */
 export function buildIndex(files: RepoFile[], commit: string, shaOf: (text: string) => string): RepoIndex {
   const entries = files.flatMap((file) => indexEntry(file, shaOf(file.text)) ?? []).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
-  return { version: 2, commit, entries }
+  return { version: 3, commit, entries }
 }

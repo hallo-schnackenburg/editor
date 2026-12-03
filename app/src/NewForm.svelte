@@ -2,7 +2,7 @@
   import Combobox from './Combobox.svelte'
   import { untrack } from 'svelte'
   import { MODEL, type EntryType } from '@editor/core'
-  import { idOf, newEntry, setValue, titleOf, typeOf, type NewContext } from './logic.js'
+  import { idOf, setValue, titleOf, typeOf, type NewContext } from './logic.js'
   import LinksField from './LinksField.svelte'
   import type { Workspace } from './workspace.svelte.js'
 
@@ -14,13 +14,12 @@
   const start = untrack(() => ({ ...context }))
   let type = $state<EntryType>(start.type ?? entityTypes[0])
   let label = $state('')
-  let folder = $state(start.folder)
-  let parent = $state(start.parent ?? '')
+  let parent = $state(start.parents?.[0] ?? '')
   let kind = $state(start.kind ?? '')
   // Objects are made by hand only as groups (pictures and documents come with their files).
   const objectKind = 'group'
-  // The group it is made in is the one whose "+" was used (none at "Objekte": it is a root).
-  const group = start.group ?? ''
+  // What it is made in (a group, a topic) is what the "+" that was used stands for (none at "Objekte" or "Inhalte": a root).
+  const above = start.parents ?? []
   let description = $state('')
   let links = $state<{ label: string; url: string }[]>([])
   let problem = $state<string>()
@@ -37,21 +36,11 @@
   const kinds = MODEL.types.place.fields.kind.options as Record<string, string>
   const kindOf = (id: string) => kinds[String(ws.entries.find((e) => idOf(e) === id)?.data?.kind)]
 
-  /** Where it will lie and what its id will be (not for objects: their id is a ULID). */
-  const preview = $derived.by(() => {
-    if (!label.trim() || isObject) return undefined
-    try {
-      return newEntry(type, label, folder, undefined, { taken: (path) => ws.entries.some((e) => e.path === path) })
-    } catch (error) {
-      return { error: (error as Error).message }
-    }
-  })
-
   function submit(event: Event) {
     event.preventDefault()
     problem = undefined
     try {
-      ws.create(type, label, isObject ? '' : folder, { parent: isPlace ? parent || undefined : undefined, kind: isObject ? objectKind : isPlace ? kind || undefined : undefined, group: isObject ? group || undefined : undefined })
+      ws.create(type, label, { parents: isPlace ? (parent ? [parent] : []) : above, kind: isObject ? objectKind : isPlace ? kind || undefined : undefined })
       if (hasDescription && description.trim()) ws.edit(setValue(ws.selected!, 'description', 'string', description.trim()))
       if (hasLinks && links.some((l) => l.label.trim() && l.url.trim())) ws.edit(setValue(ws.selected!, 'links', 'links', links))
       ondone(ws.selectedPath!)
@@ -110,12 +99,6 @@
     </div>
   {/if}
 
-  {#if preview && 'error' in preview}
-    <p class="muted small">{preview.error}</p>
-  {:else if preview}
-    <p class="muted small mono">{preview.path}</p>
-  {/if}
-
   {#if problem}<p class="error-box">{problem}</p>{/if}
   <div class="row">
     <button class="primary" type="submit">Anlegen</button>
@@ -131,5 +114,4 @@
   .field { display: flex; flex-direction: column; gap: 4px; }
   .lbl { font-weight: 600; }
   p { margin: 0; }
-  .small { font-size: 0.8rem; }
 </style>

@@ -73,14 +73,14 @@ describe('presence', () => {
     const ben = connect('ben')
     ben.sent.length = 0
     tick(1000)
-    say(hub, anna, { branch: 'submission/anna/fest', path: 'entities/places/a.yaml' })
-    expect(ben.last('presence').users.find((u: any) => u.login === 'anna')).toMatchObject({ branch: 'submission/anna/fest', path: 'entities/places/a.yaml' })
+    say(hub, anna, { branch: 'submission/anna/fest', path: 'entities/a/d/01m8yr78b83bqy7jxhfs8fgfad.yaml' })
+    expect(ben.last('presence').users.find((u: any) => u.login === 'anna')).toMatchObject({ branch: 'submission/anna/fest', path: 'entities/a/d/01m8yr78b83bqy7jxhfs8fgfad.yaml' })
     ben.sent.length = 0
     tick(1000)
-    say(hub, anna, { branch: 'submission/anna/fest', path: 'entities/places/a.yaml' })
+    say(hub, anna, { branch: 'submission/anna/fest', path: 'entities/a/d/01m8yr78b83bqy7jxhfs8fgfad.yaml' })
     expect(ben.sent).toEqual([])
     tick(TELL_EVERY_MS)
-    say(hub, anna, { branch: 'submission/anna/fest', path: 'entities/places/a.yaml' })
+    say(hub, anna, { branch: 'submission/anna/fest', path: 'entities/a/d/01m8yr78b83bqy7jxhfs8fgfad.yaml' })
     expect(ben.sent).toHaveLength(1) // so that nobody counts as away who is not
   })
 

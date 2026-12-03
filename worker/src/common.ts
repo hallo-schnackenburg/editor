@@ -99,7 +99,7 @@ export interface Entry {
   text: string
 }
 
-/** All entries of a branch (and the .folder.yaml of its topic folders): the file list, then the texts. */
+/** All entries of a branch: the file list, then the texts. */
 export async function readEntries(token: string, repo: string, ref: string, fetchFn: typeof fetch): Promise<Entry[]> {
   const tree = await call<{ tree: { path: string; type: string; sha: string }[]; truncated: boolean }>(fetchFn, token, 'GET', `/repos/${repo}/git/trees/${refPath(ref)}?recursive=1`)
   const files = tree.tree.filter((n) => n.type === 'blob' && isStoredPath(n.path))

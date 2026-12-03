@@ -3,17 +3,17 @@ import { handle } from '../src/index.js'
 import { env, fakeGitHub, request, signIn } from './support.js'
 
 const BRANCH = 'submission/anna/fest'
-const PERSON = 'id: erika\ntype: person\nname: Erika\n'
-const PLACE = 'id: haus\ntype: place\nname: Haus\n'
+const PERSON = 'id: 01m8yr78b83bqy7jxhfs8fgfab\ntype: person\nname: Erika\n'
+const PLACE = 'id: 01m8yr78b83bqy7jxhfs8fgfac\ntype: place\nname: Haus\n'
 
 async function setup() {
-  const gh = fakeGitHub({ 'entities/people/erika.yaml': PERSON })
+  const gh = fakeGitHub({ 'entities/a/b/01m8yr78b83bqy7jxhfs8fgfab.yaml': PERSON })
   return { gh, cookie: await signIn(gh) }
 }
 /** A submission called "Fest" with a new place, as a draft. */
 async function started() {
   const s = await setup()
-  await handle(request(s.cookie, '/api/repo/entry', { method: 'PUT', body: JSON.stringify({ branch: BRANCH, name: 'Fest', path: 'entities/places/haus.yaml', text: PLACE }) }), env, s.gh.fn)
+  await handle(request(s.cookie, '/api/repo/entry', { method: 'PUT', body: JSON.stringify({ branch: BRANCH, name: 'Fest', path: 'entities/a/c/01m8yr78b83bqy7jxhfs8fgfac.yaml', text: PLACE }) }), env, s.gh.fn)
   return s
 }
 const get = async (s: { gh: ReturnType<typeof fakeGitHub>; cookie: string }, path: string) => {
@@ -56,17 +56,17 @@ describe('the list', () => {
 describe('one submission', () => {
   it('shows what it adds, changes and removes, before and after', async () => {
     const s = await started()
-    s.gh.branches.get(BRANCH)!.set('entities/people/erika.yaml', PERSON + 'links:\n  - label: a\n    url: https://a.example\n')
+    s.gh.branches.get(BRANCH)!.set('entities/a/b/01m8yr78b83bqy7jxhfs8fgfab.yaml', PERSON + 'links:\n  - label: a\n    url: https://a.example\n')
     s.gh.branches.get(BRANCH)!.set('README.md', 'not an entry')
     const { status, body } = await get(s, '/1')
     expect(status).toBe(200)
     expect(body.items).toEqual([
-      { path: 'entities/people/erika.yaml', kind: 'modified', before: PERSON, after: PERSON + 'links:\n  - label: a\n    url: https://a.example\n' },
-      { path: 'entities/places/haus.yaml', kind: 'added', after: PLACE },
+      { path: 'entities/a/b/01m8yr78b83bqy7jxhfs8fgfab.yaml', kind: 'modified', before: PERSON, after: PERSON + 'links:\n  - label: a\n    url: https://a.example\n' },
+      { path: 'entities/a/c/01m8yr78b83bqy7jxhfs8fgfac.yaml', kind: 'added', after: PLACE },
     ])
     expect(body.truncated).toBe(false)
-    s.gh.branches.get(BRANCH)!.delete('entities/people/erika.yaml')
-    expect((await get(s, '/1')).body.items[0]).toEqual({ path: 'entities/people/erika.yaml', kind: 'removed', before: PERSON })
+    s.gh.branches.get(BRANCH)!.delete('entities/a/b/01m8yr78b83bqy7jxhfs8fgfab.yaml')
+    expect((await get(s, '/1')).body.items[0]).toEqual({ path: 'entities/a/b/01m8yr78b83bqy7jxhfs8fgfab.yaml', kind: 'removed', before: PERSON })
   })
 
   it('says how the checks stand', async () => {
@@ -109,7 +109,7 @@ describe('submitting, accepting, closing', () => {
     expect(body.state).toBe('merged')
     const merge = s.gh.calls.find((c) => c.url.endsWith('/pulls/1/merge'))!
     expect(merge.body).toEqual({ merge_method: 'squash', sha: `head-${BRANCH}` })
-    expect(s.gh.branches.get('main')!.get('entities/places/haus.yaml')).toBe(PLACE)
+    expect(s.gh.branches.get('main')!.get('entities/a/c/01m8yr78b83bqy7jxhfs8fgfac.yaml')).toBe(PLACE)
     expect(s.gh.branches.has(BRANCH)).toBe(false)
     expect((await post(s, '/1/merge')).status).toBe(409)
   })
@@ -129,7 +129,7 @@ describe('submitting, accepting, closing', () => {
     const s = await started()
     expect((await post(s, '/1/close')).body.state).toBe('closed')
     expect(s.gh.branches.has(BRANCH)).toBe(false)
-    expect(s.gh.branches.get('main')!.has('entities/places/haus.yaml')).toBe(false)
+    expect(s.gh.branches.get('main')!.has('entities/a/c/01m8yr78b83bqy7jxhfs8fgfac.yaml')).toBe(false)
     expect((await post(s, '/1/close')).status).toBe(409)
   })
 

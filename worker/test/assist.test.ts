@@ -58,8 +58,8 @@ describe('the request to the model', () => {
 describe('the map search', () => {
   it('asks for the address, else the name with the place it lies in', () => {
     expect(locationQuery(request({ type: 'place', data: { name: 'Gummern 3', address: 'Gummern 3, 29493 Schnackenburg' } }))).toBe('Gummern 3, 29493 Schnackenburg')
-    expect(locationQuery(request({ type: 'place', data: { name: 'Fähranleger', parent: 'gummern' } }))).toBe('Fähranleger, Gummern')
-    expect(locationQuery(request({ data: { name: 'Feuerwehr Schnackenburg', parent: 'schnackenburg' } }))).toBe('Feuerwehr Schnackenburg')
+    expect(locationQuery(request({ type: 'place', data: { name: 'Fähranleger', parents: ['gummern'] } }))).toBe('Fähranleger, Gummern')
+    expect(locationQuery(request({ data: { name: 'Feuerwehr Schnackenburg', parents: ['schnackenburg'] } }))).toBe('Feuerwehr Schnackenburg')
   })
 })
 

@@ -5,8 +5,7 @@
 //   #/e/<path>                              an entry of the database
 //   #/bearbeiten/<path>                     the form of an entry
 //   #/yaml/<path>                           the YAML of an entry, to read
-//   #/t/<folder>                            a topic folder of the contents (contents/natur)
-//   #/neu/<type>?ordner=&eltern=&art=&gruppe=   the form for a new entry (what a "+" in the lists knows)
+//   #/neu/<type>?eltern=<id>,<id>&art=            the form for a new entry (what a "+" in the lists knows)
 //   #/fassung/<n>                       the details of a submission (it is the active one); `?markiert=<path>` marks one of its changes
 //   #/fassung/<n>/e/<path>              the same three, in a submission
 //   #/fassung/<n>/bearbeiten/<path>
@@ -21,8 +20,8 @@ export interface Route {
   /** The number of the submission that is worked on; none: the database. */
   submission?: number
   /** What the middle shows: nothing, the details of the submission, an entry (to read, or its form), or the form for a new one. */
-  view: 'none' | 'details' | 'entry' | 'edit' | 'yaml' | 'new' | 'topic'
-  /** `entry`, `edit`, `yaml`: the path of the entry; `topic`: the folder. */
+  view: 'none' | 'details' | 'entry' | 'edit' | 'yaml' | 'new'
+  /** `entry`, `edit`, `yaml`: the path of the entry. */
   path?: string
   /** `details`: the change that is marked. */
   focus?: string
@@ -58,14 +57,13 @@ export function parseRoute(hash: string | null | undefined): Route | undefined {
   const entryPath = rest.slice(1).join('/')
   const entryViews = { e: 'entry', bearbeiten: 'edit', yaml: 'yaml' } as const
   if (rest[0] === 'e' || rest[0] === 'bearbeiten' || rest[0] === 'yaml') return known(entryPath) ? route({ view: entryViews[rest[0]], path: entryPath }) : route({ view: submission === undefined ? 'none' : 'details' })
-  if (rest[0] === 't') return /^contents(\/[a-z0-9][a-z0-9-]*)+$/.test(entryPath) ? route({ view: 'topic', path: entryPath }) : route({ view: submission === undefined ? 'none' : 'details' })
   if (rest[0] === 'neu') {
     const type = rest[1] as EntryType | undefined
-    const context: NewContext = { type: type && ENTRY_TYPES.includes(type) ? type : undefined, folder: params.get('ordner') ?? '' }
-    for (const [name, key] of [['eltern', 'parent'], ['art', 'kind'], ['gruppe', 'group']] as const) {
-      const value = params.get(name)
-      if (value) context[key] = value
-    }
+    const context: NewContext = { type: type && ENTRY_TYPES.includes(type) ? type : undefined }
+    const parents = (params.get('eltern') ?? '').split(',').filter(Boolean)
+    if (parents.length > 0) context.parents = parents
+    const kind = params.get('art')
+    if (kind) context.kind = kind
     return route({ view: 'new', context })
   }
   const focus = params.get('markiert')
@@ -80,14 +78,11 @@ export function formatRoute(route: Route): string {
   if (route.view === 'entry' && route.path) return `${base}/e/${encoded(route.path)}`
   if (route.view === 'edit' && route.path) return `${base}/bearbeiten/${encoded(route.path)}`
   if (route.view === 'yaml' && route.path) return `${base}/yaml/${encoded(route.path)}`
-  if (route.view === 'topic' && route.path) return `${base}/t/${encoded(route.path)}`
   if (route.view === 'new') {
     const c = route.context
     const query = new URLSearchParams()
-    if (c?.folder) query.set('ordner', c.folder)
-    if (c?.parent) query.set('eltern', c.parent)
+    if (c?.parents?.length) query.set('eltern', c.parents.join(','))
     if (c?.kind) query.set('art', c.kind)
-    if (c?.group) query.set('gruppe', c.group)
     return `${base}/neu${c?.type ? `/${c.type}` : ''}${query.size > 0 ? `?${query}` : ''}`
   }
   if (route.view === 'details' && route.submission !== undefined) return route.focus ? `${base}?markiert=${encoded(route.focus)}` : base

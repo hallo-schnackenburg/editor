@@ -10,10 +10,11 @@
 # text_roles  the purposes a text of a content can be written for; see below.
 # defs        building blocks (the file entries of objects, copied from the archive).
 #
-# A place can have a `kind` and a `parent` (one id, a string): locality > street or square > building, and a locality may lie in
-# another one (Gummern in Schnackenburg). The parent is a relation between entries, not the folder structure: the folders below
-# entities/<type>/ are free, the authors arrange them as they like (entities/places/gummern/3.yaml has the id gummern/3).
-#
+# Every entry has a ULID as its id and lies in <class>/<second last character>/<last character>/<id>.yaml: the path is only where it is
+# kept, it means nothing. The hierarchy is the field `parents` of the child (ids of its groups); the parent keeps no list of its
+# children. A place has a `kind` and at most one parent: locality > street or square > building, and a locality may lie in another
+# one (Gummern in Schnackenburg). A content lies in topics (entries of the type topic), an object in groups.
+
 # Open, on purpose: licenses (a list, later), the fields of the entities beyond the bare minimum, which types the
 # reference fields accept (shown as `ref:` with a first guess), collections.
 # What an object is, and how it relates to the archive's model, is in doc/modell.md.
@@ -38,22 +39,16 @@ classes:
     dir: objects
 
 ids:
-  path:
-    description: "The id of an entity or a content: a ULID (as for objects), made once at creation and never changed; entries from before that have a readable id (gummern/3), which stays valid. The file name is free, made from the name at creation and never changed."
-    pattern: ^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$
-  slug:
-    description: "Readable, immutable, ASCII. Umlauts and ß are written ae, oe, ue, ss. A clash is resolved by a number at the end (erika-mustermann-2)."
-    pattern: ^[a-z0-9]+(?:-[a-z0-9]+)*$
-  object:
-    description: "A ULID in lower case, made with the draft. Stable and meaningless, never derived from names or call numbers. The file is objects/<last two characters of the id>/<id>.yaml (the beginning of a ULID is the time, the end is random)."
+  ulid:
+    description: "A ULID in lower case, made once when the entry is made. Stable and meaningless, never derived from a name or a call number, never changed. The file is <class>/<second last character>/<last character>/<id>.yaml (the beginning of a ULID is the time, the end is random)."
     pattern: ^[0-7][0-9a-hjkmnp-tv-z]{25}$
 
 types:
   person:
     class: entity
     label: Person
-    dir: entities/people
-    id: path
+    dir: entities
+    id: ulid
     fields:
       name:
         label: Name
@@ -83,8 +78,8 @@ types:
   organization:
     class: entity
     label: Organisation
-    dir: entities/organizations
-    id: path
+    dir: entities
+    id: ulid
     fields:
       name:
         label: Name
@@ -120,19 +115,19 @@ types:
   place:
     class: entity
     label: Ort
-    dir: entities/places
-    id: path
+    dir: entities
+    id: ulid
     fields:
       kind:
         label: Typ
         description: "Where it stands in the hierarchy: a locality (Ort: town, village, quarter; may lie in another locality) contains streets and squares, those contain buildings (or a building lies directly in a locality); any other place is filed in a locality or has no parent. Without a kind the place is not checked."
         options: { locality: Ort, street: Straße, square: Platz, building: Gebäude, other: Sonstiger Ort }
         schema: { enum: [locality, street, square, building, other] }
-      parent:
+      parents:
         label: In
         description: "The place it lies in (its id). A street or square in a locality, a building in a street, square or locality; a locality may lie in another one. One at most."
         ref: [place]
-        single: true
+        max: 1
       name:
         label: Name
         required: true
@@ -179,8 +174,8 @@ types:
     class: entity
     label: Ereignis
     description: "A happening or a recurring tradition (the Osterfeuer). Its dates are part of it, and the calendar is made of them; announcements, posts and photos are contents that point here."
-    dir: entities/events
-    id: path
+    dir: entities
+    id: ulid
     fields:
       name:
         label: Name
@@ -235,8 +230,8 @@ types:
   thing:
     class: entity
     label: Ding
-    dir: entities/things
-    id: path
+    dir: entities
+    id: ulid
     fields:
       name:
         label: Name
@@ -276,16 +271,36 @@ types:
         multiline: true
         schema: { type: string }
 
-  content:
+  topic:
     class: content
-    label: Inhalt
+    label: Thema
     dir: contents
-    id: slug
+    id: ulid
     fields:
       title:
         label: Titel
         required: true
         schema: { type: string, minLength: 1 }
+      parents:
+        label: In
+        description: "The topic it lies in (its id). One at most; without one it is a topic of the top level."
+        ref: [topic]
+        max: 1
+
+  content:
+    class: content
+    label: Inhalt
+    dir: contents
+    id: ulid
+    fields:
+      title:
+        label: Titel
+        required: true
+        schema: { type: string, minLength: 1 }
+      parents:
+        label: Themen
+        description: "The topics the content is in; several are possible. Only this side is written."
+        ref: [topic]
       authors:
         label: Autoren
         ref: [person, organization]
@@ -313,7 +328,7 @@ types:
     class: object
     label: Objekt
     dir: objects
-    id: object
+    id: ulid
     # The type of an object (the `kind`; `type` is taken by the entry type) decides which files and fields it may have.
     # files: roles the files may have, `numbered` (each file has a `num`, unique), `min` and `max` for their count.
     # Without files: a group, or content kept elsewhere. The minimum is not enforced yet (an object may be made before its files).

@@ -12,13 +12,24 @@ Bei Objekten ist „Datei“ das, was im Store liegt, und „Objekt“ die Besch
 
 ## IDs und Dateien
 
-- **ID** jedes Eintrags: eine ULID in Kleinbuchstaben, einmal beim Anlegen erzeugt und nie geändert; sie steht im Feld `id`. Einträge aus der Zeit davor haben eine lesbare ID (`gummern/3`), die gültig bleibt.
-- **Dateiname** bei Entitäten und Inhalten: frei, beim Anlegen aus dem Namen gebildet (`entities/<typ>/<name>.yaml`, Inhalte im Themenordner) und danach nie geändert. Eine Umbenennung ändert nur `name`.
-- **Orte** bilden den Baum über `parent`, nicht über Ordner. Ziehen im Baum ändert nur `parent`; ID und Datei bleiben.
+- **Eine Datei ist ein Record mit einer ID.** Der Pfad ist reiner Speicherort und hat keine Bedeutung.
+- **ID** jedes Eintrags: eine ULID in Kleinbuchstaben, einmal beim Anlegen erzeugt und nie geändert; sie steht im Feld `id`. Keine lesbaren IDs, kein Slug in ID, Pfad oder Daten. URLs erzeugt der View Builder aus Titel und ID.
+- **Datei**: `<Klasse>/<vorletztes Zeichen>/<letztes Zeichen>/<id>.yaml` mit den Klassen `entities/`, `contents/`, `objects/`, also `entities/k/3/01k….yaml`. Zwei Ebenen mit je einem Zeichen halten jeden Ordner unter 32 Unterordnern (GitHub zeigt nur die ersten 1000 Einträge eines Ordners).
+- **Umbenennen** ändert nur `name` oder `title`; ID und Datei bleiben.
+
+## Hierarchie
+
+- **`parents`** (Liste von IDs) steht am Kind, nie am Elternteil. Die Kardinalität steht je Typ im Modell: Orte und Themen höchstens ein Elternteil, Inhalte und Objekte beliebig viele, Objekte mindestens eine Gruppe (außer Wurzeln).
+- **Der erste Eintrag** ist der Elternteil, unter dem der Eintrag im Baum steht; weitere sind Zweitstrukturen.
+- **Themen** der Inhalte sind eigene Einträge (Typ `topic`); Inhalte zeigen über `parents` auf sie. Es gibt keine Themenordner.
+- **Zyklen** sind für alle Typen mit `parents` ausgeschlossen: ein Eintrag liegt nicht in sich selbst und nicht in einem seiner Nachfahren.
+- **Ziehen im Baum** ändert nur `parents`.
+- **Reihenfolge**: alphabetisch. Falls später nötig, eine optionale Liste `order` am Elternteil.
+- **SQLite** wird aus den Records erzeugt und ist nie die Quelle.
 
 ## Objekte
 
-- **ID**: eine ULID in Kleinbuchstaben, beim Anlegen des Entwurfs erzeugt. Die Datei liegt unter `objects/<letzte zwei Zeichen>/<id>.yaml`.
+- **ID**: eine ULID in Kleinbuchstaben, beim Anlegen des Entwurfs erzeugt. Die Datei liegt wie alle Einträge unter `objects/<vorletztes Zeichen>/<letztes Zeichen>/<id>.yaml`.
 - **Typ** (`kind`): `image`, `document`, `audio`, `video`, `group`. Der Schlüssel `type` ist die Klasse des Eintrags (`object`), deshalb heißt der Typ im YAML `kind`. Der **Untertyp** (`subtype`) gehört zum Typ (Foto, Zeichnung, Brief, Album, …).
 - **Dateien pro Typ**: Bild genau eine mit der Rolle `main`, Dokument beliebig viele Seiten (`page`, mit eindeutiger `num`), Audio und Video mit `main`, Gruppe keine. Bei `storage: external` sind nur `thumbnail` und `screenshot` erlaubt, und `external` ist Pflicht. Die Mindestzahl wird erst geprüft, wenn es den Upload gibt.
 - **Felder, die nur zu manchen Typen gehören** (`applies`): `recipient` und `language` bei Dokumenten, `alt` bei Bildern.

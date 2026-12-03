@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, PENDING, SignedOut, type Api } from '../src/api.js'
 import { FakeApi } from '../src/fake.js'
+import { entryPath } from '@editor/core'
 import { idOf, titleOf } from '../src/logic.js'
 import { MemoryTextStore, type TextStore } from '../src/texts.js'
 import { POLL_MS, Workspace, defaultName } from '../src/workspace.svelte.js'
+import { PATH } from './ids.js'
 
-const ERIKA = 'entities/people/erika-mustermann.yaml'
+const ERIKA = PATH.erika
 const FEST = 'submission/anna/fest'
+const PARENT = '01kb4z8m3q7xv2n5r6t9c0pq6a'
 
 async function started(api: Api = new FakeApi(), mirror = false, texts?: TextStore) {
   const ws = new Workspace(api, undefined, undefined, texts)
@@ -17,17 +20,18 @@ async function started(api: Api = new FakeApi(), mirror = false, texts?: TextSto
   return ws
 }
 /** Makes a change to Erika and a new place, so that there is something to make a submission of. */
-async function someChanges(ws: Workspace) {
+async function someChanges(ws: Workspace): Promise<string> {
   await ws.select(ERIKA)
   ws.edit(ws.selected!.text.replace('Erika Mustermann', 'Erika M.'))
   ws.create('place', 'Alte Fähre')
+  return ws.selectedPath!
 }
 
 describe('starting', () => {
   it('loads the database and the submissions once somebody is signed in; changes can be made at once', async () => {
     const ws = await started()
     expect(ws.user?.login).toBe('anna')
-    expect(ws.entries).toHaveLength(8)
+    expect(ws.entries).toHaveLength(9)
     expect(ws.submissions.map((c) => [c.name, c.author, c.state])).toEqual([['Feuerwehr Texte', 'bernd', 'submitted']])
     expect(ws.branch).toBeUndefined()
     expect(ws.editable).toBe(true)
@@ -48,19 +52,19 @@ describe('the changes', () => {
   it('are the difference to the base: what was made, changed and deleted; the server gets to know when the entry is finished', async () => {
     const api = new FakeApi()
     const ws = await started(api)
-    await someChanges(ws)
+    const faehre = await someChanges(ws)
     expect(ws.changes).toEqual([]) // typed, not finished: no change, nothing at the server
     expect((await api.submissions()).length).toBe(1)
-    await ws.select('entities/events/osterfeuer.yaml')
+    await ws.select(PATH.osterfeuer)
     expect(await ws.remove()).toBe(true) // deleting saves, with everything that is waiting
     expect(ws.changes.map((e) => [e.kind, e.entry.path])).toEqual([
-      ['new', 'entities/places/alte-faehre.yaml'],
-      ['changed', 'contents/traditionen/osterfeuer-tradition.yaml'], // the references to the deleted entry are taken out
+      ['new', faehre],
+      ['changed', PATH.tradition], // the references to the deleted entry are taken out
       ['changed', ERIKA],
-      ['changed', 'objects/ae/01kb4z8m3q7xv2n5r6t9c0d1ae.yaml'],
-      ['removed', 'entities/events/osterfeuer.yaml'],
+      ['changed', 'objects/a/e/01kb4z8m3q7xv2n5r6t9c0d1ae.yaml'],
+      ['removed', PATH.osterfeuer],
     ])
-    expect(ws.entries.some((e) => e.path === 'entities/events/osterfeuer.yaml')).toBe(false)
+    expect(ws.entries.some((e) => e.path === PATH.osterfeuer)).toBe(false)
     expect(ws.selected).toBeUndefined()
     expect(ws.dirty).toEqual([])
     expect(ws.draft).toMatchObject({ author: 'anna', state: 'draft' })
@@ -68,15 +72,15 @@ describe('the changes', () => {
 
   it('can be taken back one by one (each is saved): a new entry disappears, a changed one is as the base has it, a deleted one is back', async () => {
     const ws = await started()
-    await someChanges(ws)
-    await ws.select('entities/events/osterfeuer.yaml')
+    const faehre = await someChanges(ws)
+    await ws.select(PATH.osterfeuer)
     await ws.remove()
-    await ws.discard('entities/places/alte-faehre.yaml')
+    await ws.discard(faehre)
     await ws.discard(ERIKA)
     expect(ws.draft).toBeDefined()
-    await ws.discard('entities/events/osterfeuer.yaml')
+    await ws.discard(PATH.osterfeuer)
     expect(ws.changes).toEqual([])
-    expect(ws.entries).toHaveLength(8)
+    expect(ws.entries).toHaveLength(9)
     expect(titleOf(ws.entries.find((e) => e.path === ERIKA)!)).toBe('Erika Mustermann')
     expect(ws.draft).toBeUndefined() // nothing left to propose: the draft is closed
   })
@@ -91,13 +95,13 @@ describe('the changes', () => {
     ws.create('person', 'Neu')
     ws.revert()
     expect(ws.selected).toBeUndefined()
-    expect(ws.entries).toHaveLength(8)
+    expect(ws.entries).toHaveLength(9)
   })
 
   it('say what is wrong while it is wrong', async () => {
     const ws = await started()
     await ws.select(ERIKA)
-    ws.edit('id: erika-mustermann\ntype: person\n')
+    ws.edit(ws.selected!.text.replace(/^name: .*\n/m, '').replace(/^names:[\s\S]*?(?=^\w)/m, ''))
     expect(ws.issues.map((i) => i.message)).toEqual(['missing field "name"'])
     expect([...ws.problems.keys()]).toEqual([]) // only what is saved in the draft counts as unfinished
     expect(await ws.finish()).toBe(true) // and it can be saved
@@ -105,27 +109,26 @@ describe('the changes', () => {
     expect(ws.unfinished.map((u) => u.entry.path)).toEqual([ERIKA])
   })
 
-  it('make entries with a parent, the file name numbered when it is in use', async () => {
+  it('make entries in a group (parents), each with an id and a file of its own, also when the name is in use', async () => {
     const ws = await started()
-    ws.create('place', 'Haus', 'gummern', { parent: 'gummern', kind: 'building' })
-    expect(ws.selected?.path).toBe('entities/places/haus.yaml')
-    ws.create('place', 'Haus', 'gummern', { parent: 'gummern', kind: 'building' })
-    expect(ws.selected?.path).toBe('entities/places/haus-2.yaml')
-    expect(ws.selected?.text).toContain('parent: gummern')
-  })
-
-  it('gives every entry its own id, also when the name is in use', async () => {
-    const ws = await started()
+    ws.create('place', 'Haus', { parents: [PARENT], kind: 'building' })
+    const first = ws.selected!
+    ws.create('place', 'Haus', { parents: [PARENT], kind: 'building' })
+    const second = ws.selected!
+    expect(first.path).toBe(entryPath('place', idOf(first)))
+    expect(second.path).not.toBe(first.path)
+    expect(second.text).toContain(PARENT)
+    expect(second.data).toMatchObject({ parents: [PARENT], kind: 'building', name: 'Haus' })
     ws.create('person', 'Erika Mustermann')
-    expect(ws.selected?.path).toBe('entities/people/erika-mustermann-2.yaml')
+    expect(ws.selected?.path).not.toBe(ERIKA)
     expect(ws.entries.filter((e) => idOf(e) === idOf(ws.selected!))).toHaveLength(1)
   })
 
   it('stay when the entries are loaded again (what is typed is not lost to news)', async () => {
     const ws = await started()
-    await someChanges(ws)
+    const faehre = await someChanges(ws)
     await ws.load()
-    expect(ws.dirty.map((e) => e.path).sort()).toEqual([ERIKA, 'entities/places/alte-faehre.yaml'])
+    expect(ws.dirty.map((e) => e.path).sort()).toEqual([ERIKA, faehre].sort())
     expect(ws.changes).toEqual([])
   })
 })
@@ -135,9 +138,10 @@ describe('the draft', () => {
     const api = new FakeApi()
     const ws = await started(api)
     ws.create('place', 'Alte Fähre')
+    const faehre = ws.selectedPath!
     expect(await ws.finish()).toBe(true)
     expect(await ws.acceptNow()).toBe(true)
-    expect((await api.index()).entries.map((e) => e.path)).toContain('entities/places/alte-faehre.yaml')
+    expect((await api.index()).entries.map((e) => e.path)).toContain(faehre)
     expect(ws.submissions.some((c) => c.author === 'anna' && (c.state === 'draft' || c.state === 'submitted'))).toBe(false)
   })
 
@@ -146,12 +150,13 @@ describe('the draft', () => {
     const ws = await started(api)
     expect(ws.draft).toBeUndefined()
     ws.create('place', 'Alte Fähre')
+    const faehre = ws.selectedPath!
     expect(await ws.finish()).toBe(true)
     expect(ws.draft).toMatchObject({ name: defaultName('Anna Beispiel'), author: 'anna', state: 'draft' })
     const branch = ws.draft!.branch
-    expect((await api.index(branch)).entries.map((e) => e.path)).toContain('entities/places/alte-faehre.yaml')
+    expect((await api.index(branch)).entries.map((e) => e.path)).toContain(faehre)
     // the base has nothing of it
-    expect((await api.index()).entries.map((e) => e.path)).not.toContain('entities/places/alte-faehre.yaml')
+    expect((await api.index()).entries.map((e) => e.path)).not.toContain(faehre)
     await ws.select(ERIKA)
     ws.edit(ws.selected!.text + '# x\n')
     expect(ws.changes.map((c) => c.kind)).toEqual(['new'])
@@ -254,19 +259,19 @@ describe('the draft', () => {
   it('sees what was done to it elsewhere', async () => {
     const api = new FakeApi()
     const ws = await started(api)
-    await someChanges(ws)
+    const faehre = await someChanges(ws)
     await ws.finish()
     const own = ws.draft!
-    await api.commit([{ path: 'entities/places/zweite-faehre.yaml', text: 'id: zweite-faehre\ntype: place\nname: Zweite Fähre\n' }], [], { branch: own.branch, name: own.name })
+    await api.commit([{ path: entryPath('place', '01kb4z8m3q7xv2n5r6t9c0zf9z'), text: 'id: 01kb4z8m3q7xv2n5r6t9c0zf9z\ntype: place\nname: Zweite Fähre\n' }], [], { branch: own.branch, name: own.name })
     await ws.news({ type: 'pull', number: own.number })
-    expect(ws.entries.map((e) => e.path)).toContain('entities/places/zweite-faehre.yaml')
+    expect(ws.entries.map((e) => e.path)).toContain(entryPath('place', '01kb4z8m3q7xv2n5r6t9c0zf9z'))
     await api.submit(own.number)
     await ws.news({ type: 'pull', number: own.number })
     // It is handed in now, but it is still the one worked on (anybody may change it until it is accepted).
     expect(ws.draft).toBeUndefined()
     expect(ws.active?.state).toBe('submitted')
     expect(ws.editable).toBe(true)
-    expect(ws.entries.map((e) => e.path)).toContain('entities/places/alte-faehre.yaml')
+    expect(ws.entries.map((e) => e.path)).toContain(faehre)
   })
 
   it('ends at the sign-in when the session is over', async () => {
@@ -283,7 +288,7 @@ describe('the draft', () => {
 
 describe('switching to another submission', () => {
   const BERND = 'submission/bernd/feuerwehr-texte'
-  const FEUERWEHR = 'entities/organizations/feuerwehr-schnackenburg.yaml'
+  const FEUERWEHR = PATH.feuerwehr
 
   it('works without asking when nothing is unsaved, and anybody may change what is there', async () => {
     const api = new FakeApi()
@@ -340,19 +345,19 @@ describe('switching to another submission', () => {
 
   it('does not ask about a new entry that still has only its placeholder', async () => {
     const ws = await started()
-    ws.create('event', 'Neu', 'ereignisse', { numbered: true, placeholder: true })
+    ws.create('event', 'Neu', { placeholder: true })
     expect(await ws.switchTo(BERND)).toBe(true)
   })
 
   it('keeps several drafts apart: a new draft starts from the base, the other one stays as it was', async () => {
     const api = new FakeApi()
     const ws = await started(api)
-    await someChanges(ws)
+    const faehre = await someChanges(ws)
     await ws.finish()
     const first = ws.active!
     await ws.switchTo(undefined)
     expect(ws.branch).toBeUndefined()
-    expect(ws.entries.map((e) => e.path)).not.toContain('entities/places/alte-faehre.yaml')
+    expect(ws.entries.map((e) => e.path)).not.toContain(faehre)
     await ws.select(ERIKA)
     ws.edit(ws.selected!.text.replace('Erika Mustermann', 'Erika M.'))
     await ws.finish()
@@ -360,17 +365,17 @@ describe('switching to another submission', () => {
     expect(second.branch).not.toBe(first.branch)
     expect(ws.submissions.filter((c) => c.author === 'anna' && c.state === 'draft')).toHaveLength(2)
     await ws.switchTo(first.branch)
-    expect(ws.entries.map((e) => e.path)).toContain('entities/places/alte-faehre.yaml')
+    expect(ws.entries.map((e) => e.path)).toContain(faehre)
   })
 
   it('comes back to the newest own draft when the page is opened again', async () => {
     const api = new FakeApi()
     const first = await started(api)
-    await someChanges(first)
+    const faehre = await someChanges(first)
     await first.finish()
     const again = await started(api)
     expect(again.branch).toBe(first.branch)
-    expect(again.entries.map((e) => e.path)).toContain('entities/places/alte-faehre.yaml')
+    expect(again.entries.map((e) => e.path)).toContain(faehre)
   })
 })
 
@@ -394,8 +399,8 @@ describe('a submission that is accepted', () => {
     await api.merge(1)
     await ws.news({ type: 'push' })
     expect(ws.submissions[0].state).toBe('merged')
-    await ws.ensure(['entities/organizations/feuerwehr-schnackenburg.yaml'])
-    expect(ws.entries.find((e) => e.path === 'entities/organizations/feuerwehr-schnackenburg.yaml')!.text).toContain('e. V.')
+    await ws.ensure([PATH.feuerwehr])
+    expect(ws.entries.find((e) => e.path === PATH.feuerwehr)!.text).toContain('e. V.')
   })
 })
 
@@ -507,7 +512,7 @@ describe('saving in the background', () => {
 
 describe('entries that are known from the index only', () => {
   const BERND = 'submission/bernd/feuerwehr-texte'
-  const FEUERWEHR = 'entities/organizations/feuerwehr-schnackenburg.yaml'
+  const FEUERWEHR = PATH.feuerwehr
 
   /** An api that tells which entries were read, and in how many requests. */
   class Reading extends FakeApi {
@@ -566,12 +571,12 @@ describe('entries that are known from the index only', () => {
   it('deleting an entry reads the entries that refer to it, and takes the references out', async () => {
     const api = new Reading()
     const ws = await started(api)
-    await ws.select('entities/events/osterfeuer.yaml')
-    expect(ws.referencesTo('entities/events/osterfeuer.yaml')).toBeGreaterThan(0)
+    await ws.select(PATH.osterfeuer)
+    expect(ws.referencesTo(PATH.osterfeuer)).toBeGreaterThan(0)
     expect(await ws.remove()).toBe(true)
     const read = ws.entries.filter((e) => !e.unloaded).map((e) => e.path)
-    expect(read).toContain('contents/traditionen/osterfeuer-tradition.yaml')
-    expect(ws.entries.find((e) => e.path === 'contents/traditionen/osterfeuer-tradition.yaml')!.data?.about).not.toContain('osterfeuer')
+    expect(read).toContain(PATH.tradition)
+    expect(ws.entries.find((e) => e.path === PATH.tradition)!.data?.about).not.toContain('osterfeuer')
     expect(api.requests).toBeLessThanOrEqual(2) // the entries that refer to it are read together, not one by one
   })
 })

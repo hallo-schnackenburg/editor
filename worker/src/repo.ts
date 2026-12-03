@@ -8,13 +8,13 @@
 //   PUT    /repo/entry                       saves one entry as a commit on a submission's branch
 //   DELETE /repo/entry                       removes one entry the same way
 //   POST   /repo/commit                      {branch, name, message, writes: [{path, text}], removals: [path]}: several entries in ONE commit
-//                                            (a renaming moves files and rewrites references: the branch must never be half renamed)
+//                                            (a renaming rewrites the entries that mention the name: the branch must never be half renamed)
 //
 // A submission is a branch `submission/<login>/<slug>` with a pull request (submissions.ts). The first save makes the branch from the
 // base branch and opens the pull request as a draft, with the name the person gave the submission as its title.
 // Nothing invalid is written: an entry has to pass the checks of core (schema, path, files, text) first.
 
-import { FOLDER_PATH, checkPath, isSubmissionBranch, readObject, validateEntryYaml, validateFolderYaml, type Issue } from '@editor/core'
+import { checkPath, isSubmissionBranch, readObject, validateEntryYaml, type Issue } from '@editor/core'
 import { ENTRY_PATH, Refused, ensureBranch, failure, headOf, json, readBody, refPath } from './common.js'
 import { call } from './github.js'
 import { Repo } from './repository.js'
@@ -38,12 +38,6 @@ function entryPath(value: unknown): string {
   return value
 }
 
-/** What a commit may hold: an entry, or the .folder.yaml of a topic (which names the topic and lets it exist while it is empty). */
-function storedPath(value: unknown): string {
-  if (typeof value === 'string' && FOLDER_PATH.test(value)) return value
-  return entryPath(value)
-}
-
 function branchOf(value: unknown): string {
   if (!isSubmissionBranch(value)) throw new Refused('Not the branch of a submission (submission/<login>/<name>).')
   return value
@@ -52,10 +46,9 @@ function branchOf(value: unknown): string {
 /**
  * Checks what would be written. A submission may hold unfinished entries (a name missing, a reference to nothing): that is for the
  * person to see when handing in, and for the automatic check to hold back at the merge. What is refused here: text that is not
- * YAML (the form could not open it any more), and a file that is not where its id and type say.
+ * YAML (the form could not open it any more), and a file that is not where its id and type say (entities/, contents/ or objects/, by the last two characters of the id).
  */
 export function checkBeforeSaving(path: string, text: string): Issue[] {
-  if (FOLDER_PATH.test(path)) return validateFolderYaml(text)
   const object = readObject(text)
   if (!object) return validateEntryYaml(text)
   return checkPath(path, object)
@@ -105,7 +98,7 @@ export async function handleRepo(request: Request, route: string, session: Auth,
 
     if (route === '/repo/read' && request.method === 'POST') {
       const data = await readBody(request)
-      const paths = Array.isArray(data.paths) ? data.paths.map(storedPath) : []
+      const paths = Array.isArray(data.paths) ? data.paths.map(entryPath) : []
       if (paths.length === 0) throw new Refused('There is nothing to read.')
       if (paths.length > MAX_READ) throw new Refused(`At most ${MAX_READ} entries can be read at once.`, 413)
       const branch = data.branch === undefined || data.branch === null ? undefined : branchOf(data.branch)
@@ -114,7 +107,7 @@ export async function handleRepo(request: Request, route: string, session: Auth,
 
     if (route === '/repo/entry' && request.method === 'GET') {
       const params = new URL(request.url).searchParams
-      const path = storedPath(params.get('path'))
+      const path = entryPath(params.get('path'))
       const given = params.get('branch')
       const entry = await readOne(session.access, repo, base, given === null ? undefined : branchOf(given), path, fetchFn)
       return entry ? json(entry) : json({ error: 'There is no such entry.' }, 404)
@@ -144,13 +137,13 @@ export async function handleRepo(request: Request, route: string, session: Auth,
       if (writes.length + removals.length > MAX_COMMIT) throw new Refused(`A commit can hold ${MAX_COMMIT} entries at most.`, 413)
       const files = writes.map((w: unknown) => {
         const { path, text } = (w ?? {}) as { path?: unknown; text?: unknown }
-        const checked = storedPath(path)
+        const checked = entryPath(path)
         if (typeof text !== 'string') throw new Refused(`The text of ${checked} is missing.`)
         const issues = checkBeforeSaving(checked, text)
         if (issues.length > 0) throw new Refused(`${checked} is not valid.`, 422, issues)
         return { path: checked, text }
       })
-      const gone = removals.map(storedPath)
+      const gone = removals.map(entryPath)
       if (new Set([...files.map((f) => f.path), ...gone]).size !== files.length + gone.length) throw new Refused('A path is there twice.')
       const prepared = await prepare(data, session, repo, base, fetchFn, false)
       const repository = new Repo(session.access, repo, base, fetchFn)

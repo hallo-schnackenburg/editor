@@ -6,7 +6,7 @@ it('starts a new entry with an empty name, and drops it again when nothing was t
   const ws = new Workspace(new FakeApi())
   await ws.start()
   ws.stopLive()
-  ws.create('event', 'Neu: Ereignis', '', { numbered: true, placeholder: true })
+  ws.create('event', 'Neu: Ereignis', { placeholder: true })
   const path = ws.selectedPath!
   expect(ws.selected!.data?.name ?? '').toBe('')
   expect(ws.isUntouched(path)).toBe(true)

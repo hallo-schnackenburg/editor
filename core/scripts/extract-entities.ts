@@ -15,7 +15,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync,
 import { dirname, join, relative } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import YAML from 'yaml'
-import { MODEL, slugify } from '../src/index.js'
+import { MODEL, entryPath, newId, slugify } from '../src/index.js'
 
 export type EntityType = 'person' | 'organization' | 'place' | 'event' | 'thing'
 export const TYPES: readonly EntityType[] = ['person', 'organization', 'place', 'event', 'thing']
@@ -118,13 +118,8 @@ export class Plan {
   readonly entities = new Map<string, Planned>()
   /** The ids of the entities (there and planned). */
   readonly taken: Set<string>
-  /** The ids of the contents. An id is one of an entity or of a content, never of both: a content gives way (`osterfeuer` → `osterfeuer-text`). */
-  readonly contents: Set<string>
-  /** content id → the id it gets instead */
-  readonly renames = new Map<string, string>()
-  constructor(known: Known[], contentIds: string[]) {
+  constructor(known: Known[], private readonly makeId: () => string = () => newId()) {
     this.taken = new Set(known.map((k) => k.id))
-    this.contents = new Set(contentIds)
     for (const k of known) this.entities.set(`${k.type}:${slugify(k.name)}`, { ...k, existing: true })
   }
 
@@ -153,32 +148,20 @@ export class Plan {
   }
 
   private make(m: Mention): Planned {
-    const slug = slugify(m.name) || 'unbenannt'
-    let folder = ''
     let parent: string | undefined
     if (m.type === 'place') {
       const holder = m.in ? this.entities.get(`place:${slugify(m.in)}`) : undefined
       if (holder && holder.kind === 'locality' && m.kind !== 'locality') parent = holder.id
-      if (m.kind === 'locality') folder = ''
-      else if (parent) folder = m.kind === 'other' || !m.kind ? `${parent}/sonstige/` : `${parent}/`
-      else folder = 'sonstige/'
     }
-    let id = `${folder}${slug}`
-    if (this.contents.has(id) && !this.taken.has(id)) {
-      let to = `${id}-text`
-      for (let n = 2; this.contents.has(to) || this.taken.has(to); n++) to = `${id}-text-${n}`
-      this.renames.set(id, to)
-      this.contents.delete(id)
-      this.contents.add(to)
-    }
-    for (let n = 2; this.taken.has(id) || this.contents.has(id); n++) id = `${folder}${slug}-${n}`
+    let id = this.makeId()
+    while (this.taken.has(id)) id = this.makeId()
     this.taken.add(id)
     return { id, type: m.type, name: m.name, ...(m.type === 'place' && m.kind ? { kind: m.kind } : {}), ...(parent ? { parent } : {}), existing: false }
   }
 }
 
 export const entityYaml = (e: Planned): string =>
-  YAML.stringify({ id: e.id, type: e.type, name: e.name, ...(e.kind ? { kind: e.kind } : {}), ...(e.parent ? { parent: e.parent } : {}) }, { lineWidth: 0 })
+  YAML.stringify({ id: e.id, type: e.type, name: e.name, ...(e.kind ? { kind: e.kind } : {}), ...(e.parent ? { parents: [e.parent] } : {}) }, { lineWidth: 0 })
 
 /** The text of a content file with `about` set to these ids (the ones it has stay, in front). Changes nothing else. */
 export function withAbout(text: string, ids: string[]): string {
@@ -196,13 +179,6 @@ export function withAbout(text: string, ids: string[]): string {
     const at = map.items.findIndex((p) => YAML.isScalar(p.key) && p.key.value === 'text')
     map.items.splice(at < 0 ? map.items.length : at, 0, doc.createPair('about', node))
   }
-  return doc.toString({ lineWidth: 0, flowCollectionPadding: false })
-}
-
-/** The text of a content file with another id. */
-export function withId(text: string, id: string): string {
-  const doc = YAML.parseDocument(text)
-  doc.set('id', id)
   return doc.toString({ lineWidth: 0, flowCollectionPadding: false })
 }
 
@@ -254,6 +230,8 @@ export interface RunOptions {
   only?: string[]
   cache?: string
   log?: (line: string) => void
+  /** Makes the id of a new entity (a ULID); for tests. */
+  makeId?: () => string
 }
 
 /** Pairs of new entities of one type that may be one: one name is part of the other, or most words are shared. */
@@ -273,20 +251,20 @@ export function likelyTheSame(entities: Planned[]): [Planned, Planned][] {
   return pairs
 }
 
-export async function run({ root, ask, write = false, limit, only, cache, log = console.log }: RunOptions): Promise<{ planned: Planned[]; changed: number; renamed: number }> {
+export async function run({ root, ask, write = false, limit, only, cache, log = console.log, makeId }: RunOptions): Promise<{ planned: Planned[]; changed: number }> {
   const entityFiles = walk(join(root, 'entities')).filter((p) => p.endsWith('.yaml'))
   const known: Known[] = []
   for (const p of entityFiles) {
     const d = YAML.parse(readFileSync(p, 'utf8')) as Record<string, unknown> | null
     if (d && typeof d.id === 'string' && typeof d.name === 'string' && TYPES.includes(d.type as EntityType)) known.push({ id: d.id, type: d.type as EntityType, name: d.name })
   }
-  const contentFiles = walk(join(root, 'contents')).filter((p) => p.endsWith('.yaml') && !p.endsWith('/.folder.yaml'))
-  const contents = contentFiles.map((path) => {
+  const contentFiles = walk(join(root, 'contents')).filter((p) => p.endsWith('.yaml'))
+  const contents = contentFiles.flatMap((path) => {
     const text = readFileSync(path, 'utf8')
-    const d = (YAML.parse(text) ?? {}) as { id?: string; title?: string; text?: Record<string, string> }
-    return { path, text, id: d.id ?? '', title: d.title ?? '', body: d.text?.body ?? Object.values(d.text ?? {})[0] ?? '' }
+    const d = (YAML.parse(text) ?? {}) as { id?: string; type?: string; title?: string; text?: Record<string, string> }
+    return d.type === 'content' ? [{ path, text, id: d.id ?? '', title: d.title ?? '', body: d.text?.body ?? Object.values(d.text ?? {})[0] ?? '' }] : []
   })
-  const plan = new Plan(known, contents.map((c) => c.id))
+  const plan = new Plan(known, makeId)
   const chosen = contents.filter((c) => !only?.length || only.includes(c.id)).slice(0, limit)
   const edits: { path: string; text: string }[] = []
   if (cache) mkdirSync(cache, { recursive: true })
@@ -310,13 +288,6 @@ export async function run({ root, ask, write = false, limit, only, cache, log = 
     log(`${c.id}: ${ids.length ? ids.join(', ') : '-'}${plan.entities.size > before ? `  (+${plan.entities.size - before} new)` : ''}`)
     if (ids.length) edits.push({ path: c.path, text: withAbout(c.text, ids) })
   }
-  // a content whose id an entity takes gives way: new id, new file name (nothing refers to a content)
-  const renamed = new Map<string, string>()
-  for (const [from, to] of plan.renames) {
-    const c = contents.find((x) => x.id === from)
-    if (c) renamed.set(c.path, to)
-  }
-
   const planned = [...plan.entities.values()].filter((e) => !e.existing)
   const count = (t: EntityType) => planned.filter((e) => e.type === t).length
   log(`\n${planned.length} new entities: ${TYPES.map((t) => `${count(t)} ${t}`).join(', ')}`)
@@ -325,20 +296,16 @@ export async function run({ root, ask, write = false, limit, only, cache, log = 
   const changed = edits.filter((e) => e.text !== readFileSync(e.path, 'utf8'))
   if (write) {
     for (const e of planned) {
-      const path = join(root, MODEL.types[e.type].dir, `${e.id}.yaml`)
+      const path = join(root, entryPath(e.type, e.id))
       mkdirSync(dirname(path), { recursive: true })
       writeFileSync(path, entityYaml(e))
     }
     for (const e of changed) {
       writeFileSync(e.path, e.text)
     }
-    for (const [path, to] of renamed) {
-      writeFileSync(join(dirname(path), `${to}.yaml`), withId(readFileSync(path, 'utf8'), to))
-      unlinkSync(path)
-    }
-    log(`\nWritten: ${planned.length} entities, ${changed.length} contents changed, ${renamed.size} renamed (${relative(process.cwd(), root) || root}).`)
-  } else log(`\nNothing written (without --write). ${changed.length} contents would get \`about\`, ${renamed.size} would get another id.`)
-  return { planned, changed: changed.length, renamed: renamed.size }
+    log(`\nWritten: ${planned.length} entities, ${changed.length} contents changed (${relative(process.cwd(), root) || root}).`)
+  } else log(`\nNothing written (without --write). ${changed.length} contents would get \`about\`.`)
+  return { planned, changed: changed.length }
 }
 
 async function main(argv: string[]) {

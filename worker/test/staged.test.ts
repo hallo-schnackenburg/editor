@@ -77,7 +77,7 @@ describe('the staged files', () => {
 
   describe('the object store', () => {
     const s3 = { ...env, S3_ENDPOINT: 'https://nbg1.example.com', S3_BUCKET: 'b', S3_ACCESS_KEY_ID: 'k', S3_SECRET_ACCESS_KEY: 's' }
-    const objectOn = (digit: string) => `id: 01OBJ\ntype: object\nkind: image\ntitle: Winterbild\nfiles:\n  - role: main\n    path: x/original.png\n    sha256: ${sha(digit)}\n    mime: image/png\n    bytes: 5\n`
+    const objectOn = (digit: string) => `id: 01m8yr78b83bqy7jxhfs8fgfam\ntype: object\nkind: image\ntitle: Winterbild\nfiles:\n  - role: main\n    path: x/original.png\n    sha256: ${sha(digit)}\n    mime: image/png\n    bytes: 5\n`
     async function withStore(initial: Record<string, string> = {}) {
       const gh = fakeGitHub({ 'README.md': 'x', ...initial })
       const deleted: string[] = []
@@ -122,7 +122,7 @@ describe('the staged files', () => {
     })
 
     it('does not list a file that an object on main has, and says which object', async () => {
-      const { fn, deleted, cookie } = await withStore({ 'objects/ob/01obj.yaml': objectOn('a') })
+      const { fn, deleted, cookie } = await withStore({ 'objects/a/m/01m8yr78b83bqy7jxhfs8fgfam.yaml': objectOn('a') })
       const answer = (await (await handle(post(cookie, { add: [itemOf('a'), itemOf('b')] }), s3, fn)).json()) as { files: { name: string }[]; duplicates: Record<string, string> }
       expect(answer.files.map((f) => f.name)).toEqual(['b.png'])
       expect(answer.duplicates).toEqual({ [sha('a')]: 'Winterbild' })
@@ -132,7 +132,7 @@ describe('the staged files', () => {
     it('keeps a file that an object on main got in the meantime', async () => {
       const { gh, fn, deleted, cookie } = await withStore()
       await handle(post(cookie, { add: [itemOf('a')] }), s3, fn)
-      gh.branches.get('main')!.set('objects/ob/01obj.yaml', objectOn('a'))
+      gh.branches.get('main')!.set('objects/a/m/01m8yr78b83bqy7jxhfs8fgfam.yaml', objectOn('a'))
       const answer = (await (await handle(post(cookie, { remove: [sha('a')] }), s3, fn)).json()) as { deleted: number }
       expect(answer.deleted).toBe(0)
       expect(deleted).toEqual([])

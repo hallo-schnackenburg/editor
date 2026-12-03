@@ -16,13 +16,7 @@ export const MODEL = {
     }
   },
   "ids": {
-    "path": {
-      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$"
-    },
-    "slug": {
-      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
-    },
-    "object": {
+    "ulid": {
       "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
     }
   },
@@ -30,8 +24,8 @@ export const MODEL = {
     "person": {
       "class": "entity",
       "label": "Person",
-      "dir": "entities/people",
-      "id": "path",
+      "dir": "entities",
+      "id": "ulid",
       "subtypes": {},
       "fields": {
         "name": {
@@ -118,8 +112,8 @@ export const MODEL = {
     "organization": {
       "class": "entity",
       "label": "Organisation",
-      "dir": "entities/organizations",
-      "id": "path",
+      "dir": "entities",
+      "id": "ulid",
       "subtypes": {},
       "fields": {
         "name": {
@@ -230,8 +224,8 @@ export const MODEL = {
     "place": {
       "class": "entity",
       "label": "Ort",
-      "dir": "entities/places",
-      "id": "path",
+      "dir": "entities",
+      "id": "ulid",
       "subtypes": {},
       "fields": {
         "kind": {
@@ -247,14 +241,14 @@ export const MODEL = {
           },
           "description": "Where it stands in the hierarchy: a locality (Ort: town, village, quarter; may lie in another locality) contains streets and squares, those contain buildings (or a building lies directly in a locality); any other place is filed in a locality or has no parent. Without a kind the place is not checked."
         },
-        "parent": {
+        "parents": {
           "label": "In",
           "kind": "ref",
           "required": false,
           "ref": [
             "place"
           ],
-          "single": true,
+          "max": 1,
           "description": "The place it lies in (its id). A street or square in a locality, a building in a street, square or locality; a locality may lie in another one. One at most."
         },
         "name": {
@@ -357,8 +351,8 @@ export const MODEL = {
     "event": {
       "class": "entity",
       "label": "Ereignis",
-      "dir": "entities/events",
-      "id": "path",
+      "dir": "entities",
+      "id": "ulid",
       "subtypes": {},
       "fields": {
         "name": {
@@ -501,8 +495,8 @@ export const MODEL = {
     "thing": {
       "class": "entity",
       "label": "Ding",
-      "dir": "entities/things",
-      "id": "path",
+      "dir": "entities",
+      "id": "ulid",
       "subtypes": {},
       "fields": {
         "name": {
@@ -639,17 +633,50 @@ export const MODEL = {
         }
       }
     },
-    "content": {
+    "topic": {
       "class": "content",
-      "label": "Inhalt",
+      "label": "Thema",
       "dir": "contents",
-      "id": "slug",
+      "id": "ulid",
       "subtypes": {},
       "fields": {
         "title": {
           "label": "Titel",
           "kind": "string",
           "required": true
+        },
+        "parents": {
+          "label": "In",
+          "kind": "ref",
+          "required": false,
+          "ref": [
+            "topic"
+          ],
+          "max": 1,
+          "description": "The topic it lies in (its id). One at most; without one it is a topic of the top level."
+        }
+      }
+    },
+    "content": {
+      "class": "content",
+      "label": "Inhalt",
+      "dir": "contents",
+      "id": "ulid",
+      "subtypes": {},
+      "fields": {
+        "title": {
+          "label": "Titel",
+          "kind": "string",
+          "required": true
+        },
+        "parents": {
+          "label": "Themen",
+          "kind": "ref",
+          "required": false,
+          "ref": [
+            "topic"
+          ],
+          "description": "The topics the content is in; several are possible. Only this side is written."
         },
         "authors": {
           "label": "Autoren",
@@ -705,7 +732,7 @@ export const MODEL = {
       "class": "object",
       "label": "Objekt",
       "dir": "objects",
-      "id": "object",
+      "id": "ulid",
       "subtypes": {
         "photo": "Foto",
         "drawing": "Zeichnung",

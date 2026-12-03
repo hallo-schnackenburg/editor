@@ -36,8 +36,8 @@
     void tick().then(() => [...document.querySelectorAll<HTMLElement>('[data-path]')].find((el) => el.dataset.path === path)?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
   })
 
-  /** Whether an entry can be opened from here: not one that is removed, and not a topic. */
-  const openable = (i: SubmissionItem) => i.kind !== 'removed' && !ws.changes.some((c) => c.entry.path === i.path && c.topic)
+  /** Whether an entry can be opened from here: not one that is removed. */
+  const openable = (i: SubmissionItem) => i.kind !== 'removed'
 
   // Whatever was typed belongs to the submission that was open.
   $effect(() => {

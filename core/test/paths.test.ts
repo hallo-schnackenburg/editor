@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkPath, entryPath, fileDir, objectId, slugify, variantPath } from '../src/paths.js'
+import { ENTRY_PATH, checkPath, entryPath, fileDir, newId, slugify, variantPath } from '../src/paths.js'
 import { MODEL } from '../src/model.generated.js'
 import { examples } from './fixtures.js'
 
@@ -14,25 +14,35 @@ describe('slugify', () => {
   })
 })
 
-describe('objectId', () => {
+describe('newId', () => {
   it('is a ULID in lower case: ten characters of time, sixteen random ones', () => {
-    expect(objectId(0, (b) => b.fill(0))).toBe('0'.repeat(26))
-    expect(objectId(1_764_000_000_000, (b) => b.fill(31)).slice(10)).toBe('z'.repeat(16))
+    expect(newId(0, (b) => b.fill(0))).toBe('0'.repeat(26))
+    expect(newId(1_764_000_000_000, (b) => b.fill(31)).slice(10)).toBe('z'.repeat(16))
   })
   it('sorts by the time it was made and fits the id rule', () => {
-    const rule = new RegExp(MODEL.ids.object.pattern)
-    const a = objectId(1_000_000_000_000), b = objectId(1_000_000_000_001)
+    const rule = new RegExp(MODEL.ids.ulid.pattern)
+    const a = newId(1_000_000_000_000), b = newId(1_000_000_000_001)
     expect(rule.test(a)).toBe(true)
     expect(a.slice(0, 10) < b.slice(0, 10)).toBe(true)
   })
 })
 
 describe('entryPath', () => {
-  it('follows the type', () => {
-    expect(entryPath('person', 'erika-mustermann')).toBe('entities/people/erika-mustermann.yaml')
-    expect(entryPath('object', '01kb4z8m3q7xv2n5r6t9c0d1ae')).toBe('objects/ae/01kb4z8m3q7xv2n5r6t9c0d1ae.yaml')
-    expect(entryPath('content', 'osterfeuer', 'traditionen')).toBe('contents/traditionen/osterfeuer.yaml')
-    expect(() => entryPath('content', 'osterfeuer')).toThrow(/topic/)
+  it('is <class>/<second last character>/<last character>/<id>.yaml for every type', () => {
+    expect(entryPath('person', '01kb4z8m3q7xv2n5r6t9c0ep3k')).toBe('entities/3/k/01kb4z8m3q7xv2n5r6t9c0ep3k.yaml')
+    expect(entryPath('place', '01kb4z8m3q7xv2n5r6t9c0pq6a')).toBe('entities/6/a/01kb4z8m3q7xv2n5r6t9c0pq6a.yaml')
+    expect(entryPath('object', '01kb4z8m3q7xv2n5r6t9c0d1ae')).toBe('objects/a/e/01kb4z8m3q7xv2n5r6t9c0d1ae.yaml')
+    expect(entryPath('content', '01kb4z8m3q7xv2n5r6t9c0ct8c')).toBe('contents/8/c/01kb4z8m3q7xv2n5r6t9c0ct8c.yaml')
+    expect(entryPath('topic', '01kb4z8m3q7xv2n5r6t9c0tp9a')).toBe('contents/9/a/01kb4z8m3q7xv2n5r6t9c0tp9a.yaml')
+  })
+})
+
+describe('ENTRY_PATH', () => {
+  it('takes only the layout, with the folders from the id', () => {
+    expect(ENTRY_PATH.test('entities/3/k/01kb4z8m3q7xv2n5r6t9c0ep3k.yaml')).toBe(true)
+    expect(ENTRY_PATH.test('entities/people/erika-mustermann.yaml')).toBe(false)
+    expect(ENTRY_PATH.test('contents/traditionen/.folder.yaml')).toBe(false)
+    expect(ENTRY_PATH.test('objects/ae/01kb4z8m3q7xv2n5r6t9c0d1ae.yaml')).toBe(false)
   })
 })
 
@@ -40,18 +50,13 @@ describe('checkPath', () => {
   it('accepts every example where it lies', () => {
     for (const e of examples()) expect(checkPath(e.path, e.data), e.path).toEqual([])
   })
-  it('lets the id of an entity or a content differ from where its file lies and what it is called', () => {
-    expect(entryPath('place', 'gummern/3')).toBe('entities/places/gummern/3.yaml')
-    expect(checkPath('entities/places/gummern/3.yaml', { id: '01kb4z8m3q7xv2n5r6t9c0d1ae', type: 'place' })).toEqual([])
-    expect(checkPath('entities/places/alandbruecke.yaml', { id: 'hermann-ahrens-bruecke', type: 'place' })).toEqual([])
-    expect(checkPath('contents/chronik/ortsgeschichte.yaml', { id: '01kb4z8m3q7xv2n5r6t9c0d1ae', type: 'content' })).toEqual([])
-  })
-  it('says when the folder is wrong or the id of an object is not its file name', () => {
-    const entry = { id: 'erika-mustermann', type: 'person' }
-    expect(checkPath('entities/places/erika-mustermann.yaml', entry)[0].message).toMatch(/belongs in entities\/people\//)
-    expect(checkPath('objects/xx/01kb4z8m3q7xv2n5r6t9c0d1ae.yaml', { id: '01kb4z8m3q7xv2n5r6t9c0d1ae', type: 'object' })[0].message).toMatch(/objects\/ae\/01kb4z8m3q7xv2n5r6t9c0d1ae/)
-    expect(checkPath('entities/events/x.yml', { id: 'x', type: 'event' })[0].message).toMatch(/\.yaml/)
-    expect(checkPath('somewhere/x.yaml', { id: 'x', type: 'content' })[0].message).toMatch(/contents\//)
+  it('wants the folders the id gives and the id as the file name', () => {
+    const entry = { id: '01kb4z8m3q7xv2n5r6t9c0ep3k', type: 'person' }
+    expect(checkPath('entities/3/k/01kb4z8m3q7xv2n5r6t9c0ep3k.yaml', entry)).toEqual([])
+    expect(checkPath('entities/x/y/01kb4z8m3q7xv2n5r6t9c0ep3k.yaml', entry)[0].message).toMatch(/belongs in entities\/3\/k\//)
+    expect(checkPath('contents/3/k/01kb4z8m3q7xv2n5r6t9c0ep3k.yaml', entry)[0].message).toMatch(/belongs in entities\/3\/k\//)
+    expect(checkPath('entities/3/k/erika.yaml', entry)[0].message).toMatch(/the id must be the file name/)
+    expect(checkPath('entities/3/k/x.yml', entry)[0].message).toMatch(/\.yaml/)
   })
 })
 

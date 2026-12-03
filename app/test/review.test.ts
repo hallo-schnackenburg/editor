@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { FakeApi } from '../src/fake.js'
 import { Workspace } from '../src/workspace.svelte.js'
+import { PATH } from './ids.js'
 
-const ERIKA = 'entities/people/erika-mustermann.yaml'
+const ERIKA = PATH.erika
 
 async function started(api = new FakeApi()) {
   const ws = new Workspace(api)
@@ -57,7 +58,7 @@ describe('looking at a submission', () => {
     const { review } = await started()
     await review.select(1)
     expect(review.detailState).toBe('ready')
-    expect(review.detail?.items.map((i) => [i.path, i.kind])).toEqual([['entities/organizations/feuerwehr-schnackenburg.yaml', 'modified']])
+    expect(review.detail?.items.map((i) => [i.path, i.kind])).toEqual([[PATH.feuerwehr, 'modified']])
     expect(review.detail?.checks).toBe('success')
     expect(review.blocked).toBeUndefined()
   })
@@ -117,7 +118,7 @@ describe('doing something with a submission', () => {
     await review.select(1)
     expect(await review.act('close')).toBe(true)
     expect(review.submission?.state).toBe('closed')
-    expect(ws.entries.find((e) => e.path === 'entities/organizations/feuerwehr-schnackenburg.yaml')!.text).not.toContain('e. V.')
+    expect(ws.entries.find((e) => e.path === PATH.feuerwehr)!.text).not.toContain('e. V.')
   })
 
   it('says what the server refused and looks at the list again', async () => {

@@ -2,7 +2,7 @@
 // making a new one. The texts stay YAML texts all along, so that comments and the author's formatting survive.
 
 import type { FileEntry } from './prepare.js'
-import { MODEL, canLieIn, parseAddress, streetKey, relationLabel, relationProblems, checkEvent, checkGroups, occurrences, checkParent, checkPath, checkRefs, periodStart, refsOf, entryPath, objectId, readObject, replaceIds, replaceIdsAt, setField, setId, setText, slugify, validateEntryYaml, type EntryType, type IndexEntry as Line, type Issue, type Lookup } from '@editor/core'
+import { MODEL, canLieIn, parseAddress, streetKey, relationLabel, relationProblems, checkEvent, checkParents, occurrences, checkParent, checkPath, checkRefs, periodStart, refsOf, entryPath, newId, readObject, setField, setText, validateEntryYaml, type EntryType, type IndexEntry as Line, type Issue, type Lookup } from '@editor/core'
 
 export type Data = Record<string, unknown>
 
@@ -25,7 +25,7 @@ export const isMarker = (text: string | undefined): boolean => text !== undefine
 /** An entry as far as the index tells: enough for the tree, the search, the references and the checks of the others; the file is read when it is opened. */
 export function makeStub(line: Line): Entry {
   const data: Data = { id: line.id ?? line.path, type: line.type, [line.type in MODEL.types ? nameFieldOf(line.type as EntryType) : 'name']: line.title }
-  for (const key of ['kind', 'subtype', 'parent', 'parents', 'date', 'refs', 'tags', 'relates'] as const) if (line[key] !== undefined) data[key] = line[key]
+  for (const key of ['kind', 'subtype', 'parents', 'date', 'refs', 'tags', 'relates'] as const) if (line[key] !== undefined) data[key] = line[key]
   if (line.recurring) data.recurring = true
   if (line.names) data.other_names = line.names.map((name) => ({ name }))
   if (line.postal) data.postal_code = line.postal
@@ -46,12 +46,14 @@ export function withText(entry: Entry, text: string): Entry {
 
 export const isDirty = (entry: Entry) => entry.text !== entry.saved
 
-/** The id: as the entry says, else from where it lies (an entity: the path below the folder of its type; others: the file name). */
-export const idOf = (entry: Entry): string => {
-  if (typeof entry.data?.id === 'string') return entry.data.id
-  const path = entry.path.replace(/\.yaml$/, '')
-  return path.startsWith('entities/') ? path.split('/').slice(2).join('/') : (path.split('/').pop() ?? '')
-}
+/** The id: as the entry says, else the file name (the id is the name of the file). */
+export const idOf = (entry: Entry): string => (typeof entry.data?.id === 'string' ? entry.data.id : (entry.path.split('/').pop() ?? '').replace(/\.yaml$/, ''))
+
+/** The groups an entry is in (`parents`): for a place the one it lies in. */
+export const parentsIn = (entry: Entry): string[] => (Array.isArray(entry.data?.parents) ? (entry.data!.parents as unknown[]).filter((p): p is string => typeof p === 'string') : [])
+
+/** The first of its parents: the place a place lies in, the topic a topic lies in. */
+export const parentIdOf = (entry: Entry | undefined): string | undefined => (entry ? parentsIn(entry)[0] : undefined)
 export const typeOf = (entry: Entry): EntryType | undefined => (typeof entry.data?.type === 'string' && entry.data.type in MODEL.types ? (entry.data.type as EntryType) : undefined)
 
 /** What a person calls it: the name, the title, or at last the id. */
@@ -73,8 +75,8 @@ export function issuesOf(entry: Entry, all: Entry[]): Issue[] {
     const type = typeOf(e)
     if (type) index.set(idOf(e), { type, data: e.data })
   }
-  const lookup: Lookup = (id) => index.get(id)
-  return [...checkPath(entry.path, entry.data), ...checkRefs(entry.data, lookup), ...checkParent(entry.data, (id) => index.get(id)), ...checkGroups(entry.data, (id) => index.get(id)), ...checkEvent(entry.data)]
+  const lookup: Lookup = (id: string) => index.get(id)
+  return [...checkPath(entry.path, entry.data), ...checkRefs(entry.data, lookup), ...checkParent(entry.data, (id: string) => index.get(id)), ...checkParents(entry.data, (id: string) => index.get(id)), ...checkEvent(entry.data)]
 }
 
 /** The field an issue belongs to: "/about/1" is about, "/text/teaser" is text. "/" belongs to none. */
@@ -90,7 +92,7 @@ const WORDS: [RegExp, string][] = [
   [/^storage is external: say where/, 'Anderswo abgelegt: bitte die Fundstelle angeben'],
   [/^external only goes with storage: external$/, 'Eine Fundstelle gehört nur zu „Anderswo“'],
   [/ is not a group$/, 'Das ist keine Gruppe'],
-  [/^an object cannot be in itself/, 'Ein Objekt kann nicht in sich selbst liegen'],
+  [/^an entry cannot be in itself/, 'Ein Eintrag kann nicht in sich selbst liegen'],
   [/^not a valid id: a ULID/, 'Keine gültige ID (ULID in Kleinbuchstaben, 26 Zeichen)'],
   [/^a one-off event needs a date$/, 'Ein einmaliges Ereignis braucht mindestens einen Termin'],
   [/^not a date$/, 'Kein gültiges Datum'],
@@ -117,7 +119,6 @@ export function describeIssue(entry: Entry, issue: Issue): string {
   const fields = (type ? MODEL.types[type].fields : {}) as Record<string, { label: string }>
   const missing = /^missing field "(.+)"$/.exec(issue.message)
   if (missing) return `${fields[missing[1]]?.label ?? missing[1]} fehlt`
-  if (/cannot lie in itself/.test(issue.message)) return 'Ein Ort kann nicht in sich selbst liegen'
   const label = fields[fieldOfIssue(issue) ?? '']?.label
   return label ? `${label}: ${issueText(issue.message)}` : issueText(issue.message)
 }
@@ -129,34 +130,20 @@ export function shownTitle(entry: Entry): string {
   return type && !name ? `Neu: ${MODEL.types[type].label}` : titleOf(entry)
 }
 
-/** The ids a reference field must not offer: the entry itself, and for the place it lies in also the places that lie in it (a circle). */
+/** The ids a reference field must not offer: the entry itself, and for its `parents` also what lies in it (a circle) and, for an object, what is no group. */
 export function excludedTargets(entry: Entry, field: string, all: Entry[]): string[] {
   const out = new Set([idOf(entry)])
-  if (field === 'parent') {
-    for (let grew = true; grew; ) {
-      grew = false
-      for (const e of all) {
-        const parent = e.data?.parent
-        if (!out.has(idOf(e)) && typeof parent === 'string' && out.has(parent)) {
-          out.add(idOf(e))
-          grew = true
-        }
-      }
-    }
-  }
   if (field === 'parents') {
-    // Only groups hold objects, and a group cannot be put into one that lies in it (a circle).
     for (let grew = true; grew; ) {
       grew = false
       for (const e of all) {
-        const parents = Array.isArray(e.data?.parents) ? e.data.parents : []
-        if (!out.has(idOf(e)) && parents.some((p: unknown) => typeof p === 'string' && out.has(p))) {
+        if (!out.has(idOf(e)) && parentsIn(e).some((p) => out.has(p))) {
           out.add(idOf(e))
           grew = true
         }
       }
     }
-    for (const e of all) if (typeOf(e) === 'object' && e.data?.kind !== 'group') out.add(idOf(e))
+    if (typeOf(entry) === 'object') for (const e of all) if (typeOf(e) === 'object' && e.data?.kind !== 'group') out.add(idOf(e))
   }
   return [...out]
 }
@@ -303,82 +290,80 @@ export function movedFile(files: FileEntry[], sha: string, by: number, numbered:
 
 export const setRole = (entry: Entry, role: string, value: string): string => setText(entry.text, role, value)
 
-/** Where a new entry is to be made, as a place in the tree suggests it: the type (if the place decides it), the folder, the parent and the kind of a place. */
+/** What a place in the tree suggests for a new entry: the type (if the place decides it), the groups it is made in (`parents`) and the kind of a place. */
 export interface NewContext {
   type?: EntryType
-  /** Entities: the folder below the folder of the type ("gummern", "schnackenburg/elbstrasse"). Contents: the topic. */
-  folder: string
-  parent?: string
+  parents?: string[]
   kind?: string
-  /** An object: the group it is made in. */
-  group?: string
 }
 
 export interface NewOptions {
-  /** The place a new place lies in. */
-  parent?: string
+  /** The groups a new entry is in: the place a place lies in, the topics of a content, the groups of an object. */
+  parents?: string[]
   kind?: string
-  /** The group a new object is in (its `parents`). */
-  group?: string
-  /** Whether a file path is in use: if so, a number is put at the end of the name part of the file (erika-mueller-2.yaml). */
-  taken?: (path: string) => boolean
 }
-
-/** The folders of a path typed by a person: slugs between slashes, empty parts dropped. */
 
 /**
- * A new entry of this type with the name (or title) given. Its id is a ULID, made once; the file is named after the name and stays
- * as it is when the name changes. An entity lies in the folder of its type, a content in the topic it is filed in, an object is named by its id.
+ * A new entry of this type with the name (or title) given. Its id is a ULID, made once, and the file is named by it, wherever the entry
+ * is in the tree: the tree is the field `parents`, never the path.
  */
-export function newEntry(type: EntryType, label: string, folder = '', random?: (bytes: Uint8Array) => Uint8Array, options: NewOptions = {}): Entry {
+export function newEntry(type: EntryType, label: string, options: NewOptions = {}, random?: (bytes: Uint8Array) => Uint8Array): Entry {
   const t = MODEL.types[type]
-  const slug = t.class === 'object' ? objectId(undefined, random) : slugify(label)
-  if (!slug) throw new Error('Der Name ergibt keine gültige ID: mindestens ein Buchstabe oder eine Ziffer.')
+  if (!label.trim()) throw new Error('Ein Name fehlt: mindestens ein Buchstabe oder eine Ziffer.')
+  const id = newId(undefined, random)
   const field = 'name' in t.fields ? 'name' : 'title'
-  const quoted = JSON.stringify(label.trim())
-  const topic = folder.split('/').map(slugify).filter(Boolean).join('/')
-  if (t.class === 'content' && !topic) throw new Error('Ein Inhalt gehört in ein Thema (Ordner): bitte eines angeben.')
-  const pathFor = (file: string) => entryPath(type, file, t.class === 'content' ? topic : undefined)
-  let file = slug
-  if (t.class !== 'object') for (let n = 2; options.taken?.(pathFor(file)); n++) file = `${slug}-${n}`
-  const id = t.class === 'object' ? slug : objectId(undefined, random)
-  const extra = `${options.kind && 'kind' in t.fields ? `kind: ${options.kind}\n` : ''}${options.parent && 'parent' in t.fields ? `parent: ${options.parent}\n` : ''}${options.group && 'parents' in t.fields ? `parents:\n  - ${options.group}\n` : ''}`
-  return makeEntry(pathFor(file), `id: ${id}\ntype: ${type}\n${field}: ${quoted}\n${extra}`, undefined, '')
+  const parents = [...new Set(options.parents ?? [])]
+  const extra = `${options.kind && 'kind' in t.fields ? `kind: ${options.kind}\n` : ''}${parents.length > 0 && 'parents' in t.fields ? `parents:\n${parents.map((p) => `  - ${p}\n`).join('')}` : ''}`
+  return makeEntry(entryPath(type, id), `id: ${id}\ntype: ${type}\n${field}: ${JSON.stringify(label.trim())}\n${extra}`, undefined, '')
 }
 
-const typeAt = (dir: string): EntryType | undefined => (Object.keys(MODEL.types) as EntryType[]).find((t) => MODEL.types[t].class === 'entity' && MODEL.types[t].dir === dir)
+/** The nodes of the tree for the types of entities (the places are a tree of their own below theirs). */
+export const ENTITY_NODES: Partial<Record<EntryType, string>> = { event: 'entities/events', organization: 'entities/organizations', person: 'entities/people', place: 'entities/places', thing: 'entities/things' }
+const typeAt = (node: string): EntryType | undefined => (Object.keys(ENTITY_NODES) as EntryType[]).find((t) => ENTITY_NODES[t] === node)
 
-/** The objects as a tree of groups: a group is a root if it is in none; an object that is in no (existing) group is loose. One object can be in several groups. */
+/**
+ * A tree of groups: the objects below groups (an album), or the contents below topics. A group is a root if it is in none; what is in no
+ * (existing) group is loose. One member can be in several groups.
+ */
 export interface GroupIndex {
-  /** Every object by id. */
+  /** Every member and group by id. */
   byId: Map<string, Entry>
   /** The groups without a group above them. */
   roots: Entry[]
-  /** Objects (not groups) that are in no group that exists. */
+  /** Members (not groups) that are in no group that exists. */
   loose: Entry[]
-  /** The objects in a group, groups first, then by title. */
+  /** What is in a group, groups first, then by title. */
   members: Map<string, Entry[]>
-  /** The groups an object is in. */
+  /** The groups an entry is in. */
   up: Map<string, string[]>
 }
 
+/** A group of objects (an album, a collection). */
 export const isGroup = (e: Entry): boolean => typeOf(e) === 'object' && e.data?.kind === 'group'
+/** A topic of the contents. */
+export const isTopic = (e: Entry): boolean => typeOf(e) === 'topic'
+/** What other entries are in as a group: a group of objects or a topic. */
+export const isHolder = (e: Entry): boolean => isGroup(e) || isTopic(e)
 
-export function groupIndex(entries: Entry[]): GroupIndex {
-  const objects = entries.filter((e) => typeOf(e) === 'object')
+export type TreeKind = 'object' | 'content'
+
+export function groupIndex(entries: Entry[], kind: TreeKind = 'object'): GroupIndex {
+  const mine = (e: Entry) => (kind === 'object' ? typeOf(e) === 'object' : typeOf(e) === 'topic' || typeOf(e) === 'content')
+  const holder = (e: Entry) => (kind === 'object' ? isGroup(e) : isTopic(e))
+  const objects = entries.filter(mine)
   const byId = new Map(objects.map((e) => [idOf(e), e]))
   const up = new Map<string, string[]>()
   const members = new Map<string, Entry[]>()
   const roots: Entry[] = []
   const loose: Entry[] = []
   for (const e of objects) {
-    const listed = Array.isArray(e.data?.parents) ? (e.data!.parents as unknown[]).filter((p): p is string => typeof p === 'string') : []
-    const parents = [...new Set(listed)].filter((id) => id !== idOf(e) && byId.get(id) && isGroup(byId.get(id)!))
+    const listed = parentsIn(e)
+    const parents = [...new Set(listed)].filter((id) => id !== idOf(e) && byId.get(id) && holder(byId.get(id)!))
     up.set(idOf(e), parents)
-    if (parents.length === 0) (isGroup(e) && listed.length === 0 ? roots : loose).push(e)
+    if (parents.length === 0) (holder(e) && listed.length === 0 ? roots : loose).push(e)
     for (const id of parents) members.set(id, [...(members.get(id) ?? []), e])
   }
-  const order = (a: Entry, b: Entry) => Number(isGroup(b)) - Number(isGroup(a)) || titleOf(a).localeCompare(titleOf(b), 'de', { numeric: true })
+  const order = (a: Entry, b: Entry) => Number(holder(b)) - Number(holder(a)) || titleOf(a).localeCompare(titleOf(b), 'de', { numeric: true })
   for (const list of members.values()) list.sort(order)
   roots.sort(order)
   loose.sort(order)
@@ -392,145 +377,114 @@ export const holds = (e?: Entry): e is Entry => !!e && typeOf(e) === 'place' && 
 const kindIn = (parent: Entry | undefined) => (['street', 'square'].includes(String(parent?.data?.kind)) ? 'building' : undefined)
 
 /**
- * What a new entry at the node `path` of the tree is like. `own`: the place the node stands for. A new place gets that place as its
- * parent; directly under "Orte" it is a locality.
+ * What a new entry at the node `path` of the tree is like. `own`: the entry the node stands for. A new place gets that place as its
+ * parent; directly under "Orte" it is a locality. A new content in a topic is in it, a new object in a group.
  */
 export function newContextFor(path: string, own?: Entry): NewContext | undefined {
-  const [top, second, ...rest] = path.split('/')
-  if (top === 'entities' && second === undefined) return undefined // the types below it have a plus each
-  if (top === 'contents') return { type: 'content', folder: [second, ...rest].filter(Boolean).join('/') }
-  if (top === 'objects') return second === undefined ? { type: 'object', folder: '' } : undefined // the folders below are made by the app
-  if (holds(own)) return newContextBelow(own)
-  const type = typeAt(`${top}/${second}`)
-  if (!type || rest.length > 0) return undefined
-  return { type, folder: '', ...(type === 'place' ? { kind: 'locality' } : {}) }
+  if (own) return newContextBelow(own)
+  if (path === 'contents') return { type: 'topic' }
+  if (path === 'objects') return { type: 'object' }
+  const type = typeAt(path)
+  return type ? { type, ...(type === 'place' ? { kind: 'locality' } : {}) } : undefined
 }
 
-/** A place that could hold others (a street without houses): a new place goes into it. */
+/** What a new entry below this one is: in a place that holds others a place, in a topic a content, in a group an object. */
 export function newContextBelow(e: Entry): NewContext | undefined {
-  return holds(e) ? { type: 'place', folder: '', parent: idOf(e), kind: kindIn(e) } : undefined
+  if (holds(e)) return { type: 'place', parents: [idOf(e)], kind: kindIn(e) }
+  if (isTopic(e)) return { type: 'content', parents: [idOf(e)] }
+  if (isGroup(e)) return { type: 'object', parents: [idOf(e)] }
+  return undefined
 }
 
-/** What a place is dropped on in the tree: a place that holds others (`parent`), or "Orte" itself (none). */
+/** What something is dropped on in the tree: an entry that holds others (`parent` a place, `group` a topic or a group of objects), or the top of one of the trees. */
 export interface DropTarget {
   parent?: Entry
-  /** A topic folder of the contents (its name), where a content is dropped. */
-  topic?: string
-  /** A group of the objects, where an object or a group is dropped. */
+  /** A topic of the contents or a group of the objects. */
   group?: Entry
+  /** "Orte" itself: a place dropped there lies in none. */
+  places?: true
+  /** "Inhalte" itself: a topic dropped there is a topic of the top. */
+  contents?: true
   /** "Objekte" itself: a group dropped there is in no group any more (a root). */
   objects?: true
 }
 
-/** What a place is as a target when something is dropped beside it, as its sibling: the place it lies in, or "Orte" if it lies in none. */
+/** What a place or a topic is as a target when something is dropped beside it, as its sibling: what it lies in, or the top of its tree if it lies in none. */
 export function siblingTarget(entry: Entry | undefined, entries: readonly Entry[]): DropTarget | undefined {
-  if (!entry || typeOf(entry) !== 'place') return undefined
-  const parentId = entry.data?.parent
-  if (typeof parentId !== 'string' || !parentId) return {}
+  if (!entry) return undefined
+  const type = typeOf(entry)
+  if (type !== 'place' && type !== 'topic') return undefined
+  const parentId = parentIdOf(entry)
+  if (!parentId) return type === 'place' ? { places: true } : { contents: true }
   const parent = entries.find((e) => idOf(e) === parentId)
-  return holds(parent) ? { parent } : undefined
+  if (type === 'place') return holds(parent) ? { parent } : undefined
+  return parent && isTopic(parent) ? { group: parent } : undefined
 }
 
-/**
- * Where a place goes when it is dropped on a target: the id of its new parent (none directly under "Orte"). Only its `parent`
- * changes, its id and file stay. Nothing if it cannot go there: not into itself or below, not in a place of a kind the model does
- * not allow, not where it already is.
- */
-export interface PlaceMove {
-  parent?: string
-}
-
-export function placeMove(dragged: Entry, target: DropTarget, entries: readonly Entry[]): PlaceMove | undefined {
-  const d = dragged.data
-  if (typeOf(dragged) !== 'place' || !d || target.topic !== undefined) return undefined
-  const kind = typeof d.kind === 'string' ? d.kind : undefined
-  const parentId = typeof d.parent === 'string' && d.parent ? d.parent : undefined
-  const holder = target.parent
-  if (!holder) return parentId === undefined ? undefined : {}
-  if (!holds(holder)) return undefined
-  // not into itself or into what lies below it
-  const byId = new Map(entries.map((e) => [idOf(e), e]))
-  const seen = new Set<string>()
-  for (let at: Entry | undefined = holder; at && !seen.has(idOf(at)); at = typeof at.data?.parent === 'string' ? byId.get(at.data.parent) : undefined) {
-    if (idOf(at) === idOf(dragged)) return undefined
-    seen.add(idOf(at))
-  }
-  if (kind !== undefined && !canLieIn(kind, String(holder.data?.kind))) return undefined
-  return parentId === idOf(holder) ? undefined : { parent: idOf(holder) }
-}
-
-/** Where a content goes when it is dropped on a topic folder: only its file changes (its id stays, so nothing refers to a path). */
-export interface ContentMove {
-  topic: string
-}
-
-export function contentMove(dragged: Entry, target: DropTarget): ContentMove | undefined {
-  if (typeOf(dragged) !== 'content' || target.topic === undefined) return undefined
-  return target.topic === '' || topicOf(dragged.path) === target.topic ? undefined : { topic: target.topic }
-}
-
-/** The topic a content lies in: its folder below contents/ (`natur`, or `natur/radfahren`). */
-export const topicOf = (path: string): string => path.split('/').slice(1, -1).join('/')
-
-/** Where a topic folder goes when it is dropped on another (or on "Inhalte", `topic` empty): the topic it lies in then. */
-export interface TopicMove {
-  into: string
-}
-
-/**
- * What dropping the topic folder `from` (contents/natur) on a target does: it lies in the target topic then, with everything in it.
- * Nothing if the target is no topic, is the topic itself or lies in it, is where it is already, or has a topic of that name.
- * `taken` tells whether a topic folder (contents/…) exists.
- */
-export function topicMove(from: string, target: DropTarget, taken: (folder: string) => boolean): TopicMove | undefined {
-  const own = from.split('/').slice(1).join('/')
-  if (!own || target.topic === undefined) return undefined
-  const into = target.topic
-  if (into === own || into.startsWith(`${own}/`)) return undefined
-  const parent = own.includes('/') ? own.slice(0, own.lastIndexOf('/')) : ''
-  if (into === parent) return undefined
-  const name = own.slice(own.lastIndexOf('/') + 1)
-  return taken(['contents', into, name].filter(Boolean).join('/')) ? undefined : { into }
-}
-
-/** What dropping `dragged` on `target` does, if it can be done: a place moves to another place, a content to another topic. */
-/** Where an object goes when it is dropped on a group: the groups it is in then (it leaves the one it was dragged out of). */
-export interface ObjectMove {
+/** Where something goes when it is dropped on a target: the groups it is in then (`parents`). Only these change, the id and the file never. */
+export interface ParentsMove {
   parents: string[]
 }
 
 /**
- * An object or a group dropped on a group: it is in that group instead of the one it was dragged out of (`from`; none if it was loose),
- * and in its other groups still. Not into itself or into what lies below it. A group dropped on "Objekte" is a root; an object needs a group.
+ * What dropping `dragged` on `target` does, if it can be done: it is in the target instead of the one it was dragged out of (`from`; none if it
+ * was loose), and in its other groups still (an object or a content can be in several, a place or a topic in one). Not into itself or into
+ * what lies below it, not in a place of a kind the model does not allow, not where it already is. A group of objects or a topic dropped on
+ * the top of its tree is in none; an object, a content and a place of a kind that needs one are not.
  */
-export function objectMove(dragged: Entry, target: DropTarget, entries: readonly Entry[], from?: string): ObjectMove | undefined {
-  if (typeOf(dragged) !== 'object') return undefined
+export function moveOf(dragged: Entry, target: DropTarget, entries: readonly Entry[], from?: string): ParentsMove | undefined {
+  const type = typeOf(dragged)
   const id = idOf(dragged)
-  const now = Array.isArray(dragged.data?.parents) ? (dragged.data!.parents as unknown[]).filter((p): p is string => typeof p === 'string') : []
-  let next: string[]
-  if (target.objects) {
-    if (!isGroup(dragged)) return undefined
-    next = []
-  } else if (target.group) {
-    const into = idOf(target.group)
-    if (!isGroup(target.group) || into === id) return undefined
-    // Not into a group that lies below the dragged one.
+  if (!type || !['place', 'topic', 'content', 'object'].includes(type)) return undefined
+  const now = parentsIn(dragged)
+  const several = type === 'content' || type === 'object'
+  let into: Entry | undefined
+  let top = false
+  if (type === 'place') {
+    if (target.group || target.contents || target.objects) return undefined
+    if (target.parent) into = target.parent
+    else if (target.places) top = true
+    else return undefined
+    if (into) {
+      if (!holds(into)) return undefined
+      const kind = typeof dragged.data?.kind === 'string' ? dragged.data.kind : undefined
+      if (kind !== undefined && !canLieIn(kind, String(into.data?.kind))) return undefined
+    }
+  } else if (type === 'topic') {
+    if (target.parent || target.places || target.objects) return undefined
+    if (target.group) into = isTopic(target.group) ? target.group : undefined
+    else if (target.contents) top = true
+    if (!into && !top) return undefined
+  } else if (type === 'content') {
+    if (target.parent || target.places || target.objects || target.contents) return undefined
+    into = target.group && isTopic(target.group) ? target.group : undefined
+    if (!into) return undefined
+  } else {
+    if (target.parent || target.places || target.contents) return undefined
+    if (target.objects) {
+      if (!isGroup(dragged)) return undefined
+      top = true
+    } else into = target.group && isGroup(target.group) ? target.group : undefined
+    if (!into && !top) return undefined
+  }
+  if (into) {
+    const intoId = idOf(into)
+    if (intoId === id) return undefined
+    // Not into what lies below the dragged one.
     const byId = new Map(entries.map((e) => [idOf(e), e]))
     const seen = new Set<string>()
     const below = (at: string): boolean => {
       if (at === id) return true
       if (seen.has(at)) return false
       seen.add(at)
-      const ups = byId.get(at)?.data?.parents
-      return Array.isArray(ups) && ups.some((u) => typeof u === 'string' && below(u))
+      const ups = byId.get(at)
+      return !!ups && parentsIn(ups).some(below)
     }
-    if (below(into)) return undefined
-    next = [...new Set([...now.filter((p) => p !== from), into])]
-  } else return undefined
+    if (below(intoId)) return undefined
+  }
+  const next = top ? [] : several ? [...new Set([...now.filter((p) => p !== from), idOf(into!)])] : [idOf(into!)]
   return next.length === now.length && next.every((p, i) => p === now[i]) ? undefined : { parents: next }
 }
-
-export const moveOf = (dragged: Entry, target: DropTarget, entries: readonly Entry[], from?: string): PlaceMove | ContentMove | ObjectMove | undefined => objectMove(dragged, target, entries, from) ?? placeMove(dragged, target, entries) ?? contentMove(dragged, target)
 
 /** How far apart two words are: the number of letters to change, add or take away. */
 function distance(a: string, b: string): number {
@@ -606,7 +560,7 @@ export function findHolder(street: string, town: string | undefined, entries: re
     const townKey = streetKey(town)
     const inTown = found.filter((e) => {
       const seen = new Set<string>()
-      for (let at: Entry | undefined = e; at && !seen.has(idOf(at)); at = typeof at.data?.parent === 'string' ? byId.get(at.data.parent) : undefined) {
+      for (let at: Entry | undefined = e; at && !seen.has(idOf(at)); at = byId.get(parentIdOf(at) ?? '')) {
         seen.add(idOf(at))
         if (typeof at.data?.name === 'string' && streetKey(at.data.name) === townKey) return true
       }
@@ -623,7 +577,7 @@ export function findHolder(street: string, town: string | undefined, entries: re
  */
 export function holderOf(entry: Entry, entries: readonly Entry[]): { parent: Entry; number: string } | undefined {
   const d = entry.data
-  if (typeOf(entry) !== 'place' || !d || (d.kind !== undefined && d.kind !== 'building') || (typeof d.parent === 'string' && d.parent)) return undefined
+  if (typeOf(entry) !== 'place' || !d || (d.kind !== undefined && d.kind !== 'building') || parentsIn(entry).length > 0) return undefined
   for (const text of [d.address, d.name]) {
     if (typeof text !== 'string') continue
     const parsed = parseAddress(text)
@@ -636,10 +590,10 @@ export function holderOf(entry: Entry, entries: readonly Entry[]): { parent: Ent
 /** A building named only by its number ("3") in a street or place is named after it: "Niedernstraße 3". Else its own name. */
 export function fullName(entry: Entry, entries: readonly Entry[]): string | undefined {
   const d = entry.data
-  if (typeOf(entry) !== 'place' || d?.kind !== 'building' || typeof d.name !== 'string' || typeof d.parent !== 'string') return undefined
+  if (typeOf(entry) !== 'place' || d?.kind !== 'building' || typeof d.name !== 'string' || !parentIdOf(entry)) return undefined
   const name = d.name.trim()
   if (!/^\d+[a-zA-Z]?$/.test(name)) return name
-  const parent = entries.find((e) => idOf(e) === d.parent)
+  const parent = entries.find((e) => idOf(e) === parentIdOf(entry))
   return typeof parent?.data?.name === 'string' ? `${parent.data.name} ${name}` : name
 }
 
@@ -649,15 +603,15 @@ export function fullName(entry: Entry, entries: readonly Entry[]): string | unde
  */
 export function autoAddress(entry: Entry, entries: readonly Entry[]): string | undefined {
   const d = entry.data
-  if (typeOf(entry) !== 'place' || d?.kind !== 'building' || typeof d.name !== 'string' || typeof d.parent !== 'string') return undefined
+  if (typeOf(entry) !== 'place' || d?.kind !== 'building' || typeof d.name !== 'string' || !parentIdOf(entry)) return undefined
   const byId = new Map(entries.map((e) => [idOf(e), e]))
-  const parent = byId.get(d.parent)
+  const parent = byId.get(parentIdOf(entry)!)
   const parentName = typeof parent?.data?.name === 'string' ? parent.data.name : undefined
   if (!parentName) return undefined
   const label = fullName(entry, entries)
   if (!label || !label.startsWith(`${parentName} `) || !/^\d/.test(label.slice(parentName.length + 1))) return undefined
   const seen = new Set<string>()
-  for (let at = parent; at && !seen.has(idOf(at)); at = typeof at.data?.parent === 'string' ? byId.get(at.data.parent) : undefined) {
+  for (let at = parent; at && !seen.has(idOf(at)); at = byId.get(parentIdOf(at) ?? '')) {
     seen.add(idOf(at))
     const code = at.data?.postal_code
     if (typeof code === 'string' && code && typeof at.data?.name === 'string') return `${label}, ${code} ${at.data.name}`
@@ -676,7 +630,7 @@ export function planAddresses(entry: Entry, oldName: string, entries: readonly E
   const byId = new Map(entries.map((e) => [idOf(e), e]))
   const lies = (e: Entry): boolean => {
     const seen = new Set<string>()
-    for (let at = typeof e.data?.parent === 'string' ? byId.get(e.data.parent) : undefined; at && !seen.has(idOf(at)); at = typeof at.data?.parent === 'string' ? byId.get(at.data.parent) : undefined) {
+    for (let at = byId.get(parentIdOf(e) ?? ''); at && !seen.has(idOf(at)); at = byId.get(parentIdOf(at) ?? '')) {
       if (idOf(at) === id) return true
       seen.add(idOf(at))
     }
@@ -694,97 +648,8 @@ export function planAddresses(entry: Entry, oldName: string, entries: readonly E
   return changes
 }
 
-/** What renaming an entry does: the entries that move (with a new id and path), and the ones that stay and only get new references. */
-export interface RenamePlan {
-  /** The entry that is renamed first, then the ones below it (their folder is named after it). */
-  moves: { before: Entry; after: Entry }[]
-  rewrites: { before: Entry; after: Entry }[]
-  /** Paths of entries the plan needs but that are known from the index only: they are read first, else the plan is not carried out. */
-  unread: string[]
-}
-
 /** The field that names an entry: `name`, else `title`. */
 export const nameFieldOf = (type: EntryType): 'name' | 'title' => ('name' in MODEL.types[type].fields ? 'name' : 'title')
-
-/**
- * The id and the file follow the name (and, if a `folder` is given, the folder): an entity keeps its folders and takes the slug of the name as the last part, a content keeps its
- * topic and takes the slug as its id. What lies below the entity (its folder, `gummern/3` below `gummern`) moves with it, and every
- * reference to anything that moved is rewritten. Objects are not renamed (their ids are made once, a ULID).
- * Returns nothing if there is nothing to do; throws (with words for the person) if the new id is not possible or in use
- * (`taken` tells whether a path is in use), so that nothing is changed.
- */
-export function planRename(entry: Entry, all: Entry[], taken: (path: string) => boolean): RenamePlan | undefined {
-  const type = typeOf(entry)
-  if (!type || !entry.data) return undefined
-  const t = MODEL.types[type]
-  if (t.class === 'object') return undefined
-  const name = entry.data[nameFieldOf(type)]
-  if (typeof name !== 'string' || !name.trim()) return undefined
-  const slug = slugify(name)
-  if (!slug) throw new Error('Der Name ergibt keine gültige ID: mindestens ein Buchstabe oder eine Ziffer.')
-
-  const oldId = idOf(entry)
-  // An id that is not the path (a ULID, made once) never follows the name: only the entries from before ULIDs do.
-  if (entry.data.id !== undefined && entry.path !== entryPath(type, oldId, t.class === 'content' ? topicOf(entry.path) : undefined)) return undefined
-  // An entry from before the ULIDs keeps its folder.
-  const target = oldId.split('/').slice(0, -1).join('/')
-  const newId = t.class === 'entity' ? [target, slug].filter(Boolean).join('/') : slug
-  if (newId === oldId) return undefined
-
-  const topic = t.class === 'content' ? topicOf(entry.path) : undefined
-  const pathFor = (id: string) => entryPath(type, id, topic)
-  const below = t.class === 'entity' ? all.filter((e) => e.path.startsWith(`${t.dir}/${oldId}/`)) : []
-
-  const moving = [entry, ...below]
-  const ids = new Map<string, string>()
-  const moves = moving.map((before) => {
-    const id = before === entry ? newId : `${newId}${idOf(before).slice(oldId.length)}`
-    ids.set(idOf(before), id)
-    return { before, id, path: pathFor(id) }
-  })
-  for (const m of moves) {
-    if (taken(m.path) && !moving.some((e) => e.path === m.path)) throw new Error(`Es gibt schon einen Eintrag mit der ID „${m.id}“.`)
-  }
-
-  // References to anything that moved, in every entry (the ones that move get theirs in the text they take along).
-  const rewrite = (text: string, data: Data | undefined, own: EntryType | undefined): string => {
-    if (!own || !data) return text
-    let result = text
-    for (const [field, spec] of Object.entries(MODEL.types[own].fields) as [string, { ref?: readonly string[]; kind?: string }][]) {
-      if (spec.kind === 'relations' || spec.kind === 'former') {
-        // The counterpart and the sources of every relation (a former place or owner has the counterpart only).
-        const list = data[field]
-        if (Array.isArray(list)) for (let i = 0; i < list.length; i++) for (const part of spec.kind === 'former' ? ['with'] : ['with', 'sources']) result = replaceIdsAt(result, [field, i, part], ids)
-        continue
-      }
-      if (!spec.ref?.includes(type)) continue
-      result = replaceIds(result, field, ids)
-    }
-    return result
-  }
-
-  const plan: RenamePlan = { moves: [], rewrites: [], unread: [] }
-  for (const m of moves) {
-    if (m.before.unloaded) {
-      // Known from the index only: its path and id are worked out, its text is for later (`unread`).
-      plan.unread.push(m.before.path)
-      plan.moves.push({ before: m.before, after: { ...m.before, path: m.path, sha: undefined, data: { ...m.before.data, id: m.id } } })
-      continue
-    }
-    const text = rewrite(setId(m.before.text, m.id), m.before.data, typeOf(m.before))
-    plan.moves.push({ before: m.before, after: makeEntry(m.path, text, undefined, '') })
-  }
-  for (const e of all) {
-    if (moving.includes(e)) continue
-    if (e.unloaded) {
-      if (refsIn(e).some((id) => ids.has(id))) plan.unread.push(e.path)
-      continue
-    }
-    const text = rewrite(e.text, e.data, typeOf(e))
-    if (text !== e.text) plan.rewrites.push({ before: e, after: withText(e, text) })
-  }
-  return plan
-}
 
 /**
  * What deleting an entry does to the others: the references to it are taken out of their texts (an id out of a list, a single

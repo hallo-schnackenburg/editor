@@ -3,9 +3,10 @@ import type { RemoteEntry } from '../src/api.js'
 import { FakeApi } from '../src/fake.js'
 import { Known, MemoryStore, type Listed, applyDelta, deltaOf } from '../src/known.js'
 import { Workspace } from '../src/workspace.svelte.js'
+import { PATH } from './ids.js'
 
 const BERND = 'submission/bernd/feuerwehr-texte'
-const FEUERWEHR = 'entities/organizations/feuerwehr-schnackenburg.yaml'
+const FEUERWEHR = PATH.feuerwehr
 
 const result = (files: Record<string, string>, branch: string | null = null): Listed<RemoteEntry> => ({
   base: 'main',
@@ -139,7 +140,7 @@ describe('nothing to wait for', () => {
     open()
     await start
     ws.stopLive()
-    expect(ws.entries).toHaveLength(8)
+    expect(ws.entries).toHaveLength(9)
   })
 
   it('forgets what it kept when somebody else signs in, and when the person signs out', async () => {
@@ -166,7 +167,7 @@ describe('nothing to wait for', () => {
   it('shows the details of the own draft when the page is loaded again', async () => {
     const api = new Counting()
     const first = await started(api)
-    await first.select('entities/people/erika-mustermann.yaml')
+    await first.select(PATH.erika)
     first.edit(first.selected!.text + '# note\n')
     await first.finish()
     const ws = await started(api)
@@ -180,7 +181,7 @@ describe('nothing to wait for', () => {
     const api = new Counting()
     const first = await started(api, store)
     // Own draft, and then back on the database: that is where the page comes back to, not to the draft.
-    await first.select('entities/people/erika-mustermann.yaml')
+    await first.select(PATH.erika)
     first.edit(first.selected!.text + '# note\n')
     await first.finish()
     await first.switchTo(undefined)

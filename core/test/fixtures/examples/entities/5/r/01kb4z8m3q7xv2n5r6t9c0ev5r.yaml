@@ -1,4 +1,4 @@
-id: osterfeuer
+id: 01kb4z8m3q7xv2n5r6t9c0ev5r
 type: event
 name: Osterfeuer in Schnackenburg
 recurring: true
@@ -9,5 +9,5 @@ rule:
 dates:
   - start: 2026-04-04T20:00
     note: Beginn bei Einbruch der Dunkelheit
-organizers: [feuerwehr-schnackenburg]
-places: [elbdeich-festplatz]
+organizers: [01kb4z8m3q7xv2n5r6t9c0fw4m]
+places: [01kb4z8m3q7xv2n5r6t9c0pq6a]

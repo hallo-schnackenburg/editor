@@ -1,5 +1,6 @@
 // Makes a demo database of 500 entries (entities, contents, objects) for trying the browsing UI.
 // Deterministic: the same run gives the same files. Usage: node scripts/generate-demo.mjs [outDir]
+// It writes the old layout (slugs, folders); `npm run generate-demo` then brings the result to the uniform layout (migrate-layout).
 // The people, clubs and texts are invented. The places are real: Schnackenburg with Gummern, Holtorf and Kapern, and the
 // street names of PLZ 29493 (not an official list; which street lies in which Ort is a guess except for a few).
 
@@ -270,8 +271,6 @@ while (contents.length < 500 - entities.length - objects.length && attempts++ < 
   const text = { body }
   if (chance(0.75)) text.teaser = clip(lead, 190) + '\n'
   if (chance(0.5)) text.summary = clip(some(sentences, 3).join(' '), 280) + '\n'
-  if (chance(0.25)) text.meta_description = clip(lead, 150) + '\n'
-  if (chance(0.2)) text.social = `${clip(lead, 120)} #${slugify(village)}\n`
   const entry = { id, type: 'content', title }
   if (chance(0.8)) entry.authors = [pick([...people, ...organizations]).id]
   if (about.length) entry.about = about

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { adviseObject, checkFiles, checkObject, checkRefs } from '../src/consistency.js'
-import { checkGroups } from '../src/groups.js'
-import { examples, example } from './fixtures.js'
+import { checkParents } from '../src/groups.js'
+import { examples, example, EX, uid } from './fixtures.js'
 
 const all = new Map(examples().map((e) => [e.data.id as string, e.data as { type: string }]))
 const lookup = (id: string) => all.get(id)
@@ -26,20 +26,20 @@ describe('the files of an object', () => {
 describe('references', () => {
   it('lead to entries that exist', () => {
     for (const e of examples()) expect(checkRefs(e.data, lookup), e.path).toEqual([])
-    const content = { ...example('osterfeuer-tradition'), about: ['osterfeuer', 'gibts-nicht'] }
+    const content = { ...example('osterfeuer-tradition'), about: [EX['osterfeuer'], 'gibts-nicht'] }
     expect(checkRefs(content, lookup)).toEqual([{ path: '/about/1', message: '"gibts-nicht" does not exist' }])
   })
 
   it('may lead from a content to another content', () => {
-    const content = { ...example('osterfeuer-tradition'), about: ['osterfeuer', 'osterfeuer-tradition'] }
+    const content = { ...example('osterfeuer-tradition'), about: [EX['osterfeuer'], EX['osterfeuer-tradition']] }
     expect(checkRefs(content, lookup)).toEqual([])
   })
 
   it('lead to entries of an allowed type', () => {
-    const content = { ...example('osterfeuer-tradition'), authors: ['elbdeich-festplatz'], about: ['01kb4z8m3q7xv2n5r6t9c0d1ae'] }
+    const content = { ...example('osterfeuer-tradition'), authors: [EX['elbdeich-festplatz']], about: ['01kb4z8m3q7xv2n5r6t9c0d1ae'] }
     const messages = checkRefs(content, lookup).map((i) => `${i.path}: ${i.message}`)
     expect(messages).toEqual([
-      '/authors/0: "elbdeich-festplatz" is a place; allowed here: person, organization',
+      `/authors/0: "${EX['elbdeich-festplatz']}" is a place; allowed here: person, organization`,
       '/about/0: "01kb4z8m3q7xv2n5r6t9c0d1ae" is a object; allowed here: person, organization, place, event, thing, content',
     ])
   })
@@ -91,11 +91,11 @@ describe('the kind of an object', () => {
 
 describe('the references inside an object', () => {
   it('are checked in origin and original too', () => {
-    const photo = { ...example('01kb4z8m3q7xv2n5r6t9c0d1ae'), origin: { by: ['erika-mustermann', 'gibts-nicht'], place: 'erika-mustermann' }, original: { holder: 'osterfeuer' } }
+    const photo = { ...example('01kb4z8m3q7xv2n5r6t9c0d1ae'), origin: { by: [EX['erika-mustermann'], 'gibts-nicht'], place: EX['erika-mustermann'] }, original: { holder: EX['osterfeuer'] } }
     expect(checkRefs(photo, lookup).map((i) => `${i.path}: ${i.message}`)).toEqual([
       '/origin/by/1: "gibts-nicht" does not exist',
-      '/origin/place: "erika-mustermann" is a person; allowed here: place',
-      '/original/holder: "osterfeuer" is a event; allowed here: person, organization',
+      `/origin/place: "${EX['erika-mustermann']}" is a person; allowed here: place`,
+      `/original/holder: "${EX.osterfeuer}" is a event; allowed here: person, organization`,
     ])
   })
 })
@@ -109,13 +109,20 @@ describe('groups', () => {
   const find = (id: string) => objects[id]
 
   it('hold objects, and objects that are groups', () => {
-    expect(checkGroups({ id: 'x', type: 'object', parents: ['album', 'sammlung'] }, find)).toEqual([])
-    expect(checkGroups({ id: 'x', type: 'object', parents: ['foto'] }, find)).toEqual([{ path: '/parents/0', message: '"foto" is not a group' }])
+    expect(checkParents({ id: 'x', type: 'object', parents: ['album', 'sammlung'] }, find)).toEqual([])
+    expect(checkParents({ id: 'x', type: 'object', parents: ['foto'] }, find)).toEqual([{ path: '/parents/0', message: '"foto" is not a group' }])
+  })
+
+  it('are the same for topics, contents and places: nothing lies in itself', () => {
+    const lookup = (id: string) => ({ a: { type: 'topic', data: { id: 'a', type: 'topic', parents: ['b'] } }, b: { type: 'topic', data: { id: 'b', type: 'topic', parents: ['c'] } }, c: { type: 'topic', data: { id: 'c', type: 'topic' } } } as Record<string, { type: string; data: Record<string, unknown> }>)[id]
+    expect(checkParents({ id: 'c', type: 'topic', parents: ['a'] }, lookup)[0].message).toMatch(/in itself/)
+    expect(checkParents({ id: 'x', type: 'topic', parents: ['a'] }, lookup)).toEqual([])
+    expect(checkParents({ id: 'p', type: 'place', parents: ['p'] }, lookup)[0].message).toMatch(/in itself/)
   })
 
   it('do not lie in themselves, not through others either', () => {
-    expect(checkGroups({ id: 'sammlung', type: 'object', kind: 'group', parents: ['album'] }, find)[0].message).toMatch(/in itself/)
-    expect(checkGroups({ id: 'album', type: 'object', kind: 'group', parents: ['album'] }, find)[0].message).toMatch(/in itself/)
-    expect(checkGroups({ id: 'sammlung', type: 'object', kind: 'group' }, find)).toEqual([])
+    expect(checkParents({ id: 'sammlung', type: 'object', kind: 'group', parents: ['album'] }, find)[0].message).toMatch(/in itself/)
+    expect(checkParents({ id: 'album', type: 'object', kind: 'group', parents: ['album'] }, find)[0].message).toMatch(/in itself/)
+    expect(checkParents({ id: 'sammlung', type: 'object', kind: 'group' }, find)).toEqual([])
   })
 })

@@ -1,7 +1,10 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { entryPath } from '../src/paths.js'
+import { uid } from './fixtures.js'
 import { Plan, entityYaml, grounded, run, shape, withAbout, type Mention } from '../scripts/extract-entities.js'
 
 const m = (over: Partial<Mention>): Mention => ({ name: 'Anglerverein Schnackenburg', type: 'organization', evidence: 'Anglerverein Schnackenburg und Umgebung', ...over })
@@ -28,8 +31,14 @@ describe('grounded', () => {
 })
 
 describe('Plan', () => {
+  const counter = () => {
+    let n = 0
+    return () => uid(`n${++n}`)
+  }
+
   it('makes one entity of what is named twice, and puts a place in the locality the text names', () => {
-    const plan = new Plan([], [])
+    const makeId = counter()
+    const plan = new Plan([], makeId)
     const ids = plan.add(
       [
         { name: 'Aussichtsturm', type: 'place', kind: 'other', in: 'Gummern', evidence: 'Aussichtsturm in Gummern' },
@@ -37,32 +46,44 @@ describe('Plan', () => {
       ],
       'Der Aussichtsturm in Gummern ist 14 Meter hoch.',
     )
-    expect(ids).toEqual(['gummern', 'gummern/sonstige/aussichtsturm'])
-    expect(plan.add([{ name: 'Gummern', type: 'place', kind: 'locality', evidence: 'in Gummern' }], 'Es liegt in Gummern.')).toEqual(['gummern'])
-    expect(plan.entities.get('place:aussichtsturm')).toMatchObject({ kind: 'other', parent: 'gummern', existing: false })
+    const gummern = plan.entities.get('place:gummern')!.id
+    expect(ids).toEqual([gummern, plan.entities.get('place:aussichtsturm')!.id])
+    expect(new Set(ids).size).toBe(2)
+    expect(plan.add([{ name: 'Gummern', type: 'place', kind: 'locality', evidence: 'in Gummern' }], 'Es liegt in Gummern.')).toEqual([gummern])
+    expect(plan.entities.get('place:aussichtsturm')).toMatchObject({ kind: 'other', parent: gummern, existing: false })
   })
 
   it('drops what the text does not say, and a parent that is not a known locality', () => {
-    const plan = new Plan([], [])
+    const plan = new Plan([], counter())
     expect(plan.add([m({ evidence: 'steht nirgends' })], TEXT)).toEqual([])
     plan.add([{ name: 'Hafenkran', type: 'thing', in: 'Atlantis', evidence: 'Hafenkran am Wasser' } as Mention], 'Der Hafenkran am Wasser.')
     expect(plan.entities.get('thing:hafenkran')?.parent).toBeUndefined()
     plan.add([{ name: 'Elbstrand', type: 'place', kind: 'other', in: 'Atlantis', evidence: 'Elbstrand' }], 'Der Elbstrand.')
-    expect(plan.entities.get('place:elbstrand')?.id).toBe('sonstige/elbstrand')
+    expect(plan.entities.get('place:elbstrand')?.parent).toBeUndefined()
   })
 
-  it('uses an entity that is there, and takes the plain id from a content, which gets another one', () => {
-    const plan = new Plan([{ id: 'feuerwehr', type: 'organization', name: 'Freiwillige Feuerwehr Schnackenburg' }], ['kapern'])
-    expect(plan.add([{ name: 'Freiwillige Feuerwehr Schnackenburg', type: 'organization', evidence: 'Freiwillige Feuerwehr' }], 'Die Freiwillige Feuerwehr Schnackenburg übt.')).toEqual(['feuerwehr'])
-    // the content gives way: an entity has the plain id
-    expect(plan.add([{ name: 'Kapern', type: 'place', kind: 'locality', evidence: 'Kapern liegt' }], 'Kapern liegt an der Elbe.')).toEqual(['kapern'])
-    expect(plan.renames.get('kapern')).toBe('kapern-text')
+  it('uses an entity that is there, and gives every new one an id of its own', () => {
+    const feuerwehr = uid('feuerwehr')
+    const plan = new Plan([{ id: feuerwehr, type: 'organization', name: 'Freiwillige Feuerwehr Schnackenburg' }], counter())
+    expect(plan.add([{ name: 'Freiwillige Feuerwehr Schnackenburg', type: 'organization', evidence: 'Freiwillige Feuerwehr' }], 'Die Freiwillige Feuerwehr Schnackenburg übt.')).toEqual([feuerwehr])
+    const [kapern] = plan.add([{ name: 'Kapern', type: 'place', kind: 'locality', evidence: 'Kapern liegt' }], 'Kapern liegt an der Elbe.')
+    expect(kapern).toMatch(/^[0-7][0-9a-hjkmnp-tv-z]{25}$/)
+    expect(kapern).not.toBe(feuerwehr)
+  })
+
+  it('never takes an id that is taken', () => {
+    const taken = uid('n1')
+    const plan = new Plan([{ id: taken, type: 'person', name: 'Anna' }], counter())
+    const [id] = plan.add([{ name: 'Berta', type: 'person', evidence: 'Berta' }], 'Berta.')
+    expect(id).not.toBe(taken)
   })
 })
 
 describe('files', () => {
   it('writes an entity as a stub, with nothing the text did not say', () => {
-    expect(entityYaml({ id: 'gummern', type: 'place', name: 'Gummern', kind: 'locality', existing: false })).toBe('id: gummern\ntype: place\nname: Gummern\nkind: locality\n')
+    expect(entityYaml({ id: uid('gummern'), type: 'place', name: 'Gummern', kind: 'locality', existing: false })).toBe(`id: ${uid('gummern')}\ntype: place\nname: Gummern\nkind: locality\n`)
+    const parent = uid('schnackenburg')
+    expect(entityYaml({ id: uid('turm'), type: 'place', name: 'Turm', parent, existing: false })).toBe(`id: ${uid('turm')}\ntype: place\nname: Turm\nparents:\n  - ${parent}\n`)
   })
 
   it('sets about in front of the text and leaves the rest of the file as it is', () => {
@@ -75,41 +96,58 @@ describe('files', () => {
 })
 
 describe('run', () => {
+  const contentId = uid('anglerverein')
   const repo = () => {
     const root = mkdtempSync(join(tmpdir(), 'extract-'))
-    mkdirSync(join(root, 'contents', 'vereine'), { recursive: true })
-    writeFileSync(join(root, 'contents', 'vereine', 'anglerverein.yaml'), `id: anglerverein\ntype: content\ntitle: Anglerverein\npublished: 2025-05-22\ntext:\n  body: |\n    ${TEXT}\n`)
-    return root
+    const path = join(root, entryPath('content', contentId))
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(path, `id: ${contentId}\ntype: content\ntitle: Anglerverein\npublished: 2025-05-22\ntext:\n  body: |\n    ${TEXT}\n`)
+    return { root, path }
   }
   const ask = async () => ({ mentions: [m({}), { name: 'Gummern', type: 'place', kind: 'locality', evidence: 'Sitz in Gummern' }, { name: 'Hans Meier', type: 'person', evidence: 'Vorsitzender ist Hans Meier' }] })
+  const counter = () => {
+    let n = 0
+    return () => uid(`m${++n}`)
+  }
 
   it('changes nothing without write', async () => {
-    const root = repo()
-    const { planned, changed } = await run({ root, ask, log: () => {} })
-    expect(planned.map((p) => p.id).sort()).toEqual(['anglerverein-schnackenburg', 'gummern', 'hans-meier'])
+    const { root, path } = repo()
+    const { planned, changed } = await run({ root, ask, log: () => {}, makeId: counter() })
+    expect(planned.map((p) => p.name).sort()).toEqual(['Anglerverein Schnackenburg', 'Gummern', 'Hans Meier'])
     expect(changed).toBe(1)
-    expect(readFileSync(join(root, 'contents', 'vereine', 'anglerverein.yaml'), 'utf8')).not.toContain('about')
+    expect(readFileSync(path, 'utf8')).not.toContain('about')
   })
 
-  it('writes the entities and the references, and asks the model once when the cache is there', async () => {
-    const root = repo()
+  it('writes the entities where their ids say, and the references, and asks the model once when the cache is there', async () => {
+    const { root, path } = repo()
     let asked = 0
     const counting = async () => (asked++, ask())
     const cache = join(root, 'cache')
-    await run({ root, ask: counting, write: true, cache, log: () => {} })
-    await run({ root, ask: counting, write: true, cache, log: () => {} })
+    const makeId = counter()
+    const first = await run({ root, ask: counting, write: true, cache, log: () => {}, makeId })
+    await run({ root, ask: counting, write: true, cache, log: () => {}, makeId })
     expect(asked).toBe(1)
-    expect(readFileSync(join(root, 'entities', 'people', 'hans-meier.yaml'), 'utf8')).toContain('name: Hans Meier')
-    expect(readFileSync(join(root, 'contents', 'vereine', 'anglerverein.yaml'), 'utf8')).toContain('about: [')
+    const hans = first.planned.find((p) => p.name === 'Hans Meier')!
+    expect(readFileSync(join(root, entryPath('person', hans.id)), 'utf8')).toContain('name: Hans Meier')
+    expect(readFileSync(path, 'utf8')).toContain(`about: [`)
+    expect(readFileSync(path, 'utf8')).toContain(hans.id)
   })
 
-  it('renames a content that has the id of an entity, in its file too', async () => {
-    const root = repo()
-    const askGummern = async () => ({ mentions: [{ name: 'Anglerverein', type: 'organization', evidence: 'Der Anglerverein' }] })
-    const { renamed } = await run({ root, ask: askGummern, write: true, log: () => {} })
-    expect(renamed).toBe(1)
-    expect(existsSync(join(root, 'contents', 'vereine', 'anglerverein.yaml'))).toBe(false)
-    expect(readFileSync(join(root, 'contents', 'vereine', 'anglerverein-text.yaml'), 'utf8')).toContain('id: anglerverein-text')
-    expect(readFileSync(join(root, 'entities', 'organizations', 'anglerverein.yaml'), 'utf8')).toContain('id: anglerverein')
+  it('leaves the contents as they are, whatever the entities are called', async () => {
+    const { root, path } = repo()
+    const askAngler = async () => ({ mentions: [{ name: 'Anglerverein', type: 'organization', evidence: 'Der Anglerverein' }] })
+    await run({ root, ask: askAngler, write: true, log: () => {}, makeId: counter() })
+    expect(existsSync(path)).toBe(true)
+    expect(readFileSync(path, 'utf8')).toContain(`id: ${contentId}`)
+  })
+
+  it('does not take a topic for a content', async () => {
+    const { root } = repo()
+    const topic = join(root, entryPath('topic', uid('vereine')))
+    mkdirSync(dirname(topic), { recursive: true })
+    writeFileSync(topic, `id: ${uid('vereine')}\ntype: topic\ntitle: Vereine\n`)
+    let asked = 0
+    await run({ root, ask: async () => (asked++, ask()), log: () => {}, makeId: counter() })
+    expect(asked).toBe(1)
   })
 })

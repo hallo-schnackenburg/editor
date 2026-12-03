@@ -4,7 +4,7 @@ import { env, fakeGitHub, request, signIn } from './support.js'
 
 describe('the bundle', () => {
   it('is passed on as it is from the branch of the index', async () => {
-    const gh = fakeGitHub({ 'entities/people/e.yaml': 'id: e\ntype: person\nname: E\n' })
+    const gh = fakeGitHub({ 'entities/a/k/01m8yr78b83bqy7jxhfs8fgfak.yaml': 'id: 01m8yr78b83bqy7jxhfs8fgfak\ntype: person\nname: E\n' })
     const cookie = await signIn(gh)
     const bundle = '{"version":1,"commit":"abc"}\n'
     gh.branches.set('index', new Map([['index.json', '{}'], ['entries.ndjson.gz', bundle]]))
@@ -15,7 +15,7 @@ describe('the bundle', () => {
   })
 
   it('is not there (404) as long as CI has made none', async () => {
-    const gh = fakeGitHub({ 'entities/people/e.yaml': 'id: e\ntype: person\nname: E\n' })
+    const gh = fakeGitHub({ 'entities/a/k/01m8yr78b83bqy7jxhfs8fgfak.yaml': 'id: 01m8yr78b83bqy7jxhfs8fgfak\ntype: person\nname: E\n' })
     const cookie = await signIn(gh)
     expect((await handle(request(cookie, '/api/repo/bundle'), env, gh.fn)).status).toBe(404)
     gh.branches.set('index', new Map([['index.json', '{}']]))

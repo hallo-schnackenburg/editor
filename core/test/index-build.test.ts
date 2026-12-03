@@ -2,7 +2,8 @@ import { execFileSync } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
 import { blobSha } from '../src/blob-sha.js'
 import { buildBundle, buildIndex, indexEntry } from '../src/index-build.js'
-import { examples } from './fixtures.js'
+import { entryPath } from '../src/paths.js'
+import { EX, examples, uid } from './fixtures.js'
 
 const files = () => examples().map((e) => ({ path: e.path, text: e.text }))
 
@@ -22,10 +23,10 @@ describe('index', () => {
   })
 
   it('names the entry by name or title and keeps what the tree needs', () => {
-    const erika = indexEntry({ path: 'entities/people/erika-mustermann.yaml', text: 'id: erika-mustermann\ntype: person\nname: Erika Mustermann\ntags:\n  - _stub\n  - Chor\n' }, 'x')
-    expect(erika).toMatchObject({ id: 'erika-mustermann', type: 'person', title: 'Erika Mustermann', tags: ['_stub', 'Chor'] })
+    const erika = indexEntry({ path: entryPath('person', EX['erika-mustermann']), text: `id: ${EX['erika-mustermann']}\ntype: person\nname: Erika Mustermann\ntags:\n  - _stub\n  - Chor\n` }, 'x')
+    expect(erika).toMatchObject({ id: EX['erika-mustermann'], type: 'person', title: 'Erika Mustermann', tags: ['_stub', 'Chor'] })
     const object = indexEntry({
-      path: 'objects/ae/01kb4z8m3q7xv2n5r6t9c0d1ae.yaml',
+      path: entryPath('object', '01kb4z8m3q7xv2n5r6t9c0d1ae'),
       text: 'id: 01kb4z8m3q7xv2n5r6t9c0d1ae\ntype: object\nkind: image\nsubtype: photo\ntitle: Fähre\ndate: "1952"\nparents: [01kb4z8m3q7xv2n5r6t9c0d1aa]\n',
     }, 'y')
     expect(object).toMatchObject({ kind: 'image', subtype: 'photo', title: 'Fähre', date: '1952', parents: ['01kb4z8m3q7xv2n5r6t9c0d1aa'] })
@@ -33,28 +34,37 @@ describe('index', () => {
 
   it('lists what an entry refers to, nested too', () => {
     const object = indexEntry(
-      { path: 'objects/ae/01kb4z8m3q7xv2n5r6t9c0d1ae.yaml', text: 'id: 01kb4z8m3q7xv2n5r6t9c0d1ae\ntype: object\nkind: image\ntitle: Fähre\norigin:\n  by: [erika-mustermann]\n  place: feuerwehrhaus\nabout: [erika-mustermann]\nparents: [01kb4z8m3q7xv2n5r6t9c0d1aa]\n' },
+      { path: entryPath('object', '01kb4z8m3q7xv2n5r6t9c0d1ae'), text: `id: 01kb4z8m3q7xv2n5r6t9c0d1ae\ntype: object\nkind: image\ntitle: Fähre\norigin:\n  by: [${EX['erika-mustermann']}]\n  place: ${EX.feuerwehrhaus}\nabout: [${EX['erika-mustermann']}]\nparents: [01kb4z8m3q7xv2n5r6t9c0d1aa]\n` },
       'y',
     )
-    expect([...(object?.refs ?? [])].sort()).toEqual(['01kb4z8m3q7xv2n5r6t9c0d1aa', 'erika-mustermann', 'feuerwehrhaus'])
-    expect(indexEntry({ path: 'entities/people/e.yaml', text: 'id: e\ntype: person\nname: E\n' }, 'x')?.refs).toBeUndefined()
+    expect([...(object?.refs ?? [])].sort()).toEqual(['01kb4z8m3q7xv2n5r6t9c0d1aa', EX['erika-mustermann'], EX.feuerwehrhaus].sort())
+    expect(indexEntry({ path: entryPath('person', uid('e')), text: `id: ${uid('e')}\ntype: person\nname: E\n` }, 'x')?.refs).toBeUndefined()
   })
 
   it('packs the texts of all entries, one line each, with the commit first', () => {
     const lines = buildBundle(files(), 'abc', blobSha).trimEnd().split('\n').map((l) => JSON.parse(l))
     expect(lines[0]).toEqual({ version: 1, commit: 'abc' })
-    const entries = buildIndex(files(), 'abc', blobSha).entries.filter((e) => e.type !== 'folder')
+    const entries = buildIndex(files(), 'abc', blobSha).entries
     expect(lines.slice(1).map((l) => [l.path, l.sha])).toEqual(entries.map((e) => [e.path, e.sha]))
     expect(lines.slice(1).every((l) => blobSha(l.text) === l.sha)).toBe(true)
   })
 
   it('leaves out what is not ours or not YAML', () => {
     expect(indexEntry({ path: 'README.md', text: '# x' }, 'x')).toBeUndefined()
-    expect(indexEntry({ path: 'entities/people/x.yaml', text: ': : :' }, 'x')).toBeUndefined()
+    expect(indexEntry({ path: entryPath('person', uid('x')), text: ': : :' }, 'x')).toBeUndefined()
+    expect(indexEntry({ path: 'entities/people/x.yaml', text: 'id: x\ntype: person\nname: X\n' }, 'x')).toBeUndefined()
   })
 
   it('has the postal code of a place', () => {
-    const place = indexEntry({ path: 'entities/places/schnackenburg.yaml', text: 'id: schnackenburg\ntype: place\nname: Schnackenburg\nkind: locality\npostal_code: "29493"\n' }, 'x')
+    const id = uid('schnackenburg')
+    const place = indexEntry({ path: entryPath('place', id), text: `id: ${id}\ntype: place\nname: Schnackenburg\nkind: locality\npostal_code: "29493"\n` }, 'x')
     expect(place).toMatchObject({ postal: '29493' })
+  })
+
+  it('has the parents of every type, a place in one', () => {
+    const a = uid('aaaa'), b = uid('bbbb')
+    const place = indexEntry({ path: entryPath('place', a), text: `id: ${a}\ntype: place\nname: A\nparents: [${b}]\n` }, 'x')
+    expect(place?.parents).toEqual([b])
+    expect(place).not.toHaveProperty('parent')
   })
 })

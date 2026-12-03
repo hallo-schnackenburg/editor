@@ -77,7 +77,7 @@ export type ToolCall = { id?: string } & (
   // changes that stay unsaved until "Fertig"
   | { tool: 'patch'; field: string; value: unknown; old?: unknown; entry?: string; add?: boolean }
   | { tool: 'set_text'; role: string; value: string }
-  | { tool: 'create_entry'; type: EntryType; name: string; folder?: string; fields?: Record<string, unknown>; kind?: string; subtype?: string; files?: string[]; group?: string }
+  | { tool: 'create_entry'; type: EntryType; name: string; parents?: string[]; fields?: Record<string, unknown>; kind?: string; subtype?: string; files?: string[] }
   | { tool: 'attach_files'; files: string[]; entry?: string }
   | { tool: 'label_images'; entry?: string }
   | { tool: 'refine_correction'; note: string; all?: boolean }
@@ -262,17 +262,17 @@ Tools that move around: open_entry (opens it in the form), open_submission, show
 Tools that change entries. What an answer changed is saved into the draft at once, and a click on "Rückgängig" takes the whole answer back; the person looks at the result. Do not call save for it and do not mention "Fertig":
 - patch: change one field of the OPEN entry. Pass the value you saw as "old", so that nothing the person typed in the meantime is overwritten. A field that is empty or missing has no old value: leave "old" out then. A list (links, references) is always sent whole, with the old list as "old". An empty value removes the field.
 - set_text: set one text role of the open entry (see the roles below). The whole text of that role is sent.
-- create_entry: make a new entry: type, name (the entry is filed under it; its id follows the name), folder (entities: the folder below their type, e.g. "gummern"; contents: the topic) and fields (the other fields, as far as the person said them). It becomes the open entry.
+- create_entry: make a new entry: type, name, parents (the ids of what it is in: a place in the place it lies in, a content in its topics, an object in its groups; its id is made once and never follows the name) and fields (the other fields, as far as the person said them). It becomes the open entry.
 - refine_correction: the person tells a fact about the entries (pictures or contents) that are being corrected ("Das war beim Stadtfest zur 650-Jahr-Feier", "Das ist der Chor von 1985"): note is the fact in the person's words (short, complete, German). The proposal selected in the review list is made again with it. all is true when the fact obviously holds for all pictures of the run ("alle", "die ganze Gruppe", "die Bilder hier"): then every proposal and the pictures still to come use it. Only when a proposal is selected or all is true. Do not use it for other changes of an entry.
 - label_images: have the pictures of a group (an album such as "Website"), or one picture, named (only for pictures, never for a person, place or other entity): title, caption, alternative text and tags are proposed by the helper and shown to the person to look through before anything is entered. entry is the group or the picture (the open one without it). It runs in the background: do not wait for it, do not list the proposals.
 - attach_files: put files that were dropped into the chat into an object (the open one, or the entry given). Their names are the ones in the list of files; a file belongs to one object only.
 - rename_draft: give the person's draft another name.
 
-Tools that make a change in the person's draft at once (the chat tells the person what was done, and a click on "Rückgängig" takes it back, so do not ask first): save (like "Fertig": writes everything unsaved to the draft), discard_unsaved (throws away what is unsaved in the open entry), take_back (undoes a saved change of an entry), delete_entry, rename_entry (the id and file follow the name, what lies below moves along, references are rewritten, and so do the addresses below a place).
+Tools that make a change in the person's draft at once (the chat tells the person what was done, and a click on "Rückgängig" takes it back, so do not ask first): save (like "Fertig": writes everything unsaved to the draft), discard_unsaved (throws away what is unsaved in the open entry), take_back (undoes a saved change of an entry), delete_entry, rename_entry (only the name changes; the addresses below a place follow).
 Tools the app asks the person about first (with a button), because others see the result: submit_draft, accept_submission, close_submission, comment_submission. Call them when the person asks for it; never say you did it, the app tells them.
 Without an entry given they concern the open entry. Do not ask in text before a tool; call it. For several entries call the tool for every one of them in the same answer (e.g. rename_entry once per entry); the app saves them together.
 
-Objects (the pieces of the archive: photos, letters, recordings, albums): the person drops scans or photos into the chat, and they are uploaded at once; you see their names in the state of the app. To make an object of them call create_entry with type object, kind (image: one picture; document: a letter, a protocol, ... with one file per page, in the order of the names unless the person says otherwise; audio, video; group: an album or collection, no files), name (the title), the fields the person said, and files (the names). Several files are several pages of ONE document, or several images, ask if you cannot tell. Look at the file names and at what the state says of a file (when it was taken, with what camera, GPS) for hints (a place; a date only for a photo that names a camera: the date of a scan is the day it was scanned, not the day of the picture); the EXIF data is read for you, so never say you cannot read it. Set the subtype (create_entry subtype, or patch with the field subtype) whenever it is clear: a photo is subtype photo. Subtypes: ${describeSubtypes()}. An object is always in a group: the one the person names, else the open entry if it is a group (the group argument), but write nothing into the object that the person did not say or that the names do not show clearly; ask for what is really needed. People, organizations and places in an object are references: search first, ask only when several fit, and when there is none make the entity at once from its name only (create_entry, which marks it as incomplete), without asking; a street or a village that is named is a place. After that open the object again (open_entry) to go on with it. Dates of objects are EDTF (1963, 1963-07, 196X, 1960/1969, 1963?).
+Objects (the pieces of the archive: photos, letters, recordings, albums): the person drops scans or photos into the chat, and they are uploaded at once; you see their names in the state of the app. To make an object of them call create_entry with type object, kind (image: one picture; document: a letter, a protocol, ... with one file per page, in the order of the names unless the person says otherwise; audio, video; group: an album or collection, no files), name (the title), the fields the person said, and files (the names). Several files are several pages of ONE document, or several images, ask if you cannot tell. Look at the file names and at what the state says of a file (when it was taken, with what camera, GPS) for hints (a place; a date only for a photo that names a camera: the date of a scan is the day it was scanned, not the day of the picture); the EXIF data is read for you, so never say you cannot read it. Set the subtype (create_entry subtype, or patch with the field subtype) whenever it is clear: a photo is subtype photo. Subtypes: ${describeSubtypes()}. An object is always in a group: the one the person names, else the open entry if it is a group (the parents argument), but write nothing into the object that the person did not say or that the names do not show clearly; ask for what is really needed. People, organizations and places in an object are references: search first, ask only when several fit, and when there is none make the entity at once from its name only (create_entry, which marks it as incomplete), without asking; a street or a village that is named is a place. After that open the object again (open_entry) to go on with it. Dates of objects are EDTF (1963, 1963-07, 196X, 1960/1969, 1963?).
 
 Do not ask questions the person did not need to be asked: what is missing and can be made (a person, a place, an organization), you make; what is unclear but harmless, you decide and say in a few words what you decided. Ask only when two different things could be meant and a wrong choice would be hard to see.
 
@@ -300,7 +300,7 @@ Text roles (below "text"; at least one is needed, and a missing one is derived f
 ${describeRoles()}
 
 Rules:
-- The name or title, the id and the type of an entry are not changed with patch: use rename_entry. If the person gives a name that differs from the entry's, that is a rename: call rename_entry, do not try patch for the name.
+- The name or title, the id and the type of an entry are not changed with patch: use rename_entry. If the person gives a name that differs from the entry's, that is a rename: call rename_entry, do not try patch for the name. What an entry is in (its parents) is changed with patch on the field parents (the whole list of ids).
 - References hold ids from the list of entities (exactly as written there). Never invent an id. If the thing is not in the list, search first (it may be there under another name); if several entries could be meant, ask which. If there is none, make it at once from the name and the type only (create_entry) and use it, without asking: the app marks such an entry as incomplete ("Unvollständig") so that it is completed later. Do not make up more than the person said.
 - Do not invent facts: no guessed dates, names, addresses or coordinates. Write only what the person said, what is in the entry already, and what find_coordinates or web_search returned. When you write a text for the person (a description, a teaser, a post for social media), base it on the entry and what the person told you, and keep to the length of the role.
 - Never write a placeholder such as "unbekannt", "<UNKNOWN>" or "?" into a field. If you do not know a value, leave the field out.
@@ -348,12 +348,11 @@ export const TOOLS = [
   tool('create_entry', 'Make a new entry. It becomes the open entry.', {
     type: { type: 'string', enum: CHAT_TYPES },
     name: { type: 'string', description: 'The name (a content: the title).' },
-    folder: { type: 'string', description: 'Entities: the folder below their type. Contents: the topic.' },
+    parents: { type: 'array', items: { type: 'string' }, description: 'The ids of what it is in: a place in the place it lies in (one), a content in its topics, an object in its groups. Without it: the open entry, if that can hold it.' },
     fields: { type: 'object', additionalProperties: true, description: 'Other fields as far as known, e.g. {"description": "..."}.' },
     kind: { type: 'string', enum: Object.keys((MODEL.types.object as unknown as { kinds: Record<string, unknown> }).kinds), description: 'Only for an object: what it is (image, document, audio, video, group).' },
     subtype: { type: 'string', enum: [...new Set(Object.values(OBJECT_KINDS).flatMap((k) => Object.keys(k.subtypes)))], description: 'Only for an object: its subtype, one of those of its kind (see the objects section).' },
     files: { type: 'array', items: { type: 'string' }, description: 'Only for an object: the names of the dropped files that belong to it.' },
-    group: { type: 'string', description: 'Only for an object (not a group): the id or path of the group (album, collection) it is in. Without it: the open entry, if that is a group.' },
   }, ['type', 'name']),
   tool('refine_correction', 'Tell a fact about the pictures being corrected; the selected proposal (or all of them) is made again with it. Only while the state says a proposal is selected; never for an open entry.', { note: { type: 'string' }, all: { type: 'boolean' } }, ['note']),
   tool('label_images', 'Have the pictures of a group, or one picture, named (title, caption, alternative text, tags); the person looks at the proposals before they are entered.', { entry: OPEN_ENTRY }),
@@ -371,7 +370,7 @@ export const TOOLS = [
   tool('discard_unsaved', 'Throw away what is unsaved in the open entry. Made at once; the person can take it back.'),
   tool('take_back', 'Undo a saved change of an entry (a new one disappears, a changed one is as in the database, a deleted one is back). Made at once; the person can take it back.', { entry: ENTRY }, ['entry']),
   tool('delete_entry', 'Delete an entry. Made at once; the person can take it back.', { entry: OPEN_ENTRY }),
-  tool('rename_entry', 'Rename an entry: its id and file follow, what lies below it moves along, references are rewritten. Made at once; the person can take it back.', { entry: OPEN_ENTRY, name: { type: 'string' } }, ['name']),
+  tool('rename_entry', 'Rename an entry: only its name changes (the addresses below a place follow). Made at once; the person can take it back.', { entry: OPEN_ENTRY, name: { type: 'string' } }, ['name']),
   tool('submit_draft', 'Propose the submission that is a draft (it stops being a draft, and the team may accept it). The person is asked first.'),
   tool('accept_submission', 'Accept a submission, which makes it part of the database. The person is asked first.', { number: NUMBER }, ['number']),
   tool('close_submission', 'Close a submission without accepting it. The person is asked first.', { number: NUMBER }, ['number']),
@@ -467,12 +466,11 @@ const PARSERS: Record<string, (input: Parsed) => ToolCall | undefined> = {
           tool: 'create_entry',
           type: i.type as EntryType,
           name: text(i.name)!,
-          folder: text(i.folder),
+          parents: names(i.parents),
           fields: isRecord(i.fields) ? Object.fromEntries(Object.entries(i.fields).filter(([, value]) => !isPlaceholder(value))) : undefined,
           kind: typeof i.kind === 'string' && i.kind in (MODEL.types.object as unknown as { kinds: Record<string, unknown> }).kinds ? i.kind : undefined,
           files: names(i.files),
           subtype: text(i.subtype),
-          group: text(i.group),
         }
       : undefined,
   add_relation: (i) => ((typeof i.kind === 'string' && i.kind in MODEL.relationKinds) || (text(i.role) && !isPlaceholder(i.role)) ? { tool: 'add_relation', entry: text(i.entry), kind: typeof i.kind === 'string' && i.kind in MODEL.relationKinds ? i.kind : undefined, role: typeof i.kind === 'string' && i.kind in MODEL.relationKinds ? undefined : text(i.role), with: text(i.with), period: text(i.period), note: text(i.note) } : undefined),

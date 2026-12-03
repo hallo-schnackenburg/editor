@@ -4,7 +4,7 @@
   import { fieldChanges } from './diff.js'
   import { untrack } from 'svelte'
   import { MODEL, TEXT_ROLES, periodText, relationLabel, type EntryType } from '@editor/core'
-  import { idOf, nextDates, refsIn, shownTitle, titleOf, typeOf, whenText, type Entry, type NewContext, type PlaceMove, type ContentMove, type ObjectMove, type TopicMove } from './logic.js'
+  import { idOf, nextDates, refsIn, shownTitle, titleOf, typeOf, whenText, type Entry, type NewContext, type ParentsMove } from './logic.js'
   import { ruleText } from './ruletext.js'
   import { renderMarkdown } from './markdown.js'
   import { bucketPreview } from './viewer.js'
@@ -12,8 +12,6 @@
   import Splitter from './Splitter.svelte'
   import EntryForm from './EntryForm.svelte'
   import NewForm from './NewForm.svelte'
-  import TopicDetail from './TopicDetail.svelte'
-  import TopicForm from './TopicForm.svelte'
   import LeaveDialog from './LeaveDialog.svelte'
   import SubmissionDetail from './SubmissionDetail.svelte'
   import StagedPane from './StagedPane.svelte'
@@ -32,8 +30,6 @@
   let creating = $state<NewContext>()
   /** The entry that is open in the form (else it is shown to read); its path follows when the entry is renamed. */
   let editingPath = $state<string>()
-  /** The topic folder (contents/natur) whose page is shown instead of an entry. */
-  let topicPath = $state<string>()
   /** The entry whose YAML is shown (to read) instead of its fields. */
   let yamlPath = $state<string>()
   $effect(() => {
@@ -48,18 +44,10 @@
   const leave = (next: () => void) => (unsaved ? void (leaving = next) : next())
 
   const show = (path: string | undefined) => {
-    topicPath = undefined
     creating = undefined
     yamlPath = undefined
     ws.review.detailOpen = false
     ws.select(path)
-  }
-  const showTopic = (folder: string) => {
-    if (folder !== topicPath) leave(() => {
-      show(undefined)
-      editingPath = undefined
-      topicPath = folder
-    })
   }
   /** The right column while corrections are open: the corrections, or the versions (the list of the submissions). */
   let sideTab = $state<'corrections' | 'versions' | 'files'>('versions')
@@ -96,23 +84,17 @@
   /** A place was dragged onto another: it moves there (and is saved), or the reason it did not is shown. */
   /** A move is under way (it reads what it moves and waits for saves that are still running): the cursor and a spinner say so. */
   let moving = $state(false)
-  async function movePlace(path: string, move: PlaceMove | ContentMove | ObjectMove | TopicMove) {
+  async function moveEntry(path: string, move: ParentsMove) {
     ws.review.detailOpen = false
     creating = undefined
     editingPath = undefined
     moving = true
     try {
-      const error = await ws.busy.run('Verschiebt', () => ('into' in move ? ws.moveTopic(path, move.into) : 'parents' in move ? ws.moveObject(path, move.parents) : 'topic' in move ? ws.moveContent(path, move.topic) : ws.movePlace(path, move, (count) => confirm(`Das Verschieben bewegt ${count} Einträge und schreibt die Verweise darauf um. Fortfahren?`))))
+      const error = await ws.busy.run('Verschiebt', () => ws.move(path, move))
       if (error) ws.error = error
-      else if ('into' in move && topicPath && (topicPath === path || topicPath.startsWith(`${path}/`))) topicPath = ['contents', move.into, path.slice(path.lastIndexOf('/') + 1)].filter(Boolean).join('/') + topicPath.slice(path.length)
     } finally {
       moving = false
     }
-  }
-
-  async function deleteTopic(folder: string) {
-    await ws.removeTopic(folder)
-    if (topicPath === folder) topicPath = undefined
   }
 
   /** Staged files were dropped on an object: it has them, and is shown. */
@@ -130,10 +112,10 @@
     ws.review.detailOpen = false
     if (!ws.editable) return void (creating = undefined)
     const type = context.type
-    if (type === undefined || (type === 'content' && context.folder === '')) return void (creating = context)
+    if (type === undefined) return void (creating = context)
     try {
       // Objects are made by hand only as groups: no form of their own, the group is made where the "+" was used.
-      ws.create(type, 'Neu', type === 'object' ? '' : context.folder, { parent: context.parent, kind: type === 'object' ? 'group' : context.kind, group: type === 'object' ? context.group : undefined, placeholder: true })
+      ws.create(type, 'Neu', { parents: context.parents, kind: type === 'object' ? 'group' : context.kind, placeholder: true })
       creating = undefined
       editingPath = ws.selectedPath
       editingKey++
@@ -148,9 +130,7 @@
     submission: ws.branch === undefined ? undefined : ws.active?.number || undefined,
     ...(creating
       ? { view: 'new' as const, context: creating }
-      : topicPath && !reviewing
-        ? { view: 'topic' as const, path: topicPath }
-        : reviewing || (ws.branch !== undefined && !ws.selectedPath)
+      : reviewing || (ws.branch !== undefined && !ws.selectedPath)
         ? { view: 'details' as const, focus: ws.review.focus }
         : ws.selectedPath
           ? { view: editingPath === ws.selectedPath && ws.editable ? ('edit' as const) : yamlPath === ws.selectedPath ? ('yaml' as const) : ('entry' as const), path: ws.selectedPath }
@@ -183,13 +163,6 @@
         editingPath = route.path
         editingKey++
       } else if (route.view === 'yaml') yamlPath = route.path
-    } else if (route.view === 'topic' && route.path) {
-      const folder = route.path
-      if (ws.entries.length > 0 && ws.folders[folder] === undefined && !ws.entries.some((e) => e.path.startsWith(`${folder}/`))) return wrong('Dieses Thema gibt es nicht (mehr).')
-      creating = undefined
-      editingPath = undefined
-      show(undefined)
-      topicPath = folder
     } else if (route.view === 'details' && ws.branch !== undefined) {
       creating = undefined
       editingPath = undefined
@@ -388,7 +361,7 @@
       </div>
     </div>
     <!-- The new entry that is being made is not in the tree yet: until "Fertig" it only has its form. -->
-    <Tree entries={ws.entries.filter((e) => !(ws.isNew(e.path) && e.path === ws.selectedPath))} folders={ws.folders} selected={ws.selectedPath} {filter} {hint} {pills} repeating={(e) => typeOf(e) === 'event' && e.data?.recurring === true} canMove={ws.editable} onselect={pick} oncreate={create} onmove={movePlace} onfiles={attachFiles} ondelete={(folder) => void deleteTopic(folder)} topic={topicPath} ontopic={showTopic} ontag={(tag) => (filter = `#${tag}`)} />
+    <Tree entries={ws.entries.filter((e) => !(ws.isNew(e.path) && e.path === ws.selectedPath))} selected={ws.selectedPath} {filter} {hint} {pills} repeating={(e) => typeOf(e) === 'event' && e.data?.recurring === true} canMove={ws.editable} onselect={pick} oncreate={create} onmove={moveEntry} onfiles={attachFiles} ontag={(tag) => (filter = `#${tag}`)} />
   </aside>
 
   <Splitter direction="vertical" value={left} min={SIDE_MIN} max={leftMax} label="Breite der Liste ändern" onchange={(v) => (left = v)} />
@@ -396,14 +369,10 @@
   <section class="detail">
     {#if reviewing}
       <SubmissionDetail {ws} onopen={look} />
-    {:else if creating?.type === 'content' && creating.folder === ''}
-      <TopicForm {ws} oncancel={() => (creating = undefined)} ondone={() => (creating = undefined)} />
     {:else if creating}
       {#key creating}<NewForm {ws} context={creating} oncancel={() => (creating = undefined)} ondone={(path) => { creating = undefined; editingPath = path; editingKey++ }} />{/key}
-    {:else if topicPath}
-      {#key topicPath}<TopicDetail {ws} folder={topicPath} onnew={(folder) => create({ type: 'content', folder: folder.slice('contents/'.length) })} ondeleted={() => (topicPath = undefined)} />{/key}
     {:else if selected && model && editingPath === selected.path && ws.editable}
-      {#key editingKey}<EntryForm {ws} ondone={() => (editingPath = undefined)} onrenamed={(path) => (editingPath = path)} />{/key}
+      {#key editingKey}<EntryForm {ws} ondone={() => (editingPath = undefined)} />{/key}
     {:else if selected && model}
       <article>
         <header>

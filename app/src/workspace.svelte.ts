@@ -8,7 +8,7 @@ import { Labeling } from './labeling.svelte.js'
 // what the active branch differs from the base branch in. Another submission is chosen with `switchTo`, which asks about what is not
 // saved. The screens only show all this and call these methods.
 
-import { FOLDER_PATH, MODEL, mergeObject, readValue, setField, slugify, submissionBranch, type EntryType, type IndexEntry as Line, type Issue } from '@editor/core'
+import { MODEL, mergeObject, readValue, setField, submissionBranch, type EntryType, type IndexEntry as Line, type Issue } from '@editor/core'
 import type { Agent, AppState, IndexEntry, TrailStep } from './agent.js'
 import { Assistant } from './assistant.svelte.js'
 
@@ -16,7 +16,7 @@ import { Assistant } from './assistant.svelte.js'
 const MAX_STEPS = 8
 import { carryOut, type ChatMessage } from './chat.js'
 import { ApiError, PENDING, SignedOut, type Api, type StagedChange, type RemoteEntry, type Submission, type SubmissionItem, type SubmissionRef, type Comment, type Listener, type News, type User } from './api.js'
-import { autoAddress, planAddresses, idOf, setValue, withFile, describeIssue, isMarker, issuesOf, makeEntry, makeStub, marker, nameFieldOf, newEntry, planRemoval, planRename, refsIn, shownTitle, titleOf, typeOf, withText, type Entry, type PlaceMove, type RenamePlan } from './logic.js'
+import { autoAddress, planAddresses, idOf, setValue, withFile, describeIssue, isMarker, issuesOf, makeEntry, makeStub, marker, nameFieldOf, newEntry, parentIdOf, parentsIn, planRemoval, refsIn, shownTitle, titleOf, typeOf, withText, type Entry, type ParentsMove } from './logic.js'
 import { prepareFile, type FileEntry } from './prepare.js'
 import { MemoryTextStore, type TextStore } from './texts.js'
 import { Known, MemoryStore, type Listed, type Store, type View } from './known.js'
@@ -37,30 +37,12 @@ interface Job {
   message?: string
 }
 
-/** One thing the person did: made an entry, changed one, deleted one, or renamed one (with what goes with it). */
+/** One thing the person did: made an entry, changed one, or deleted one. */
 export interface Change {
-  kind: 'new' | 'changed' | 'removed' | 'renamed'
-  /** The entry as it is now (for a renamed one: under its new name; for a deleted one: as it was). */
+  kind: 'new' | 'changed' | 'removed'
+  /** The entry as it is now (for a deleted one: as it was). */
   entry: Entry
-  /** Renamed: where the entry was, how many entries below it moved with it, and how many others got new references. */
-  from?: string
-  moved?: number
-  /** A topic of the contents (its .folder.yaml), not an entry. */
-  topic?: boolean
-  references?: number
 }
-
-/**
- * A renaming as the person did it: what moved (the entry as it was, and the path it has now) and what only got new references (its
- * text before and after). It is what "take back" undoes, and what the list of changes shows as one line (until the page is loaded again).
- */
-export interface Rename {
-  moves: { before: Entry; to: string }[]
-  rewrites: { path: string; before: string; after: string }[]
-}
-
-/** More entries than this moving at once are asked about first. */
-export const ASK_ABOVE = 5
 
 /** How often the server is asked for news while the page is visible and the live connection is not there. */
 export const POLL_MS = 60_000
@@ -81,13 +63,6 @@ const texts = (entries: { path: string; text: string }[]): Map<string, string> =
 
 /** How many entries are read in one request. */
 const READ_BATCH = 100
-
-/** The names of the topics: the folder of each .folder.yaml of the index, by folder (contents/natur). */
-function folderNames(lines: Line[]): Record<string, string> {
-  const names: Record<string, string> = {}
-  for (const line of lines) if (line.type === 'folder') names[line.path.slice(0, line.path.lastIndexOf('/'))] = line.title
-  return names
-}
 
 const VIEW_KEY = 'contents-editor:view'
 
@@ -146,10 +121,9 @@ const STAGED_DELAY = 250
 /** The most the Worker takes of one kind in one request. */
 const STAGED_CHUNK = 100
 
-/** The entries (and renamings) at one moment, with the original texts of what was read since. */
+/** The entries at one moment, with the original texts of what was read since. */
 export interface Snapshot {
   entries: Entry[]
-  renames: Rename[]
   originals: Map<string, Entry>
 }
 
@@ -158,24 +132,14 @@ export class Workspace implements Host {
   user = $state<User | null | undefined>(undefined)
   /** The entries as the person sees them: the ones of their draft (or of the base), with what they are typing laid over them. */
   entries = $state<Entry[]>([])
-  /** The names of the topic folders of the contents as their .folder.yaml gives them, by folder (contents/natur). */
-  folders = $state<Record<string, string>>({})
-  /** Counts the changes made here to the topic folders: a read that began before one of them must not put the older folders back. */
-  #folderRev = 0
   /** Counts the saves that are done (a read that was under way while one finished may have read the state before it). */
   #savesDone = 0
-  #setFolders(folders: Record<string, string>): void {
-    this.#folderRev++
-    this.folders = folders
-  }
   /** The branch that is worked on; none: a new draft (it shows the base branch, and the first save makes the branch). */
   branch = $state<string>()
   /** A switch to another branch (or to a new draft) that waits for the answer about what is not saved. */
   switching = $state<{ branch: string | undefined }>()
   /** The submissions as the server has them. */
   submissions = $state<Submission[]>([])
-  /** The renamings among the changes (each: the entries that moved, and the ones that got other references). */
-  renames = $state<Rename[]>([])
   selectedPath = $state<string>()
   loading = $state(false)
   /** The open entry is being read. */
@@ -227,9 +191,6 @@ export class Workspace implements Host {
   openForm = $state<string>()
   /** A form for making or editing an entry is open (set by the screen): handing in waits until it is closed. */
   formOpen = $state(false)
-
-  /** The names of the topics the base branch has (the draft's are in `folders`). */
-  #baseFolders = $state.raw<Record<string, string>>({})
 
   readonly review: Review
   readonly #api: Api
@@ -589,8 +550,6 @@ export class Workspace implements Host {
   /** What is typed and not saved, without the new entries that still have their placeholder: switching away asks about it. */
   unsavedWork = $derived(this.dirty.filter((e) => !this.isUntouched(e.path)))
 
-  /** The renamings that are still to be seen as such: all they made is saved and is not in the base. */
-  #activeRenames = $derived(this.renames.filter((g) => g.moves.every((m) => this.#saved.has(m.to) && !this.#base.has(m.to))))
   /**
    * The changes against the base: what was renamed, made new, changed and deleted, in this order. A renaming is one change, with all that
    * goes with it. Only what is saved counts: what is still being typed is not a change yet.
@@ -602,26 +561,16 @@ export class Workspace implements Host {
       const open = this.entries.find((e) => e.path === path)
       return open && open.text === saved.get(path) ? open : makeEntry(path, saved.get(path)!, 'saved')
     }
-    const part = new Set<string>()
-    const renamed: Change[] = []
-    for (const g of this.#activeRenames) {
-      for (const m of g.moves) part.add(m.to).add(m.before.path)
-      for (const r of g.rewrites) part.add(r.path)
-      renamed.push({ kind: 'renamed', entry: entryOf(g.moves[0].to), from: g.moves[0].before.path, moved: g.moves.length - 1, references: g.rewrites.length })
-    }
     return [
-      ...renamed,
-      ...[...saved.keys()].filter((p) => !base.has(p) && !part.has(p)).map((p): Change => ({ kind: 'new', entry: entryOf(p) })),
-      ...[...saved.keys()].filter((p) => base.has(p) && base.get(p) !== saved.get(p) && !part.has(p)).map((p): Change => ({ kind: 'changed', entry: entryOf(p) })),
-      ...[...base].filter(([p]) => !saved.has(p) && !part.has(p)).map(([p, text]): Change => ({ kind: 'removed', entry: isMarker(text) && this.#baseLines.has(p) ? makeStub(this.#baseLines.get(p)!) : makeEntry(p, text, 'base') })),
-      // The topics that are not in the base yet.
-      ...Object.entries(this.folders).filter(([folder]) => this.#baseFolders[folder] === undefined).map(([folder, title]): Change => ({ kind: 'new', topic: true, entry: makeEntry(`${folder}/.folder.yaml`, `title: ${JSON.stringify(title)}\n`, 'saved') })),
+      ...[...saved.keys()].filter((p) => !base.has(p)).map((p): Change => ({ kind: 'new', entry: entryOf(p) })),
+      ...[...saved.keys()].filter((p) => base.has(p) && base.get(p) !== saved.get(p)).map((p): Change => ({ kind: 'changed', entry: entryOf(p) })),
+      ...[...base].filter(([p]) => !saved.has(p)).map(([p, text]): Change => ({ kind: 'removed', entry: isMarker(text) && this.#baseLines.has(p) ? makeStub(this.#baseLines.get(p)!) : makeEntry(p, text, 'base') })),
     ]
   })
   /** The entries of the draft that are not finished (a required field is missing, a reference leads nowhere), with what is missing in words. */
   unfinished = $derived.by(() =>
     this.changes.flatMap((c) => {
-      const found = c.topic || c.kind === 'removed' ? undefined : this.entries.find((e) => e.path === c.entry.path)
+      const found = c.kind === 'removed' ? undefined : this.entries.find((e) => e.path === c.entry.path)
       const entry = found && !found.unloaded ? found : undefined
       const issues = entry ? issuesOf(entry, this.entries) : []
       return entry && issues.length > 0 ? [{ entry, missing: issues.map((i) => describeIssue(entry, i)) }] : []
@@ -745,9 +694,6 @@ export class Workspace implements Host {
   /** The entries of the branch that is shown, and (for the own work) the base for the changes. What is typed and not saved stays. */
   async load({ quiet = false, withBase = true, withBranch = true } = {}): Promise<void> {
     const mine = ++this.#loading
-    const folderRev = this.#folderRev
-    const savesDone = this.#savesDone
-    const quietAtStart = this.#pending === 0
     if (!quiet) this.loading = true
     this.error = undefined
     try {
@@ -767,10 +713,8 @@ export class Workspace implements Host {
       this.#persist()
       if (this.mirror) void this.#mirror()
       const before = this.#saved
-      // The folders that are read are older than a change made here while reading, or than a save that is on its way (which writes them): then the own ones stay.
-      if (quietAtStart && folderRev === this.#folderRev && savesDone === this.#savesDone && this.#pending === 0) this.folders = folderNames(result.entries)
       if (base) this.#takeBase(base)
-      const loaded = result.entries.filter((r) => r.type !== 'folder')
+      const loaded = result.entries
       // What the person typed (differs from what the branch had) stays, what they moved away or deleted but did not save stays gone, new entries stay.
       const typed = new Map(this.entries.filter((e) => before.get(e.path) !== e.text).map((e) => [e.path, e]))
       const gone = new Set([...before.keys()].filter((p) => !this.entries.some((e) => e.path === p)))
@@ -780,7 +724,6 @@ export class Workspace implements Host {
       for (const e of typed.values()) if (!loaded.some((r) => r.path === e.path)) entries.push(e)
       this.#saved = this.#versions(loaded)
       this.entries = entries.map((e) => (typed.has(e.path) ? e : { ...e, saved: e.text }))
-      this.renames = this.renames.filter((g) => g.moves.every((m) => entries.some((e) => e.path === m.to)))
     } catch (error) {
       if (mine === this.#loading) this.#fail(error)
     } finally {
@@ -840,19 +783,17 @@ export class Workspace implements Host {
 
   /** The base the changes are measured against. */
   #takeBase(base: Listed): void {
-    this.#baseFolders = folderNames(base.entries)
-    const lines = base.entries.filter((r) => r.type !== 'folder')
+    const lines = base.entries
     this.#baseLines = new Map(lines.map((l) => [l.path, l]))
     this.#base = this.#versions(lines)
   }
 
   /** Shows what was read of a branch before (no waiting; `load` follows with the current state). */
   #show(result: Listed): void {
-    this.folders = folderNames(result.entries)
     // The base the changes are measured against (as far as it was read: it is asked for again if it may have changed).
     const base = result.branch === null ? result : this.#known.base
     if (base && this.#base.size === 0) this.#takeBase(base)
-    const loaded = result.entries.filter((r) => r.type !== 'folder')
+    const loaded = result.entries
     this.#saved = this.#versions(loaded)
     this.entries = loaded.map((r) => this.#entryOf(r))
   }
@@ -871,7 +812,6 @@ export class Workspace implements Host {
     this.switching = undefined
     this.branch = branch
     this.entries = []
-    this.renames = []
     this.#saved = new Map()
     this.refused = []
     this.#wanted = ''
@@ -907,7 +847,6 @@ export class Workspace implements Host {
   /** The branch that was worked on is finished (accepted, closed): the base branch is shown, with what was typed still there. */
   async #backToBase(): Promise<void> {
     this.branch = undefined
-    this.renames = []
     this.review.detailOpen = false
     await this.review.select(undefined)
     await this.load({ quiet: true })
@@ -1139,11 +1078,11 @@ export class Workspace implements Host {
     return !this.#saved.has(path)
   }
 
-  /** Makes a new entry and opens it. Its id is new; a file name that is in use gets a number. */
-  create(type: EntryType, label: string, folder?: string, options: { parent?: string; kind?: string; group?: string; placeholder?: boolean } = {}): void {
+  /** Makes a new entry and opens it. Its id is a new ULID; `parents` are the groups it is made in. */
+  create(type: EntryType, label: string, options: { parents?: string[]; kind?: string; placeholder?: boolean } = {}): void {
     if (!this.editable) throw new Error(this.readonlyReason)
-    let entry = newEntry(type, label, folder, undefined, { parent: options.parent, kind: options.kind, group: options.group, taken: (path) => this.entries.some((e) => e.path === path) })
-    // With a placeholder, the label only gives the file a name for now; the name field starts empty and the file follows what is typed.
+    let entry = newEntry(type, label, { parents: options.parents, kind: options.kind })
+    // With a placeholder, the label only stands in for the name for now; the name field starts empty.
     if (options.placeholder) {
       const blanked = setField(entry.text, nameFieldOf(type), '', entry.data?.[nameFieldOf(type)])
       if (blanked.ok) entry = withText(entry, blanked.text)
@@ -1154,9 +1093,9 @@ export class Workspace implements Host {
   }
 
   /** Makes a new entry without opening it (a reference field created it on the fly); only its name is set, the rest stays empty. Returns its id. */
-  make(type: EntryType, label: string): string {
+  make(type: EntryType, label: string, options: { parents?: string[] } = {}): string {
     if (!this.editable) throw new Error(this.readonlyReason)
-    const entry = newEntry(type, label, undefined, undefined, { taken: (path) => this.entries.some((e) => e.path === path) })
+    const entry = newEntry(type, label, { parents: options.parents })
     this.entries = [...this.entries, entry]
     return idOf(entry)
   }
@@ -1211,79 +1150,29 @@ export class Workspace implements Host {
     return { branch: submissionBranch(this.user!.login, name), name }
   }
 
-  /**
-   * Makes a topic of the contents: its .folder.yaml (with the name shown on screen) is written to the active submission, which also lets
-   * the topic exist while nothing is filed in it. It counts at once; the write follows in the background (and is taken back if it fails).
-   * Returns the folder of the topic (`contents/<slug>`); throws what is wrong in words.
-   */
-  async createTopic(title: string): Promise<string> {
-    if (!this.editable) throw new Error(this.readonlyReason)
-    const name = title.replace(/\s+/g, ' ').trim()
-    const slug = slugify(name)
-    if (!slug) throw new Error('Der Name ergibt keinen gültigen Ordnernamen: mindestens ein Buchstabe oder eine Ziffer.')
-    const folder = `contents/${slug}`
-    if (this.folders[folder] !== undefined || this.entries.some((e) => e.path.startsWith(`${folder}/`)) || Object.values(this.folders).some((t) => t.toLowerCase() === name.toLowerCase())) throw new Error(`Ein Thema „${name}“ gibt es schon.`)
-    const job: Job = {
-      writes: [{ path: `${folder}/.folder.yaml`, text: `title: ${JSON.stringify(name)}\n` }],
-      removals: [],
-      ref: this.#submissionRef(),
-      made: this.branch === undefined,
-      message: `Add topic ${name}`,
-      undo: () => {
-        const { [folder]: _gone, ...rest } = this.folders
-        this.#setFolders(rest)
-      },
-    }
-    this.error = undefined
-    this.branch = job.ref.branch
-    if (job.made) this.#hold(job.ref)
-    this.#setFolders({ ...this.folders, [folder]: name })
-    void this.#enqueue(job)
-    return folder
-  }
-
-  /** Gives a topic another name on screen (its .folder.yaml; the folder stays). Throws what is wrong in words. */
-  async renameTopic(folder: string, title: string): Promise<void> {
+  /** Makes a topic of the contents (an entry of its own, in the topic `parent` if there is one) and saves it at once. Returns its id; throws what is wrong in words. */
+  async createTopic(title: string, parent?: string): Promise<string> {
     if (!this.editable) throw new Error(this.readonlyReason)
     const name = title.replace(/\s+/g, ' ').trim()
     if (!name) throw new Error('Der Name darf nicht leer sein.')
-    const before = this.folders
-    if (before[folder] === name) return
-    const ref = this.#submissionRef()
-    const made = this.branch === undefined
+    if (this.entries.some((e) => typeOf(e) === 'topic' && titleOf(e).toLowerCase() === name.toLowerCase())) throw new Error(`Ein Thema „${name}“ gibt es schon.`)
     this.error = undefined
-    this.branch = ref.branch
-    this.#setFolders({ ...before, [folder]: name })
-    void this.#enqueue({ writes: [{ path: `${folder}/.folder.yaml`, text: `title: ${JSON.stringify(name)}\n` }], removals: [], ref, made, message: `Rename topic ${folder}`, undo: () => this.#setFolders(before) })
+    const id = this.make('topic', name, { parents: parent ? [parent] : [] })
+    await this.sync({ wait: false })
+    return id
   }
 
-  /** Deletes an empty topic (contents/natur): its .folder.yaml is removed. */
-  removeTopic(folder: string): Promise<void> {
-    if (!this.editable) return Promise.resolve()
-    return this.#discardTopic(`${folder}/.folder.yaml`)
-  }
-
-  /** Takes a topic back: its .folder.yaml is removed from the active submission (only while nothing is filed in it). */
-  #discardTopic(path: string): Promise<void> {
-    const folder = path.slice(0, path.lastIndexOf('/'))
-    if (this.entries.some((e) => e.path.startsWith(`${folder}/`))) {
-      this.error = 'In dem Thema liegen noch Einträge.'
-      return Promise.resolve()
+  /** Deletes an empty topic: nothing is in it (no content, no topic). */
+  async removeTopic(id: string): Promise<void> {
+    if (!this.editable) return
+    const topic = this.entries.find((e) => idOf(e) === id && typeOf(e) === 'topic')
+    if (!topic) return
+    if (this.entries.some((e) => parentsIn(e).includes(id))) {
+      this.error = 'In dem Thema liegt noch etwas.'
+      return
     }
-    const title = this.folders[folder]
-    const { [folder]: _gone, ...rest } = this.folders
-    this.#setFolders(rest)
-    void this.#enqueue({
-      writes: [],
-      removals: [path],
-      ref: this.#submissionRef(),
-      made: false,
-      message: `Remove topic ${folder}`,
-      undo: () => {
-        if (title !== undefined) this.#setFolders({ ...this.folders, [folder]: title })
-      },
-    })
-    return Promise.resolve()
+    await this.select(topic.path)
+    await this.remove()
   }
 
   /** What a save writes, and what the editor looks like once it counts as saved. 'none': nothing to write; 'refused': it cannot be written (`error` says why). */
@@ -1421,33 +1310,31 @@ export class Workspace implements Host {
   }
 
   /**
-   * The person is done with the open entry: the id and the file follow its name (see `renameOpen`), and what is typed is saved. Returns
-   * whether that worked; if not, `error` says why.
+   * The person is done with the open entry: the addresses below a place that was renamed follow its name, and what is typed is saved.
+   * Returns whether that worked; if not, `error` says why. The id and the file never follow the name.
    */
-  async finish(confirm?: (moving: number) => boolean, options: { wait?: boolean; sync?: boolean } = {}): Promise<boolean> {
-    if (this.editable && this.selected) {
-      await this.#renameAddresses(this.selected)
-      await this.#prepareRename(this.selected)
-      const error = this.renameOpen(confirm)
-      if (error) {
-        this.error = error
-        return false
-      }
-    }
-    // `sync: false`: only the renaming is done, the caller saves everything together afterwards.
+  async finish(_confirm?: unknown, options: { wait?: boolean; sync?: boolean } = {}): Promise<boolean> {
+    if (this.editable && this.selected) await this.#renameAddresses(this.selected)
+    // `sync: false`: the caller saves everything together afterwards.
     if (options.sync === false) return true
     return this.sync(options)
   }
 
-  /**
-   * What the entry's name makes of its id and file. An entry that was saved keeps its id unless its name was changed (or a folder was
-   * chosen): an id that never came from the name is not touched by a change of something else.
-   */
-  #planFor(entry: Entry): RenamePlan | undefined {
-    const type = typeOf(entry)
-    const saved = this.#saved.get(entry.path)
-    if (type && saved !== undefined && readValue(saved, nameFieldOf(type)) === entry.data?.[nameFieldOf(type)]) return undefined
-    return planRename(entry, this.entries, (path) => this.entries.some((e) => e.path === path))
+  /** The entries that lie in an entry, however deep (by `parents`). */
+  #below(id: string): Entry[] {
+    const found = new Set<string>([id])
+    const out: Entry[] = []
+    for (let grew = true; grew; ) {
+      grew = false
+      for (const e of this.entries) {
+        if (!found.has(idOf(e)) && parentsIn(e).some((p) => found.has(p))) {
+          found.add(idOf(e))
+          out.push(e)
+          grew = true
+        }
+      }
+    }
+    return out
   }
 
   /** A place with another name than the saved one: the addresses below it that carry its old name follow (see `planAddresses`). */
@@ -1456,39 +1343,15 @@ export class Workspace implements Host {
     const saved = this.#saved.get(entry.path)
     const oldName = saved === undefined ? undefined : readValue(saved, 'name')
     if (typeof oldName !== 'string' || oldName === entry.data?.name) return
-    const below = `entities/places/${idOf(entry)}/`
-    await this.ensure(this.entries.filter((e) => e.unloaded && e.path.startsWith(below)).map((e) => e.path))
+    await this.ensure(this.#below(idOf(entry)).filter((e) => e.unloaded).map((e) => e.path))
     const changed = new Map(planAddresses(entry, oldName, this.entries).map((c) => [c.before.path, c.after]))
     if (changed.size > 0) this.entries = this.entries.map((e) => changed.get(e.path) ?? e)
-  }
-
-  /** What a renaming rewrites must be read: the entries that move with the entry, and the ones that refer to any of them. */
-  async #prepareRename(entry: Entry): Promise<void> {
-    let plan: RenamePlan | undefined
-    try {
-      plan = this.#planFor(entry)
-    } catch {
-      return // renameOpen says what is wrong
-    }
-    if (plan) await this.ensure(plan.unread)
-  }
-
-  /** Where the open entry would go with its name as it is typed now (nothing is changed), or what is wrong with it. */
-  previewRename(): { path?: string; error?: string } {
-    const entry = this.selected
-    if (!entry || !this.editable) return {}
-    try {
-      return { path: this.#planFor(entry)?.moves[0].after.path }
-    } catch (error) {
-      return { error: (error as Error).message }
-    }
   }
 
   /** Deletes the open entry (saved at once, unless it was never saved). */
   async remove(): Promise<boolean> {
     const entry = this.selected
     if (!entry || !this.editable) return false
-    this.renames = this.renames.filter((g) => !g.moves.some((m) => m.to === entry.path))
     await this.ensure(this.#referrers(entry))
     // The references to it go with it (they are changes of their own, which show in the list).
     const cleaned = new Map(planRemoval(entry, this.entries).map((c) => [c.before.path, c.after]))
@@ -1512,15 +1375,7 @@ export class Workspace implements Host {
   /** Takes a change back (and saves that): a new entry disappears, a changed one is as the base has it, a deleted one is there again. */
   async discard(path: string): Promise<void> {
     if (!this.editable) return
-    if (FOLDER_PATH.test(path)) return this.#discardTopic(path)
-    const group = this.renames.find((g) => g.moves.some((m) => m.to === path) || g.moves.some((m) => m.before.path === path))
-    if (group) {
-      // What the renaming touched is read, with the texts the base has of it.
-      const paths = [...group.moves.map((m) => m.before.path), ...group.rewrites.map((r) => r.path)]
-      await this.ensure(paths)
-      await this.#readBases(paths)
-      this.#undoRename(group, this.#base)
-    } else if (!this.entries.some((e) => e.path === path)) {
+    if (!this.entries.some((e) => e.path === path)) {
       await this.#readBases([path])
       const text = this.#base.get(path)
       if (text !== undefined && !isMarker(text)) {
@@ -1549,14 +1404,12 @@ export class Workspace implements Host {
     await this.sync()
   }
 
-  /** Takes back what is typed in the open entry and was not saved (a renaming that was not saved is taken back with it). */
+  /** Takes back what is typed in the open entry and was not saved . */
   revert(): void {
     const path = this.selectedPath
     if (!path || !this.editable) return
-    const group = this.renames.find((g) => g.moves.some((m) => m.to === path))
     const kept = this.#saved.get(path)
-    if (group) this.#undoRename(group, this.#saved)
-    else if (kept === undefined) {
+    if (kept === undefined) {
       this.entries = this.entries.filter((e) => e.path !== path)
       this.select(undefined)
     } else if (!isMarker(kept)) this.entries = this.entries.map((e) => (e.path === path ? withText(e, kept) : e))
@@ -1564,193 +1417,39 @@ export class Workspace implements Host {
   }
 
   /**
-   * The open entry follows its name: its id and file are made new from it, what lies below it moves with it, and the references to all of
-   * these are rewritten. Called when the person is done (`finish`), not while typing. Returns what is wrong in words
-   * (and then nothing is changed), or nothing. `confirm` is asked how many entries move if that is more than a few; false stops it.
+   * Something is dropped on a group in the tree: its `parents` change, nothing else (the id and the file stay, so nothing that refers to it
+   * changes). A house that is named after its street ("Niedernstraße 3") is named after the new one, and its address, if it was made from
+   * the name, is made again. Done and saved at once, or nothing is changed. Returns what went wrong, in words.
    */
-  renameOpen(confirm: (moving: number) => boolean = () => true): string | undefined {
-    const entry = this.selected
-    if (!entry || !this.editable) return undefined
-    let plan: RenamePlan | undefined
-    try {
-      plan = this.#planFor(entry)
-    } catch (error) {
-      return (error as Error).message
-    }
-    if (!plan) {
-      return undefined
-    }
-    if (plan.unread.length > 0) return 'Es sind noch nicht alle betroffenen Einträge gelesen. Versuch es gleich noch einmal.'
-    if (plan.moves.length > ASK_ABOVE && !confirm(plan.moves.length)) return 'Nicht umbenannt.'
-    this.#applyRename(plan)
-    this.selectedPath = plan.moves[0].after.path
-    this.refused = []
-    return undefined
-  }
-
-  /**
-   * Moves a place to another place (dragged there in the tree): its parent and its folder change, and with them its id and the references to
-   * it. A house that is named after its street ("Niedernstraße 3") is named after the new one, and its address, if it was made from the
-   * name, is made again. Done and saved at once, as one change; nothing is changed if it is not possible. Returns what went wrong, in words.
-   */
-  async movePlace(path: string, move: PlaceMove, confirm?: (moving: number) => boolean): Promise<string | undefined> {
+  async move(path: string, move: ParentsMove): Promise<string | undefined> {
     if (!this.editable) return this.readonlyReason
     await this.#queue
-    if (this.unsavedWork.some((e) => e.path !== path)) return 'Erst die offenen Änderungen fertigstellen, dann lässt sich der Ort verschieben.'
+    if (this.unsavedWork.some((e) => e.path !== path)) return 'Erst die offenen Änderungen fertigstellen, dann lässt sich der Eintrag verschieben.'
     await this.select(path)
     const entry = this.entries.find((e) => e.path === path)
-    if (!entry?.data || typeOf(entry) !== 'place') return undefined
-    const holder = move.parent ? this.entries.find((e) => idOf(e) === move.parent) : undefined
-    const before = this.entries.find((e) => idOf(e) === entry.data!.parent)
-    const addressBefore = autoAddress(entry, this.entries)
-    // What the entry is after the move, worked out on a copy: if the new id is not possible, nothing has been touched.
-    const change = (e: Entry, field: string, value: string): Entry => withText(e, setValue(e, field, 'string', value))
-    let moved = change(entry, 'parent', move.parent ?? '')
-    const name = typeof entry.data.name === 'string' ? entry.data.name : ''
-    const oldName = typeof before?.data?.name === 'string' ? before.data.name : undefined
-    const newName = typeof holder?.data?.name === 'string' ? holder.data.name : undefined
-    if (entry.data.kind === 'building' && oldName && newName && name.startsWith(`${oldName} `) && /^\d/.test(name.slice(oldName.length + 1))) moved = change(moved, 'name', `${newName} ${name.slice(oldName.length + 1)}`)
-    const made = autoAddress(moved, this.entries.map((e) => (e.path === path ? moved : e)))
-    const have = entry.data.address
-    if (made !== undefined && (!have || have === addressBefore)) moved = change(moved, 'address', made)
+    if (!entry?.data) return undefined
+    const change = (e: Entry, field: string, value: unknown): Entry => withText(e, setValue(e, field, 'ref', value))
+    let moved = change(entry, 'parents', move.parents)
+    if (typeOf(entry) === 'place') {
+      const before = this.entries.find((e) => idOf(e) === parentIdOf(entry))
+      const holder = this.entries.find((e) => idOf(e) === move.parents[0])
+      const addressBefore = autoAddress(entry, this.entries)
+      const name = typeof entry.data.name === 'string' ? entry.data.name : ''
+      const oldName = typeof before?.data?.name === 'string' ? before.data.name : undefined
+      const newName = typeof holder?.data?.name === 'string' ? holder.data.name : undefined
+      const text = (e: Entry, field: string, value: string): Entry => withText(e, setValue(e, field, 'string', value))
+      if (entry.data.kind === 'building' && oldName && newName && name.startsWith(`${oldName} `) && /^\d/.test(name.slice(oldName.length + 1))) moved = text(moved, 'name', `${newName} ${name.slice(oldName.length + 1)}`)
+      const made = autoAddress(moved, this.entries.map((e) => (e.path === path ? moved : e)))
+      const have = entry.data.address
+      if (made !== undefined && (!have || have === addressBefore)) moved = text(moved, 'address', made)
+    }
     this.edit(moved.text)
-    if (await this.finish(confirm, { wait: false })) return undefined
-    // It did not work (the question was answered no, or the server refused): the place is as it was.
-    const message = this.error ?? 'Der Ort konnte nicht verschoben werden.'
+    if (await this.finish(undefined, { wait: false })) return undefined
+    // It did not work (the server refused): the entry is as it was.
+    const message = this.error ?? 'Der Eintrag konnte nicht verschoben werden.'
     if (this.selected?.path === path) this.edit(entry.text)
     this.error = undefined
     return message
-  }
-
-  /**
-   * Moves a content to another topic (dragged onto its folder in the tree): its file changes, its id and everything that refers to it
-   * stay. Done and saved at once. Returns what went wrong, in words.
-   */
-  async moveContent(path: string, topic: string): Promise<string | undefined> {
-    if (!this.editable) return this.readonlyReason
-    await this.#queue
-    if (this.unsavedWork.some((e) => e.path !== path)) return 'Erst die offenen Änderungen fertigstellen, dann lässt sich der Inhalt verschieben.'
-    await this.select(path)
-    const entry = this.entries.find((e) => e.path === path)
-    if (!entry || typeOf(entry) !== 'content') return undefined
-    const after = `contents/${topic}/${path.slice(path.lastIndexOf('/') + 1)}`
-    if (this.entries.some((e) => e.path === after)) return 'Im Thema gibt es schon einen Inhalt mit dieser Datei.'
-    this.#applyRename({ moves: [{ before: entry, after: makeEntry(after, entry.text, undefined, '') }], rewrites: [], unread: [] })
-    this.selectedPath = after
-    this.refused = []
-    if (await this.sync()) return undefined
-    const message = this.error ?? 'Der Inhalt konnte nicht verschoben werden.'
-    const group = this.renames.find((g) => g.moves.some((m) => m.to === after))
-    if (group) this.#undoRename(group, this.#saved)
-    this.error = undefined
-    return message
-  }
-
-  /**
-   * Moves a topic folder into another (dragged there in the tree; `into` is the topic it goes into, empty for the top): the folder with
-   * everything in it changes its place, the ids stay and so do the references. Done and saved at once. Returns what went wrong, in words.
-   */
-  async moveTopic(from: string, into: string): Promise<string | undefined> {
-    if (!this.editable) return this.readonlyReason
-    await this.#queue // a save that is still on its way counts as done in a moment
-    if (this.unsavedWork.length > 0) return 'Erst die offenen Änderungen fertigstellen, dann lässt sich das Thema verschieben.'
-    const to = ['contents', into, from.slice(from.lastIndexOf('/') + 1)].filter(Boolean).join('/')
-    const inside = (path: string) => path.startsWith(`${from}/`)
-    if (this.folders[to] !== undefined || this.entries.some((e) => e.path.startsWith(`${to}/`))) return 'Ein Thema mit diesem Namen gibt es dort schon.'
-    await this.ensure(this.entries.filter((e) => inside(e.path)).map((e) => e.path))
-    const moving = this.entries.filter((e) => inside(e.path))
-    const at = (path: string) => to + path.slice(from.length)
-
-    // The entries are moved and saved first: only when that worked, the folder files follow (else a failure would leave them half done).
-    if (moving.length > 0) {
-      this.#applyRename({ moves: moving.map((e) => ({ before: e, after: makeEntry(at(e.path), e.text, undefined, '') })), rewrites: [], unread: [] })
-      if (this.selectedPath && inside(this.selectedPath)) this.selectedPath = at(this.selectedPath)
-      this.refused = []
-      if (!(await this.sync())) {
-        const message = this.error ?? 'Das Thema konnte nicht verschoben werden.'
-        const group = this.renames.find((g) => g.moves.some((m) => m.to === at(moving[0].path)))
-        if (group) this.#undoRename(group, this.#saved)
-        if (this.selectedPath && this.selectedPath.startsWith(`${to}/`)) this.selectedPath = from + this.selectedPath.slice(to.length)
-        this.error = undefined
-        return message
-      }
-    }
-
-    const before = this.folders
-    const named = Object.entries(before).filter(([folder]) => folder === from || inside(folder))
-    if (named.length === 0) return undefined
-    const after: Record<string, string> = Object.fromEntries(Object.entries(before).filter(([folder]) => folder !== from && !inside(folder)))
-    for (const [folder, title] of named) after[at(folder)] = title
-    this.#setFolders(after)
-    const ref = this.#submissionRef()
-    const made = this.branch === undefined
-    this.branch = ref.branch
-    void this.#enqueue({
-      writes: named.map(([folder, title]) => ({ path: `${at(folder)}/.folder.yaml`, text: `title: ${JSON.stringify(title)}\n` })),
-      removals: named.map(([folder]) => `${folder}/.folder.yaml`),
-      ref,
-      made,
-      message: `Move topic ${from} to ${to}`,
-      undo: () => this.#setFolders(before),
-    })
-    return undefined
-  }
-
-  /** An object or a group is put into other groups (dropped on a group): it is saved at once, or it stays where it was. */
-  async moveObject(path: string, parents: string[]): Promise<string | undefined> {
-    if (!this.editable) return this.readonlyReason
-    await this.#queue
-    if (this.unsavedWork.length > 0) return 'Erst die offenen Änderungen fertigstellen, dann lässt sich das Objekt verschieben.'
-    await this.ensure([path])
-    const entry = this.entries.find((e) => e.path === path)
-    if (!entry) return undefined
-    const before = entry.text
-    this.setTextOf(path, setValue(entry, 'parents', 'ref', parents))
-    if (await this.sync()) return undefined
-    const message = this.error ?? 'Das Objekt konnte nicht verschoben werden.'
-    this.setTextOf(path, before)
-    this.error = undefined
-    return message
-  }
-
-  /** Moves the entries and rewrites the references, and keeps track of it: one renaming per entry, however often it is renamed. */
-  #applyRename(plan: RenamePlan): void {
-    let entries = this.entries.filter((e) => !plan.moves.some((m) => m.before.path === e.path))
-    for (const m of plan.moves) entries.push(m.after)
-    for (const r of plan.rewrites) entries = entries.map((e) => (e.path === r.before.path ? withText(e, r.after.text) : e))
-    this.entries = entries
-
-    // The renaming this continues (the entry was renamed before), or a new one.
-    const known = this.renames.find((g) => g.moves.some((m) => m.to === plan.moves[0].before.path))
-    const group: Rename = known ?? { moves: [], rewrites: [] }
-    for (const m of plan.moves) {
-      const i = group.moves.findIndex((x) => x.to === m.before.path)
-      if (i < 0) group.moves.push({ before: m.before, to: m.after.path })
-      else if (group.moves[i].before.path === m.after.path) group.moves.splice(i, 1)
-      else group.moves[i] = { before: group.moves[i].before, to: m.after.path }
-    }
-    for (const r of plan.rewrites) {
-      const i = group.rewrites.findIndex((x) => x.path === r.before.path)
-      if (i < 0) group.rewrites.push({ path: r.before.path, before: r.before.text, after: r.after.text })
-      else if (group.rewrites[i].before === r.after.text) group.rewrites.splice(i, 1)
-      else group.rewrites[i] = { ...group.rewrites[i], after: r.after.text }
-    }
-    // A renaming that is back where it started is none any more.
-    this.renames = (known ? this.renames : [...this.renames, group]).filter((g) => g.moves.length > 0)
-  }
-
-  /** Takes a renaming back: the entries are where and as `source` (the saved texts, or the base) has them, the references as before. */
-  #undoRename(group: Rename, source: ReadonlyMap<string, string>): void {
-    const to = new Set(group.moves.map((m) => m.to))
-    this.entries = this.entries.filter((e) => !to.has(e.path))
-    for (const m of group.moves) {
-      const text = source.get(m.before.path)
-      if (text !== undefined) this.entries = [...this.entries, makeEntry(m.before.path, text, 'saved')]
-      else if (m.before.sha === undefined) this.entries = [...this.entries, m.before]
-    }
-    for (const r of group.rewrites) this.entries = this.entries.map((e) => (e.path === r.path && e.text === r.after ? withText(e, source.get(r.path) ?? r.before) : e))
-    this.renames = this.renames.filter((g) => g !== group)
-    if (this.selectedPath && to.has(this.selectedPath)) this.selectedPath = group.moves[0].before.path
   }
 
   // --- the draft as a submission ---
@@ -1931,7 +1630,6 @@ export class Workspace implements Host {
     void this.#store.clear().catch(() => undefined)
     this.user = null
     this.entries = []
-    this.renames = []
     this.#saved = new Map()
     this.#base = new Map()
     this.#baseLines = new Map()
@@ -2136,11 +1834,6 @@ export class Workspace implements Host {
       if (said && did.length > 0) said.did = did.join(' ')
       // What the assistant changed is saved at once (into the submission; "Rückgängig" saves again): it is looked at there.
       if (changed && this.editable) {
-        // The entry that was made with a name only gets its id and file now, as "Fertig" would give them (no other: what is typed in another one is not touched).
-        if (this.selectedPath && created.includes(this.selectedPath)) {
-          const error = this.renameOpen()
-          if (error) this.chat.push({ role: 'status', text: error, problem: true })
-        }
         // Only what the answer changed is saved: what is still being typed elsewhere, or is not valid yet, stays as it is.
         const only = new Set<string>()
         for (const e of this.entries) if (textsBefore.get(e.path) !== e.text) only.add(e.path)
@@ -2183,14 +1876,14 @@ export class Workspace implements Host {
   #originals: Map<string, Entry>[] = []
 
   /**
-   * The entries as they are now (with the renamings), to bring them back after a change of the assistant. Entries that are not read yet
+   * The entries as they are now to bring them back after a change of the assistant. Entries that are not read yet
    * are kept as they get read from now on, with their original text.
    */
   snapshot(): Snapshot {
     const originals = new Map<string, Entry>()
     // Several snapshots can be open at once (one for the answer, one for each deletion in it): all of them get the originals.
     this.#originals = [...this.#originals, originals].slice(-8)
-    return { entries: this.entries, renames: this.renames, originals }
+    return { entries: this.entries, originals }
   }
 
   /**
@@ -2218,7 +1911,6 @@ export class Workspace implements Host {
       const current = now.get(e.path)
       return current && !current.unloaded ? current : e
     })
-    this.renames = snapshot.renames
     if (this.selectedPath && !this.entries.some((e) => e.path === this.selectedPath)) this.select(undefined)
     this.refused = []
     return this.sync()

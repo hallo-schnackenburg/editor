@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { FakeApi } from '../src/fake.js'
 import { Workspace } from '../src/workspace.svelte.js'
+import { PATH } from './ids.js'
 
-const OSTERFEUER = 'entities/events/osterfeuer.yaml'
+const OSTERFEUER = PATH.osterfeuer
 
 async function started() {
   const ws = new Workspace(new FakeApi())
@@ -25,32 +26,24 @@ describe('deleting an entry', () => {
   })
 })
 
-describe('saving an entry whose id does not come from its name', () => {
-  const FESTPLATZ = 'entities/places/elbdeich-festplatz.yaml' // named "Festplatz am Elbdeich"
+describe('saving an entry whose name was changed', () => {
+  const FESTPLATZ = PATH.festplatz // named "Festplatz am Elbdeich"
 
-  it('keeps the id when something else was changed', async () => {
-    const ws = await started()
-    await ws.select(FESTPLATZ)
-    ws.edit(ws.selected!.text + 'description: Neu.\n')
-    expect(ws.previewRename().path).toBeUndefined()
-    expect(await ws.finish()).toBe(true)
-    expect(ws.entries.some((e) => e.path === FESTPLATZ)).toBe(true)
-    expect(ws.changes.map((c) => c.kind)).toEqual(['changed'])
-  })
-
-  it('follows the name once the name is changed', async () => {
+  it('keeps its id and file, whatever was changed', async () => {
     const ws = await started()
     await ws.select(FESTPLATZ)
     ws.edit(ws.selected!.text.replace('Festplatz am Elbdeich', 'Festplatz Elbdeich'))
     expect(await ws.finish()).toBe(true)
-    expect(ws.entries.some((e) => e.path.endsWith('festplatz-elbdeich.yaml'))).toBe(true)
+    expect(ws.entries.some((e) => e.path === FESTPLATZ)).toBe(true)
+    expect(ws.entries.find((e) => e.path === FESTPLATZ)?.data?.name).toBe('Festplatz Elbdeich')
+    expect(ws.changes.map((c) => c.kind)).toEqual(['changed'])
   })
 })
 
 describe('proposing', () => {
   it('shows the submission that was proposed, and it stays the one that is worked on', async () => {
     const ws = await started()
-    await ws.select('entities/people/erika-mustermann.yaml')
+    await ws.select(PATH.erika)
     ws.edit(ws.selected!.text.replace('Erika Mustermann', 'Erika M.'))
     await ws.finish()
     const number = ws.draft!.number

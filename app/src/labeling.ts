@@ -1,7 +1,7 @@
 // Pure helpers for naming pictures: what the contents say about a picture, and a small copy of it for the model.
 
 import { MODEL } from '@editor/core'
-import { groupIndex, idOf, titleOf, typeOf, type Entry } from './logic.js'
+import { groupIndex, idOf, parentsIn, titleOf, typeOf, type Entry } from './logic.js'
 
 export interface Context {
   title: string
@@ -26,13 +26,18 @@ export function summaryOf(e: Entry): string {
  * What the contents that show the picture say about it: for each, its title and topic, the nearest heading above and the lines around
  * the place where the picture is shown (its own caption is part of that line). At most five contents.
  */
-export function imageContexts(id: string, contents: Entry[], folders: Record<string, string>): Context[] {
+/** The name of the topic a content is in (the first one), or none. */
+export const topicNameOf = (content: Entry, all: readonly Entry[]): string => {
+  const topic = all.find((e) => typeOf(e) === 'topic' && parentsIn(content).includes(idOf(e)))
+  return topic ? titleOf(topic) : ''
+}
+
+export function imageContexts(id: string, contents: Entry[], all: readonly Entry[] = contents): Context[] {
   const mark = `(object:${id})`
   const found: Context[] = []
   for (const e of contents) {
     if (typeOf(e) !== 'content') continue
-    const folder = e.path.slice(0, e.path.lastIndexOf('/'))
-    const topic = folders[folder] ?? folder.split('/').pop() ?? ''
+    const topic = topicNameOf(e, all)
     let shown = false
     for (const body of textsOf(e)) {
       const lines = body.split('\n')
@@ -76,8 +81,15 @@ export function imagesBelow(entries: Entry[], group: Entry, members: Map<string,
   return out
 }
 
-/** The contents of a topic folder and of the folders below it. */
-export const contentPathsIn = (entries: Entry[], folder: string): string[] => entries.filter((e) => typeOf(e) === 'content' && e.path.startsWith(`${folder}/`)).map((e) => e.path)
+/** The contents of a topic and of the topics below it. */
+export const contentPathsIn = (entries: Entry[], topic: string): string[] => {
+  const inside = new Set([topic])
+  for (let grew = true; grew; ) {
+    grew = false
+    for (const e of entries) if (!inside.has(idOf(e)) && typeOf(e) === 'topic' && parentsIn(e).some((p) => inside.has(p))) (inside.add(idOf(e)), (grew = true))
+  }
+  return entries.filter((e) => typeOf(e) === 'content' && parentsIn(e).some((p) => inside.has(p))).map((e) => e.path)
+}
 
 /** The pictures the helper works on: the picture itself, or the pictures of the group and of the groups below it. */
 export function imagePathsOf(entry: Entry, entries: Entry[]): string[] {
