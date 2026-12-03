@@ -4,7 +4,7 @@
 // prepared: the chat shows a question with a button, and the action is done when the person presses it, not by the assistant.
 // The rights and rules are those of the screens: what a button there does not allow, the assistant cannot do.
 
-import { MODEL, isWhen, kindSpec, readPeriod, periodText, readValue, relationLabel, ruleProblem, setField, setText, TEXT_ROLES } from '@editor/core'
+import { MODEL, isWhen, kindSpec, readPeriod, periodText, readValue, relationLabel, ruleProblem, setField, setText, slugify, TEXT_ROLES } from '@editor/core'
 import type { ToolCall } from './agent.js'
 import { SignedOut } from './api.js'
 import { autoAddress, cleanRelation, holderOf, idOf, nameFieldOf, namesOf, planRename, relationsOf, setValue, titleOf, typeOf, withFile, withRelation, withText, type Entry, type Relation } from './logic.js'
@@ -24,6 +24,10 @@ export interface ChatMessage {
   role: 'user' | 'assistant' | 'status' | 'confirm'
   text: string
   pending?: Pending
+  /** What the "Erledigt." was made of, in words: the assistant is told it with the conversation, so that it knows what is done. */
+  did?: string
+  /** A call that could not be carried out (the person sees it, the assistant is told in the next message). */
+  problem?: boolean
   /** A change that is made already: one click takes it back. */
   undo?: { run(): Promise<string>; state: 'open' | 'running' | 'done' }
   /** A question with the ways to go on: a click on one sends it as the answer. */
@@ -48,10 +52,16 @@ export interface Outcome {
   log: string[]
   results: string[]
   show?: string
+  /** The entries that were made (their paths when they were made). */
+  created: string[]
   more: boolean
+  /** Some call did not work: the assistant may be told, so that it can make it right. */
+  retry: boolean
 }
 
 /** The calls that only look or move (and the making of an entity, whose id the assistant needs next); if an answer holds nothing else, the assistant sees what came out and goes on. */
+/** The calls whose answer the assistant needs even if it asked for something else in the same answer. */
+const INFORMING = new Set(['search', 'read_entry', 'list_changes', 'read_submission'])
 const LOOKING = new Set(['search', 'read_entry', 'list_changes', 'read_submission', 'open_entry', 'open_submission', 'show_own_work'])
 /** The calls the person is asked about with a button (what others see); the question says it all, so words of the assistant beside them are not shown. */
 const ASKING = new Set(['submit_draft', 'accept_submission', 'close_submission', 'comment_submission'])
@@ -189,6 +199,11 @@ function resolve(ref: string, pool: Entry[]): { entry: Entry } | { problem: stri
   const byId = pool.filter((e) => idOf(e) === wanted)
   if (byId.length === 1) return { entry: byId[0] }
   if (byId.length > 1) return { problem: `„${wanted}“ ist nicht eindeutig: ${byId.map((e) => e.path).join(', ')}. Nimm den Pfad.` }
+  // Entries with an id that is no word (objects) are named by what the person calls them: the title, as it is or as an id would be written.
+  const key = wanted.toLowerCase()
+  const byTitle = pool.filter((e) => e.data && (titleOf(e).trim().toLowerCase() === key || slugify(titleOf(e)) === key))
+  if (byTitle.length === 1) return { entry: byTitle[0] }
+  if (byTitle.length > 1) return { problem: `„${wanted}“ ist nicht eindeutig: ${byTitle.map((e) => e.path).join(', ')}. Nimm den Pfad.` }
   return { problem: `Einen Eintrag „${wanted}“ gibt es nicht.` }
 }
 
@@ -203,8 +218,11 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
   let lastGroup: string | undefined
 
   const note = (text: string): void => {
-    messages.push({ role: 'status', text })
+    messages.push({ role: 'status', text, problem: true })
   }
+  const created: string[] = []
+  /** A call the assistant made that did not fit the state: it is told and goes on. */
+  let unfit = false
   const log: string[] = []
   /** Something was done: it goes to the log, and the chat says "Erledigt." once for the answer. */
   const logged = (text: string): void => {
@@ -229,6 +247,7 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
     messages.push({
       role: 'status',
       text: 'Erledigt.',
+      did: text,
       undo: {
         state: 'open',
         run: async () => {
@@ -240,7 +259,7 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
   }
 
   /** One field of the entry at `path`. `old` is what the assistant saw. */
-  function patch(path: string, field: string, value: unknown, old: unknown, making = false): void {
+  function patch(path: string, field: string, value: unknown, old: unknown, making = false, add = false): void {
     const entry = ws.entries.find((e) => e.path === path)
     if (!entry) return note('Der Eintrag ist nicht mehr da; ich ändere nichts.')
     const type = typeOf(entry)
@@ -279,13 +298,16 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
     }
     const fit = fitted(def, value, ids(), type)
     if ('problem' in fit) return note(fit.problem)
+    // A list that is added to keeps what it has.
+    const have = entry.data[field]
+    const merged = add && Array.isArray(fit.value) && Array.isArray(have) ? [...new Set([...have, ...fit.value])] : fit.value
     try {
-      const result = setField(entry.text, field, fit.value, old)
+      const result = setField(entry.text, field, merged, add && Array.isArray(have) ? have : old)
       if (!result.ok) return note(`${def.label}: Das hast du inzwischen geändert; ich lasse es, wie es ist.`)
       if (result.text === entry.text) return
       ws.setTextOf(path, result.text)
       show = path
-      logged(fit.value === undefined ? `${def.label} entfernt.` : `${def.label} geändert.`)
+      logged(merged === undefined ? `${def.label} entfernt.` : `${def.label} geändert.`)
     } catch (error) {
       note((error as Error).message)
     }
@@ -298,7 +320,7 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
     const chosen: number[] = []
     const problems: string[] = []
     for (const name of names) {
-      const staged = ws.free.find((s) => !chosen.includes(s.id) && s.name === name)
+      const staged = ws.stagedTarget.find((s) => !chosen.includes(s.id) && s.name === name)
       if (staged) chosen.push(staged.id)
       else problems.push(`Eine fertig hochgeladene Datei „${name}“ gibt es nicht.`)
     }
@@ -391,6 +413,9 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
         return undefined
 
       // --- looking ---
+      case 'lookup':
+        // Done by the Worker; it is only here so that the answer goes back with the others.
+        return call.text
       case 'search': {
         const words = call.query.toLowerCase().split(/\s+/).filter(Boolean)
         const hits = ws.entries
@@ -499,12 +524,16 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
 
     switch (call.tool) {
       case 'patch':
-        if (!target) note('Dafür muss ein Eintrag geöffnet sein.')
+      {
+        const found = call.entry !== undefined ? which(call.entry) : target ? { entry: { path: target } } : undefined
+        if (!found) note('Dafür muss ein Eintrag geöffnet sein.')
+        else if ('problem' in found) note(found.problem)
         else {
-          await ws.ensure([target])
-          patch(target, call.field, call.value, call.old)
+          await ws.ensure([found.entry.path])
+          patch(found.entry.path, call.field, call.value, call.old, false, call.add === true)
         }
         return undefined
+      }
       case 'set_text': {
         if (target) await ws.ensure([target])
         const entry = target ? ws.entries.find((e) => e.path === target) : undefined
@@ -531,7 +560,7 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
         let usedGroup: string | undefined
         try {
           // An object needs its kind first (it decides the files and fields): the one the assistant named, else by what the files are.
-          const staged = (call.files ?? []).map((n) => ws.free.find((s) => s.name === n)?.entry)
+          const staged = (call.files ?? []).map((n) => ws.stagedTarget.find((s) => s.name === n)?.entry)
           const kind = call.type === 'object' ? (call.kind ?? (staged.length === 1 && String(staged[0]?.mime ?? '').startsWith('image/') ? 'image' : 'document')) : undefined
           // An object (but a group) is in a group: the one named (by id, path or name), else the open entry if that is one, else the one used last in this answer.
           let group: string | undefined
@@ -556,6 +585,7 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
         }
         target = path
         show = path
+        created.push(path)
         const madeEntry = ws.entries.find((e) => e.path === path)
         if (madeEntry?.data?.type === 'object' && madeEntry.data.kind === 'group') lastGroup = idOf(madeEntry)
         else if (usedGroup) lastGroup = usedGroup
@@ -578,7 +608,9 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
         // An entity that was made for a reference is told with its id, so that the assistant can go on with it.
         const made = ws.entries.find((e) => e.path === path)
         // An entity or a group that was made is told with its id, so that the assistant can go on (the objects of the group).
-        return made && (call.type !== 'object' || call.kind === 'group') ? `Angelegt: ${call.type === 'object' ? 'Gruppe' : call.type} „${call.name}“, id ${idOf(made)}. Lege jetzt die Objekte darin an (group: diese id).` : undefined
+        if (!made) return undefined
+        if (call.type === 'object' && call.kind === 'group') return `Angelegt: Gruppe „${call.name}“, id ${idOf(made)}. Lege jetzt die Objekte darin an (group: diese id).`
+        return call.type === 'object' ? `Angelegt: Objekt „${call.name}“, id ${idOf(made)}.` : `Angelegt: ${call.type} „${call.name}“, id ${idOf(made)}.`
       }
       case 'add_relation': {
         const found = which(call.entry)
@@ -625,6 +657,11 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
       }
       case 'refine_correction': {
         const problem = await ws.labeling.refine(call.note, call.all === true)
+        // No review of proposals is open: the fact is about the entry that is open, which the assistant is told (the person is not bothered with it).
+        if (problem?.startsWith('Es ist nichts zum Hübschen')) {
+          unfit = true
+          return 'No review of proposals is open, so nothing can be refined. The fact is about the open entry: put it into that entry yourself (patch, e.g. about with add true; make the places or people that are missing with create_entry) and do not ask the person to select anything.'
+        }
         if (problem) return note(problem), problem
         logged(`Vorschlag angepasst (${call.all ? 'alle Vorschläge' : 'ausgewählter Vorschlag'}): ${call.note}`)
         return undefined
@@ -712,6 +749,9 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
     results.push(result ?? (messages.slice(before).map((m) => m.text).join(' ') || 'ok'))
   }
   // What was done is said once: "Erledigt." (with "Rückgängig" where that is possible), the words are in the log.
-  if (log.length > 0 && !messages.some((m) => m.undo)) messages.push({ role: 'status', text: 'Erledigt.' })
-  return { messages, log, results, show, more: calls.length > 0 && calls.every((c) => LOOKING.has(c.tool) || (c.tool === 'create_entry' && (c.type !== 'object' || c.kind === 'group'))) }
+  if (log.length > 0 && !messages.some((m) => m.undo)) messages.push({ role: 'status', text: 'Erledigt.', did: log.join(' ') })
+  // The assistant goes on when it only looked, or when a lookup in the answer has an answer it has not seen (it came with other calls).
+  const looksOnly = calls.length > 0 && calls.every((c) => LOOKING.has(c.tool) || c.tool === 'create_entry' || c.tool === 'lookup')
+  const unseen = calls.some((c) => INFORMING.has(c.tool) || (c.tool === 'lookup' && !c.seen))
+  return { messages, log, results, show, created, more: looksOnly || unseen || unfit, retry: messages.some((m) => m.problem) }
 }

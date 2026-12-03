@@ -70,6 +70,27 @@ describe('the run', () => {
     expect(labeling.open).toBe(false)
   })
 
+  it('tells the helper how many pictures there are and the titles proposed before, so that a series is of one cast', async () => {
+    const seen: LabelRequest[] = []
+    const { labeling, ws } = await make(async (request) => {
+      seen.push(request)
+      return { title: `Winter an der Elbe, Bild ${seen.length}` }
+    })
+    const paths = [0, 1, 2].map((i) => `objects/a/s${i}.yaml`)
+    for (const [i, path] of paths.entries()) ws.entries = [...ws.entries, { ...image, path, text: image.text.replace(/id: \S+/, `id: s${i}`) }]
+    await labeling.run(paths)
+    expect(seen[0].series).toEqual({ total: 3, titles: [] })
+    expect(seen[1].series).toEqual({ total: 3, titles: ['Winter an der Elbe, Bild 1'] })
+    expect(seen[2].series?.titles).toEqual(['Winter an der Elbe, Bild 1', 'Winter an der Elbe, Bild 2'])
+  })
+
+  it('does not call a single picture a series', async () => {
+    const seen: LabelRequest[] = []
+    const { labeling } = await make(async (request) => (seen.push(request), { title: 'Neu' }))
+    await labeling.run([image.path])
+    expect(seen[0].series).toBeUndefined()
+  })
+
   it('looks at a few pictures, waits, and goes on when asked', async () => {
     const seen: string[] = []
     const { labeling, ws } = await make(async (request) => {

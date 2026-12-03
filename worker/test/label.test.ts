@@ -57,6 +57,17 @@ describe('the request to the model', () => {
   })
 })
 
+describe('a series of pictures', () => {
+  it('passes how many there are and the titles before, and is silent about it for a single picture', () => {
+    const parsed = parseLabelRequest({ title: 'x', series: { total: 4, titles: ['Winter an der Elbe, Luftbild', 3, ''] } })
+    expect(parsed.series).toEqual({ total: 4, titles: ['Winter an der Elbe, Luftbild'] })
+    expect(parseLabelRequest({ title: 'x', series: { total: 1, titles: [] } }).series).toBeUndefined()
+    const built = buildLabelModelRequest(request({ series: parsed.series }), 'm')
+    expect(JSON.parse((built.messages[0].content as { text: string }[]).at(-1)!.text).series).toEqual({ total: 4, titles: ['Winter an der Elbe, Luftbild'] })
+    expect(JSON.stringify(buildLabelModelRequest(request(), 'm'))).not.toContain('"series"')
+  })
+})
+
 describe('POST /label', () => {
   const session = { login: 'sven', name: 'Sven', avatar: '', role: 'editor' }
   const post = (body: unknown) => new Request('https://x/label', { method: 'POST', body: JSON.stringify(body) })

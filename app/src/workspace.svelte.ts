@@ -314,10 +314,9 @@ export class Workspace implements Host {
   #changeTimer: ReturnType<typeof setTimeout> | undefined
   #sending: Promise<void> = Promise.resolve()
 
-  /** What a message in the chat is about: the picked files, or without a pick the ones that no object has. */
+  /** What a message in the chat is about: the picked files (files that are put in are picked at once). */
   get stagedTarget(): StagedFile[] {
-    const ready = this.free
-    return this.picked.length > 0 ? ready.filter((s) => this.picked.includes(s.id)) : ready
+    return this.free.filter((s) => this.picked.includes(s.id))
   }
 
   /** Reads the list of the person (when somebody is signed in); what is on its way here stays. */
@@ -330,6 +329,9 @@ export class Workspace implements Host {
         return { ...(have ?? { id: ++this.#stagedId, fraction: 1 }), name: item.name, added: item.added, sha256: item.entry.sha256 as string, entry: item.entry, registered: true, object: item.object, error: undefined }
       })
       this.staged = [...listed, ...this.staged.filter((s) => !s.registered && (!s.sha256 || !listed.some((l) => l.sha256 === s.sha256)))]
+      // Files that were already on the list when the page was opened are picked once, like files that are put in.
+      const fresh = listed.filter((l) => !known.has(l.sha256!)).map((l) => l.id)
+      if (fresh.length > 0) this.picked = [...this.picked, ...fresh]
     } catch (error) {
       this.#fail(error)
     }
@@ -345,6 +347,8 @@ export class Workspace implements Host {
     for (const file of list) {
       const id = ++this.#stagedId
       this.staged.push({ id, name: file.name, fraction: 0, added: new Date().toISOString() })
+      // A file that is put in is picked: the chat is about it.
+      this.picked = [...this.picked, id]
       this.#dropQueue.push({ file, id, drop })
     }
     this.#report(drop)
@@ -1079,7 +1083,7 @@ export class Workspace implements Host {
       if (baseText !== undefined) this.#base = new Map(this.#base).set(path, baseText)
     }
     const read = makeEntry(path, text, fetched?.sha ?? stub.sha)
-    if (this.#originals && !this.#originals.has(path)) this.#originals.set(path, read)
+    for (const originals of this.#originals) if (!originals.has(path)) originals.set(path, read)
     this.entries = this.entries.map((e) => (e.path === path ? read : e))
     if (this.#saved.get(path) === marker(stub.sha)) this.#saved = new Map(this.#saved).set(path, text)
   }
@@ -1172,13 +1176,13 @@ export class Workspace implements Host {
 
   /**
    * Writes what is not saved to the active submission as ONE commit (which makes the submission with its pull request if there is none
-   * yet): the entries that are new or changed, and the ones that are gone. With `wait` it returns when that is done on the server and
+   * yet): the entries that are new or changed, and the ones that are gone (with `only`, just those of these paths). With `wait` it returns when that is done on the server and
    * says whether it worked. Without, it returns as soon as what was typed counts as saved here: the commit follows in the background,
    * and if it fails, that is taken back (the entries are unsaved again, `error` says why).
    */
-  async sync({ wait = true }: { wait?: boolean } = {}): Promise<boolean> {
+  async sync({ wait = true, only }: { wait?: boolean; only?: ReadonlySet<string> } = {}): Promise<boolean> {
     if (wait) await this.#queue
-    const job = this.#plan()
+    const job = this.#plan(only)
     if (job === 'refused') return false
     if (job === 'none') return true
     const run = this.#enqueue(job)
@@ -1283,10 +1287,10 @@ export class Workspace implements Host {
   }
 
   /** What a save writes, and what the editor looks like once it counts as saved. 'none': nothing to write; 'refused': it cannot be written (`error` says why). */
-  #plan(): Job | 'none' | 'refused' {
+  #plan(only?: ReadonlySet<string>): Job | 'none' | 'refused' {
     if (!this.editable) return 'refused'
-    const writes = this.entries.filter((e) => this.#saved.get(e.path) !== e.text)
-    const removals = [...this.#saved.keys()].filter((p) => !this.entries.some((e) => e.path === p))
+    const writes = this.entries.filter((e) => this.#saved.get(e.path) !== e.text && (!only || only.has(e.path)))
+    const removals = [...this.#saved.keys()].filter((p) => !this.entries.some((e) => e.path === p) && (!only || only.has(p)))
     if (writes.length === 0 && removals.length === 0) return 'none'
     const bad = writes.find((e) => !e.data)
     if (bad) {
@@ -1299,8 +1303,18 @@ export class Workspace implements Host {
     this.refused = []
     this.branch = job.ref.branch
     if (job.made) this.#hold(job.ref)
-    this.#saved = texts(this.entries)
-    this.entries = this.entries.map((e) => (e.unloaded ? e : { ...e, saved: e.text, sha: 'saved' }))
+    if (only) {
+      // Only these are counted as saved; what else is unsaved stays so.
+      const next = new Map(this.#saved)
+      for (const w of job.writes) next.set(w.path, w.text)
+      for (const p of removals) next.delete(p)
+      this.#saved = next
+      const written = new Set(job.writes.map((w) => w.path))
+      this.entries = this.entries.map((e) => (e.unloaded || !written.has(e.path) ? e : { ...e, saved: e.text, sha: 'saved' }))
+    } else {
+      this.#saved = texts(this.entries)
+      this.entries = this.entries.map((e) => (e.unloaded ? e : { ...e, saved: e.text, sha: 'saved' }))
+    }
     this.#wanted = ''
     return job
   }
@@ -1342,10 +1356,7 @@ export class Workspace implements Host {
       if (job.made) this.#release()
       const before = job.before
       if (job.undo) job.undo()
-      else if (before) {
-        this.#saved = before
-        this.entries = this.entries.map((e) => (e.unloaded ? e : before.has(e.path) ? { ...e, saved: before.get(e.path)! } : { ...e, sha: e.sha === 'saved' ? undefined : e.sha }))
-      }
+      else if (before) this.#rollback(job, before)
       if (error instanceof ApiError && error.issues.length > 0) this.refused = error.issues
       this.#fail(error)
       return false
@@ -1361,10 +1372,28 @@ export class Workspace implements Host {
     // The submission that the first save made is the one worked on: its details are the ones kept up to date. The server told its number, so
     // the list and the details are read together.
     const own = job.made && pull !== undefined && this.branch === job.ref.branch
-    await Promise.all([this.loadSubmissions(), own ? this.review.select(pull) : undefined])
+    // The details of the open submission are read again (a save that is not the first changes them, and what GitHub told before is old).
+    await Promise.all([this.loadSubmissions(), own ? this.review.select(pull) : this.review.news()])
     if (job.made && !own && this.active) await this.review.select(this.active.number)
     await this.#closeIfEmpty()
     return true
+  }
+
+  /**
+   * A save did not work: its entries are unsaved again, and only these. `before` is what counted as saved before the job was planned, which
+   * can include what an earlier job of the queue had claimed, so everything else keeps the state it has now (that job takes back its own).
+   */
+  #rollback(job: Job, before: Map<string, string>): void {
+    const text = new Map(job.writes.map((w) => [w.path, w.text]))
+    // A path that a later save claimed again is not touched.
+    const mine = new Set([...text.keys(), ...job.removals].filter((p) => (text.has(p) ? this.#saved.get(p) === text.get(p) : !this.#saved.has(p))))
+    const next = new Map(this.#saved)
+    for (const p of mine) {
+      if (before.has(p)) next.set(p, before.get(p)!)
+      else next.delete(p)
+    }
+    this.#saved = next
+    this.entries = this.entries.map((e) => (e.unloaded || !mine.has(e.path) ? e : before.has(e.path) ? { ...e, saved: before.get(e.path)! } : { ...e, sha: e.sha === 'saved' ? undefined : e.sha }))
   }
 
   /** Files that an object has taken leave the list once that object is saved in the submission (the reference is on GitHub then). */
@@ -2037,7 +2066,18 @@ export class Workspace implements Host {
   async send(message: string): Promise<void> {
     const text = message.trim()
     if (!text || this.thinking) return
-    const history = this.chat.filter((m): m is ChatMessage & { role: 'user' | 'assistant' } => m.role === 'user' || m.role === 'assistant').slice(-20).map(({ role, text }) => ({ role, text }))
+    // What was done is part of the conversation (it is told in the log, the chat only says "Erledigt."): a request that was carried out is done.
+    const history = this.chat
+      .flatMap((m): { role: 'user' | 'assistant'; text: string }[] =>
+        m.role === 'user' || m.role === 'assistant'
+          ? [{ role: m.role, text: m.text }]
+          : m.did
+            ? [{ role: 'assistant', text: `Erledigt: ${m.did}`.slice(0, 600) }]
+            : m.problem
+              ? [{ role: 'assistant', text: `Nicht ausgeführt: ${m.text}`.slice(0, 300) }]
+              : [],
+      )
+      .slice(-20)
     this.chat.push({ role: 'user', text })
     if (!this.#agent) {
       this.chat.push({ role: 'status', text: 'Der Chat ist hier nicht eingerichtet.' })
@@ -2045,7 +2085,14 @@ export class Workspace implements Host {
     }
     this.thinking = true
     const trail: TrailStep[] = []
+    // How the entries were before this answer: "Rückgängig" brings them back, and only what the answer changed is saved afterwards.
+    const start = this.editable ? this.snapshot() : undefined
+    const textsBefore = new Map(this.entries.map((e) => [e.path, e.text]))
+    const created: string[] = []
+    let retries = 0
     let changed = false
+    const did: string[] = []
+    let said: ChatMessage | undefined
     try {
       await this.#awaitUploads()
       for (let step = 0; step < MAX_STEPS; step++) {
@@ -2059,15 +2106,24 @@ export class Workspace implements Host {
           trail: [...trail],
         })
         const outcome = await carryOut(calls, open?.path, this)
-        this.chat.push(...outcome.messages)
+        // "Erledigt." once for the whole answer (it can take several rounds), the words of all of them are kept for the conversation.
+        did.push(...outcome.log)
+        created.push(...outcome.created)
+        for (const m of outcome.messages) {
+          if (m.text === 'Erledigt.' && !m.undo && said) continue
+          this.chat.push(m)
+          if (m.text === 'Erledigt.' && !said) said = this.chat.at(-1)
+        }
         const time = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
         this.log.push(...outcome.log.map((text) => ({ time, text })))
         if (outcome.log.length > 0) changed = true
-        if (outcome.show) this.openForm = outcome.show
-        if (!outcome.more) return
+        // What was changed is looked at in the Fassung: no form is opened, the entry is shown as it is.
+        if (outcome.show && outcome.show !== this.selectedPath && this.entries.some((e) => e.path === outcome.show)) void this.select(outcome.show)
+        // A call that did not work is told to the assistant (twice at most), so that it can make it right.
+        if (!outcome.more && !(outcome.retry && retries++ < 2)) return
         const ids = calls.map((c, i) => c.id ?? `call_${step}_${i}`)
         trail.push({
-          calls: calls.map(({ id: _id, tool, ...input }, i) => ({ id: ids[i], tool, input })),
+          calls: calls.map((call, i) => (call.tool === 'lookup' ? { id: ids[i], tool: call.name, input: call.input } : { id: ids[i], tool: call.tool, input: (({ id: _id, tool: _tool, ...rest }) => rest)(call) })),
           results: outcome.results.map((result, i) => ({ id: ids[i], text: result })),
         })
       }
@@ -2077,22 +2133,38 @@ export class Workspace implements Host {
       this.chat.push({ role: 'status', text: `Das hat nicht geklappt: ${(error as Error).message}` })
     } finally {
       this.thinking = false
+      if (said && did.length > 0) said.did = did.join(' ')
       // What the assistant changed is saved at once (into the submission; "Rückgängig" saves again): it is looked at there.
       if (changed && this.editable) {
-        // The entry that is open was made with a name only: it gets its id and file now, as "Fertig" would give them (the form follows).
-        const open = this.selectedPath
-        if (!this.renameOpen() && open && this.openForm === open) this.openForm = this.selectedPath
-        // Whatever was changed meanwhile (the form that opens may still touch the entry) is saved after it.
-        void (async () => {
-          for (let round = 0; round < 3; round++) if (!(await this.sync()) || this.dirty.length === 0) return
-        })()
+        // The entry that was made with a name only gets its id and file now, as "Fertig" would give them (no other: what is typed in another one is not touched).
+        if (this.selectedPath && created.includes(this.selectedPath)) {
+          const error = this.renameOpen()
+          if (error) this.chat.push({ role: 'status', text: error, problem: true })
+        }
+        // Only what the answer changed is saved: what is still being typed elsewhere, or is not valid yet, stays as it is.
+        const only = new Set<string>()
+        for (const e of this.entries) if (textsBefore.get(e.path) !== e.text) only.add(e.path)
+        for (const path of textsBefore.keys()) if (!this.entries.some((e) => e.path === path)) only.add(path)
+        const after = this.snapshot()
+        if (said && !said.undo && start) {
+          said.undo = {
+            state: 'open',
+            run: async () => {
+              if (!this.unchangedSince(after)) return 'Seitdem wurde weiter geändert; ich nehme nichts zurück.'
+              return (await this.restore(start)) ? 'Zurückgenommen.' : this.error || 'Das hat nicht geklappt.'
+            },
+          }
+        }
+        void this.sync({ only }).then((saved) => {
+          if (!saved) this.chat.push({ role: 'status', text: `Gespeichert werden konnte nicht: ${this.error ?? 'Das hat nicht geklappt.'}`, problem: true })
+        })
       }
     }
   }
 
   /** Files that are on their way (uploaded, registered) when a message is sent: the assistant is asked when they are there (or failed). */
   async #awaitUploads(): Promise<void> {
-    const pending = () => this.staged.filter((s) => !s.entry && !s.error)
+    const pending = () => this.staged.filter((s) => !s.entry && !s.error && this.picked.includes(s.id))
     const ids = new Set(pending().map((s) => s.id))
     if (ids.size === 0) return
     const note: ChatMessage = { role: 'status', text: '' }
@@ -2108,7 +2180,7 @@ export class Workspace implements Host {
   }
 
   /** The entries that are read while a snapshot is taken: they are read with the text they had before anything changed them. */
-  #originals: Map<string, Entry> | undefined
+  #originals: Map<string, Entry>[] = []
 
   /**
    * The entries as they are now (with the renamings), to bring them back after a change of the assistant. Entries that are not read yet
@@ -2116,14 +2188,22 @@ export class Workspace implements Host {
    */
   snapshot(): Snapshot {
     const originals = new Map<string, Entry>()
-    this.#originals = originals
+    // Several snapshots can be open at once (one for the answer, one for each deletion in it): all of them get the originals.
+    this.#originals = [...this.#originals, originals].slice(-8)
     return { entries: this.entries, renames: this.renames, originals }
   }
 
-  /** Whether nothing was changed since the snapshot: same entries, same texts. */
+  /**
+   * Whether nothing was changed since the snapshot: same entries, same texts. An entry that was not read at the time (or is not now) is
+   * left out: reading it changes nothing.
+   */
   unchangedSince(snapshot: { entries: Entry[] }): boolean {
-    const texts = new Map(snapshot.entries.map((e) => [e.path, e.text]))
-    return texts.size === this.entries.length && this.entries.every((e) => texts.get(e.path) === e.text)
+    const before = new Map(snapshot.entries.map((e) => [e.path, e]))
+    if (before.size !== this.entries.length) return false
+    return this.entries.every((e) => {
+      const was = before.get(e.path)
+      return was !== undefined && (was.unloaded || e.unloaded || was.text === e.text)
+    })
   }
 
   /** Brings the entries back as the snapshot has them (and saves that): what was changed is as before, what was deleted is there again, what was made is gone. */

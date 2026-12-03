@@ -23,8 +23,8 @@
 
   $effect(() => {
     const warn = (event: BeforeUnloadEvent) => {
-      // Finished entries are saved at once; what is still being typed is only in this page.
-      if (ws.dirty.length > 0) event.preventDefault()
+      // Finished entries are saved at once; what is still being typed, or is still on its way to the server, is only in this page.
+      if (ws.dirty.length > 0 || ws.saving) event.preventDefault()
     }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)

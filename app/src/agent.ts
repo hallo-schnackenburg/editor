@@ -65,8 +65,10 @@ export type ToolCall = { id?: string } & (
   | { tool: 'open_entry'; entry: string }
   | { tool: 'open_submission'; number: number }
   | { tool: 'show_own_work' }
+  // what the Worker looked up itself (coordinates, the web): only kept in the trail; `seen`: the assistant has the answer already
+  | { tool: 'lookup'; name: string; input: Record<string, unknown>; text: string; seen?: boolean }
   // changes that stay unsaved until "Fertig"; `patch` and `set_text` concern the open entry, `create_entry` opens the new one
-  | { tool: 'patch'; field: string; value: unknown; old?: unknown }
+  | { tool: 'patch'; field: string; value: unknown; old?: unknown; entry?: string; add?: boolean }
   | { tool: 'set_text'; role: string; value: string }
   | { tool: 'create_entry'; type: EntryType; name: string; folder?: string; fields?: Record<string, unknown>; kind?: string; subtype?: string; files?: string[]; group?: string }
   | { tool: 'attach_files'; files: string[]; entry?: string }
@@ -111,6 +113,8 @@ export interface LabelRequest {
   tags: string[]
   contexts: { title: string; topic: string; text: string }[]
   known: string[]
+  /** The picture is one of a series (the pictures of the run): how many, and the titles of the ones proposed before. */
+  series?: { total: number; titles: string[] }
   hint?: string
   description?: string
   date?: string

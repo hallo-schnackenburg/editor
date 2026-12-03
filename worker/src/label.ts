@@ -31,6 +31,8 @@ export interface LabelRequest {
   /** The subtype the object has (a key), and the ones its kind may have (key to name): the model sets one only when it is clear. */
   subtype?: string
   subtypes?: Record<string, string>
+  /** The picture is one of a series (the pictures of a run): how many, and the titles of the ones before it. */
+  series?: { total: number; titles: string[] }
   /** The tags that exist (without the internal ones): they are used before new ones are made. */
   known: string[]
   /** A small copy of the picture, base64. */
@@ -72,6 +74,7 @@ export function parseLabelRequest(data: unknown): LabelRequest {
     contexts: (Array.isArray(data.contexts) ? data.contexts : []).slice(0, 5).flatMap((c) => (isRecord(c) ? [{ title: text(c.title, 200), topic: text(c.topic, 100), summary: text(c.summary, 700) || undefined, text: text(c.text, 1500) }] : [])),
     known: list(data.known, 400, 60),
     hint: text(data.hint, 1200) || undefined,
+    series: isRecord(data.series) && Number.isInteger(data.series.total) && (data.series.total as number) > 1 ? { total: Math.min(data.series.total as number, 5000), titles: list(data.series.titles, 12, 150) } : undefined,
     date: text(data.date, 40) || undefined,
     description: text(data.description, 1500) || undefined,
     subtype: text(data.subtype, 40) || undefined,
@@ -97,6 +100,7 @@ Rules (answer in German):
 - shown_in_contents has for each content its summary (when it has one, otherwise the beginning of its text) and the lines around the picture.
 - The picture comes first: look at it and say what it shows. The contents that show it only help to name the subject (the club, the place, the occasion) and only when they fit what you see. A picture is often used to illustrate a text about something else, so never take the topic of the article for the picture. When the picture and the texts disagree, trust the picture. Read what is legible in the picture (headings, signs, captions) and use it: a printed song, a letter, a poster, a newspaper clipping or a map is named as exactly that, with its own heading.
 - Keep what the object already tells: the occasion, the year, the place and the source in its old title, caption and alternative text must not get lost. Put them into the new title as far as it fits (a year belongs into it) and into the caption.
+- series: when it is given, the picture is one of "total" pictures of a series, and "titles" are the titles of the ones before it. Titles of a series are all of one cast: the common subject and place (and the year, when it is known), then after a comma what is special about this picture (a view, a direction, a detail). Without titles you make the first one, with a form that the others can follow (a subject that holds for all of them, not a detail of this one). With titles you keep their form and wording and change only what differs in this picture, and no two pictures of the series get the same title. Caption and alternative text follow the same wording. A picture that shows something quite different from the titles gets a name of its own.
 - title: a short name that says what the picture shows, for a list of many pictures (up to about 60 characters). No file names, no numbers alone, no "Bild" or "Foto". Add the occasion and the time when the picture or the old texts tell it. Write decades out ("1980er Jahre"), not "80er".
 - date: the date of the picture as EDTF (1950, 1950-06, 1950-06-14, 195X for a decade, 1950? when it is not sure), only when the object has no date (see date) and the old title, caption, texts or file name tell it clearly: a year in the caption, a date in a file name such as 20230812_154131. Never guess it from how the picture looks.
 - description: two to four plain sentences for the archive: what the picture shows, and what the old texts and the contents tell about the occasion, the time and the place, so that somebody who knows nothing about it understands it. Only when the object has no description (see description); never make up facts, say less. Not the same as the caption or the alternative text.
@@ -181,6 +185,7 @@ export function buildLabelModelRequest(request: LabelRequest, model: string) {
     notes: request.notes,
     tags: request.tags,
     facts_from_the_person: request.hint,
+    series: request.series,
     other_fields_of_the_object: request.object,
     shown_in_contents: request.contexts,
     existing_tags: request.known,

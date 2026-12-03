@@ -30,8 +30,8 @@
     void tick().then(() => log && (log.scrollTop = log.scrollHeight))
   })
 
-  // Files that are still on their way count: the message waits for them.
-  const ready = $derived(ws.listed)
+  // The picked files count (also the ones that are still being read: the message waits for them).
+  const ready = $derived(ws.listed.filter((s) => ws.picked.includes(s.id)))
   let over = $state(false)
   let showLog = $state(false)
 

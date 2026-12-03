@@ -28,6 +28,54 @@ async function started(agent?: Agent) {
 }
 const texts = (ws: Workspace) => ws.chat.map((m) => `${m.role}: ${m.text}`)
 
+describe('lookups of the Worker', () => {
+  it('goes on after a lookup that came with a change, and puts both into the trail', async () => {
+    const asked: AgentRequest[] = []
+    const agent: Agent = {
+      ...new FakeAgent(),
+      respond: async (request) => {
+        asked.push(request)
+        if (request.trail.length === 0) {
+          return [
+            { tool: 'lookup', id: 'toolu_1', name: 'find_coordinates', input: { query: 'Am Markt Schnackenburg' }, text: '- Am Markt: lat 53.0, lon 11.56' },
+            { tool: 'patch', id: 'toolu_2', field: 'note', value: 'Der Platz.' },
+          ] as ToolCall[]
+        }
+        return [{ tool: 'say', text: 'Fertig.' }] as ToolCall[]
+      },
+    } as Agent
+    const ws = await started(agent)
+    await ws.select(FESTPLATZ)
+    await ws.send('Notiz und Koordinaten')
+    expect(asked).toHaveLength(2)
+    expect(asked[1].trail).toEqual([
+      {
+        calls: [
+          { id: 'toolu_1', tool: 'find_coordinates', input: { query: 'Am Markt Schnackenburg' } },
+          { id: 'toolu_2', tool: 'patch', input: { field: 'note', value: 'Der Platz.' } },
+        ],
+        results: [{ id: 'toolu_1', text: '- Am Markt: lat 53.0, lon 11.56' }, { id: 'toolu_2', text: expect.any(String) }],
+      },
+    ])
+  })
+
+  it('does not go on for a lookup the assistant has the answer to already', async () => {
+    const asked: AgentRequest[] = []
+    const agent = {
+      respond: async (request: AgentRequest) => {
+        asked.push(request)
+        return [
+          { tool: 'lookup', id: 'toolu_1', name: 'web_search', input: { query: 'x' }, text: 'Dienstags.', seen: true },
+          { tool: 'say', text: 'Dienstags.' },
+        ] as ToolCall[]
+      },
+    } as unknown as Agent
+    const ws = await started(agent)
+    await ws.send('Wann?')
+    expect(asked).toHaveLength(1)
+  })
+})
+
 describe('what the assistant is told', () => {
   it('gets the open entry as it is typed now, the entities with id and name, and the conversation without the notes of the app', async () => {
     const agent = new Scripted([{ tool: 'say', text: 'Hallo!' }])
@@ -69,14 +117,15 @@ describe('what the assistant is told', () => {
 })
 
 describe('changing a field', () => {
-  it('sets it on the open entry, saves it at once and asks for its form to be opened', async () => {
+  it('sets it on the open entry and saves it at once, without opening a form', async () => {
     const ws = await started(new Scripted([{ tool: 'patch', field: 'note', value: 'Die Chronistin.' }]))
     await ws.select(ERIKA)
     await ws.send('Beschreibe sie')
     expect(ws.selected!.text).toContain('note: Die Chronistin.')
     await vi.waitFor(() => expect(ws.dirty).toEqual([]))
     expect(ws.changes.map((c) => c.kind)).toEqual(['changed'])
-    expect(ws.openForm).toBe(ERIKA)
+    expect(ws.openForm).toBeUndefined()
+    expect(ws.selectedPath).toBe(ERIKA)
     expect(texts(ws)).toEqual(['user: Beschreibe sie', 'status: Erledigt.'])
     expect(ws.log.map((l) => l.text)).toEqual(['Anmerkungen geändert.'])
   })
@@ -202,14 +251,14 @@ describe('setting a text', () => {
 })
 
 describe('making an entry', () => {
-  it('makes it with its fields, opens it, and asks for its form', async () => {
+  it('makes it with its fields, shows it and saves it', async () => {
     const ws = await started(new Scripted([{ tool: 'create_entry', type: 'place', name: 'Alte Fähre', folder: 'gummern', fields: { description: 'Hier fuhr die Fähre.', kind: 'other', name: 'Ignoriert' } }]))
     await ws.select(ERIKA)
     await ws.send('Lege die Alte Fähre an')
     const entry = ws.selected!
     expect(entry.path).toBe('entities/places/alte-faehre.yaml')
     expect(entry.data).toMatchObject({ id: expect.stringMatching(/^[0-7][0-9a-hjkmnp-tv-z]{25}$/), name: 'Alte Fähre', description: 'Hier fuhr die Fähre.', kind: 'other' })
-    expect(ws.openForm).toBe(entry.path)
+    expect(ws.openForm).toBeUndefined()
     await vi.waitFor(() => expect(ws.dirty).toEqual([]))
     expect(texts(ws)).toEqual(['user: Lege die Alte Fähre an', 'status: Erledigt.'])
     expect(ws.log.map((l) => l.text)).toEqual(['Ort „Alte Fähre“ angelegt.', 'Beschreibung geändert.', 'Typ geändert.'])
@@ -307,7 +356,7 @@ describe('objects made from files dropped into the chat', () => {
     const sha = [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(16).padStart(8, '0').repeat(8)
     return { sha256: sha, original_name: name, path: `files/${sha.slice(0, 2)}/${sha.slice(2, 4)}/${sha}/original.tif`, mime, bytes: 2048 }
   }
-  const staged = (ws: Workspace, ...names: string[]) => names.forEach((name, i) => ws.staged.push({ id: i + 1, name, fraction: 1, entry: file(name), registered: true, sha256: file(name).sha256, added: '2026-12-02T12:00:00.000Z' }))
+  const staged = (ws: Workspace, ...names: string[]) => names.forEach((name, i) => (ws.picked.push(i + 1), ws.staged.push({ id: i + 1, name, fraction: 1, entry: file(name), registered: true, sha256: file(name).sha256, added: '2026-12-02T12:00:00.000Z' })))
 
   it('sets the subtype and the origin of an object (a field made of parts)', async () => {
     let erika = ''
@@ -399,6 +448,7 @@ describe('objects made from files dropped into the chat', () => {
   it('waits for files that are still on their way, then asks the assistant with them', async () => {
     const agent = new Scripted([{ tool: 'say', text: 'ok' }])
     const ws = await started(agent)
+    ws.picked.push(1)
     ws.staged.push({ id: 1, name: 'a.tif', fraction: 0.2, added: '2026-12-02T12:00:00.000Z' } as never)
     const sending = ws.send('Lege das an')
     await new Promise((r) => setTimeout(r, 300))
@@ -414,6 +464,7 @@ describe('objects made from files dropped into the chat', () => {
 
   it('works with a file that is still being uploaded, and saves the object when the file is on the list', async () => {
     const ws = await started(new Scripted([{ tool: 'create_entry', type: 'object', name: 'Winter', kind: 'group' }, { tool: 'create_entry', type: 'object', name: 'Winterbild', kind: 'image', files: ['a.tif'] }]))
+    ws.picked.push(1)
     ws.staged.push({ id: 1, name: 'a.tif', fraction: 0.5, entry: file('a.tif'), sha256: file('a.tif').sha256, added: '2026-12-02T12:00:00.000Z' })
     await ws.send('Ein Winterbild')
     await new Promise((r) => setTimeout(r, 400))
@@ -423,6 +474,43 @@ describe('objects made from files dropped into the chat', () => {
     await vi.waitFor(() => expect(ws.saving).toBe(false))
     expect(ws.dirty).toEqual([])
     expect(ws.error).toBeUndefined()
+  })
+
+  it('adds references to the object that is named, not only to the open entry, and keeps the ones it has', async () => {
+    let ws!: Workspace
+    const agent: Agent = {
+      respond: async (request) => {
+        const objects = () => ws.entries.filter((e) => String(e.data?.title ?? '').startsWith('Winterbild'))
+        if (request.trail.length === 0) return [{ tool: 'create_entry', type: 'object', name: 'Winter', kind: 'group' }] as ToolCall[]
+        if (request.trail.length === 1) return [{ tool: 'create_entry', type: 'object', name: 'Winterbild', kind: 'image', files: ['a.tif'], fields: { about: [idOf(ws.entries.find((e) => e.path === ERIKA)!)] } }, { tool: 'create_entry', type: 'place', name: 'Gartenstraße' }] as ToolCall[]
+        if (request.trail.length === 2) {
+          const place = ws.entries.find((e) => e.data?.name === 'Gartenstraße')!
+          ws.select(ERIKA) // another entry is open
+          return [{ tool: 'patch', field: 'about', value: [idOf(place)], entry: objects()[0].path, add: true }] as ToolCall[]
+        }
+        return []
+      },
+    }
+    ws = await started(agent)
+    staged(ws, 'a.tif')
+    await ws.send('Das ist die Gartenstraße')
+    await vi.waitFor(() => expect(ws.dirty).toEqual([]))
+    const object = ws.entries.find((e) => e.data?.title === 'Winterbild')!
+    const place = ws.entries.find((e) => e.data?.name === 'Gartenstraße')!
+    expect(object.data?.about).toEqual([idOf(ws.entries.find((e) => e.path === ERIKA)!), idOf(place)])
+  })
+
+  it('tells the assistant in the conversation what was done, once "Erledigt." for a whole answer', async () => {
+    const agent = new Scripted([{ tool: 'create_entry', type: 'person', name: 'Max Neu' }])
+    const ws = await started(agent)
+    await ws.send('Lege Max Neu an')
+    expect(texts(ws).filter((t) => t === 'status: Erledigt.')).toHaveLength(1)
+    await ws.send('Und weiter?')
+    const history = agent.asked.at(-1)!.history
+    expect(history.at(-2)).toEqual({ role: 'user', text: 'Lege Max Neu an' })
+    expect(history.at(-1)!.role).toBe('assistant')
+    expect(history.at(-1)!.text).toContain('Erledigt: ')
+    expect(history.at(-1)!.text).toContain('Max Neu')
   })
 
   it('sets the date of an object without a time of day, and refuses one that is none', async () => {

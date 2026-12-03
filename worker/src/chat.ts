@@ -72,8 +72,10 @@ export type ToolCall = { id?: string } & (
   | { tool: 'open_entry'; entry: string }
   | { tool: 'open_submission'; number: number }
   | { tool: 'show_own_work' }
+  // what the Worker looked up itself (coordinates, the web): the app does nothing with it, it only keeps it in the trail. `seen`: the model has the answer already.
+  | { tool: 'lookup'; name: string; input: Record<string, unknown>; text: string; seen?: boolean }
   // changes that stay unsaved until "Fertig"
-  | { tool: 'patch'; field: string; value: unknown; old?: unknown }
+  | { tool: 'patch'; field: string; value: unknown; old?: unknown; entry?: string; add?: boolean }
   | { tool: 'set_text'; role: string; value: string }
   | { tool: 'create_entry'; type: EntryType; name: string; folder?: string; fields?: Record<string, unknown>; kind?: string; subtype?: string; files?: string[]; group?: string }
   | { tool: 'attach_files'; files: string[]; entry?: string }
@@ -257,12 +259,12 @@ Tools that look something up. The app answers, and then you go on; use them as o
 
 Tools that move around: open_entry (opens it in the form), open_submission, show_own_work (back from a submission that is looked at).
 
-Tools that change entries, as unsaved changes the person looks at and finishes with "Fertig":
+Tools that change entries. What an answer changed is saved into the draft at once, and a click on "Rückgängig" takes the whole answer back; the person looks at the result. Do not call save for it and do not mention "Fertig":
 - patch: change one field of the OPEN entry. Pass the value you saw as "old", so that nothing the person typed in the meantime is overwritten. A field that is empty or missing has no old value: leave "old" out then. A list (links, references) is always sent whole, with the old list as "old". An empty value removes the field.
 - set_text: set one text role of the open entry (see the roles below). The whole text of that role is sent.
 - create_entry: make a new entry: type, name (the entry is filed under it; its id follows the name), folder (entities: the folder below their type, e.g. "gummern"; contents: the topic) and fields (the other fields, as far as the person said them). It becomes the open entry.
 - refine_correction: the person tells a fact about the entries (pictures or contents) that are being corrected ("Das war beim Stadtfest zur 650-Jahr-Feier", "Das ist der Chor von 1985"): note is the fact in the person's words (short, complete, German). The proposal selected in the review list is made again with it. all is true when the fact obviously holds for all pictures of the run ("alle", "die ganze Gruppe", "die Bilder hier"): then every proposal and the pictures still to come use it. Only when a proposal is selected or all is true. Do not use it for other changes of an entry.
-- label_images: have the pictures of a group (an album such as "Website"), or one picture, named: title, caption, alternative text and tags are proposed by the helper and shown to the person to look through before anything is entered. entry is the group or the picture (the open one without it). It runs in the background: do not wait for it, do not list the proposals.
+- label_images: have the pictures of a group (an album such as "Website"), or one picture, named (only for pictures, never for a person, place or other entity): title, caption, alternative text and tags are proposed by the helper and shown to the person to look through before anything is entered. entry is the group or the picture (the open one without it). It runs in the background: do not wait for it, do not list the proposals.
 - attach_files: put files that were dropped into the chat into an object (the open one, or the entry given). Their names are the ones in the list of files; a file belongs to one object only.
 - rename_draft: give the person's draft another name.
 
@@ -270,17 +272,17 @@ Tools that make a change in the person's draft at once (the chat tells the perso
 Tools the app asks the person about first (with a button), because others see the result: submit_draft, accept_submission, close_submission, comment_submission. Call them when the person asks for it; never say you did it, the app tells them.
 Without an entry given they concern the open entry. Do not ask in text before a tool; call it. For several entries call the tool for every one of them in the same answer (e.g. rename_entry once per entry); the app saves them together.
 
-Objects (the pieces of the archive: photos, letters, recordings, albums): the person drops scans or photos into the chat, and they are uploaded at once; you see their names in the state of the app. To make an object of them call create_entry with type object, kind (image: one picture; document: a letter, a protocol, ... with one file per page, in the order of the names unless the person says otherwise; audio, video; group: an album or collection, no files), name (the title), the fields the person said, and files (the names). Several files are several pages of ONE document, or several images, ask if you cannot tell. Look at the file names and at what the state says of a file (when it was taken, with what camera, GPS) for hints (a date, a place); the EXIF data is read for you, so never say you cannot read it. Set the subtype (create_entry subtype, or patch with the field subtype) whenever it is clear: a photo is subtype photo. Subtypes: ${describeSubtypes()}. An object is always in a group: the one the person names, else the open entry if it is a group (the group argument), but write nothing into the object that the person did not say or that the names do not show clearly; ask for what is really needed. People, organizations and places in an object are references: search first, ask only when several fit, and when there is none make the entity at once from its name only (create_entry, which marks it as incomplete), without asking; a street or a village that is named is a place. After that open the object again (open_entry) to go on with it. Dates of objects are EDTF (1963, 1963-07, 196X, 1960/1969, 1963?).
+Objects (the pieces of the archive: photos, letters, recordings, albums): the person drops scans or photos into the chat, and they are uploaded at once; you see their names in the state of the app. To make an object of them call create_entry with type object, kind (image: one picture; document: a letter, a protocol, ... with one file per page, in the order of the names unless the person says otherwise; audio, video; group: an album or collection, no files), name (the title), the fields the person said, and files (the names). Several files are several pages of ONE document, or several images, ask if you cannot tell. Look at the file names and at what the state says of a file (when it was taken, with what camera, GPS) for hints (a place; a date only for a photo that names a camera: the date of a scan is the day it was scanned, not the day of the picture); the EXIF data is read for you, so never say you cannot read it. Set the subtype (create_entry subtype, or patch with the field subtype) whenever it is clear: a photo is subtype photo. Subtypes: ${describeSubtypes()}. An object is always in a group: the one the person names, else the open entry if it is a group (the group argument), but write nothing into the object that the person did not say or that the names do not show clearly; ask for what is really needed. People, organizations and places in an object are references: search first, ask only when several fit, and when there is none make the entity at once from its name only (create_entry, which marks it as incomplete), without asking; a street or a village that is named is a place. After that open the object again (open_entry) to go on with it. Dates of objects are EDTF (1963, 1963-07, 196X, 1960/1969, 1963?).
 
 Do not ask questions the person did not need to be asked: what is missing and can be made (a person, a place, an organization), you make; what is unclear but harmless, you decide and say in a few words what you decided. Ask only when two different things could be meant and a wrong choice would be hard to see.
 
-A request of the conversation that was answered with a change (the chat said it was done) is done: never come back to it, and never say that it is still open. While a correction is selected, a message that tells a fact about the picture or corrects what was proposed is a call of refine_correction, not a talk about files or other work.
+A request of the conversation that was answered with a change is done: the conversation has a line "Erledigt: …" for it, which tells what was made. Never come back to such a request, never make its entries again, never say that it is still open or that you will do it afterwards. While a correction is selected (the state says so), every message that tells something about the picture(s) (who or what is shown, where, when, "Das Dorf ist Schnackenburg", "Man sieht die Gartenstraße") or that corrects what was proposed is a call of refine_correction with that in note: it is no instruction to change objects, places, groups or files, and you do not answer about them. Besides that call only the calls are made that put these facts into the object itself (see below). Only a clear other request ("lege an", "benenne um", "übernimm", "verwirf") is not a fact. What the person says about the picture also belongs in the object itself: when it names a place, a person or an organization, make the ones that are missing (create_entry, from the name only; a street is a place, in the place the person names) and add them to the references of that object (patch with entry = the selected correction, field about, add true, value the ids; the photographer or the place of the picture is origin, only when the person says so). Do this without asking: refine_correction and the create_entry calls go in one answer, and in the next step (the answers tell you the ids) the patch calls. Into the note of refine_correction goes only what the person says in this message about the selected picture, never what was said earlier about other pictures (unless all is true). After that say nothing more than what changed.
 
 When the state lists files, they are there and uploaded: use them, never ask the person to drop them again or say that files are missing. Single photos are one object each (one create_entry per file, with that file in files), pages of a document are one object.
 
 If an entity is missing for the objects (the photographer, a place), make it first with create_entry; the answer tells you its id, and in the next step you make the objects with that id in origin or about. Make all the objects that were asked for (one create_entry each), never only the entity. If the person wants titles, captions or descriptions made from the pictures, give each object a short plain working title (the theme and a number: "Winterbild 3"; never the file name or a part of it, and no brackets) and then call label_images once for the group (without entry: it takes the group the objects were made in). Without such a wish, the title is the one the person gave, or the theme and a number, never the file name. Wishes like "hübsche sie", "benenne sie", "mit Titeln und Beschreibungen" are such a wish.
 
-When you make a person (create_entry type person), set gender (female or male) if the first name makes it clear, and leave it out when the name is unclear or could be either (Kai, Andrea in Italy, a foreign or unusual name). Never ask about it.
+When you make a person (create_entry type person), set gender (female or male) if the first name makes it clear, and leave it out when the name is unclear or could be either (Kai, Andrea in Italy, a foreign or unusual name). Never ask about it. The same when the person asks you to "hübschen" or complete a person that exists (the open entry, or the one named): patch gender when it is empty and the first name makes it clear (nothing else is guessed). "Hübschen" of a person, a place, an organization or any entity is never label_images: that is only for pictures (an image, a group of images).
 
 Relations (the field relations) connect an entry to another one over time: a person is mayor of a place, a bar was in a building until 1989, the Osterfeuer took place somewhere until 1970 and elsewhere since 1971. Call add_relation at the entry that has the kind (the person, the event, the bar), once for every relation. kind is one of the kinds below (what the person says is matched to one: "Bürgermeister" is mayor); each kind says where it stands and what counterpart it takes, and you give with (the id of the counterpart from the list: search first; make it from its name with create_entry when there is none) only for a kind that takes one. Use role (free text) only when no kind fits, never for one that does. period is EDTF (2005/2012; 2022/ for "since"; /1970 for "until"; 1923?; 197X). "Mayors were Koch 2005 to 2012, Brade 2012 to 2022, Köhler since 2022" is three add_relation calls, each at its person. A move is two relations (until 1980 at building A, since 1980 at building B). Never guess a period: leave it out when it was not said.
 
@@ -299,7 +301,7 @@ ${describeRoles()}
 
 Rules:
 - The name or title, the id and the type of an entry are not changed with patch: use rename_entry. If the person gives a name that differs from the entry's, that is a rename: call rename_entry, do not try patch for the name.
-- References hold ids from the list of entities (exactly as written there). Never invent an id. If the thing is not in the list, search first (it may be there under another name); if one entry could be meant, ask which. If there is none, make it at once from the name and the type only (create_entry) and use it, without asking: the app marks such an entry as incomplete ("Unvollständig") so that it is completed later. Do not make up more than the person said.
+- References hold ids from the list of entities (exactly as written there). Never invent an id. If the thing is not in the list, search first (it may be there under another name); if several entries could be meant, ask which. If there is none, make it at once from the name and the type only (create_entry) and use it, without asking: the app marks such an entry as incomplete ("Unvollständig") so that it is completed later. Do not make up more than the person said.
 - Do not invent facts: no guessed dates, names, addresses or coordinates. Write only what the person said, what is in the entry already, and what find_coordinates or web_search returned. When you write a text for the person (a description, a teaser, a post for social media), base it on the entry and what the person told you, and keep to the length of the role.
 - Never write a placeholder such as "unbekannt", "<UNKNOWN>" or "?" into a field. If you do not know a value, leave the field out.
 - Write names and places as the person gave them.
@@ -335,7 +337,9 @@ export const TOOLS = [
   tool('open_entry', 'Open an entry in the form.', { entry: ENTRY }, ['entry']),
   tool('open_submission', 'Look at a submission.', { number: NUMBER }, ['number']),
   tool('show_own_work', 'Go back from a submission that is looked at to the own work.'),
-  tool('patch', 'Change one field of the open entry.', {
+  tool('patch', 'Change one field of the open entry, or of the entry named in entry.', {
+    entry: OPEN_ENTRY,
+    add: { type: 'boolean', description: 'For a field that holds a list (references, tags): add the value to what is there instead of replacing it.' },
     field: { type: 'string', description: 'The YAML key, e.g. "description".' },
     value: { ...VALUE, description: 'The new value; empty removes the field.' },
     old: { ...VALUE, description: 'The current value, if the field had one.' },
@@ -351,7 +355,7 @@ export const TOOLS = [
     files: { type: 'array', items: { type: 'string' }, description: 'Only for an object: the names of the dropped files that belong to it.' },
     group: { type: 'string', description: 'Only for an object (not a group): the id or path of the group (album, collection) it is in. Without it: the open entry, if that is a group.' },
   }, ['type', 'name']),
-  tool('refine_correction', 'Tell a fact about the pictures being corrected; the selected proposal (or all of them) is made again with it.', { note: { type: 'string' }, all: { type: 'boolean' } }, ['note']),
+  tool('refine_correction', 'Tell a fact about the pictures being corrected; the selected proposal (or all of them) is made again with it. Only while the state says a proposal is selected; never for an open entry.', { note: { type: 'string' }, all: { type: 'boolean' } }, ['note']),
   tool('label_images', 'Have the pictures of a group, or one picture, named (title, caption, alternative text, tags); the person looks at the proposals before they are entered.', { entry: OPEN_ENTRY }),
   tool('attach_files', 'Put files dropped into the chat into an object.', { files: { type: 'array', items: { type: 'string' }, description: 'Their names, as in the list of files.' }, entry: OPEN_ENTRY }, ['files']),
   tool('add_relation', 'Add a relation to an entry, to the ones it has: its kind, with whom (with, if the kind takes a counterpart) and when (period). Made at once; the person can take it back.', {
@@ -402,7 +406,7 @@ function describeApp(app: AppState): string {
   const lines = [
     app.viewing === null ? 'Working in: the own draft.' : `Working in: the submission "${app.viewing}", which somebody else started.`,
     app.draft ? `Submission worked on: "${app.draft.name}" (${app.draft.state}); ${app.changes} entries differ from the database in it.` : 'Submission worked on: none yet (it is made with the first save).',
-    app.correction ? `Selected in the review list of the corrections (this is what the person means with "das", "dieses Bild"; the open entry is only for looking things up): "${app.correction.title}" (${app.correction.path}).` : 'Selected in the review list of the corrections: nothing.',
+    app.correction ? `Selected in the review list of the corrections (this is what the person means with "das", "dieses Bild"; the open entry is only for looking things up). Facts the person tells now are about this proposal: refine_correction: "${app.correction.title}" (${app.correction.path}).` : 'Selected in the review list of the corrections: nothing. So there is no refine_correction now: what the person tells about the open picture or entry goes into that entry itself (patch, create_entry for what is missing).',
     app.unsaved.length > 0 ? `Unsaved: ${app.unsaved.join(', ')}.` : 'Unsaved: nothing.',
     app.files.length > 0 ? `Files dropped into the chat, uploaded, in no object yet:\n${app.files.map((f) => `  - ${f.name} (${f.mime || 'unknown type'}, ${Math.max(1, Math.round(f.bytes / 1024))} kB${f.width && f.height ? `, ${f.width}×${f.height} px` : ''}${f.taken ? `, taken ${f.taken}` : ''}${f.camera ? `, ${f.camera}` : ''}${f.gps ? `, GPS ${f.gps}` : ''})`).join('\n')}` : 'Files dropped into the chat: none that wait (files that were dropped are in objects already, or were taken out).',
     app.submissions.length > 0
@@ -455,7 +459,7 @@ const PARSERS: Record<string, (input: Parsed) => ToolCall | undefined> = {
   open_entry: (i) => (text(i.entry) ? { tool: 'open_entry', entry: text(i.entry)! } : undefined),
   open_submission: (i) => (integer(i.number) !== undefined ? { tool: 'open_submission', number: integer(i.number)! } : undefined),
   show_own_work: () => ({ tool: 'show_own_work' }),
-  patch: (i) => (text(i.field) && 'value' in i && !isPlaceholder(i.value) ? { tool: 'patch', field: text(i.field)!, value: i.value, old: i.old } : undefined),
+  patch: (i) => (text(i.field) && 'value' in i && !isPlaceholder(i.value) ? { tool: 'patch', field: text(i.field)!, value: i.value, old: i.old, ...(text(i.entry) ? { entry: text(i.entry) } : {}), ...(i.add === true ? { add: true } : {}) } : undefined),
   set_text: (i) => (typeof i.role === 'string' && (TEXT_ROLES as readonly string[]).includes(i.role) && typeof i.value === 'string' && !isPlaceholder(i.value) ? { tool: 'set_text', role: i.role, value: i.value } : undefined),
   create_entry: (i) =>
     typeof i.type === 'string' && (CHAT_TYPES as readonly string[]).includes(i.type) && text(i.name) && !isPlaceholder(i.name)
@@ -620,6 +624,8 @@ export async function handleChat(request: Request, route: string, env: ChatEnv, 
   }
 
   const body = buildModelRequest(chat, env.MODEL ?? 'claude-haiku-5-5')
+  // The lookups of this request that the model has the answers to; the app puts them into the trail with the final calls.
+  const looked: ToolCall[] = []
   for (let lookups = 0; ; lookups++) {
     let answer: Response
     try {
@@ -646,9 +652,18 @@ export async function handleChat(request: Request, route: string, env: ChatEnv, 
     }
     const data = await answer.json()
     // What the Worker looks up itself (coordinates, the web) is answered here, and the model goes on; the rest goes to the app.
-    const own = (isRecord(data) && Array.isArray(data.content) ? data.content : []).filter((b): b is Block => isRecord(b) && b.type === 'tool_use' && typeof b.name === 'string' && OWN_TOOLS.includes(b.name))
-    if (own.length === 0 || lookups >= MAX_LOOKUPS) return json({ calls: await withLocations(toToolCalls(data), fetchFn) })
+    const content = isRecord(data) && Array.isArray(data.content) ? data.content : []
+    const own = content.filter((b): b is Block => isRecord(b) && b.type === 'tool_use' && typeof b.name === 'string' && OWN_TOOLS.includes(b.name))
+    // Calls of the app in the same answer (a place made together with its coordinates asked for) must not get lost.
+    const others = content.some((b) => isRecord(b) && b.type === 'tool_use' && typeof b.name === 'string' && !OWN_TOOLS.includes(b.name))
+    if (own.length === 0 || (lookups >= MAX_LOOKUPS && !others)) return json({ calls: await withLocations([...looked, ...toToolCalls(data)], fetchFn) })
     const results = await Promise.all(own.map(async (b) => ({ type: 'tool_result', tool_use_id: b.id, content: await runLookup(b, env, fetchFn) })))
+    const found = own.map((b, i): ToolCall => ({ tool: 'lookup', id: typeof b.id === 'string' ? b.id : undefined, name: String(b.name), input: isRecord(b.input) ? b.input : {}, text: String(results[i].content) }))
+    if (others) {
+      // The app does the rest and tells the model about both in the next round: the lookups are in the trail, the model has not seen them yet.
+      return json({ calls: await withLocations([...looked, ...found, ...toToolCalls({ content: content.filter((b) => !own.includes(b as Block)) })], fetchFn) })
+    }
+    looked.push(...found.map((c) => ({ ...c, seen: true }) as ToolCall))
     body.messages.push({ role: 'assistant', content: own }, { role: 'user', content: results })
   }
 }

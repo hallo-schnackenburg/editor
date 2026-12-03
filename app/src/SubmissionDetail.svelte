@@ -1,6 +1,6 @@
 <script lang="ts">
   import { fieldChanges, lineDiff } from './diff.js'
-  import { makeEntry, titleOf } from './logic.js'
+  import { idOf, makeEntry, titleOf } from './logic.js'
   import { tick } from 'svelte'
   import type { SubmissionItem } from './api.js'
   import type { Workspace } from './workspace.svelte.js'
@@ -19,6 +19,10 @@
   let editing = $state<{ id: number; text: string }>()
 
   const when = (iso: string) => new Date(iso).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })
+  const nameOfId = (id: string) => {
+    const found = ws.entries.find((e) => idOf(e) === id)
+    return found ? titleOf(found) : undefined
+  }
   const nameOf = (i: SubmissionItem) => titleOf(makeEntry(i.path, i.after ?? i.before ?? ''))
   // What is not known yet is read: what is known is shown at once, the spinner is below it.
   const waiting = $derived(review.detailState === 'loading' || ws.loading)
@@ -94,7 +98,7 @@
             <pre class="mono">{#each lineDiff(i.before, i.after) as line}<span class="line {line.kind}">{line.kind === 'add' ? '+ ' : line.kind === 'del' ? '- ' : '  '}{line.text}
 </span>{/each}</pre>
           {:else}
-            {#each fieldChanges(i.before, i.after) as field (field.field)}
+            {#each fieldChanges(i.before, i.after, nameOfId) as field (field.field)}
               <div class="field">
                 <div class="label">{field.label}</div>
                 {#if field.list}

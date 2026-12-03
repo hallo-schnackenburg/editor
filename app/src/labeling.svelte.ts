@@ -192,6 +192,7 @@ export class Labeling {
     this.skipped = paths.filter(corrected)
     paths = paths.filter((p) => !corrected(p))
     this.total = paths.length
+    this.#titles = new Map()
     this.queue = [...paths]
     this.hints = []
     this.focus = undefined
@@ -231,7 +232,10 @@ export class Labeling {
           handle.update({ detail: titleOf(entry), done: this.done })
           try {
             const proposal = await this.#one(agent, path, known, controller.signal)
-            if (proposal) this.items.push(proposal)
+            if (proposal) {
+              this.items.push(proposal)
+              if (proposal.answer.title) this.#titles.set(path, proposal.answer.title)
+            }
           } catch (error) {
             if (controller.signal.aborted) {
               this.queue = []
@@ -259,6 +263,9 @@ export class Labeling {
     const contents = paths.filter((p) => { const e = this.ws.entries.find((x) => x.path === p); return !!e && typeOf(e) === 'content' }).length
     return contents === 0 ? 'Hübscht Bilder' : contents === paths.length ? 'Hübscht Inhalte' : 'Hübscht Einträge'
   }
+
+  /** The titles proposed in this run, by picture: the next ones are written in the same cast (see `series`). */
+  #titles = new Map<string, string>()
 
   async #one(agent: Agent, path: string, known: string[], signal: AbortSignal, extra: string[] = []): Promise<Proposal | undefined> {
     await this.ws.ensure([path])
@@ -288,7 +295,8 @@ export class Labeling {
       alt: text('alt'),
       tags: Array.isArray(entry.data?.tags) ? (entry.data!.tags as unknown[]).filter((t): t is string => typeof t === 'string') : [],
     }
-    const answer = await agent.label!({ ...current, hint: [...this.hints, ...extra].join('\n') || undefined, notes: text('notes'), description: current.description || undefined, date: current.date || undefined, subtype: current.subtype || undefined, subtypes: Object.keys(subtypes).length > 0 ? subtypes : undefined, object: otherFields(entry), contexts, known, image }, signal)
+    const series = this.total > 1 ? { total: this.total, titles: [...this.#titles].filter(([p]) => p !== path).map(([, t]) => t).slice(-8) } : undefined
+    const answer = await agent.label!({ ...current, series, hint: [...this.hints, ...extra].join('\n') || undefined, notes: text('notes'), description: current.description || undefined, date: current.date || undefined, subtype: current.subtype || undefined, subtypes: Object.keys(subtypes).length > 0 ? subtypes : undefined, object: otherFields(entry), contexts, known, image }, signal)
     if (!LABEL_FIELDS.some((f) => answer[f] !== undefined)) return undefined
     return { path, picture: preview, current, kind, subtypes, answer, pick: { title: true, subtype: true, date: true, description: true, caption: true, alt: true, teaser: true, summary: true, tags: true }, tagsText: (answer.tags ?? []).join(', '), remarks: [...extra] }
   }
@@ -338,6 +346,7 @@ export class Labeling {
             const fresh = await this.#one(agent, old.path, known, controller.signal, old.remarks)
             const at = this.items.findIndex((i) => i.path === old.path)
             if (fresh && at >= 0) this.items[at] = fresh
+            if (fresh?.answer.title) this.#titles.set(old.path, fresh.answer.title)
           } catch (error) {
             if (controller.signal.aborted) break
             this.failed.push({ title: entry ? titleOf(entry) : old.path, message: error instanceof Error ? error.message : String(error) })

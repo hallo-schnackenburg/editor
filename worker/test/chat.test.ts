@@ -366,7 +366,12 @@ describe('what the Worker looks up itself', () => {
       () => new Response(JSON.stringify([{ display_name: 'Aussichtsturm, Schnackenburg', category: 'tourism', type: 'viewpoint', lat: '52.9921', lon: '11.5612' }])),
     )
     const response = await s.post()
-    expect(await response.json()).toEqual({ calls: [{ tool: 'patch', field: 'location', value: { lat: 52.9921, lon: 11.5612 }, id: 'toolu_2' }] })
+    const answer = (await response.json()) as { calls: any[] }
+    // The lookup the model has the answer to goes along, so that the next round of the app has it in its trail.
+    expect(answer.calls).toEqual([
+      { tool: 'lookup', id: 'toolu_1', name: 'find_coordinates', input: { query: 'Aussichtsturm Schnackenburg' }, text: expect.stringContaining('lat 52.9921, lon 11.5612'), seen: true },
+      { tool: 'patch', field: 'location', value: { lat: 52.9921, lon: 11.5612 }, id: 'toolu_2' },
+    ])
     expect(s.places).toHaveLength(1)
     expect(s.places[0]).toContain('bounded=1')
     expect(s.places[0]).toContain('Aussichtsturm+Schnackenburg')
@@ -375,6 +380,21 @@ describe('what the Worker looks up itself', () => {
     expect(second[0]).toEqual({ role: 'assistant', content: [lookup('find_coordinates', { query: 'Aussichtsturm Schnackenburg' })] })
     expect(second[1].content[0]).toMatchObject({ type: 'tool_result', tool_use_id: 'toolu_1' })
     expect(second[1].content[0].content).toContain('lat 52.9921, lon 11.5612')
+  })
+
+  it('does not lose the calls of the app that come together with a lookup', async () => {
+    const s = await setup(
+      [reply(lookup('find_coordinates', { query: 'Am Markt Schnackenburg' }), { type: 'tool_use', id: 'toolu_2', name: 'patch', input: { field: 'note', value: 'Der Platz.' } })],
+      () => new Response(JSON.stringify([{ display_name: 'Am Markt, Schnackenburg', category: 'highway', type: 'pedestrian', lat: '53.0001', lon: '11.5601' }])),
+    )
+    const response = await s.post()
+    const answer = (await response.json()) as { calls: any[] }
+    expect(answer.calls).toEqual([
+      { tool: 'lookup', id: 'toolu_1', name: 'find_coordinates', input: { query: 'Am Markt Schnackenburg' }, text: expect.stringContaining('lat 53.0001, lon 11.5601') },
+      { tool: 'patch', field: 'note', value: 'Der Platz.', id: 'toolu_2' },
+    ])
+    // The model was asked once: the app does the rest and the next round tells it about both.
+    expect(s.asked).toHaveLength(1)
   })
 
   it('calculates a plus code instead of searching for it', async () => {
@@ -416,7 +436,7 @@ describe('what the Worker looks up itself', () => {
 
   it('goes on when the place search is down', async () => {
     const s = await setup([reply(lookup('find_coordinates', { query: 'x' })), reply({ type: 'text', text: 'Das geht gerade nicht.' })], () => new Response('no', { status: 503 }))
-    expect(await (await s.post()).json()).toEqual({ calls: [{ tool: 'say', text: 'Das geht gerade nicht.' }] })
+    expect(((await (await s.post()).json()) as { calls: any[] }).calls.filter((c) => c.tool !== 'lookup')).toEqual([{ tool: 'say', text: 'Das geht gerade nicht.' }])
     expect(s.asked[1].messages.at(-1).content[0].content).toContain('not available')
   })
 
@@ -436,7 +456,7 @@ describe('what the Worker looks up itself', () => {
 
   it('goes on when the web search is not allowed', async () => {
     const s = await setup([reply(lookup('web_search', { query: 'x' })), reply({ type: 'text', text: 'Ich kann nicht suchen.' })], undefined, () => new Response(JSON.stringify({ error: { message: 'web search is not enabled' } }), { status: 400 }))
-    expect(await (await s.post()).json()).toEqual({ calls: [{ tool: 'say', text: 'Ich kann nicht suchen.' }] })
+    expect(((await (await s.post()).json()) as { calls: any[] }).calls.filter((c) => c.tool !== 'lookup')).toEqual([{ tool: 'say', text: 'Ich kann nicht suchen.' }])
   })
 
   it('looks up only so many times in one answer', async () => {

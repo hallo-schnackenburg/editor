@@ -53,9 +53,18 @@ function listDiff(before: unknown, after: unknown): Line[] | undefined {
 }
 
 /** The fields that differ between the two versions of an entry (either may be missing: added, removed), in the order of the entry. */
-export function fieldChanges(before: string | undefined, after: string | undefined): FieldChange[] {
-  const was = before === undefined ? undefined : readObject(before)
-  const is = after === undefined ? undefined : readObject(after)
+export function fieldChanges(before: string | undefined, after: string | undefined, nameOf?: (id: string) => string | undefined): FieldChange[] {
+  const read = (text: string | undefined, type?: string): Record<string, unknown> | undefined => {
+    const object = text === undefined ? undefined : readObject(text)
+    if (!object || !nameOf) return object
+    // A reference is an id: what the person reads is the name of the entry it leads to.
+    const kind = String(type ?? object.type)
+    const fields = (kind in MODEL.types ? MODEL.types[kind as EntryType].fields : {}) as Record<string, { ref?: unknown }>
+    const named = (id: unknown) => (typeof id === 'string' ? (nameOf(id) ?? id) : id)
+    return Object.fromEntries(Object.entries(object).map(([key, value]) => [key, fields[key]?.ref ? (Array.isArray(value) ? value.map(named) : named(value)) : value]))
+  }
+  const was = read(before)
+  const is = read(after, was?.type as string | undefined)
   const type = (is?.type ?? was?.type) as string | undefined
   const a = flatten(was)
   const b = flatten(is)

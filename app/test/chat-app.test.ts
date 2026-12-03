@@ -66,7 +66,8 @@ describe('looking things up', () => {
     const ws = await started(agent)
     await ws.send('Öffne Erika')
     expect(ws.selectedPath).toBe(ERIKA)
-    expect(ws.openForm).toBe(ERIKA)
+    expect(ws.openForm).toBeUndefined()
+    expect(ws.selectedPath).toBe(ERIKA)
     expect(agent.asked[1].entry?.path).toBe(ERIKA) // the next round sees the open entry
     expect(agent.asked[1].trail[0].results[0].text).toContain('Mustermann')
   })
@@ -211,7 +212,7 @@ describe('what asks first', () => {
     calls = [{ tool: 'rename_entry', entry: id, name: 'Teststrasse' }]
     await ws.send('Benenne um')
     expect(ws.entries.find((e) => e.path === id)?.data?.name).toBe('Teststrasse')
-    await ws.undo(ws.chat.find((m) => m.undo)!)
+    await ws.undo(ws.chat.filter((m) => m.undo).at(-1)!)
     expect(ws.entries.find((e) => e.path === id)?.data?.name).toBe('Teststraße')
     expect(ws.dirty).toEqual([])
   })
@@ -362,7 +363,7 @@ describe('relations', () => {
       add({ kind: 'partner', with: 'erika-mustermann' }),
     ]
     let round = 0
-    const ws = await started(new Rounds(() => answers[round++]))
+    const ws = await started(new Rounds((request) => (request.trail.length > 0 ? [] : answers[round++])))
     await ws.select(ERIKA)
     for (const message of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']) await ws.send(message)
     expect(notes(ws).filter((t) => t !== 'Erledigt.')).toEqual([

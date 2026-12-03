@@ -290,7 +290,7 @@
     }
   })
 
-  // The assistant changed or made an entry: its form opens, so that the changes are seen and finished with "Fertig".
+  // Opens the form of an entry on request (`ws.openForm`).
   $effect(() => {
     const path = ws.openForm
     if (!path) return
@@ -334,10 +334,15 @@
   const labelPaths = $derived.by(() => {
     return selected ? imagePathsOf(selected, ws.entries) : []
   })
+  /** The name of the entry an id leads to (the changes are told by names). */
+  const nameOfId = (id: string) => {
+    const found = ws.entries.find((e) => idOf(e) === id)
+    return found ? titleOf(found) : undefined
+  }
   /** What the open Fassung changed in the open entry, field by field (before and after); none for a new entry or one it left alone. */
   const changedHere = $derived.by(() => {
     const item = selected && ws.active && ws.review.selected === ws.active.number ? ws.review.detail?.items.find((i) => i.path === selected.path) : undefined
-    return item?.before !== undefined && item.kind === 'modified' ? fieldChanges(item.before, selected!.text) : []
+    return item?.before !== undefined && item.kind === 'modified' ? fieldChanges(item.before, selected!.text, nameOfId) : []
   })
   const type = $derived(selected ? typeOf(selected) : undefined)
   const model = $derived(type ? MODEL.types[type] : undefined)
@@ -436,7 +441,27 @@
         <dl>
           {#each Object.entries(model.fields) as [name, field]}
             {@const value = selected.data?.[name]}
-            {#if value !== undefined && field.kind !== 'text' && field.kind !== 'relations' && name !== 'title' && name !== 'name' && !(name === 'recurring' && value === true)}
+            {#if field.kind === 'group' && value && typeof value === 'object' && !Array.isArray(value)}
+              <!-- A field made of parts: every part is a row of its own, the part's label in front (Von, Ort). -->
+              {#each Object.entries((field as { parts?: Record<string, { label: string; kind: string }> }).parts ?? {}) as [part, spec]}
+                {@const given = (value as Record<string, unknown>)[part]}
+                {#if given !== undefined && given !== '' && !(Array.isArray(given) && given.length === 0)}
+                  <dt>{spec.label}</dt>
+                  <dd>
+                    {#if spec.kind === 'ref'}
+                      <span class="refs">
+                        {#each [given].flat() as id}
+                          {@const target = index.byId.get(String(id))}
+                          {#if target}<button class="ref" onclick={() => open(String(id))}>{titleOf(target)}</button>{:else}<span class="ref broken" title="Diesen Eintrag gibt es nicht">{id}</span>{/if}
+                        {/each}
+                      </span>
+                    {:else}
+                      {String(given)}
+                    {/if}
+                  </dd>
+                {/if}
+              {/each}
+            {:else if value !== undefined && field.kind !== 'text' && field.kind !== 'relations' && name !== 'title' && name !== 'name' && !(name === 'recurring' && value === true)}
               <dt>{field.kind === 'former' ? '' : field.label}</dt>
               <dd>
                 {#if field.kind === 'ref' && (Array.isArray(value) || typeof value === 'string')}
