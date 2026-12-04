@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { handle } from '../src/index.js'
 import { env, fakeGitHub, request, signIn } from './support.js'
+import { forgetItems } from '../src/submissions.js'
 
 const BRANCH = 'submission/anna/fest'
 const PERSON = 'id: 01m8yr78b83bqy7jxhfs8fgfab\ntype: person\nname: Erika\n'
@@ -66,6 +67,7 @@ describe('one submission', () => {
     ])
     expect(body.truncated).toBe(false)
     s.gh.branches.get(BRANCH)!.delete('entities/a/b/01m8yr78b83bqy7jxhfs8fgfab.yaml')
+    forgetItems() // the fake keeps the head the same; a real commit would move it
     expect((await get(s, '/1')).body.items[0]).toEqual({ path: 'entities/a/b/01m8yr78b83bqy7jxhfs8fgfab.yaml', kind: 'removed', before: PERSON })
   })
 

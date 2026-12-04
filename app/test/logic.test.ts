@@ -177,7 +177,7 @@ const mk = (type: Parameters<typeof entryPath>[0], text: string) => makeEntry(en
 
 describe('places', () => {
   it('shortens a house under the entry its folder is named after (with Nr.)', () => {
-    expect([shortName('Am Markt 3', 'Am Markt'), shortName('Am Markt 3a', 'Am Markt'), shortName('Am Markt Passage', 'Am Markt'), shortName('Kirche Gartow', 'Am Markt'), shortName('Am Markt', 'Am Markt')]).toEqual(['Nr. 3', 'Nr. 3a', 'Passage', 'Kirche Gartow', 'Am Markt'])
+    expect([shortName('Am Markt 3', 'Am Markt'), shortName('Am Markt 3a', 'Am Markt'), shortName('Am Markt Passage', 'Am Markt'), shortName('Kirche Gartow', 'Am Markt'), shortName('Am Markt', 'Am Markt'), shortName('Schnackenburg (Kern)', 'Schnackenburg')]).toEqual(['Nr. 3', 'Nr. 3a', 'Passage', 'Kirche Gartow', 'Am Markt', 'Schnackenburg (Kern)'])
   })
 
   it('takes the id from the file name when the entry does not say', () => {
@@ -363,6 +363,7 @@ describe('the address of a building', () => {
 
   it('is the name, the postal code of the nearest place above that has one, and its name', () => {
     expect(autoAddress(building('Gummern 3'), world)).toBe('Gummern 3, 29493 Schnackenburg')
+    expect(autoAddress(building('Nr. 3'), world)).toBe('Gummern 3, 29493 Schnackenburg')
     expect(autoAddress(world[3], world)).toBe('Aulosen 4, 39615 Aulosen')
   })
 

@@ -85,7 +85,23 @@ async function pull(token: string, repo: string, number: number, fetchFn: typeof
 type Item = { path: string; kind: 'added' | 'modified' | 'removed'; before?: string; after?: string }
 type Checks = 'none' | 'pending' | 'success' | 'failure'
 
+const itemsKept = new Map<string, { items: Item[]; truncated: boolean }>()
+
+/** For tests: the fake GitHub does not move heads with commits. */
+export const forgetItems = () => itemsKept.clear()
+
+/** What a pull request changes, by its two commits (which never change; the newest few are kept). */
 async function itemsOf(token: string, repo: string, p: RawPull, fetchFn: typeof fetch): Promise<{ items: Item[]; truncated: boolean }> {
+  const key = `${repo}:${p.base.sha}:${p.head.sha}`
+  const kept = itemsKept.get(key)
+  if (kept) return kept
+  const made = await itemsRead(token, repo, p, fetchFn)
+  itemsKept.set(key, made)
+  for (const old of [...itemsKept.keys()].slice(0, Math.max(0, itemsKept.size - 6))) itemsKept.delete(old)
+  return made
+}
+
+async function itemsRead(token: string, repo: string, p: RawPull, fetchFn: typeof fetch): Promise<{ items: Item[]; truncated: boolean }> {
   const compare = await call<{ merge_base_commit: { sha: string }; files?: { filename: string; status: string; previous_filename?: string }[] }>(fetchFn, token, 'GET', `/repos/${repo}/compare/${p.base.sha}...${p.head.sha}`)
   const items: { path: string; kind: Item['kind'] }[] = []
   for (const f of compare.files ?? []) {

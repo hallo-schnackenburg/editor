@@ -518,9 +518,9 @@ export function similarEntries(entry: Entry, entries: readonly Entry[], limit = 
     .map((x) => x.e)
 }
 
-/** The name of an entry under the entry its folder is named after: "Am Markt 3" under "Am Markt" is "Nr. 3". */
+/** The name of an entry under the entry its folder is named after: "Am Markt 3" under "Am Markt" is "Nr. 3". A name that only adds a qualifier in brackets ("Schnackenburg (Kern)") stays whole. */
 export function shortName(name: string, parentName?: string): string {
-  if (parentName && name.length > parentName.length + 1 && name.startsWith(`${parentName} `)) {
+  if (parentName && name.length > parentName.length + 1 && name.startsWith(`${parentName} `) && !name.startsWith(`${parentName} (`)) {
     const rest = name.slice(parentName.length + 1)
     return /^\d/.test(rest) ? `Nr. ${rest}` : rest
   }
@@ -570,14 +570,15 @@ export function holderOf(entry: Entry, entries: readonly Entry[]): { parent: Ent
   return undefined
 }
 
-/** A building named only by its number ("3") in a street or place is named after it: "Niedernstraße 3". Else its own name. */
+/** A building named only by its number ("3", "Nr. 3") in a street or place is named after it: "Niedernstraße 3". Else its own name. */
 export function fullName(entry: Entry, entries: readonly Entry[]): string | undefined {
   const d = entry.data
   if (typeOf(entry) !== 'place' || d?.kind !== 'building' || typeof d.name !== 'string' || !parentIdOf(entry)) return undefined
   const name = d.name.trim()
-  if (!/^\d+[a-zA-Z]?$/.test(name)) return name
+  const number = /^(?:nr\.?\s*)?(\d+[a-zA-Z]?)$/i.exec(name)?.[1]
+  if (!number) return name
   const parent = entries.find((e) => idOf(e) === parentIdOf(entry))
-  return typeof parent?.data?.name === 'string' ? `${parent.data.name} ${name}` : name
+  return typeof parent?.data?.name === 'string' ? `${parent.data.name} ${number}` : name
 }
 
 /**

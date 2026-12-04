@@ -41,10 +41,15 @@ const parsed = new Map<string, { sha: string; index: RepoIndex }>()
 export const forgetIndexes = () => {
   parsed.clear()
   computed.clear()
+  inFlight.clear()
+  ofSubmission.clear()
 }
 
 /** What was read and indexed here the last time, per repository: the start for the next request while CI has no usable index (none yet, or of another version), so that not everything is read again. */
 const computed = new Map<string, { commit: string; entries: IndexEntry[] }>()
+
+/** The entries of a submission's branch, by base commit and head commit. */
+const ofSubmission = new Map<string, IndexEntry[]>()
 
 /** The index CI made, or null if there is none (yet) or it is not one we can read. */
 async function storedIndex(token: string, repo: string, fetchFn: typeof fetch): Promise<RepoIndex | null> {
@@ -94,7 +99,19 @@ async function indexed(token: string, repo: string, commit: string, fetchFn: typ
 
 /** The index of the base branch as of its newest commit. */
 /** An index of an older version (before `parent` and the folders) is not continued from: everything is read then. */
-async function baseIndex(token: string, repo: string, base: string, fetchFn: typeof fetch): Promise<{ commit: string; entries: IndexEntry[] }> {
+const inFlight = new Map<string, Promise<{ commit: string; entries: IndexEntry[] }>>()
+
+/** The same request twice at once (the editor asks for the index and for a submission's changes together) shares one computation. */
+function baseIndex(token: string, repo: string, base: string, fetchFn: typeof fetch): Promise<{ commit: string; entries: IndexEntry[] }> {
+  const key = `${repo}@${base}`
+  const running = inFlight.get(key)
+  if (running) return running
+  const started = computeBaseIndex(token, repo, base, fetchFn).finally(() => inFlight.delete(key))
+  inFlight.set(key, started)
+  return started
+}
+
+async function computeBaseIndex(token: string, repo: string, base: string, fetchFn: typeof fetch): Promise<{ commit: string; entries: IndexEntry[] }> {
   const repository = new Repo(token, repo, base, fetchFn)
   const head = await headOf(token, repo, base, fetchFn)
   if (!head) throw new Refused(`The base branch "${base}" does not exist (is the repository empty?).`, 409)
@@ -117,8 +134,15 @@ export async function readIndex(token: string, repo: string, base: string, branc
   const main = await baseIndex(token, repo, base, fetchFn)
   const head = branch === undefined ? undefined : await headOf(token, repo, branch, fetchFn)
   if (!head) return { ...main, head: main.commit, exists: false }
-  const found = await new Repo(token, repo, base, fetchFn).compare(main.commit, head)
-  const entries = found ? await applied(token, repo, main.entries, found.files, head, fetchFn) : await indexed(token, repo, head, fetchFn)
+  // Commits never change: what was made of this pair of commits is still right (kept for a few, the newest).
+  const key = `${repo}:${main.commit}:${head}`
+  let entries = ofSubmission.get(key)
+  if (!entries) {
+    const found = await new Repo(token, repo, base, fetchFn).compare(main.commit, head)
+    entries = found ? await applied(token, repo, main.entries, found.files, head, fetchFn) : await indexed(token, repo, head, fetchFn)
+    ofSubmission.set(key, entries)
+    for (const old of [...ofSubmission.keys()].slice(0, Math.max(0, ofSubmission.size - 6))) ofSubmission.delete(old)
+  }
   return { commit: main.commit, head, entries, exists: true }
 }
 

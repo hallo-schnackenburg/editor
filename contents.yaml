@@ -153,6 +153,7 @@ types:
       address:
         label: Adresse
         schema: { type: string }
+        applies: [street, square, building, other]
       location:
         label: Koordinaten
         schema:

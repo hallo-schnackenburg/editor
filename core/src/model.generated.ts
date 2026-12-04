@@ -286,7 +286,13 @@ export const MODEL = {
         "address": {
           "label": "Adresse",
           "kind": "string",
-          "required": false
+          "required": false,
+          "applies": [
+            "street",
+            "square",
+            "building",
+            "other"
+          ]
         },
         "location": {
           "label": "Koordinaten",
