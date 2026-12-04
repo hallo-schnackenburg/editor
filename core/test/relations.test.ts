@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { checkConsistency, checkRefs, refsOf } from '../src/consistency.js'
 import { indexEntry } from '../src/index-build.js'
 import { parsePeriod, periodProblem, periodStart, periodText } from '../src/period.js'
-import { KINDS, kindsFor, relationLabel, relationProblems } from '../src/relations.js'
+import { KINDS, adviseRelations, derivedRelations, kindsFor, relationLabel, relationProblems } from '../src/relations.js'
 import { validateEntry } from '../src/schema.js'
 import { entryPath } from '../src/paths.js'
 import { uid } from './fixtures.js'
@@ -153,5 +153,35 @@ describe('reading a period as people write it', () => {
   it('reads what it shows', async () => {
     const { readPeriod, periodText } = await import('../src/period.js')
     for (const edtf of ['2005/2012', '2022/', '/1970', '197X', '19XX', '1963-07', '1963-07-14', '1923~', '1923?', '1923%', '2022']) expect([edtf, readPeriod(periodText(edtf))]).toEqual([edtf, edtf])
+  })
+})
+
+describe('relation pairs', () => {
+  it('names the other side in both kinds of the catalog', () => {
+    expect(KINDS.operator.inverse).toBe('operated_by')
+    expect(KINDS.operated_by.inverse).toBe('operator')
+  })
+
+  it('reads a relation at its counterpart as the inverse kind', () => {
+    const stored = [{ kind: 'operated_by', with: 'B', period: '2010/' }]
+    expect(derivedRelations('B', [], [{ id: 'A', relations: stored }])).toEqual([{ kind: 'operator', with: 'A', period: '2010/' }])
+    expect(derivedRelations('A', stored, [{ id: 'A', relations: stored }])).toEqual([])
+    expect(derivedRelations('C', [], [{ id: 'A', relations: stored }])).toEqual([])
+  })
+
+  it('shows a relation stored at both sides once', () => {
+    const own = [{ kind: 'operator', with: 'A' }]
+    expect(derivedRelations('B', own, [{ id: 'A', relations: [{ kind: 'operated_by', with: 'B' }] }])).toEqual([])
+  })
+
+  it('leaves kinds without inverse alone', () => {
+    expect(derivedRelations('B', [], [{ id: 'A', relations: [{ kind: 'mayor', with: 'B' }] }])).toEqual([])
+  })
+
+  it('warns once when both sides are stored', () => {
+    const theirs = { data: { relations: [{ kind: 'operated_by', with: 'b' }] } }
+    expect(adviseRelations({ id: 'b', relations: [{ kind: 'operator', with: 'a' }] }, () => theirs)).toHaveLength(1)
+    expect(adviseRelations({ id: 'a', relations: [{ kind: 'operated_by', with: 'b' }] }, () => ({ data: { relations: [{ kind: 'operator', with: 'a' }] } }))).toEqual([])
+    expect(adviseRelations({ id: 'b', relations: [{ kind: 'operator', with: 'a' }] }, () => ({ data: { relations: [] } }))).toEqual([])
   })
 })

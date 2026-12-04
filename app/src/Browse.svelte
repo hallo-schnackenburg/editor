@@ -3,13 +3,14 @@
   import { imagePathsOf } from './labeling.js'
   import { fieldChanges } from './diff.js'
   import { untrack } from 'svelte'
-  import { MODEL, TEXT_ROLES, periodText, relationLabel, type EntryType } from '@editor/core'
+  import { MODEL, TEXT_ROLES, derivedRelations, periodText, relationLabel, type EntryType } from '@editor/core'
   import { idOf, nextDates, refsIn, shownTitle, titleOf, typeOf, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
   import { ruleText } from './ruletext.js'
   import { renderMarkdown } from './markdown.js'
   import { bucketPreview } from './viewer.js'
   import Chat from './Chat.svelte'
   import Splitter from './Splitter.svelte'
+  import LogPane from './LogPane.svelte'
   import EntryForm from './EntryForm.svelte'
   import NewForm from './NewForm.svelte'
   import LeaveDialog from './LeaveDialog.svelte'
@@ -32,18 +33,28 @@
   let editingPath = $state<string>()
   /** The entry whose YAML is shown (to read) instead of its fields. */
   let yamlPath = $state<string>()
+  // What fails is in the log too.
+  $effect(() => {
+    if (ws.error) untrack(() => ws.journal.warn('Editor', ws.error!))
+  })
+  // What the helper made is marked until the person has opened it.
+  $effect(() => {
+    if (ws.selectedPath) ws.assistant.seen(ws.selectedPath)
+  })
   $effect(() => {
     ws.formOpen = !!creating || (!!selected && !!model && editingPath === selected.path && ws.editable)
     return () => (ws.formOpen = false)
   })
   /** The form stays as it is while its entry is renamed (and keeps the focus where it is going), and starts afresh for another entry. */
   let editingKey = $state(0)
-  /** The new entry in the form that has something typed and is not saved: leaving it asks first. */
+  /** The entry in the form that has something typed and is not saved (a new one, or a changed one): leaving it asks first. */
   let leaving = $state<() => void>()
-  const unsaved = $derived(ws.selected && editingPath === ws.selected.path && ws.editable && ws.isNew(ws.selected.path) && !ws.isUntouched(ws.selected.path) ? ws.selected : undefined)
+  const unsaved = $derived(ws.selected && editingPath === ws.selected.path && ws.editable && ws.dirty.some((e) => e.path === ws.selected!.path) && !ws.isUntouched(ws.selected.path) ? ws.selected : undefined)
   const leave = (next: () => void) => (unsaved ? void (leaving = next) : next())
 
   const show = (path: string | undefined) => {
+    // Another entry is shown to read: the form of the one before is closed (it is not there again when it is opened later).
+    editingPath = undefined
     creating = undefined
     yamlPath = undefined
     ws.review.detailOpen = false
@@ -133,6 +144,18 @@
   /** An address is being applied (it may take a while to switch): what is passing through is not written to the address. */
   let applying = $state(false)
   let last: Route | undefined
+  // Where the person is in the history of the browser (each step carries its number), and how far forward it goes: for the arrows.
+  const startAt = (history.state as { i?: number } | null)?.i ?? 0
+  let pos = $state(startAt)
+  let top = $state(startAt)
+  const stamp = (mode: 'push' | 'replace', hash: string) =>
+    untrack(() => {
+      if (mode === 'push') {
+        pos += 1
+        top = pos
+        history.pushState({ i: pos }, '', hash)
+      } else history.replaceState({ i: pos }, '', hash)
+    })
 
   /** The middle as a route says it (the submission is the right one already). */
   function middle(route: Route) {
@@ -183,13 +206,15 @@
       leave(() => middle(route))
     } finally {
       applying = false
-      history.replaceState(null, '', formatRoute(current))
+      stamp('replace', formatRoute(current))
     }
   }
 
   // Back and forward.
   $effect(() => {
     const onPop = () => {
+      pos = (history.state as { i?: number } | null)?.i ?? 0
+      top = Math.max(top, pos)
       const route = parseRoute(location.hash)
       if (route && ws.started) void apply(route)
     }
@@ -214,8 +239,8 @@
     if (!ready || applying) return
     const hash = formatRoute(route)
     if (hash !== location.hash && !(hash === '#/' && (location.hash === '' || location.hash === '#'))) {
-      history[last === undefined || sameStep(last, route) ? 'replaceState' : 'pushState'](null, '', hash)
-    } else if (hash === '#/' && location.hash === '') history.replaceState(null, '', hash)
+      stamp(last === undefined || sameStep(last, route) ? 'replace' : 'push', hash)
+    } else if (hash === '#/' && location.hash === '') stamp('replace', hash)
     last = route
     try {
       sessionStorage.setItem('contents-editor:address', hash)
@@ -241,15 +266,29 @@
   let right = $state(size(stored.right, 448))
   let chatHeight = $state(size(stored.chat, 260))
   let chatOpen = $state(stored.chat_open !== false)
+  // The log at the right: open (a column) or closed (a thin strip).
+  let logOpen = $state(stored.log_open === true)
+  // A critical entry (an outdated Worker, say) opens the column, so that nobody misses it.
+  let criticals = 0
+  $effect(() => {
+    const n = ws.journal.entries.filter((e) => e.level === 'critical').length
+    if (n > criticals) logOpen = true
+    criticals = n
+  })
+  const LOG_W = 280
+  const STRIP_W = 24
+  const logW = $derived((logOpen ? LOG_W : STRIP_W) + 8)
+  // The block of changes in an entry: open or closed for all entries alike.
+  let changesOpen = $state(stored.changes_open !== false)
   let width = $state(window.innerWidth)
   let height = $state(window.innerHeight)
   // The middle keeps at least what a form needs; the panes at the sides keep at least what a list needs.
-  const leftMax = $derived(width - 56 - right - CENTER_MIN)
-  const rightMax = $derived(width - 56 - left - CENTER_MIN)
+  const leftMax = $derived(width - 56 - right - logW - CENTER_MIN)
+  const rightMax = $derived(width - 56 - left - logW - CENTER_MIN)
   const chatMax = $derived(height * 0.7)
   $effect(() => {
     try {
-      localStorage.setItem(LAYOUT, JSON.stringify({ left, right, chat: chatHeight, chat_open: chatOpen }))
+      localStorage.setItem(LAYOUT, JSON.stringify({ left, right, chat: chatHeight, chat_open: chatOpen, changes_open: changesOpen, log_open: logOpen }))
     } catch {
       // not kept; the sizes stay as they are for now
     }
@@ -319,6 +358,16 @@
       return field.kind === 'relations' && Array.isArray(value) ? value.filter((r): r is Record<string, any> => !!r && typeof r === 'object') : []
     }),
   )
+  /** What other entries have stored about the open one and that reads the other way round here (one relation, shown at both sides). */
+  const mirrored = $derived(
+    selected && model && 'relations' in model.fields
+      ? derivedRelations(
+          idOf(selected),
+          relations,
+          ws.entries.flatMap((e) => (Array.isArray(e.data?.relations) ? [{ id: idOf(e), relations: e.data.relations as Record<string, any>[] }] : [])),
+        )
+      : [],
+  )
   const incoming = $derived(types.map((t) => ({ type: t, entries: links.filter((e) => typeOf(e) === t) })).filter((g) => g.entries.length > 0))
 
   const roleLabel = (role: string) => MODEL.textRoles[role as keyof typeof MODEL.textRoles]?.label ?? role
@@ -347,13 +396,17 @@
 <div class="panes" style:--left="{Math.max(SIDE_MIN, Math.min(left, leftMax))}px" style:--right="{Math.max(SIDE_MIN, Math.min(right, rightMax))}px">
   <aside>
     <div class="tools">
+      <div class="history">
+        <button type="button" title="Zurück" aria-label="Zurück" disabled={pos <= 0} onclick={() => history.back()}>‹</button>
+        <button type="button" title="Vor" aria-label="Vor" disabled={pos >= top} onclick={() => history.forward()}>›</button>
+      </div>
       <div class="search">
         <input type="text" placeholder="{ws.entries.length} Einträge durchsuchen ..." bind:value={filter} bind:this={searchInput} onkeydown={(e) => e.key === 'Escape' && filter && (filter = '')} />
         {#if filter}<button class="clear" type="button" title="Leeren" aria-label="Suche leeren" onclick={() => { filter = ''; searchInput?.focus() }}>×</button>{/if}
       </div>
     </div>
-    <!-- The new entry that is being made is not in the tree yet: until "Fertig" it only has its form. -->
-    <Tree entries={ws.entries.filter((e) => !(ws.isNew(e.path) && e.path === ws.selectedPath))} selected={ws.selectedPath} {filter} {hint} {pills} repeating={(e) => typeOf(e) === 'event' && e.data?.recurring === true} canMove={ws.editable} onselect={pick} oncreate={create} onmove={moveEntries} onfiles={attachFiles} />
+    <!-- The new entry that is being made is not in the tree yet: until "Speichern" it only has its form. -->
+    <Tree entries={ws.entries.filter((e) => !(ws.isNew(e.path) && e.path === ws.selectedPath && !ws.wasMadeHere(e.path)))} selected={ws.selectedPath} {filter} {hint} {pills} repeating={(e) => typeOf(e) === 'event' && e.data?.recurring === true} made={(e) => !!ws.assistant.made[e.path]} canMove={ws.editable} onselect={pick} oncreate={create} onmove={moveEntries} onfiles={attachFiles} />
   </aside>
 
   <Splitter direction="vertical" value={left} min={SIDE_MIN} max={leftMax} label="Breite der Liste ändern" onchange={(v) => (left = v)} />
@@ -369,21 +422,26 @@
       <article>
         <header>
           <div>
-            <div class="muted small">{model.label}{#if selected.data?.subtype} · {model.subtypes[selected.data.subtype as keyof typeof model.subtypes] ?? selected.data.subtype}{/if}</div>
+            <div class="muted small">{model.label}{#if selected.data?.subtype}{' · '}{model.subtypes[selected.data.subtype as keyof typeof model.subtypes] ?? selected.data.subtype}{/if}</div>
             <h1>{titleOf(selected)}{#if selected.data?.recurring === true}<span class="recurring" title="Wiederkehrend" role="img" aria-label="Wiederkehrend">↻</span>{/if}</h1>
             <div class="muted mono small">{selected.path}</div>
           </div>
+          <div class="head-side">
           <div class="actions">
             <button class:on={yamlPath === selected.path} onclick={() => (yamlPath = yamlPath === selected.path ? undefined : selected.path)}>YAML</button>
             {#if ws.editable && ws.labeling.available && labelPaths.length > 0}<button onclick={() => void ws.labeling.run(labelPaths)} disabled={ws.labeling.running}>Hübschen</button>{/if}
             {#if ws.editable}<button class="primary" onclick={() => edit(selected.path)}>Bearbeiten</button>{/if}
+          </div>
+            {#if changedHere.length > 0}
+              <label class="changes" title="Änderungen in dieser Fassung zeigen"><span class="lbl">Diff</span><input type="checkbox" role="switch" bind:checked={changesOpen} /><span class="track"></span></label>
+            {/if}
           </div>
         </header>
 
         {#if yamlPath === selected.path}
           <pre class="yaml mono">{selected.text}</pre>
         {:else}
-        {#if changedHere.length > 0}
+        {#if changedHere.length > 0 && changesOpen}
           <section class="changed">
             <h2>In dieser Fassung geändert</h2>
             {#each changedHere as field (field.field)}
@@ -480,7 +538,7 @@
             {/if}
           {/each}
         </dl>
-        {#if relations.length > 0}
+        {#if relations.length > 0 || mirrored.length > 0}
           <div class="relations">
             <h2>Relationen</h2>
             {#each relations as r}
@@ -488,6 +546,15 @@
               <div class="rel">
                 {relationLabel(r, selected?.data)}
                 {#if r.with}{#if target}<button class="ref" onclick={() => open(r.with)}>{titleOf(target)}</button>{:else}<span class="ref broken" title="Diesen Eintrag gibt es nicht">{r.with}</span>{/if}{/if}
+                {#if r.note} <span class="muted small">{r.note}</span>{/if}
+                {#if r.period} <span class="muted small">{periodText(r.period)}</span>{/if}
+              </div>
+            {/each}
+            {#each mirrored as r (r.kind + r.with)}
+              {@const target = index.byId.get(r.with)}
+              <div class="rel mirrored" title="Gespeichert bei dem verknüpften Eintrag">
+                {relationLabel(r, selected?.data)}
+                {#if target}<button class="ref" onclick={() => open(r.with)}>{titleOf(target)}</button>{/if}
                 {#if r.note} <span class="muted small">{r.note}</span>{/if}
                 {#if r.period} <span class="muted small">{periodText(r.period)}</span>{/if}
               </div>
@@ -553,6 +620,8 @@
     {/if}
     <Chat {ws} height={chatHeight} bind:open={chatOpen} />
   </div>
+
+  <div class="logcol" style:width="{logOpen ? LOG_W + 8 : STRIP_W + 8}px"><LogPane log={ws.journal} bind:open={logOpen} /></div>
 </div>
 
 {#if leaving && unsaved}
@@ -598,12 +667,26 @@
   .sidetabs .add { margin-left: auto; width: 1.6rem; height: 1.6rem; display: grid; place-items: center; border-radius: 50%; color: var(--accent); font-size: 1.3rem; line-height: 1; cursor: pointer; }
   .sidetabs .add:hover { background: var(--accent-wash); }
   .sidetabs .n { font-size: 0.7rem; min-width: 1.2rem; padding: 0 5px; border-radius: 999px; background: #fdebd7; color: #a85408; line-height: 1.2rem; text-align: center; }
-  .panes { flex: 1; display: grid; grid-template-columns: var(--left) 12px minmax(0, 1fr) 12px var(--right); padding: 12px 16px; min-height: 0; }
+  .logcol { display: flex; flex-direction: column; min-height: 0; }
+  .logcol > :global(*) { flex: 1; }
+  .logcol > :global(.strip) { flex: none; }
+  .panes { flex: 1; display: grid; grid-template-columns: var(--left) 12px minmax(0, 1fr) 12px var(--right) auto; padding: 12px 16px; min-height: 0; }
   aside { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; min-height: 0; }
-  .tools { padding: 10px; position: relative; }
+  .tools { padding: 10px; position: relative; display: flex; align-items: center; gap: 6px; }
+  .history { display: flex; gap: 2px; flex: none; }
+  .history button { width: 1.7rem; height: 1.9rem; padding: 0; font-size: 1.2rem; line-height: 1; }
+  .history button:disabled { opacity: 0.35; }
   .detail { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; overflow: auto; }
   article { padding: 18px 22px 28px; max-width: 54rem; }
   .panes.busy, .panes.busy :global(*) { cursor: progress !important; }
+  .head-side { display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; align-self: stretch; flex: none; }
+  .changes { display: inline-flex; align-items: center; gap: 8px; font-size: 0.8667rem; color: var(--muted); cursor: pointer; user-select: none; }
+  .changes input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .changes .track { position: relative; width: 26px; height: 15px; border-radius: 999px; background: var(--line); transition: background 0.15s; }
+  .changes .track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: var(--paper); transition: transform 0.15s; }
+  .changes input:checked + .track { background: var(--accent); }
+  .changes input:checked + .track::after { transform: translateX(11px); }
+  .changes input:focus-visible + .track { outline: 2px solid var(--accent-wash); outline-offset: 2px; }
   .actions { display: flex; gap: 6px; flex: none; }
   .actions .on { background: var(--accent-wash); border-color: var(--accent); }
   .yaml { margin: 0; padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8667rem; background: var(--wash); border-radius: 6px; }
@@ -656,7 +739,7 @@
   .cr { white-space: pre-wrap; overflow-wrap: anywhere; padding: 2px 8px; border-radius: 4px; }
   .cr.del { background: var(--bad-wash); text-decoration: line-through; color: var(--bad); }
   .cr.add { background: #e9f5ec; margin-top: 2px; }
-  .search { position: relative; }
+  .search { position: relative; flex: 1; min-width: 0; }
   .search input { padding-right: 30px; }
   .clear { position: absolute; right: 7px; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; padding: 0; border: 0; border-radius: 50%; background: #c5cbd6; color: #fff; font-size: 12px; line-height: 15px; text-align: center; }
   .clear:hover:not(:disabled) { background: var(--muted); border: 0; }

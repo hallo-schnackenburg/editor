@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, setContext } from 'svelte'
+  import { onMount, setContext, untrack } from 'svelte'
   import { REF_CREATE } from './refcreate.js'
   import { ENTER_DONE, noNewline } from './text.js'
   import { MODEL, setField, type EntryType, type TextRole } from '@editor/core'
@@ -10,6 +10,7 @@
   import NamesField from './NamesField.svelte'
   import TagsField from './TagsField.svelte'
   import LocationField from './LocationField.svelte'
+  import Dots from './Dots.svelte'
   import DatesField from './DatesField.svelte'
   import FormerField from './FormerField.svelte'
   import RelationsField from './RelationsField.svelte'
@@ -50,15 +51,27 @@
   const kinds = $derived((model as { kinds?: Record<string, { label: string; subtypes: Record<string, string> }> } | undefined)?.kinds)
   // A kind of object can have no files of its own.
   const noFiles = $derived((kinds?.[String(data('kind'))] as { files?: { max?: number } } | undefined)?.files?.max === 0 && data('storage') !== 'external')
-  const subtypes = $derived(kinds?.[String(data('kind'))]?.subtypes ?? {})
+  // Of a type with kinds: the subtypes of the kind. Of a place: the rank, for the kinds that have one (localities).
+  const subtypesFor = (kind: string): Record<string, string> => kinds?.[kind]?.subtypes ?? ((model as { subtypeKinds?: readonly string[] } | undefined)?.subtypeKinds?.includes(kind) ? (model?.subtypes as Record<string, string>) : {})
+  const subtypes = $derived(subtypesFor(String(data('kind'))))
+  // A place opened without a kind, or an old Ortsteil (kind "district"): the helper looks at it at once.
+  $effect(() => {
+    const kind = data('kind')
+    if (type === 'place' && (kind === 'district' || kind === undefined || kind === '')) ws.assistant.nudge(entry.path)
+  })
+  // The form is opened: the helper looks at what is still missing (it asks only for what is empty, and each state of the entry once).
+  $effect(() => {
+    void entry.path
+    untrack(() => ws.assistant.nudge(entry.path))
+  })
   // The subtype belongs to the kind: when the kind changes, a subtype of the old one goes.
   function setKind(value: string) {
-    ws.assistant.touch(entry.path, 'kind')
+    ws.assistant.edited(entry.path, 'kind')
     const first = setField(entry.text, 'kind', value || undefined, entry.data?.kind)
     if (!first.ok) return
     let text = first.text
     const old = entry.data?.subtype
-    if (typeof old === 'string' && !(old in (kinds?.[value]?.subtypes ?? {}))) {
+    if (typeof old === 'string' && !(old in subtypesFor(value))) {
       const second = setField(text, 'subtype', undefined, old)
       if (second.ok) text = second.text
     }
@@ -76,11 +89,11 @@
     for (const e of ws.entries) for (const t of Array.isArray(e.data?.tags) ? e.data.tags : []) if (typeof t === 'string' && !t.startsWith('_')) count.set(t, (count.get(t) ?? 0) + 1)
     return [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([t]) => t)
   })
-  /** A change by the person: the field is theirs from now on, and the helper looks again after a moment. */
+  /** A change by the person: the helper looks again after a moment. */
   /** A new entry whose name is the same or alike as that of one there is already: a hint to look at it first. */
   const similar = $derived(entry.sha === undefined ? similarEntries(entry, ws.entries) : [])
   const set = (name: string, kind: FieldKind, value: unknown) => {
-    ws.assistant.touch(entry.path, name)
+    ws.assistant.edited(entry.path, name)
     ws.edit(setValue(entry, name, kind, value))
     ws.assistant.nudge(entry.path)
   }
@@ -168,13 +181,19 @@
 <article>
   <header>
     <div class="title">
+      <div class="muted small">{model?.label ?? 'Unbekannter Typ'}</div>
       <h1>{entry.sha === undefined && model && labelField && !entry.data?.[labelField] ? `Neu: ${model.label}` : titleOf(entry)}</h1>
-      <div class="muted"><span>{model?.label ?? 'Unbekannter Typ'}</span> · <span class="mono">{idOf(entry)}</span></div>
+      <div class="muted mono small">{idOf(entry)}</div>
     </div>
+    <div class="head-side">
     <div class="actions">
       <button onclick={() => { const gone = entry.sha === undefined; ws.revert(); if (gone) ondone() }} disabled={!dirty || !editable}>Verwerfen</button>
       <button class="danger" onclick={() => (deleting = true)} disabled={!editable}>Löschen</button>
-      <button class="primary" onclick={done}>Fertig</button>
+      <button class="primary" onclick={done}>Speichern</button>
+    </div>
+      {#if ws.assistant.available}
+        <label class="auto">Auto<input type="checkbox" role="switch" checked={ws.assistant.on} onchange={(event) => ws.assistant.setOn(event.currentTarget.checked)} /><span class="track" aria-hidden="true"></span></label>
+      {/if}
     </div>
   </header>
 
@@ -194,7 +213,7 @@
   {#if shown === 'yaml'}
     <textarea class="mono yaml" spellcheck="false" readonly={!editable} value={entry.text} oninput={(event) => ws.edit(event.currentTarget.value)}></textarea>
   {:else if model}
-    <!-- Return in a field finishes the form (as "Fertig"); in a text with several lines Cmd/Ctrl+Return does. -->
+    <!-- Return in a field finishes the form (as "Speichern"); in a text with several lines Cmd/Ctrl+Return does. -->
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <fieldset class="fields" disabled={!editable} use:finishing>
       {#each Object.entries(model.fields) as [name, field] (name)}
@@ -213,17 +232,21 @@
 
 {#snippet box(name: string, field: any, kind: FieldKind)}
   {@const made = ws.assistant.filled[entry.path]?.[name]}
+  {@const looking = !!ws.assistant.asking[entry.path]?.includes(name) && (data(name) === undefined || data(name) === null || data(name) === '' || (Array.isArray(data(name)) && data(name).length === 0))}
   <div class="field" class:names={kind === 'names' || kind === 'former'} class:bad={forField(name).length > 0} class:ai={!!made} data-at={made?.at}>
     {#if collapsible.has(name)}
       <button type="button" class="fold" aria-expanded={isOpen(name)} onclick={() => (expanded[name] = !isOpen(name))}><span aria-hidden="true">{isOpen(name) ? '▾' : '▸'}</span> {field.label}</button>
     {:else if kind !== 'text' && kind !== 'names' && kind !== 'former'}
-      <label for={`f-${name}`}>{field.label}{#if field.required}<span class="req" title="Pflichtfeld"> *</span>{/if}{#if made}<button type="button" class="spark" title={`Vom Assistenten eingetragen${made.source ? ` (${made.source})` : ''}: zurücknehmen`} aria-label="Eintrag des Assistenten zurücknehmen" onclick={() => ws.assistant.undo(entry.path, name)}>✦</button>{/if}</label>
+      <label for={`f-${name}`}>{field.label}{#if field.required}<span class="req" title="Pflichtfeld"> *</span>{/if}{#if looking && kind !== 'string' && kind !== 'location'}<span class="label-dots"><Dots /></span>{/if}{#if made}<button type="button" class="spark" title={`Vom Assistenten eingetragen${made.source ? ` (${made.source})` : ''}: zurücknehmen`} aria-label="Eintrag des Assistenten zurücknehmen" onclick={() => ws.assistant.undo(entry.path, name)}>✦</button>{/if}</label>
     {/if}
     {#if !collapsible.has(name) || isOpen(name)}
     {#if kind === 'string' && (field as { multiline?: boolean }).multiline}
       <textarea id={`f-${name}`} rows="5" value={data(name) ?? ''} oninput={(event) => set(name, kind, event.currentTarget.value)}></textarea>
     {:else if kind === 'string'}
-      <textarea id={`f-${name}`} class="wrap" rows="1" autocomplete="off" value={data(name) ?? ''} onkeydown={noNewline} oninput={(event) => ((name === labelField || name === 'address') && type === 'place' ? setName(name, event.currentTarget.value) : set(name, kind, event.currentTarget.value))} onchange={() => name === labelField && type === 'place' && fullNameOf(name)}></textarea>
+      <div class="ctl">
+        <textarea id={`f-${name}`} class="wrap" rows="1" autocomplete="off" value={data(name) ?? ''} onkeydown={noNewline} oninput={(event) => ((name === labelField || name === 'address') && type === 'place' ? setName(name, event.currentTarget.value) : set(name, kind, event.currentTarget.value))} onchange={() => name === labelField && type === 'place' && fullNameOf(name)}></textarea>
+        {#if looking}<span class="in"><Dots /></span>{/if}
+      </div>
       {#if name === labelField && similar.length > 0}
         <div class="similar"><span>Ähnlich:</span>{#each similar as other (other.path)}<button type="button" onclick={() => ws.select(other.path)}>{titleOf(other)}</button>{/each}</div>
       {/if}
@@ -253,7 +276,7 @@
     {:else if kind === 'tags'}
       <TagsField value={data(name) ?? []} suggestions={tags} onchange={(list) => set(name, kind, list)} />
     {:else if kind === 'location'}
-      <LocationField value={data(name)} onchange={(value) => set(name, kind, value)} />
+      <LocationField value={data(name)} {looking} onchange={(value) => set(name, kind, value)} />
     {:else if kind === 'dates'}
       <DatesField value={data(name) ?? []} onchange={(dates) => set(name, kind, dates)} />
     {:else if kind === 'rule'}
@@ -313,7 +336,8 @@
 <style>
   article { padding: 16px 20px 40px; max-width: 54rem; }
   header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
-  h1 { margin: 0 0 2px; font-size: 1.35rem; }
+  h1 { margin: 2px 0 4px; font-size: 1.5rem; }
+  .small { font-size: 0.8rem; }
   .actions { display: flex; gap: 8px; flex-shrink: 0; }
   nav { display: flex; gap: 6px; align-items: center; margin: 14px 0; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
   nav button { border: 0; background: none; padding: 4px 10px; border-radius: 6px; }
@@ -334,6 +358,17 @@
   .yaml { min-height: 28rem; }
   input[type='checkbox'] { width: auto; }
   select { width: auto; min-width: 12rem; }
+  .head-side { display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; align-self: stretch; flex: none; }
+  .auto { display: inline-flex; align-items: center; gap: 8px; font-size: 0.8667rem; color: var(--muted); cursor: pointer; user-select: none; }
+  .auto input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .auto .track { position: relative; width: 26px; height: 15px; border-radius: 999px; background: var(--line); transition: background 0.15s; }
+  .auto .track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: var(--paper); transition: transform 0.15s; }
+  .auto input:checked + .track { background: var(--accent); }
+  .auto input:checked + .track::after { transform: translateX(11px); }
+  .auto input:focus-visible + .track { outline: 2px solid var(--accent-wash); outline-offset: 2px; }
+  .label-dots { margin-left: 8px; vertical-align: middle; }
+  .ctl { position: relative; }
+  .ctl > .in { position: absolute; left: 14px; top: 50%; margin-top: -2px; pointer-events: none; display: flex; }
   .spark { margin-left: 6px; padding: 0 4px; border: 0; background: none; color: var(--accent, #3b5bdb); font-size: 0.8rem; line-height: 1; cursor: pointer; opacity: 0.75; }
   .spark:hover { opacity: 1; }
   .field.ai { animation: ai-pulse 1.6s ease-out 1; border-radius: 6px; }

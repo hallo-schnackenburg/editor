@@ -90,11 +90,13 @@ export type ToolCall = { id?: string } & (
 
 /** What the form holds, and what the helper may fill (empty fields the person has not touched). `location`: coordinates from a map search. */
 export interface AssistRequest {
-  stage: 'fields' | 'location'
+  stage: 'fields' | 'location' | 'kind'
   type: EntryType | null
   data: Record<string, unknown>
   open: string[]
   index: IndexEntry[]
+  /** A place that led to this entry: the map search looks around it first. */
+  near?: { lat: number; lon: number }
 }
 
 /** What the helper says to enter, by field, and where a value comes from if it is not a reading of the name. */
@@ -102,6 +104,10 @@ export interface AssistAnswer {
   type?: EntryType
   fields: Record<string, unknown>
   source?: Record<string, string>
+  /** For a place: the places above it, nearest first, up to one that exists (it has an `id`); the others are still to be made. */
+  above?: { name: string; subtype: string; id?: string }[]
+  /** What the Worker did to get there, in German, one line each (for the log). */
+  notes?: string[]
 }
 
 /** What the helper that names pictures gets, and gives back (see the Worker's label.ts). */
@@ -146,7 +152,12 @@ export interface Agent {
   respond(request: AgentRequest): Promise<ToolCall[]>
   /** Fills in a form while it is typed; stops (rejects) when `signal` is aborted. */
   assist?(request: AssistRequest, signal?: AbortSignal): Promise<AssistAnswer>
+  /** The version of the helper the Worker has (none if it is too old to tell). */
+  assistVersion?(): Promise<number | undefined>
 }
+
+/** The version of the Worker's helper this app needs. */
+export const ASSIST_VERSION_NEEDED = 2
 
 const say = (text: string): ToolCall => ({ tool: 'say', text })
 

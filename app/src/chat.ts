@@ -635,6 +635,8 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
         const fault = relationFault(type, relation, counterpart && typeOf(counterpart), counterpart && String(counterpart.data?.kind ?? ''))
         if (fault) return note(fault), fault
         if (relationsOf(entry).some((r) => r.kind === relation.kind && r.role === relation.role && r.with === relation.with && r.period === relation.period)) return note(`Die Relation „${relationLabel(relation)}“ gibt es schon.`), 'Gibt es schon.'
+        const inverse = kindSpec(relation)?.inverse
+        if (inverse && counterpart && relationsOf(counterpart).some((r) => r.kind === inverse && r.with === idOf(entry))) return note(`Die Relation steht schon bei „${titleOf(counterpart)}“.`), 'Gibt es schon, bei der anderen Seite.'
         try {
           ws.setTextOf(entry.path, withRelation(entry, relation))
         } catch (error) {

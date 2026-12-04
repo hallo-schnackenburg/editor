@@ -69,7 +69,7 @@ Der Chat kann die ganze App bedienen: suchen und Einträge lesen, Einträge öff
 lesen, annehmen, verwerfen und kommentieren. Die KI führt dabei nichts selbst aus:
 
 - Suchen, Lesen und Öffnen passiert sofort (die KI fragt dafür bis zu 8-mal nach; der Worker merkt sich nichts dazwischen).
-- Änderungen an Einträgen stehen wie getippte im Formular und werden mit „Fertig“ gespeichert.
+- Änderungen an Einträgen stehen wie getippte im Formular und werden mit „Speichern“ gespeichert.
 - Was schwer zurückzunehmen ist oder andere sehen (Speichern, Löschen, Umbenennen, Verschieben, Einreichen, Annehmen, Verwerfen,
   Kommentieren, Änderung zurücknehmen), bereitet sie nur vor: im Chat erscheint eine Frage mit Knopf, und erst der Klick führt es aus.
   Es gelten die Regeln der Oberfläche (eine Fassung mit fehlgeschlagener Prüfung lässt sich auch hier nicht annehmen).

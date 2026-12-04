@@ -43,7 +43,7 @@ describe('contents.yaml', () => {
   })
 
   it('refuses options that do not name every value of the choice', () => {
-    expect(() => read(source.replace('options: { locality: Ort, street: Straße, square: Platz, building: Gebäude, other: Sonstiger Ort }', 'options: { locality: Ort }'))).toThrow(/options must name every value/)
+    expect(() => read(source.replace('options: { locality: Ort, street: Straße, square: Platz, building: Gebäude, water: Gewässer, crossing: Brücke/Fähre, other: Sonstiger Ort }', 'options: { locality: Ort }'))).toThrow(/options must name every value/)
   })
 
   it('only lets the text hold the roles it defines', () => {

@@ -21,7 +21,7 @@ Bei Objekten ist „Datei“ das, was im Store liegt, und „Objekt“ die Besch
 
 - **`parent`** (eine ID) steht am Kind, nie am Elternteil. Jeder Eintrag hat höchstens einen Elternteil, beliebig tief. Ohne `parent` liegt er auf der obersten Ebene, wie in einem Dateisystem.
 - **Ordner** (Typ `folder`) sind eigene Einträge: Name, Untertyp (Album, Sammlung), Beschreibung, Notiz, `parent`. `of` legt fest, was ein Ordner enthält: Inhalte, Objekte, Personen, Organisationen, Ereignisse oder Dinge. Ordner verschiedener Arten mischen sich nie. Einen Eintrag legt man in einen Ordner der passenden Art.
-- **Orte** bilden ihren eigenen Baum über `parent` (Ortsteil, Straße, Platz, Gebäude, mit den Regeln der Arten) und liegen nicht in Ordnern.
+- **Orte** bilden ihren eigenen Baum über `parent` (Ort, Straße, Platz, Gebäude, Gewässer, Brücke/Fähre, mit den Regeln der Arten; der Rang eines Ortes — Stadt, Gemeinde, Samtgemeinde, Flecken, Dorf, Weiler, Ortsteil, Landkreis, Bundesland — ist sein Untertyp) und liegen nicht in Ordnern.
 - **Zyklen** sind ausgeschlossen: ein Eintrag liegt nicht in sich selbst und nicht in einem seiner Nachfahren.
 - **Ziehen im Baum** ändert nur `parent`.
 - **Reihenfolge**: alphabetisch. Falls später nötig, eine optionale Liste `order` am Elternteil.
@@ -43,7 +43,7 @@ Jeder Eintrag hat `name` (der heutige) und eine Liste `other_names` (Weitere Nam
 
 ## Relationen
 
-Person, Organisation, Ort, Ereignis und Ding haben ein Feld `relations`: eine Liste von Relationen zu anderen Einträgen, mit Zeitbezug. Eine Relation steht an dem Eintrag, der die Art trägt (die Person ist Bürgermeister, das Osterfeuer fand am Ort statt, die Kneipe war im Gebäude). Die Gegenseite wird abgeleitet: Der Index kennt zu jedem Eintrag die Gegenüber seiner Relationen (`relates`), der Editor zeigt sie am anderen Eintrag als Satz („Andreas Koch · Bürgermeister Schnackenburg · 2005–2012“), sortiert nach Art und Zeitraum, und legt von dort auch neue an.
+Person, Organisation, Ort, Ereignis und Ding haben ein Feld `relations`: eine Liste von Relationen zu anderen Einträgen, mit Zeitbezug. Eine Relation steht an dem Eintrag, der die Art trägt (die Person ist Bürgermeister, das Osterfeuer fand am Ort statt, die Kneipe war im Gebäude). Arten mit Gegenart (`inverse`, bisher Betreiber:in ↔ Betrieben von) sind eine einzige Relation: Sie wird an einem der beiden Einträge gespeichert und erscheint am anderen als abgeleitete Zeile mit der Gegenart („Betrieben von Stadt Schnackenburg“, mit Zeitraum und Quellen). Wer sie an beiden Seiten einträgt, bekommt die Warnung „doppelt gespeichert“; der Chat schreibt nur eine Seite. Die Gegenseite wird sonst abgeleitet: Der Index kennt zu jedem Eintrag die Gegenüber seiner Relationen (`relates`), der Editor zeigt sie am anderen Eintrag als Satz („Andreas Koch · Bürgermeister Schnackenburg · 2005–2012“), sortiert nach Art und Zeitraum, und legt von dort auch neue an.
 
 Die Arten stehen im Katalog `relation_kinds` in `contents.yaml`. Eine Art bringt ihre Valenzen mit:
 

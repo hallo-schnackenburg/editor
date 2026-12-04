@@ -673,13 +673,27 @@
           "type": "string",
           "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
         },
-        "subtype": false,
+        "subtype": {
+          "enum": [
+            "city",
+            "municipality",
+            "joint_municipality",
+            "market_town",
+            "village",
+            "hamlet",
+            "district",
+            "county",
+            "state"
+          ]
+        },
         "kind": {
           "enum": [
             "locality",
             "street",
             "square",
             "building",
+            "water",
+            "crossing",
             "other"
           ]
         },

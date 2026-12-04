@@ -2,7 +2,7 @@
 // making a new one. The texts stay YAML texts all along, so that comments and the author's formatting survive.
 
 import type { FileEntry } from './prepare.js'
-import { MODEL, canLieIn, parseAddress, streetKey, relationLabel, relationProblems, checkEvent, checkParents, occurrences, checkParent, checkPath, checkRefs, periodStart, refsOf, entryPath, newId, readObject, setField, setText, validateEntryYaml, type EntryType, type IndexEntry as Line, type Issue, type Lookup } from '@editor/core'
+import { MODEL, canLieIn, parseAddress, streetKey, relationLabel, relationProblems, checkEvent, checkParents, occurrences, checkParent, checkSubtype, checkPath, checkRefs, periodStart, refsOf, entryPath, newId, readObject, setField, setText, validateEntryYaml, type EntryType, type IndexEntry as Line, type Issue, type Lookup } from '@editor/core'
 
 export type Data = Record<string, unknown>
 
@@ -73,7 +73,7 @@ export function issuesOf(entry: Entry, all: Entry[]): Issue[] {
     if (type) index.set(idOf(e), { type, data: e.data })
   }
   const lookup: Lookup = (id: string) => index.get(id)
-  return [...checkPath(entry.path, entry.data), ...checkRefs(entry.data, lookup), ...checkParent(entry.data, (id: string) => index.get(id)), ...checkParents(entry.data, (id: string) => index.get(id)), ...checkEvent(entry.data)]
+  return [...checkPath(entry.path, entry.data), ...checkRefs(entry.data, lookup), ...checkParent(entry.data, (id: string) => index.get(id)), ...checkParents(entry.data, (id: string) => index.get(id)), ...checkSubtype(entry.data), ...checkEvent(entry.data)]
 }
 
 /** The field an issue belongs to: "/about/1" is about, "/text/teaser" is text. "/" belongs to none. */
@@ -579,6 +579,37 @@ export function fullName(entry: Entry, entries: readonly Entry[]): string | unde
   if (!number) return name
   const parent = entries.find((e) => idOf(e) === parentIdOf(entry))
   return typeof parent?.data?.name === 'string' ? `${parent.data.name} ${number}` : name
+}
+
+/** The kind a place has from how its name ends ("Elbstraße" is a street, "Marktplatz" a square, "…brücke" a crossing); nothing if the name says nothing clear. */
+export function kindFromName(name: string): 'street' | 'square' | 'crossing' | 'water' | undefined {
+  const n = name.trim()
+  if (/\d$/.test(n)) return undefined
+  if (/(straße|strasse|str\.|allee|gasse|chaussee|damm)$/i.test(n)) return 'street'
+  if (/platz$/i.test(n)) return 'square'
+  if (/(brücke|fähre|fähranleger)$/i.test(n)) return 'crossing'
+  if (/(bach|fluss|kanal|graben|teich|weiher)$/i.test(n) || /(^|\s)(elbe|see)$/i.test(n)) return 'water'
+  return undefined
+}
+
+/** The rank a place has from how its name begins ("Amt Lenzen-Elbtalaue", "Samtgemeinde Elbtalaue", "Landkreis Prignitz"); nothing if the name says nothing clear. */
+export function rankFromName(name: string): 'joint_municipality' | 'county' | undefined {
+  const n = name.trim()
+  if (/^(amt|samtgemeinde|verbandsgemeinde|verwaltungsgemeinschaft)\s+\S/i.test(n)) return 'joint_municipality'
+  if (/^(land)?kreis\s+\S/i.test(n)) return 'county'
+  return undefined
+}
+
+/** The postal code a place has from the place above it (the nearest one that has one), and the name of that place. Nothing if none above has one. */
+export function inheritedPostalCode(entry: Entry, entries: readonly Entry[]): { code: string; from: string } | undefined {
+  const byId = new Map(entries.map((e) => [idOf(e), e]))
+  const seen = new Set<string>([idOf(entry)])
+  for (let at = byId.get(parentIdOf(entry) ?? ''); at && !seen.has(idOf(at)); at = byId.get(parentIdOf(at) ?? '')) {
+    seen.add(idOf(at))
+    const code = at.data?.postal_code
+    if (typeof code === 'string' && code && typeof at.data?.name === 'string') return { code, from: at.data.name }
+  }
+  return undefined
 }
 
 /**

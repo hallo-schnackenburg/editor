@@ -1,10 +1,11 @@
-// The places form a tree: a locality (Ort: a town, village or quarter) may lie in another locality and contains streets and squares,
-// a square may also lie in a street or another square, those contain buildings; a building may also lie directly in a locality (villages without street names). Other places (a bathing
-// spot, a lookout) lie in a locality, a street or a square, or have no parent. `parent` holds the id of the place.
+// The places form a tree: a locality (Ort: a town, a village, a district; its rank is the subtype) may lie in another locality. It contains streets and squares,
+// a square may also lie in a street or another square, those contain buildings; a building may also lie directly in a locality (villages without street names). A body of
+// water and a crossing (bridge, ferry) lie in a locality, or have no parent, and hold nothing. Other places (a bathing spot, a lookout) lie in a locality, street or square, or have no parent. `parent` holds the id of the place.
 // Only places that have a `kind` are checked, so that places made before the kinds existed stay valid.
 
 import { parseAddress, streetKey } from './address.js'
 import { parentOf } from './groups.js'
+import { MODEL } from './model.generated.js'
 import type { Issue } from './types.js'
 
 /** Which kinds a place of a kind may lie in. An empty list: it has no parent. */
@@ -13,11 +14,13 @@ const PARENT_KINDS: Record<string, readonly string[]> = {
   street: ['locality'],
   square: ['locality', 'street', 'square'],
   building: ['street', 'square', 'locality'],
+  water: ['locality'],
+  crossing: ['locality'],
   other: ['locality', 'street', 'square'],
 }
 /** Kinds that must have a parent (others may have none). */
 const NEEDS_PARENT = new Set(['street', 'square', 'building'])
-const WORDS: Record<string, string> = { locality: 'a locality', street: 'a street', square: 'a square', building: 'a building', other: 'another place' }
+const WORDS: Record<string, string> = { locality: 'a locality', street: 'a street', square: 'a square', building: 'a building', water: 'a body of water', crossing: 'a bridge or ferry', other: 'another place' }
 
 /** `a street, a square or a locality` */
 const list = (kinds: readonly string[]): string => kinds.map((k) => WORDS[k]).reduce((all, w, i) => (i === 0 ? w : i === kinds.length - 1 ? `${all} or ${w}` : `${all}, ${w}`), '')
@@ -61,4 +64,13 @@ export function advisePlace(entry: unknown, find: PlaceLookup): Issue[] {
     return [{ path: '/address', message: `the address names ${parsed.street}, but the building lies in ${name}`, warning: true }]
   }
   return []
+}
+
+/** The rank of a locality (its subtype) goes with that kind only. */
+export function checkSubtype(entry: unknown): Issue[] {
+  if (typeof entry !== 'object' || entry === null) return []
+  const place = entry as { type?: unknown; kind?: unknown; subtype?: unknown }
+  if (place.type !== 'place' || place.subtype === undefined) return []
+  const kinds = (MODEL.types.place as unknown as { subtypeKinds?: readonly string[] }).subtypeKinds ?? []
+  return typeof place.kind === 'string' && kinds.includes(place.kind) ? [] : [{ path: '/subtype', message: 'the subtype goes with a locality only' }]
 }

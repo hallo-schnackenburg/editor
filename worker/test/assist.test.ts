@@ -81,6 +81,73 @@ describe('handleAssist', () => {
     const response = await handleAssist(post({ stage: 'location', type: 'place', data: { name: 'Feuerwehr Schnackenburg' }, open: ['location'], index }), '/assist', some(), env, map, clock)
     expect(await response!.json()).toEqual({ fields: { location: { lat: 52.9921, lon: 11.5551 } }, source: { location: 'OpenStreetMap: Feuerwehr, Schnackenburg' } })
   })
+  it('says what a place is: kind, rank and the place above, only what the index knows', async () => {
+    const hit = (category: string, type: string, address: Record<string, string> = {}) => ({ display_name: 'Stresow, Aland', lat: '53.0', lon: '11.6', category, type, address })
+    const idx = [{ id: 'aulosen', type: 'place', name: 'Aulosen' }, { id: 'aland', type: 'place', name: 'Aland' }]
+    const ask = async (hits: unknown[], open = ['kind', 'subtype', 'parent'], data: Record<string, unknown> = { name: 'Stresow' }) =>
+      (await handleAssist(post({ stage: 'kind', type: 'place', data, open, index: idx }), '/assist', some(), env, (async () => new Response(JSON.stringify(hits))) as never, clock))!.json()
+    expect(await ask([hit('place', 'hamlet', { hamlet: 'Stresow', village: 'Aulosen', municipality: 'Aland' })])).toMatchObject({ fields: { kind: 'locality', subtype: 'hamlet', parent: 'aulosen' }, source: { kind: 'OpenStreetMap: Stresow, Aland', subtype: 'OpenStreetMap: Stresow, Aland', parent: 'OpenStreetMap: Stresow, Aland' } })
+    expect(await ask([hit('place', 'suburb')], ['subtype'])).toMatchObject({ fields: { subtype: 'district' } })
+    expect(await ask([hit('waterway', 'stream')])).toMatchObject({ fields: { kind: 'water' } })
+    expect(await ask([hit('man_made', 'bridge')])).toMatchObject({ fields: { kind: 'crossing' } })
+    expect((await ask([hit('shop', 'bakery')])).fields).toEqual({})
+    // A road of the same name far away does not make the place unclear.
+    const far = { display_name: 'Lanzer Weg, Elsewhere', lat: '53.2', lon: '11.9', category: 'highway', type: 'residential', address: {} }
+    expect(await ask([far, hit('place', 'village')], ['kind', 'subtype'])).toMatchObject({ fields: { kind: 'locality', subtype: 'village' } })
+    // Places above that do not exist yet are named, nearest first, up to one that exists (or the state).
+    expect(await ask([hit('place', 'hamlet', { hamlet: 'Stresow', suburb: 'Neudorf', municipality: 'Aland', county: 'Landkreis Stendal', state: 'Sachsen-Anhalt' })], ['parent'])).toMatchObject({
+      fields: {},
+      above: [{ name: 'Neudorf', subtype: 'district' }, { name: 'Aland', subtype: 'municipality', id: 'aland' }],
+    })
+    expect((await ask([hit('place', 'village', { municipality: 'Amt Lenzen-Elbtalaue' })], ['parent'])).above).toEqual([{ name: 'Amt Lenzen-Elbtalaue', subtype: 'joint_municipality' }])
+    expect((await ask([hit('place', 'hamlet', { municipality: 'Gemeinde X', county: 'Landkreis Y', state: 'Brandenburg' })], ['parent'])).above).toEqual([
+      { name: 'Gemeinde X', subtype: 'municipality' }, { name: 'Landkreis Y', subtype: 'county' }, { name: 'Brandenburg', subtype: 'state' },
+    ])
+    expect(await ask([hit('place', 'hamlet', { village: 'Aulosen' })], ['kind'])).toMatchObject({ fields: { kind: 'locality' } })
+  })
+  it('takes the hit next to the place that led to the entry, however many there are, and none when all are far', async () => {
+    const at = (name: string, lat: string, lon: string) => ({ display_name: name, lat, lon, category: 'place', type: 'village', address: {} })
+    const ask = async (near: { lat: number; lon: number }) =>
+      (await handleAssist(post({ stage: 'kind', type: 'place', data: { name: 'Lanz' }, open: ['kind', 'subtype'], index: [], near }), '/assist', some(), env, (async () => new Response(JSON.stringify([at('Lanz, weit', '53.6', '12.4'), at('Lanz, nah', '53.04', '11.6'), at('Lanz, auch weit', '52.5', '10.9')]))) as never, clock))!.json()
+    expect(await ask({ lat: 53.03, lon: 11.59 })).toMatchObject({ fields: { kind: 'locality', subtype: 'village' }, source: { kind: 'OpenStreetMap: Lanz, nah' } })
+    expect(await ask({ lat: 52.0, lon: 9.0 })).toMatchObject({ fields: {}, notes: [expect.stringContaining('keiner eindeutig')] })
+  })
+  it('searches around the place that led to the entry, when it is given', async () => {
+    let url = ''
+    const spy = (async (u: string) => ((url = u), new Response('[]'))) as never
+    await handleAssist(post({ stage: 'kind', type: 'place', data: { name: 'Lanz' }, open: ['kind'], index: [], near: { lat: 53.0, lon: 11.6 } }), '/assist', some(), env, spy, clock)
+    expect(decodeURIComponent(url)).toContain('viewbox=11.48,53.08,11.72,52.92')
+  })
+  it('finds the postal code of a locality by the map search, only when the hits agree on one', async () => {
+    const hit = (code?: string) => ({ display_name: 'Gummern, Schnackenburg', lat: '52.99', lon: '11.55', ...(code ? { address: { postcode: code } } : {}) })
+    const ask = async (hits: unknown[], kind = 'locality', open = ['postal_code']) =>
+      (await handleAssist(post({ stage: 'location', type: 'place', data: { name: 'Gummern', kind }, open, index }), '/assist', some(), env, (async () => new Response(JSON.stringify(hits))) as never, clock))!.json()
+    expect(await ask([hit('29493')])).toEqual({ fields: { postal_code: '29493' }, source: { postal_code: 'OpenStreetMap: Gummern, Schnackenburg' } })
+    expect(await ask([hit('29493'), hit('29493')])).toMatchObject({ fields: { postal_code: '29493' } })
+    expect(await ask([hit('29493'), hit('29471')])).toEqual({ fields: {} })
+    expect(await ask([hit()])).toEqual({ fields: {} })
+    expect(await ask([hit('29493')], 'street')).toEqual({ fields: {} })
+    expect(await ask([hit('29493')], 'locality', ['location', 'postal_code'])).toMatchObject({ fields: { location: { lat: 52.99, lon: 11.55 }, postal_code: '29493' } })
+  })
+  it('makes the address of a building from its coordinates, and a link from a Wikipedia article that fits', async () => {
+    const web = (async (url: string) => {
+      if (url.includes('/reverse')) return new Response(JSON.stringify({ address: { road: 'Elbstraße', house_number: '9', postcode: '29493', village: 'Schnackenburg' } }))
+      if (url.includes('Grenzlandmuseum')) return new Response(JSON.stringify({ type: 'standard', title: 'Grenzlandmuseum', extract: 'In Schnackenburg.', content_urls: { desktop: { page: 'https://de.wikipedia.org/wiki/Grenzlandmuseum' } } }))
+      if (url.includes('Schnackenburg')) return new Response(JSON.stringify({ type: 'standard', title: 'Schnackenburg', coordinates: { lat: 53.04, lon: 11.57 }, content_urls: { desktop: { page: 'https://de.wikipedia.org/wiki/Schnackenburg' } } }))
+      return new Response('{}', { status: 404 })
+    }) as never
+    const ask = async (type: string, data: Record<string, unknown>, open: string[]) => (await handleAssist(post({ stage: 'location', type, data, open, index }), '/assist', some(), env, web, clock))!.json()
+    expect(await ask('place', { name: 'Elbstraße 9', kind: 'building', location: { lat: 53.03, lon: 11.56 } }, ['address'])).toEqual({ fields: { address: 'Elbstraße 9, 29493 Schnackenburg' }, source: { address: 'OpenStreetMap' } })
+    expect(await ask('place', { name: 'Schnackenburg', kind: 'locality' }, ['links'])).toEqual({ fields: { links: [{ label: 'Wikipedia', url: 'https://de.wikipedia.org/wiki/Schnackenburg' }] }, source: { links: 'Wikipedia: Schnackenburg' } })
+    expect(await ask('organization', { name: 'Grenzlandmuseum' }, ['links'])).toMatchObject({ fields: { links: [{ label: 'Wikipedia' }] } })
+    expect(await ask('organization', { name: 'Unbekannt' }, ['links'])).toEqual({ fields: {} })
+    expect(await ask('person', { name: 'Schnackenburg' }, ['links'])).toEqual({ fields: {} })
+    expect(await ask('place', { name: 'Elbstraße 9', kind: 'street', location: { lat: 53.03, lon: 11.56 } }, ['address'])).toEqual({ fields: {} })
+  })
+  it('takes other names from the model as a list of names, never the name itself', () => {
+    const request = { stage: 'fields', type: 'place', data: { name: 'Elbstraße' }, open: ['other_names'], index } as never
+    expect(sanitizeFill({ fields: { other_names: ['Elbstr.', 'Elbstraße', ' Elbstr. ', 'Elbstr.', ''] } }, request).fields).toEqual({ other_names: [{ name: 'Elbstr.' }] })
+  })
   it('finds nothing when the hits are not the same spot', async () => {
     const map = (async () => new Response(JSON.stringify([{ lat: '52.99', lon: '11.55' }, { lat: '52.95', lon: '11.60' }]))) as never
     const response = await handleAssist(post({ stage: 'location', type: 'place', data: { name: 'Kirche' }, open: ['location'], index }), '/assist', some(), env, map, clock)

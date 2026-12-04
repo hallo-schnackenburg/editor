@@ -45,6 +45,11 @@ export function read(yamlText) {
       const spec = t.fields?.kind?.schema?.enum
       if (!Array.isArray(spec) || spec.join() !== Object.keys(t.kinds).join()) fail(`types.${type}.fields.kind must be an enum of the kinds, in the same order.`)
       if (t.subtypes !== undefined) fail(`types.${type}: subtypes belong to the kinds.`)
+      if (t.subtype_kinds !== undefined) fail(`types.${type}: subtype_kinds is for a type without kinds.`)
+    }
+    if (t.subtype_kinds !== undefined) {
+      const options = t.fields?.kind?.schema?.enum
+      if (!Array.isArray(t.subtype_kinds) || !Array.isArray(options) || t.subtype_kinds.some((k) => !options.includes(k)) || !t.subtypes) fail(`types.${type}.subtype_kinds must name values of the field kind, and the type needs subtypes.`)
     }
     for (const [field, spec] of Object.entries(t.fields ?? {})) {
       if (!NAME.test(field) || ['id', 'type', 'subtype'].includes(field)) fail(`types.${type}.fields.${field}: not a usable field name.`)
@@ -71,6 +76,12 @@ export function read(yamlText) {
     for (const type of k.on) if (!(type in data.types) || !('relations' in (data.types[type].fields ?? {}))) fail(`relation_kinds.${key}.on: "${type}" is not a type with relations.`)
     if (k.with !== undefined && !(isRecord(k.with) && typeof k.with.label === 'string' && Array.isArray(k.with.ref) && k.with.ref.length > 0 && k.with.ref.every((t) => t in data.types) && (k.with.kinds === undefined || (Array.isArray(k.with.kinds) && k.with.kinds.length > 0 && k.with.ref.includes('place'))))) fail(`relation_kinds.${key}.with needs a label and ref (a list of types).`)
     if (k.note !== undefined && !(isRecord(k.note) && typeof k.note.label === 'string')) fail(`relation_kinds.${key}.note needs a label.`)
+    if (k.inverse !== undefined) {
+      const other = data.relation_kinds[k.inverse]
+      if (!isRecord(other) || other.inverse !== key) fail(`relation_kinds.${key}.inverse: "${k.inverse}" has to name ${key} as its inverse.`)
+      if (!k.with || !other.with) fail(`relation_kinds.${key}: a kind with an inverse takes a counterpart on both sides.`)
+      for (const type of k.on) if (!other.with.ref.includes(type)) fail(`relation_kinds.${key}.on: "${type}" is not a counterpart of ${k.inverse}.`)
+    }
   }
   for (const [role, r] of Object.entries(data.text_roles)) {
     if (!NAME.test(role) || typeof r.label !== 'string') fail(`text_roles.${role} needs a label.`)
@@ -186,6 +197,7 @@ export function modelOf(model) {
         dir: t.dir,
         id: t.id,
         subtypes: subtypesOf(t),
+        ...(t.subtype_kinds ? { subtypeKinds: t.subtype_kinds } : {}),
         fields: Object.fromEntries(Object.entries(t.fields ?? {}).map(([name, f]) => [name, { label: f.label, kind: kindOf(f), required: Boolean(f.required), ...(f.ref ? { ref: f.ref } : {}), ...(f.max ? { max: f.max } : {}), ...(f.single ? { single: true } : {}), ...(f.options ? { options: f.options } : {}), ...(f.description ? { description: f.description } : {}), ...(f.multiline ? { multiline: true } : {}), ...(f.applies ? { applies: f.applies } : {}), ...(['group', 'relations', 'former'].includes(kindOf(f)) ? { parts: partsOf(f, model) } : {}) }])),
         ...(t.kinds ? { kinds: Object.fromEntries(Object.entries(t.kinds).map(([kind, k]) => [kind, { label: k.label, subtypes: k.subtypes, files: k.files, ...(k.parents ? { parents: k.parents } : {}) }])) } : {}),
       },
@@ -199,7 +211,7 @@ export function modelOf(model) {
     ids: Object.fromEntries(Object.entries(model.ids).map(([name, r]) => [name, { pattern: r.pattern }])),
     types,
     textRoles: roles,
-    relationKinds: Object.fromEntries(Object.entries(model.relation_kinds).map(([key, k]) => [key, { label: k.label, ...(k.forms ? { forms: k.forms } : {}), on: k.on, ...(k.with ? { with: k.with } : {}), ...(k.period ? { period: true } : {}), ...(k.note ? { note: k.note } : {}) }])),
+    relationKinds: Object.fromEntries(Object.entries(model.relation_kinds).map(([key, k]) => [key, { label: k.label, ...(k.forms ? { forms: k.forms } : {}), ...(k.inverse ? { inverse: k.inverse } : {}), on: k.on, ...(k.with ? { with: k.with } : {}), ...(k.period ? { period: true } : {}), ...(k.note ? { note: k.note } : {}) }])),
   }
   return `// Generated from contents.yaml by \`npm run generate\` in core. Do not edit.
 

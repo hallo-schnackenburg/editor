@@ -32,7 +32,7 @@
           <span class="muted h">{type ? MODEL.types[type].label : ''}{#if missing} · {missing.join(', ')}{/if}</span>
         </span>
       </button>
-      <button class="x" title={change.kind === 'removed' ? 'Wieder herstellen' : 'Änderung verwerfen'} aria-label="Verwerfen" onclick={() => discard(change.entry.path, change.kind, titleOf(change.entry))}>{change.kind === 'removed' ? '↺' : '×'}</button>
+      <button class="x" title={change.kind === 'removed' ? 'Wieder herstellen' : 'Änderung verwerfen'} onclick={() => discard(change.entry.path, change.kind, titleOf(change.entry))}>{change.kind === 'removed' ? 'Wiederherstellen' : 'Verwerfen'}</button>
     </div>
   {/each}
 </div>
@@ -43,9 +43,9 @@
   .item { display: flex; align-items: center; border-radius: 6px; }
   .item:hover { background: var(--wash); }
   .item.on { background: var(--accent-wash); }
-  .item > button { border: 0; background: none; padding: 5px 6px; }
+  .item > button:not(.x) { border: 0; background: none; padding: 5px 6px; }
   .open { display: flex; gap: 8px; align-items: center; flex: 1; min-width: 0; text-align: left; }
-  .x { flex: none; color: var(--muted); font-size: 1.0667rem; line-height: 1; opacity: 0; }
+  .x { flex: none; margin-right: 6px; padding: 2px 10px; font-size: 0.8rem; opacity: 0; }
   .item:hover .x, .x:focus-visible { opacity: 1; }
   .what { display: flex; flex-direction: column; min-width: 0; flex: 1; }
   .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

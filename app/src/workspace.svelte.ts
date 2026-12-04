@@ -9,7 +9,7 @@ import { Labeling } from './labeling.svelte.js'
 // saved. The screens only show all this and call these methods.
 
 import { MODEL, mergeObject, readValue, setField, submissionBranch, type EntryType, type IndexEntry as Line, type Issue } from '@editor/core'
-import type { Agent, AppState, IndexEntry, TrailStep } from './agent.js'
+import { ASSIST_VERSION_NEEDED, type Agent, type AppState, type IndexEntry, type TrailStep } from './agent.js'
 import { Assistant } from './assistant.svelte.js'
 
 /** How many times the assistant may look things up for one message. */
@@ -20,6 +20,7 @@ import { autoAddress, planAddresses, idOf, setValue, withFile, describeIssue, is
 import { prepareFile, type FileEntry } from './prepare.js'
 import { MemoryTextStore, type TextStore } from './texts.js'
 import { Known, MemoryStore, type Listed, type Store, type View } from './known.js'
+import { Log } from './log.svelte.js'
 import { Review, type Host } from './review.svelte.js'
 import type { Route } from './route.js'
 import { inboxOf, unreadOf, type ActivityEvent, type Doing, type Present, type TeamMessage } from './team.js'
@@ -233,6 +234,8 @@ export class Workspace implements Host {
   #held: string | undefined
 
   readonly #agent: Agent | undefined
+  /** What happened that is worth knowing (shown in the log column at the right; `log` is what the assistant did). */
+  readonly journal = new Log()
   /** Fills in the open form while the person types. */
   readonly assistant: Assistant
   readonly labeling: Labeling
@@ -281,6 +284,15 @@ export class Workspace implements Host {
   }
 
   /** Reads the list of the person (when somebody is signed in); what is on its way here stays. */
+  /** Tells everybody when the Worker that is deployed is older than the app needs (it then lacks what Auto and others use). */
+  async checkWorker(): Promise<void> {
+    if (!this.#agent?.assistVersion) return
+    const version = await this.#agent.assistVersion()
+    if (version === undefined || version < ASSIST_VERSION_NEEDED) {
+      this.journal.critical('Worker', `Der Worker ist veraltet (Version ${version ?? 'unbekannt'}, nötig ${ASSIST_VERSION_NEEDED}): Auto und anderes arbeitet nur teilweise. Der Worker muss neu deployt werden.`)
+    }
+  }
+
   async loadStaged(): Promise<void> {
     try {
       const items = await this.#api.staged()
@@ -626,6 +638,7 @@ export class Workspace implements Host {
       view = undefined
     } else this.user = user
     void this.loadStaged()
+    void this.checkWorker()
     await this.loadSubmissions()
     // The submission the address names was not known yet (somebody else started it): it is there now.
     if (this.route?.submission !== undefined && this.branch === undefined) {
@@ -816,6 +829,7 @@ export class Workspace implements Host {
     this.refused = []
     this.#wanted = ''
     this.#pristine.clear()
+    this.#madeHere.clear()
     const seen = this.#known.recall(branch)
     if (seen) this.#show(seen)
     // What is known is right as long as the head is the same (the base: as long as nothing was heard of it); only the rest is asked for.
@@ -1091,10 +1105,17 @@ export class Workspace implements Host {
     this.select(entry.path)
   }
 
+  /** The entries made on the fly (by a field, by Auto) rather than from the "+" of the tree: they stay in the tree while they are open. */
+  readonly #madeHere = new Set<string>()
+  wasMadeHere(path: string): boolean {
+    return this.#madeHere.has(path)
+  }
+
   /** Makes a new entry without opening it (a reference field created it on the fly); only its name is set, the rest stays empty. Returns its id. */
-  make(type: EntryType, label: string, options: { parent?: string; of?: string } = {}): string {
+  make(type: EntryType, label: string, options: { parent?: string; of?: string; kind?: string } = {}): string {
     if (!this.editable) throw new Error(this.readonlyReason)
-    const entry = newEntry(type, label, { parent: options.parent, of: options.of })
+    const entry = newEntry(type, label, { parent: options.parent, of: options.of, kind: options.kind })
+    this.#madeHere.add(entry.path)
     this.entries = [...this.entries, entry]
     return idOf(entry)
   }
@@ -1288,10 +1309,27 @@ export class Workspace implements Host {
    * Returns whether that worked; if not, `error` says why. The id and the file never follow the name.
    */
   async finish(_confirm?: unknown, options: { wait?: boolean; sync?: boolean } = {}): Promise<boolean> {
+    this.#nameIfMissing()
     if (this.editable && this.selected) await this.#renameAddresses(this.selected)
     // `sync: false`: the caller saves everything together afterwards.
     if (options.sync === false) return true
     return this.sync(options)
+  }
+
+  /** The open entry is new, has other changes but no name: it gets one ("Neu: Ort 1") instead of being refused. */
+  #nameIfMissing(): void {
+    const entry = this.selected
+    const type = entry && typeOf(entry)
+    if (!entry || !type || !this.editable || !this.isNew(entry.path) || this.isUntouched(entry.path)) return
+    const field = nameFieldOf(type)
+    const now = entry.data?.[field]
+    if (typeof now === 'string' && now.trim() !== '') return
+    const label = MODEL.types[type].label
+    const taken = new Set(this.entries.filter((e) => typeOf(e) === type).map((e) => titleOf(e)))
+    let n = 1
+    while (taken.has(`Neu: ${label} ${n}`)) n++
+    const result = setField(entry.text, field, `Neu: ${label} ${n}`, now)
+    if (result.ok) this.entries = this.entries.map((e) => (e.path === entry.path ? withText(e, result.text) : e))
   }
 
   /** The entries that lie in an entry, however deep (by `parent`). */

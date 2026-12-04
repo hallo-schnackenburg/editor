@@ -40,11 +40,22 @@ export class WorkerAgent implements Agent {
     return { teaser: data.teaser, summary: data.summary, description: data.description, date: data.date, subtype: data.subtype, title: data.title, caption: data.caption, alt: data.alt, tags: data.tags }
   }
 
+  async assistVersion(): Promise<number | undefined> {
+    try {
+      const response = await fetch(`${this.base}/assist`)
+      if (!response.ok) return undefined
+      const data = (await response.json()) as { version?: unknown }
+      return typeof data.version === 'number' ? data.version : undefined
+    } catch {
+      return undefined
+    }
+  }
+
   async assist(request: AssistRequest, signal?: AbortSignal): Promise<AssistAnswer> {
     const response = await fetch(`${this.base}/assist`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request), signal })
     if (response.status === 401) throw new SignedOut()
     const data = (await response.json().catch(() => ({}))) as Partial<AssistAnswer> & { error?: string }
-    if (!response.ok || typeof data.fields !== 'object' || data.fields === null) throw new Error(data.error ?? `Der Server antwortete mit ${response.status}.`)
-    return { type: data.type, fields: data.fields, source: data.source }
+    if (!response.ok || typeof data.fields !== 'object' || data.fields === null) throw Object.assign(new Error(data.error ?? `Der Server antwortete mit ${response.status}.`), { status: response.status })
+    return { type: data.type, fields: data.fields, source: data.source, above: data.above, notes: data.notes }
   }
 }

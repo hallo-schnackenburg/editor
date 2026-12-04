@@ -10,6 +10,15 @@
   let { ws, onopen }: { ws: Workspace; onopen: (path: string) => void } = $props()
   const review = $derived(ws.review)
 
+  /** What the person did in this entry in the draft that is worked on (it can be taken back there). */
+  const changeOf = (path: string) => ws.changes.find((c) => c.entry.path === path)
+  function discard(path: string) {
+    const change = changeOf(path)
+    if (!change) return
+    const kind: string = change.kind
+    if (kind === 'removed' || confirm(kind === 'renamed' ? `Die Umbenennung von „${titleOf(change.entry)}“ verwerfen (mit allem, was dazugehört)?` : `Die Änderung an „${titleOf(change.entry)}“ verwerfen?`)) void ws.discard(path)
+  }
+
   const KIND = { added: 'Neu', modified: 'Geändert', removed: 'Gelöscht' } as const
   const ORDER = { added: 0, modified: 1, removed: 2 } as const
 
@@ -91,7 +100,10 @@
             <span class="kind {i.kind}">{KIND[i.kind]}</span>
             <strong>{nameOf(i)}</strong>
             <span class="muted mono path">{i.path}</span>
-            {#if openable(i)}<button class="open" onclick={() => onopen(i.path)}>Öffnen</button>{/if}
+            <span class="btns">
+              {#if changeOf(i.path)}<button class="drop" onclick={() => discard(i.path)}>{changeOf(i.path)?.kind === 'removed' ? 'Wiederherstellen' : 'Verwerfen'}</button>{/if}
+              {#if openable(i)}<button class="open" onclick={() => onopen(i.path)}>Öffnen</button>{/if}
+            </span>
           </div>
           {#each review.problems.get(i.path) ?? [] as issue}<p class="error-box"><span class="mono">{issue.path}</span> {issue.message}</p>{/each}
           {#if yaml}
@@ -171,7 +183,9 @@
   .item { scroll-margin-top: 16px; margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); min-width: 0; }
   .head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; margin-bottom: 8px; }
   .path { font-size: 0.8rem; }
-  .head .open { margin-left: auto; padding: 2px 10px; font-size: 0.8rem; }
+  .btns { margin-left: auto; display: flex; gap: 6px; }
+  .btns button { padding: 2px 10px; font-size: 0.8rem; opacity: 0; }
+  .item:hover .btns button, .btns button:focus-visible { opacity: 1; }
   .kind { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
   .kind.added { color: var(--ok); }
   .kind.removed { color: var(--bad); }

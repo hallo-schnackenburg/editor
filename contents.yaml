@@ -13,7 +13,7 @@
 # Every entry has a ULID as its id and lies in <class>/<second last character>/<last character>/<id>.yaml: the path is only where it is
 # kept, it means nothing. The hierarchy is the field `parent` of the child (one id, at most); the parent keeps no list of its
 # children. A place has a `kind` and lies in a place: locality > street or square > building, and a locality may lie in another
-# one (Gummern in Schnackenburg). Everything else is filed in folders, as in a file system: a folder (type `folder`, class folder)
+# one (a district is a locality with the rank Ortsteil); a body of water or a crossing lies in a locality, or nowhere. Everything else is filed in folders, as in a file system: a folder (type `folder`, class folder)
 # holds entries of one kind only (`of`: contents, objects or one entity type) and lies in a folder of the same kind.
 
 # Open, on purpose: licenses (a list, later), the fields of the entities beyond the bare minimum, which types the
@@ -132,15 +132,18 @@ types:
     label: Ort
     dir: entities
     id: ulid
+    # The rank of a locality (the subtype): Stadt, Gemeinde, Ortsteil, ... Other kinds have none.
+    subtypes: { city: Stadt, municipality: Gemeinde, joint_municipality: Samtgemeinde/Verbandsgemeinde/Amt, market_town: Flecken, village: Dorf, hamlet: Weiler, district: Ortsteil/Ortschaft, county: Landkreis, state: Bundesland }
+    subtype_kinds: [locality]
     fields:
       kind:
         label: Typ
-        description: "Where it stands in the hierarchy: a locality (Ort: town, village, quarter; may lie in another locality) contains streets and squares, those contain buildings (or a building lies directly in a locality); any other place is filed in a locality or has no parent. Without a kind the place is not checked."
-        options: { locality: Ort, street: Straße, square: Platz, building: Gebäude, other: Sonstiger Ort }
-        schema: { enum: [locality, street, square, building, other] }
+        description: "Where it stands in the hierarchy: a locality (Ort: a town, village, district; may lie in another locality, its rank is the subtype) contains streets and squares, those contain buildings (or a building lies directly in a locality); a body of water (Gewässer) and a crossing (Brücke/Fähre) lie in a locality or have no parent; any other place is filed in a locality or has no parent. Without a kind the place is not checked."
+        options: { locality: Ort, street: Straße, square: Platz, building: Gebäude, water: Gewässer, crossing: Brücke/Fähre, other: Sonstiger Ort }
+        schema: { enum: [locality, street, square, building, water, crossing, other] }
       parent:
         label: In
-        description: "The place it lies in (its id). A street or square in a locality, a building in a street, square or locality; a locality may lie in another one."
+        description: "The place it lies in (its id). A street or square in a locality, a building in a street, square or locality, a body of water or crossing in a locality; a locality may lie in another one."
         ref: [place]
         single: true
       name:
@@ -494,7 +497,7 @@ types:
 # The kinds of relations an entry can have with another one (the `relations` field). A kind is a word with its valences: what it
 # stands at (`on`: the types of the entry that has it), the counterpart it takes (`with`: how the field is called, which types it
 # accepts, and optionally `kinds`: of a place, only those of these kinds (locality, street, ...); without it the kind stands alone, like "Kneipe"), whether a period is asked for (`period`), and a text that is part of
-# it (`note`: the old name of a place). The key is what is stored (`kind: mayor`), the label what people read. A relation that
+# it (`note`: the old name of a place). `inverse`: the kind that says the same from the other side (operator and operated_by): one relation, stored at either entry, shown at both. The key is what is stored (`kind: mayor`), the label what people read. A relation that
 # fits no kind is written with `role` (free text) instead: the way out, so that nobody is stuck.
 relation_kinds:
   mayor: { label: "Bürgermeister:in", forms: { female: "Bürgermeisterin", male: "Bürgermeister" }, on: [person], with: { label: Ort, ref: [place], kinds: [locality] }, period: true }
@@ -510,7 +513,7 @@ relation_kinds:
   participant: { label: "Teilnehmer:in", forms: { female: "Teilnehmerin", male: "Teilnehmer" }, on: [person, organization], with: { label: Ereignis, ref: [event] }, period: true }
   resident: { label: "Bewohner:in", forms: { female: "Bewohnerin", male: "Bewohner" }, on: [person], with: { label: Ort, ref: [place] }, period: true }
   owner: { label: "Eigentümer:in", forms: { female: "Eigentümerin", male: "Eigentümer" }, on: [person, organization], with: { label: Ort, ref: [place] }, period: true }
-  operator: { label: "Betreiber:in", forms: { female: "Betreiberin", male: "Betreiber" }, on: [person, organization], with: { label: Betrieb, ref: [organization, place, thing] }, period: true }
+  operator: { label: "Betreiber:in", forms: { female: "Betreiberin", male: "Betreiber" }, inverse: operated_by, on: [person, organization], with: { label: Betrieb, ref: [organization, place, thing] }, period: true }
   seat: { label: Sitz, on: [organization], with: { label: Ort, ref: [place] }, period: true }
   part_of: { label: Ortsteil von, on: [place], with: { label: Ort, ref: [place], kinds: [locality] }, period: true }
   pub: { label: Kneipe, on: [place, organization], period: true }
@@ -524,7 +527,7 @@ relation_kinds:
   dedicated_to: { label: Gewidmet, on: [thing, place], with: { label: Gewidmet, ref: [person, organization, event] }, period: true }
   depicts: { label: Zeigt, on: [thing], with: { label: Gezeigtes, ref: [person, organization, place, event, thing] }, period: true }
   used_by: { label: Verwendet von, on: [thing], with: { label: Verwender, ref: [person, organization] }, period: true }
-  operated_by: { label: Betrieben von, on: [thing, place], with: { label: Betreiber, ref: [person, organization] }, period: true }
+  operated_by: { label: Betrieben von, inverse: operator, on: [thing, place], with: { label: Betreiber, ref: [person, organization] }, period: true }
 
 text_roles:
   body:

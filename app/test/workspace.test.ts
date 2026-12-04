@@ -109,6 +109,21 @@ describe('the changes', () => {
     expect(ws.unfinished.map((u) => u.entry.path)).toEqual([ERIKA])
   })
 
+  it('gives a new entry that has changes but no name a name of its own, and leaves an old one as it is', async () => {
+    const ws = await started()
+    ws.create('place', 'Neu', { kind: 'street', placeholder: true })
+    ws.edit(ws.selected!.text.replace(/^kind: .*$/m, 'kind: building'))
+    expect(await ws.finish()).toBe(true)
+    expect(ws.selected?.data?.name).toBe('Neu: Ort 1')
+    ws.create('place', 'Neu', { kind: 'street', placeholder: true })
+    ws.edit(ws.selected!.text.replace(/^kind: .*$/m, 'kind: building'))
+    await ws.finish()
+    expect(ws.selected?.data?.name).toBe('Neu: Ort 2')
+    ws.create('place', 'Neu', { placeholder: true })
+    await ws.finish()
+    expect(ws.selected?.data?.name ?? '').toBe('')
+  })
+
   it('make entries in a group (parents), each with an id and a file of its own, also when the name is in use', async () => {
     const ws = await started()
     ws.create('place', 'Haus', { parent: PARENT, kind: 'building' })

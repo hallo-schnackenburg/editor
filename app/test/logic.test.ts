@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ID, uid } from './ids.js'
 import { entryPath } from '@editor/core'
-import { autoAddress, similarEntries, findHolder, fullName, holderOf, parseAddress, streetKey, describeIssue, issueText, nextDates, whenText, fieldOfIssue, groups, idOf, namesOf, isDirty, issuesOf, makeEntry, newEntry, setRole, setValue, titleOf, typeOf, withText, shortName, newContextFor, newContextIn, newContextBelow, excludedTargets, movedFile, renumbered, folderIndex, isFolder, type Entry } from '../src/logic.js'
+import { autoAddress, inheritedPostalCode, kindFromName, similarEntries, findHolder, fullName, holderOf, parseAddress, streetKey, describeIssue, issueText, nextDates, whenText, fieldOfIssue, groups, idOf, namesOf, isDirty, issuesOf, makeEntry, newEntry, setRole, setValue, titleOf, typeOf, withText, shortName, newContextFor, newContextIn, newContextBelow, excludedTargets, movedFile, renumbered, folderIndex, isFolder, type Entry } from '../src/logic.js'
 
 const ROOT = new URL('../../core/test/fixtures/examples/', import.meta.url).pathname
 const walk = (dir: string): string[] => readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? walk(join(dir, n)) : [join(dir, n)]))
@@ -458,5 +458,22 @@ describe('other names', () => {
   })
   it('drops rows without a name', () => {
     expect(setValue(entry, 'other_names', 'names', [{ name: ' ' }])).not.toContain('other_names')
+  })
+})
+
+describe('the postal code from above', () => {
+  const town = mk('place', `id: ${uid('ort')}\ntype: place\nname: Ort\nkind: locality\npostal_code: "29493"\n`)
+  const district = mk('place', `id: ${uid('teil')}\ntype: place\nname: Teil\nkind: locality\nsubtype: district\nparent: ${uid('ort')}\n`)
+  const sub = mk('place', `id: ${uid('unter')}\ntype: place\nname: Unter\nkind: locality\nsubtype: district\nparent: ${uid('teil')}\n`)
+  it('is the one of the nearest place above that has one', () => {
+    expect(inheritedPostalCode(district, [town, district, sub])).toEqual({ code: '29493', from: 'Ort' })
+    expect(inheritedPostalCode(sub, [town, district, sub])).toEqual({ code: '29493', from: 'Ort' })
+    expect(inheritedPostalCode(town, [town, district, sub])).toBeUndefined()
+  })
+})
+
+describe('the kind of a place from its name', () => {
+  it('is read from how the name ends, and only where that is clear', () => {
+    expect(['Elbstraße', 'Am Markt', 'Marktplatz', 'Hermann-Ahrens-Brücke', 'Elbfähre', 'Elbe', 'Dorfbach', 'Elberadweg', 'Elbstraße 9'].map(kindFromName)).toEqual(['street', undefined, 'square', 'crossing', 'crossing', 'water', 'water', undefined, undefined])
   })
 })

@@ -11,6 +11,8 @@ export interface KindSpec {
   with?: { label: string; ref: readonly string[]; kinds?: readonly string[] }
   period?: true
   note?: { label: string }
+  /** The kind that says the same from the other side: one relation, stored at either entry, shown at both. */
+  inverse?: string
 }
 
 /** The relation as it is written in an entry. */
@@ -54,5 +56,51 @@ export function relationProblems(type: string, relation: RelationData): { part: 
   if (spec.with && !has(relation.with)) out.push({ part: 'with', message: `${spec.label} needs a counterpart (${spec.with.label})` })
   if (!spec.with && has(relation.with)) out.push({ part: 'with', message: `${spec.label} takes no counterpart` })
   if (spec.note && !has(relation.note)) out.push({ part: 'note', message: `${spec.label} needs ${spec.note.label}` })
+  return out
+}
+
+/** A relation as another entry has it (the parts that matter for showing it at the counterpart). */
+export interface StoredRelation extends RelationData {}
+
+/** A relation stored at another entry, as it reads at the entry it points to: the kind of the other side, with the holder as counterpart. */
+export interface DerivedRelation {
+  kind: string
+  /** The id of the entry that holds the stored relation. */
+  with: string
+  period?: string
+  sources?: string[]
+  note?: string
+}
+
+/**
+ * The relations of the entry `id` that are stored at other entries and have a kind with an inverse: each is read at `id` as the
+ * inverse kind, with the holder as counterpart. What the entry has stored itself in the same sense (same inverse kind, same
+ * counterpart) is left out, so that a relation written at both sides shows once.
+ */
+export function derivedRelations(id: string, own: readonly RelationData[], others: Iterable<{ id: string; relations: readonly RelationData[] }>): DerivedRelation[] {
+  const out: DerivedRelation[] = []
+  for (const other of others) {
+    if (other.id === id) continue
+    for (const r of other.relations) {
+      const inverse = r.kind !== undefined && r.with === id ? KINDS[r.kind]?.inverse : undefined
+      if (!inverse || own.some((o) => o.kind === inverse && o.with === other.id)) continue
+      out.push({ kind: inverse, with: other.id, ...(r.period ? { period: r.period } : {}), ...(r.sources ? { sources: r.sources } : {}), ...(r.note ? { note: r.note } : {}) })
+    }
+  }
+  return out
+}
+
+/** What is only untidy about the relations of an entry: one that is stored at both sides (it shows once, but one of them is superfluous). Reported at the entry with the larger id, so once. */
+export function adviseRelations(entry: unknown, find: (id: string) => { data?: Record<string, unknown> } | undefined): { path: string; message: string; warning: true }[] {
+  if (typeof entry !== 'object' || entry === null) return []
+  const { id, relations } = entry as { id?: unknown; relations?: unknown }
+  if (typeof id !== 'string' || !Array.isArray(relations)) return []
+  const out: { path: string; message: string; warning: true }[] = []
+  relations.forEach((r: RelationData, index) => {
+    const inverse = r?.kind !== undefined ? KINDS[r.kind]?.inverse : undefined
+    if (!inverse || typeof r.with !== 'string' || r.with > id) return
+    const theirs = find(r.with)?.data?.relations
+    if (Array.isArray(theirs) && theirs.some((t: RelationData) => t?.kind === inverse && t.with === id)) out.push({ path: `/relations/${index}`, message: `stored at both sides (${KINDS[r.kind!].label} here, ${KINDS[inverse].label} at the other entry): one of them is enough`, warning: true })
+  })
   return out
 }

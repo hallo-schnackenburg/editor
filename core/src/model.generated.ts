@@ -248,7 +248,20 @@ export const MODEL = {
       "label": "Ort",
       "dir": "entities",
       "id": "ulid",
-      "subtypes": {},
+      "subtypes": {
+        "city": "Stadt",
+        "municipality": "Gemeinde",
+        "joint_municipality": "Samtgemeinde/Verbandsgemeinde/Amt",
+        "market_town": "Flecken",
+        "village": "Dorf",
+        "hamlet": "Weiler",
+        "district": "Ortsteil/Ortschaft",
+        "county": "Landkreis",
+        "state": "Bundesland"
+      },
+      "subtypeKinds": [
+        "locality"
+      ],
       "fields": {
         "kind": {
           "label": "Typ",
@@ -259,9 +272,11 @@ export const MODEL = {
             "street": "Straße",
             "square": "Platz",
             "building": "Gebäude",
+            "water": "Gewässer",
+            "crossing": "Brücke/Fähre",
             "other": "Sonstiger Ort"
           },
-          "description": "Where it stands in the hierarchy: a locality (Ort: town, village, quarter; may lie in another locality) contains streets and squares, those contain buildings (or a building lies directly in a locality); any other place is filed in a locality or has no parent. Without a kind the place is not checked."
+          "description": "Where it stands in the hierarchy: a locality (Ort: a town, village, district; may lie in another locality, its rank is the subtype) contains streets and squares, those contain buildings (or a building lies directly in a locality); a body of water (Gewässer) and a crossing (Brücke/Fähre) lie in a locality or have no parent; any other place is filed in a locality or has no parent. Without a kind the place is not checked."
         },
         "parent": {
           "label": "In",
@@ -271,7 +286,7 @@ export const MODEL = {
             "place"
           ],
           "single": true,
-          "description": "The place it lies in (its id). A street or square in a locality, a building in a street, square or locality; a locality may lie in another one."
+          "description": "The place it lies in (its id). A street or square in a locality, a building in a street, square or locality, a body of water or crossing in a locality; a locality may lie in another one."
         },
         "name": {
           "label": "Name",
@@ -1310,6 +1325,7 @@ export const MODEL = {
         "female": "Betreiberin",
         "male": "Betreiber"
       },
+      "inverse": "operated_by",
       "on": [
         "person",
         "organization"
@@ -1507,6 +1523,7 @@ export const MODEL = {
     },
     "operated_by": {
       "label": "Betrieben von",
+      "inverse": "operator",
       "on": [
         "thing",
         "place"

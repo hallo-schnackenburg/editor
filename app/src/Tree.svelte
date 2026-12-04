@@ -2,7 +2,7 @@
   import { SvelteSet } from 'svelte/reactivity'
   import { FOLDER_KINDS, filedAs, folderIndex, holds, idOf, isDirty, isFolder, newContextBelow, newContextFor, newContextIn, namesOf, moveOf, parentIdOf, shortName, siblingTarget, titleOf, typeOf, type DropTarget, type Entry, type FolderKind, type GroupIndex, type NewContext, type ParentMove } from './logic.js'
 
-  let { entries, selected, filter = '', hint, repeating, canMove = false, onselect, oncreate, onmove, onfiles, pills }: { entries: Entry[]; selected?: string; filter?: string; hint?: (entry: Entry) => string; repeating?: (entry: Entry) => boolean; canMove?: boolean; onselect: (path: string) => void; oncreate?: (context: NewContext) => void; onmove?: (moves: { path: string; move: ParentMove }[]) => void; onfiles?: (path: string, ids: number[]) => void; pills?: (entry: Entry) => { text: string; type?: boolean }[] } = $props()
+  let { entries, selected, filter = '', hint, repeating, made, canMove = false, onselect, oncreate, onmove, onfiles, pills }: { entries: Entry[]; selected?: string; filter?: string; hint?: (entry: Entry) => string; repeating?: (entry: Entry) => boolean; made?: (entry: Entry) => boolean; canMove?: boolean; onselect: (path: string) => void; oncreate?: (context: NewContext) => void; onmove?: (moves: { path: string; move: ParentMove }[]) => void; onfiles?: (path: string, ids: number[]) => void; pills?: (entry: Entry) => { text: string; type?: boolean }[] } = $props()
 
   /** A node of the tree of places: a place that holds others (named after it, opens on its click), or "Orte" itself. */
   interface Node { name: string; path: string; count: number; folders: Node[]; entries: Entry[]; entry?: Entry }
@@ -39,10 +39,18 @@
   function placeTree(): { folders: Node[]; entries: Entry[]; count: number } {
     const places = entries.filter((e) => typeOf(e) === 'place')
     const byId = new Map(places.map((e) => [idOf(e), e]))
-    const up = (e: Entry) => {
+    const upRaw = (e: Entry) => {
       const p = parentIdOf(e)
       return p && p !== idOf(e) ? byId.get(p) : undefined
     }
+    // Places that lie in each other (a loop) would vanish from the tree: they stand at the top instead.
+    const looped = new Set<string>()
+    for (const e of places) {
+      let at = upRaw(e)
+      for (let step = 0; at && step < 64 && at !== e; step++) at = upRaw(at)
+      if (at === e) looped.add(idOf(e))
+    }
+    const up = (e: Entry) => (looped.has(idOf(e)) ? undefined : upRaw(e))
     const show = new Set<string>()
     for (const e of places) {
       if (!matches(e)) continue
@@ -431,10 +439,10 @@
   {@const id = idOf(e)}
   {@const aimed = { folder: e }}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="row folder" class:active={selected === e.path} style:--indent="{depth * 14 + 4}px" class:picked={picked.has(e.path)} class:dragging={faded.includes(e.path)} data-path={e.path} onpointerdown={(ev) => movableOf(e) && press(ev, e.path)} ondragover={(ev) => hover(ev, e.path, aimed, e, undefined, () => (openGroups[id] = true))} ondragenter={(ev) => dragging && ev.preventDefault()} ondragleave={() => over === e.path && setOver(null)} ondrop={(ev) => drop(ev, aimed, e)}>
+  <div class="row folder" class:made={made?.(e)} class:active={selected === e.path} style:--indent="{depth * 14 + 4}px" class:picked={picked.has(e.path)} class:dragging={faded.includes(e.path)} data-path={e.path} onpointerdown={(ev) => movableOf(e) && press(ev, e.path)} ondragover={(ev) => hover(ev, e.path, aimed, e, undefined, () => (openGroups[id] = true))} ondragenter={(ev) => dragging && ev.preventDefault()} ondragleave={() => over === e.path && setOver(null)} ondrop={(ev) => drop(ev, aimed, e)}>
     <button class="entry" style:padding-left="{depth * 14 + 4}px" onclick={(ev) => modified(ev, e.path) || pickGroup(e)} aria-expanded={groupOpen(id)}>
       <span class="what"><span class="t">{titleOf(e)}</span></span>
-      {#if isDirty(e)}<span class="dot" title="Nicht gespeichert">●</span>{/if}
+      
     </button>
     {@render makers(kind, e, titleOf(e))}
     <button class="num" tabindex="-1" aria-hidden="true" onclick={() => pickGroup(e)}>{sizeOf(kind, e)}</button>
@@ -451,10 +459,10 @@
   {@const own = node.entry}
   {@const target = targetOf(node)}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="row" class:active={own && selected === own.path} style:--indent="{depth * 14 + 4}px" class:picked={!!own && picked.has(own.path)} class:dragging={!!own && faded.includes(own.path)} data-path={own?.path} onpointerdown={(ev) => own && movableOf(own) && press(ev, own.path)} ondragover={(e) => hover(e, node.path, target, own, node)} ondragenter={(ev) => dragging && ev.preventDefault()} ondragleave={() => over === node.path && setOver(null)} ondrop={(e) => drop(e, target, own)}>
+  <div class="row" class:made={!!own && made?.(own)} class:active={own && selected === own.path} style:--indent="{depth * 14 + 4}px" class:picked={!!own && picked.has(own.path)} class:dragging={!!own && faded.includes(own.path)} data-path={own?.path} onpointerdown={(ev) => own && movableOf(own) && press(ev, own.path)} ondragover={(e) => hover(e, node.path, target, own, node)} ondragenter={(ev) => dragging && ev.preventDefault()} ondragleave={() => over === node.path && setOver(null)} ondrop={(e) => drop(e, target, own)}>
     <button class={own ? 'entry' : 'folder'} style:padding-left="{depth * 14 + 4}px" onclick={(ev) => (own && modified(ev, own.path)) || pick(node)} aria-expanded={isOpen(node.path)}>
       <span class="what"><span class="t">{shortName(labelOf(node), parentLabel)}</span></span>
-      {#if own && isDirty(own)}<span class="dot" title="Nicht gespeichert">●</span>{/if}
+      
     </button>
     <!-- The plus sits left of the number, so that the numbers stand in one column whether a row has a plus or not. -->
     {@render plus(newContextFor(node.path, node.entry), labelOf(node))}
@@ -470,7 +478,7 @@
 {#snippet entry(e: Entry, depth: number, parentLabel?: string)}
   {@const target = holds(e) ? { parent: e } : undefined}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="row" class:active={selected === e.path} style:--indent="{depth * 14 + 4}px" class:picked={picked.has(e.path)} class:dragging={faded.includes(e.path)} data-path={e.path} onpointerdown={(ev) => movableOf(e) && press(ev, e.path)} ondragover={(ev) => hover(ev, e.path, target, e)} ondragenter={(ev) => dragging && ev.preventDefault()} ondragleave={() => over === e.path && setOver(null)} ondrop={(ev) => drop(ev, target, e)}>
+  <div class="row" class:made={made?.(e)} class:active={selected === e.path} style:--indent="{depth * 14 + 4}px" class:picked={picked.has(e.path)} class:dragging={faded.includes(e.path)} data-path={e.path} onpointerdown={(ev) => movableOf(e) && press(ev, e.path)} ondragover={(ev) => hover(ev, e.path, target, e)} ondragenter={(ev) => dragging && ev.preventDefault()} ondragleave={() => over === e.path && setOver(null)} ondrop={(ev) => drop(ev, target, e)}>
     <button class="entry" style:padding-left="{depth * 14 + 4}px" onclick={(ev) => modified(ev, e.path) || onselect(e.path)}>
       <span class="what">
         <span class="line">
@@ -480,7 +488,7 @@
         </span>
         {#if hint?.(e)}<span class="muted h">{hint(e)}</span>{/if}
       </span>
-      {#if isDirty(e)}<span class="dot" title="Nicht gespeichert">●</span>{/if}
+      
     </button>
     {@render plus(newContextBelow(e), titleOf(e))}
   </div>
@@ -533,23 +541,24 @@
   /* In the space left of the names (the indentation), so that the names of folders and entries stand in one line. */
   /* While an entry is moved, no row looks hovered (the rows that are targets are marked instead). */
   :global(html.tree-moving) .row { background: none !important; }
-  :global(html.tree-moving) .row.folder { background: var(--wash) !important; }
+  /* The mark between two rows reaches out of its row: no clipping while something is dragged. */
+  :global(html.tree-moving) .row { content-visibility: visible; }
   :global(html.tree-moving) .row.active, :global(html.tree-moving) .row.picked, :global(html.tree-moving) .row:global(.drop) { background: var(--accent-wash) !important; }
   :global(html.tree-moving) .row:hover > .plus { opacity: 0; }
   .tree { padding: 4px 6px 12px; overflow: auto; flex: 1; min-height: 0; }
   .row { display: flex; align-items: center; border-radius: 6px; }
-  .row.folder { background: var(--wash); }
+  .row.made { background: rgba(236, 214, 70, 0.16); }
   .row.active, .row.picked { background: var(--accent-wash); color: var(--accent); }
   .row:global(.drop) { background: var(--accent-wash); outline: 2px solid var(--accent); outline-offset: -2px; }
   /* Dropped beside a place: a line with a small circle at its start, at the edge of the row (as in a list in the Finder). */
   /* Rows outside the window are not styled or laid out (the list has hundreds of them). */
   .row { position: relative; content-visibility: auto; contain-intrinsic-size: auto 28px; }
   .row:global(.beside-top)::after, .row:global(.beside-bottom)::after { content: ''; position: absolute; left: var(--indent); right: 0; height: 2px; background: var(--accent); pointer-events: none; }
-  .row:global(.beside-top)::before, .row:global(.beside-bottom)::before { content: ''; position: absolute; left: calc(var(--indent) - 5px); width: 6px; height: 6px; border: 2px solid var(--accent); border-radius: 50%; background: var(--paper); pointer-events: none; z-index: 1; }
+  .row:global(.beside-top)::before, .row:global(.beside-bottom)::before { content: ''; position: absolute; left: calc(var(--indent) - 5px); box-sizing: border-box; width: 10px; height: 10px; border: 2px solid var(--accent); border-radius: 50%; background: var(--paper); pointer-events: none; z-index: 1; }
   .row:global(.beside-top)::after { top: 0; }
-  .row:global(.beside-top)::before { top: -2px; }
+  .row:global(.beside-top)::before { top: -4px; }
   .row:global(.beside-bottom)::after { bottom: 0; }
-  .row:global(.beside-bottom)::before { bottom: -2px; }
+  .row:global(.beside-bottom)::before { bottom: -4px; }
   .row.dragging { opacity: 0.45; }
   .row > button { display: flex; gap: 8px; align-items: center; flex: 1; min-width: 0; text-align: left; border: 0; background: none; border-radius: 6px; padding: 3px 6px; }
   .folder { min-height: 26px; }
@@ -566,6 +575,5 @@
   .clock { flex: none; color: var(--muted); position: relative; top: 0.5px; }
   .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .h { font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .dot { color: var(--bad); }
   .pad { padding: 10px; }
 </style>
