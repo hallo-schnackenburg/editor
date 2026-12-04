@@ -55,35 +55,38 @@ describe('validateRepo', () => {
   })
 })
 
-describe('validateRepo and the topics', () => {
-  const topic = (name: string, parent?: string) => ({ id: uid(name), file: { path: entryPath('topic', uid(name)), text: `id: ${uid(name)}\ntype: topic\ntitle: ${name}\n${parent ? `parents: [${uid(parent)}]\n` : ''}` } })
+describe('validateRepo and the folders', () => {
+  const folder = (name: string, parent?: string, of = 'content') => ({ id: uid(name), file: { path: entryPath('folder', uid(name)), text: `id: ${uid(name)}\ntype: folder\nof: ${of}\nname: ${name}\n${parent ? `parent: ${uid(parent)}\n` : ''}` } })
 
-  it('lets a topic lie in a topic, a content in several', () => {
-    const [natur, radfahren] = [topic('natur'), topic('radfahren', 'natur')]
+  it('lets a folder lie in a folder, and a content in it', () => {
+    const [natur, radfahren] = [folder('natur'), folder('radfahren', 'natur')]
     const content = files().find((f) => f.path === entryPath('content', EX['osterfeuer-tradition']))!
-    const moved = { ...content, text: content.text.replace(`parents: [${EX.traditionen}]`, `parents: [${EX.traditionen}, ${radfahren.id}]`) }
+    const moved = { ...content, text: content.text.replace(`parent: ${EX.traditionen}`, `parent: ${radfahren.id}`) }
     expect(validateRepo([...files().filter((f) => f.path !== content.path), moved, natur.file, radfahren.file])).toEqual([])
   })
 
-  it('refuses a topic that lies in itself, directly or round a circle', () => {
-    const a = topic('kreis-a', 'kreis-b'), b = topic('kreis-b', 'kreis-a'), self = topic('selbst', 'selbst')
+  it('refuses a folder that lies in itself, directly or round a circle', () => {
+    const a = folder('kreis-a', 'kreis-b'), b = folder('kreis-b', 'kreis-a'), self = folder('selbst', 'selbst')
     const problems = Object.fromEntries(validateRepo([...files(), a.file, b.file, self.file]).map((p) => [p.path, p.issues.map((i) => i.message)]))
-    const message = ['an entry cannot be in itself or in an entry that is in it']
+    const message = ['an entry cannot lie in itself or in an entry that lies in it']
     expect(problems).toEqual({ [a.file.path]: message, [b.file.path]: message, [self.file.path]: message })
   })
 
-  it('refuses a content that lies in something that is not a topic, and a topic in two topics', () => {
+  it('refuses a content in something that is not a folder, and entries in a folder that holds something else', () => {
     const content = files().find((f) => f.path === entryPath('content', EX['osterfeuer-tradition']))!
-    const wrong = { ...content, text: content.text.replace(`parents: [${EX.traditionen}]`, `parents: [${EX['erika-mustermann']}]`) }
-    expect(validateRepo([...files().filter((f) => f.path !== content.path), wrong])[0].issues[0].message).toMatch(/is a person; allowed here: topic/)
-    const two = { path: entryPath('topic', uid('zwei')), text: `id: ${uid('zwei')}\ntype: topic\ntitle: Zwei\nparents: [${EX.traditionen}, ${uid('natur')}]\n` }
-    expect(validateRepo([...files(), two, topic('natur').file])[0].issues.length).toBeGreaterThan(0)
+    const wrong = { ...content, text: content.text.replace(`parent: ${EX.traditionen}`, `parent: ${EX['erika-mustermann']}`) }
+    expect(validateRepo([...files().filter((f) => f.path !== content.path), wrong])[0].issues[0].message).toMatch(/is a person; allowed here: folder/)
+    const album = folder('album', undefined, 'object')
+    const other = { ...content, text: content.text.replace(`parent: ${EX.traditionen}`, `parent: ${album.id}`) }
+    expect(validateRepo([...files().filter((f) => f.path !== content.path), other, album.file])[0].issues[0].message).toMatch(/holds Objekte, not Inhalte/)
+    const inside = folder('innen', 'album', 'content')
+    expect(validateRepo([...files(), album.file, inside.file])[0].issues[0].message).toMatch(/holds Objekte, not Inhalte/)
   })
 })
 
 describe('validateRepo and the places', () => {
   /** A place: its name is its key, the id a ULID made from it; the parent is one id. */
-  const place = (name: string, kind: string, parent?: string) => ({ id: uid(name), path: entryPath('place', uid(name)), text: `id: ${uid(name)}\ntype: place\nname: ${name}\nkind: ${kind}\n${parent ? `parents: [${uid(parent)}]\n` : ''}` })
+  const place = (name: string, kind: string, parent?: string) => ({ id: uid(name), path: entryPath('place', uid(name)), text: `id: ${uid(name)}\ntype: place\nname: ${name}\nkind: ${kind}\n${parent ? `parent: ${uid(parent)}\n` : ''}` })
   const tree = [place('schnackenburg', 'locality'), place('gummern', 'locality', 'schnackenburg'), place('gummern-5', 'building', 'gummern'), place('am-markt', 'street', 'schnackenburg'), place('am-markt-3', 'building', 'am-markt'), place('badestelle', 'other', 'schnackenburg'), place('elberadweg', 'other')]
   const byName = (problems: { path: string; issues: { message: string }[] }[], names: string[]) => Object.fromEntries(problems.map((p) => [names.find((n) => p.path.includes(uid(n))) ?? p.path, p.issues.map((i) => i.message)]))
 
@@ -112,16 +115,16 @@ describe('validateRepo and the places', () => {
   it('refuses a place that lies in itself, directly or round a circle', () => {
     const circle = [place('selbst', 'locality', 'selbst'), place('kreis-a', 'locality', 'kreis-b'), place('kreis-b', 'locality', 'kreis-a')]
     const problems = byName(validateRepo([...files(), ...tree, ...circle]), ['selbst', 'kreis-a', 'kreis-b'])
-    const message = ['an entry cannot be in itself or in an entry that is in it']
+    const message = ['an entry cannot lie in itself or in an entry that lies in it']
     expect(problems).toEqual({ selbst: message, 'kreis-a': message, 'kreis-b': message })
   })
 
-  it('does not check places that have no kind, and takes only one parent', () => {
-    const old = { path: entryPath('place', uid('alt')), text: `id: ${uid('alt')}\ntype: place\nname: Alt\nparents: [${uid('schnackenburg')}]\n` }
+  it('does not check places that have no kind, and takes one parent only (an id, not a list)', () => {
+    const old = { path: entryPath('place', uid('alt')), text: `id: ${uid('alt')}\ntype: place\nname: Alt\nparent: ${uid('schnackenburg')}\n` }
     expect(validateRepo([...files(), ...tree, old])).toEqual([])
     const twoId = uid('zwei')
-    const two = { path: entryPath('place', twoId), text: `id: ${twoId}\ntype: place\nname: Zwei\nkind: other\nparents: [${uid('schnackenburg')}, ${uid('gummern')}]\n` }
-    expect(validateRepo([...files(), ...tree, two])[0].issues[0].path).toBe('/parents')
+    const two = { path: entryPath('place', twoId), text: `id: ${twoId}\ntype: place\nname: Zwei\nkind: other\nparent: [${uid('schnackenburg')}, ${uid('gummern')}]\n` }
+    expect(validateRepo([...files(), ...tree, two])[0].issues[0].path).toBe('/parent')
   })
 })
 
@@ -129,20 +132,19 @@ describe('validateRepo and what is only incomplete', () => {
   const id = '01hf81wat0wdcc5wxfz659zn0z'
   const loose = { path: entryPath('object', id), text: `id: ${id}\ntype: object\nkind: image\nsubtype: photo\ntitle: Fährfest\nalt: Fährfest von oben\ncaption: Fährfest, 1960.\norigin:\n  by:\n    - ${EX['erika-mustermann']}\nlicense: cc-by-4.0\ndate: 1964-12-12\n` }
 
-  it('reports an object without a group as a warning, not as an error', () => {
+  it('has no warning for an object without a folder: it lies at the top level', () => {
     const problems = validateRepo([...files(), loose])
     const issues = problems.find((p) => p.path === loose.path)?.issues ?? []
-    expect(issues.some((i) => i.path === '/parents' && i.warning === true)).toBe(true)
-    expect(issues.filter((i) => !i.warning)).toEqual([])
+    expect(issues).toEqual([])
   })
 })
 
 describe('validateRepo and an address that does not fit its street', () => {
   const place = (name: string, extra: string) => ({ path: entryPath('place', uid(name)), text: `id: ${uid(name)}\ntype: place\nname: ${name}\n${extra}` })
-  const tree = [place('schnackenburg', 'kind: locality\n'), { ...place('niedernstrasse', ''), text: `id: ${uid('niedernstrasse')}\ntype: place\nname: Niedernstraße\nkind: street\nparents: [${uid('schnackenburg')}]\n` }]
+  const tree = [place('schnackenburg', 'kind: locality\n'), { ...place('niedernstrasse', ''), text: `id: ${uid('niedernstrasse')}\ntype: place\nname: Niedernstraße\nkind: street\nparent: ${uid('schnackenburg')}\n` }]
 
   it('warns when the address names another street than the parent, and only warns', () => {
-    const house = (address: string) => place('niedernstrasse-3', `kind: building\nparents: [${uid('niedernstrasse')}]\naddress: ${address}\n`)
+    const house = (address: string) => place('niedernstrasse-3', `kind: building\nparent: ${uid('niedernstrasse')}\naddress: ${address}\n`)
     const issues = (address: string) => validateRepo([...files(), ...tree, house(address)]).flatMap((p) => p.issues)
     expect(issues('Niedernstr. 3, 29493 Schnackenburg')).toEqual([])
     expect(issues('Alandstraße 7, 29493 Schnackenburg')).toEqual([{ path: '/address', message: 'the address names Alandstraße, but the building lies in Niedernstraße', warning: true }])

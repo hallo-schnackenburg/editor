@@ -14,12 +14,10 @@
   const start = untrack(() => ({ ...context }))
   let type = $state<EntryType>(start.type ?? entityTypes[0])
   let label = $state('')
-  let parent = $state(start.parents?.[0] ?? '')
+  let parent = $state(start.parent ?? '')
   let kind = $state(start.kind ?? '')
-  // Objects are made by hand only as groups (pictures and documents come with their files).
-  const objectKind = 'group'
-  // What it is made in (a group, a topic) is what the "+" that was used stands for (none at "Objekte" or "Inhalte": a root).
-  const above = start.parents ?? []
+  // What it is made in (a folder) is what the "+" that was used stands for (none at "Objekte" or "Inhalte": the top).
+  const above = start.parent
   let description = $state('')
   let links = $state<{ label: string; url: string }[]>([])
   let problem = $state<string>()
@@ -40,7 +38,7 @@
     event.preventDefault()
     problem = undefined
     try {
-      ws.create(type, label, { parents: isPlace ? (parent ? [parent] : []) : above, kind: isObject ? objectKind : isPlace ? kind || undefined : undefined })
+      ws.create(type, label, { parent: isPlace ? parent || undefined : above, kind: isPlace ? kind || undefined : undefined, of: start.of })
       if (hasDescription && description.trim()) ws.edit(setValue(ws.selected!, 'description', 'string', description.trim()))
       if (hasLinks && links.some((l) => l.label.trim() && l.url.trim())) ws.edit(setValue(ws.selected!, 'links', 'links', links))
       ondone(ws.selectedPath!)
@@ -59,7 +57,7 @@
       <select bind:value={type}>{#each entityTypes as t}<option value={t}>{MODEL.types[t].label}</option>{/each}</select>
     </label>
   {:else}
-    <div class="muted">{isObject ? 'Gruppe' : model.label}</div>
+    <div class="muted">{model.label}</div>
   {/if}
 
 

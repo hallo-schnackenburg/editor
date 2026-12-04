@@ -4,7 +4,7 @@
   import { fieldChanges } from './diff.js'
   import { untrack } from 'svelte'
   import { MODEL, TEXT_ROLES, periodText, relationLabel, type EntryType } from '@editor/core'
-  import { idOf, nextDates, refsIn, shownTitle, titleOf, typeOf, whenText, type Entry, type NewContext, type ParentsMove } from './logic.js'
+  import { idOf, nextDates, refsIn, shownTitle, titleOf, typeOf, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
   import { ruleText } from './ruletext.js'
   import { renderMarkdown } from './markdown.js'
   import { bucketPreview } from './viewer.js'
@@ -79,22 +79,15 @@
 
   /**
    * The "+" at a folder: the entry is made at once, with a name to be replaced, and opens in the same form as any entry (the person
-   * types the name there; "Verwerfen" takes it back). Objects (they need a type) and a new topic still ask first.
+   * types the name there; "Verwerfen" takes it back). A new entry without a type still asks first.
    */
-  /** A place was dragged onto another: it moves there (and is saved), or the reason it did not is shown. */
-  /** A move is under way (it reads what it moves and waits for saves that are still running): the cursor and a spinner say so. */
-  let moving = $state(false)
-  async function moveEntry(path: string, move: ParentsMove) {
+  /** Entries were dragged onto a place or a folder: they are there at once, saved together in the background; the reason it did not work is shown. */
+  async function moveEntries(moves: { path: string; move: ParentMove }[]) {
     ws.review.detailOpen = false
     creating = undefined
     editingPath = undefined
-    moving = true
-    try {
-      const error = await ws.busy.run('Verschiebt', () => ws.move(path, move))
-      if (error) ws.error = error
-    } finally {
-      moving = false
-    }
+    const error = await ws.moveMany(moves)
+    if (error) ws.error = error
   }
 
   /** Staged files were dropped on an object: it has them, and is shown. */
@@ -114,8 +107,7 @@
     const type = context.type
     if (type === undefined) return void (creating = context)
     try {
-      // Objects are made by hand only as groups: no form of their own, the group is made where the "+" was used.
-      ws.create(type, 'Neu', { parents: context.parents, kind: type === 'object' ? 'group' : context.kind, placeholder: true })
+      ws.create(type, 'Neu', { parent: context.parent, kind: context.kind, of: context.of, placeholder: true })
       creating = undefined
       editingPath = ws.selectedPath
       editingKey++
@@ -303,7 +295,7 @@
 
   let searchInput: HTMLInputElement | undefined = $state()
   const selected = $derived(ws.selected)
-  /** The pictures that "Hübschen" works on: the picture that is open, or the pictures of the group that is open and of the groups below it. */
+  /** The pictures that "Hübschen" works on: the picture that is open, or the pictures of the folder that is open and of the folders below it. */
   const labelPaths = $derived.by(() => {
     return selected ? imagePathsOf(selected, ws.entries) : []
   })
@@ -352,7 +344,7 @@
 
 <svelte:window bind:innerWidth={width} bind:innerHeight={height} />
 
-<div class="panes" class:busy={moving} style:--left="{Math.max(SIDE_MIN, Math.min(left, leftMax))}px" style:--right="{Math.max(SIDE_MIN, Math.min(right, rightMax))}px">
+<div class="panes" style:--left="{Math.max(SIDE_MIN, Math.min(left, leftMax))}px" style:--right="{Math.max(SIDE_MIN, Math.min(right, rightMax))}px">
   <aside>
     <div class="tools">
       <div class="search">
@@ -361,7 +353,7 @@
       </div>
     </div>
     <!-- The new entry that is being made is not in the tree yet: until "Fertig" it only has its form. -->
-    <Tree entries={ws.entries.filter((e) => !(ws.isNew(e.path) && e.path === ws.selectedPath))} selected={ws.selectedPath} {filter} {hint} {pills} repeating={(e) => typeOf(e) === 'event' && e.data?.recurring === true} canMove={ws.editable} onselect={pick} oncreate={create} onmove={moveEntry} onfiles={attachFiles} ontag={(tag) => (filter = `#${tag}`)} />
+    <Tree entries={ws.entries.filter((e) => !(ws.isNew(e.path) && e.path === ws.selectedPath))} selected={ws.selectedPath} {filter} {hint} {pills} repeating={(e) => typeOf(e) === 'event' && e.data?.recurring === true} canMove={ws.editable} onselect={pick} oncreate={create} onmove={moveEntries} onfiles={attachFiles} />
   </aside>
 
   <Splitter direction="vertical" value={left} min={SIDE_MIN} max={leftMax} label="Breite der Liste ändern" onchange={(v) => (left = v)} />

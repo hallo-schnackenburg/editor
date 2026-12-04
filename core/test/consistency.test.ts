@@ -56,36 +56,32 @@ describe('the kind of an object', () => {
 
   it('decides which fields apply', () => {
     expect(checkObject({ ...photo(), language: 'de' })).toEqual([{ path: '/language', message: 'does not apply to Bild' }])
-    expect(checkObject({ type: 'object', kind: 'document', parents: ['g'], language: 'de', alt: 'x' }).map((i) => i.path)).toEqual(['/alt'])
+    expect(checkObject({ type: 'object', kind: 'document', parent: 'g', language: 'de', alt: 'x' }).map((i) => i.path)).toEqual(['/alt'])
   })
 
   it('decides the roles, the numbers and the count of the files', () => {
     const file = photo().files[0]
     expect(checkObject({ ...photo(), files: [{ ...file, role: 'page' }] })[0].path).toBe('/files/0/role')
     expect(checkObject({ ...photo(), files: [file, file] })).toEqual([{ path: '/files', message: 'Bild has at most 1 file' }])
-    const page = { type: 'object', kind: 'document', parents: ['g'], files: [{ ...file, role: 'page' }] }
+    const page = { type: 'object', kind: 'document', parent: 'g', files: [{ ...file, role: 'page' }] }
     expect(checkObject(page)).toEqual([])
     expect(adviseObject(page)).toEqual([{ path: '/files/0/num', message: 'the pages are numbered (num)', warning: true }])
-    expect(checkObject({ type: 'object', kind: 'group', files: [file] })[0].message).toMatch(/no files of its own/)
   })
 
-  it('is in a group, unless it is a group (a group without parents is a root)', () => {
-    const { parents: _, ...loose } = photo()
+  it('needs no folder: an object without one lies at the top level', () => {
+    const { parent: _, ...loose } = photo()
     expect(checkObject(loose)).toEqual([])
-    expect(adviseObject(loose)).toEqual([{ path: '/parents', message: 'Bild has to be in a group', warning: true }])
-    expect(adviseObject({ ...loose, parents: [] })[0].path).toBe('/parents')
-    expect(checkObject({ type: 'object', kind: 'group' })).toEqual([])
-    expect(checkObject({ type: 'object', kind: 'group', parents: ['root'] })).toEqual([])
+    expect(adviseObject(loose)).toEqual([])
   })
 
   it('wants the place when the content is kept elsewhere, and only then', () => {
-    const where = { type: 'object', kind: 'image', parents: ['g'], storage: 'external' }
+    const where = { type: 'object', kind: 'image', parent: 'g', storage: 'external' }
     expect(checkObject(where)).toEqual([])
     expect(adviseObject(where)).toEqual([{ path: '/external', message: 'storage is external: say where (external)', warning: true }])
-    expect(checkObject({ type: 'object', kind: 'image', parents: ['g'], external: [{ site: 'Arcinsys' }] })[0].path).toBe('/external')
+    expect(checkObject({ type: 'object', kind: 'image', parent: 'g', external: [{ site: 'Arcinsys' }] })[0].path).toBe('/external')
     const file = photo().files[0]
-    expect(checkObject({ type: 'object', kind: 'image', parents: ['g'], storage: 'external', external: [{ site: 'Arcinsys' }], files: [{ ...file, role: 'thumbnail' }] })).toEqual([])
-    expect(checkObject({ type: 'object', kind: 'image', parents: ['g'], storage: 'external', external: [{ site: 'Arcinsys' }], files: [file] })[0].path).toBe('/files/0/role')
+    expect(checkObject({ type: 'object', kind: 'image', parent: 'g', storage: 'external', external: [{ site: 'Arcinsys' }], files: [{ ...file, role: 'thumbnail' }] })).toEqual([])
+    expect(checkObject({ type: 'object', kind: 'image', parent: 'g', storage: 'external', external: [{ site: 'Arcinsys' }], files: [file] })[0].path).toBe('/files/0/role')
   })
 })
 
@@ -100,29 +96,36 @@ describe('the references inside an object', () => {
   })
 })
 
-describe('groups', () => {
-  const objects: Record<string, { type: string; data: Record<string, unknown> }> = {
-    album: { type: 'object', data: { id: 'album', type: 'object', kind: 'group', parents: ['sammlung'] } },
-    sammlung: { type: 'object', data: { id: 'sammlung', type: 'object', kind: 'group' } },
+describe('folders', () => {
+  const entries: Record<string, { type: string; data: Record<string, unknown> }> = {
+    album: { type: 'folder', data: { id: 'album', type: 'folder', of: 'object', parent: 'sammlung' } },
+    sammlung: { type: 'folder', data: { id: 'sammlung', type: 'folder', of: 'object' } },
+    texte: { type: 'folder', data: { id: 'texte', type: 'folder', of: 'content' } },
     foto: { type: 'object', data: { id: 'foto', type: 'object', kind: 'image' } },
   }
-  const find = (id: string) => objects[id]
+  const find = (id: string) => entries[id]
 
-  it('hold objects, and objects that are groups', () => {
-    expect(checkParents({ id: 'x', type: 'object', parents: ['album', 'sammlung'] }, find)).toEqual([])
-    expect(checkParents({ id: 'x', type: 'object', parents: ['foto'] }, find)).toEqual([{ path: '/parents/0', message: '"foto" is not a group' }])
+  it('hold what they say they hold', () => {
+    expect(checkParents({ id: 'x', type: 'object', parent: 'album' }, find)).toEqual([])
+    expect(checkParents({ id: 'x', type: 'content', parent: 'texte' }, find)).toEqual([])
+    expect(checkParents({ id: 'x', type: 'content', parent: 'album' }, find)).toEqual([{ path: '/parent', message: '"album" holds Objekte, not Inhalte' }])
+    expect(checkParents({ id: 'x', type: 'person', parent: 'texte' }, find)[0].message).toMatch(/holds Inhalte, not Personen/)
+    expect(checkParents({ id: 'x', type: 'object', parent: 'foto' }, find)).toEqual([{ path: '/parent', message: '"foto" is not a folder' }])
   })
 
-  it('are the same for topics, contents and places: nothing lies in itself', () => {
-    const lookup = (id: string) => ({ a: { type: 'topic', data: { id: 'a', type: 'topic', parents: ['b'] } }, b: { type: 'topic', data: { id: 'b', type: 'topic', parents: ['c'] } }, c: { type: 'topic', data: { id: 'c', type: 'topic' } } } as Record<string, { type: string; data: Record<string, unknown> }>)[id]
-    expect(checkParents({ id: 'c', type: 'topic', parents: ['a'] }, lookup)[0].message).toMatch(/in itself/)
-    expect(checkParents({ id: 'x', type: 'topic', parents: ['a'] }, lookup)).toEqual([])
-    expect(checkParents({ id: 'p', type: 'place', parents: ['p'] }, lookup)[0].message).toMatch(/in itself/)
+  it('lie in a folder of the same kind', () => {
+    expect(checkParents({ id: 'x', type: 'folder', of: 'object', parent: 'sammlung' }, find)).toEqual([])
+    expect(checkParents({ id: 'x', type: 'folder', of: 'object', parent: 'texte' }, find)[0].message).toMatch(/holds Inhalte, not Objekte/)
+  })
+
+  it('are no places: a place is checked against places, here only that nothing lies in itself', () => {
+    expect(checkParents({ id: 'p', type: 'place', parent: 'p' }, find)[0].message).toMatch(/in itself/)
+    expect(checkParents({ id: 'p', type: 'place', parent: 'texte' }, find)).toEqual([])
   })
 
   it('do not lie in themselves, not through others either', () => {
-    expect(checkParents({ id: 'sammlung', type: 'object', kind: 'group', parents: ['album'] }, find)[0].message).toMatch(/in itself/)
-    expect(checkParents({ id: 'album', type: 'object', kind: 'group', parents: ['album'] }, find)[0].message).toMatch(/in itself/)
-    expect(checkParents({ id: 'sammlung', type: 'object', kind: 'group' }, find)).toEqual([])
+    expect(checkParents({ id: 'sammlung', type: 'folder', of: 'object', parent: 'album' }, find)[0].message).toMatch(/in itself/)
+    expect(checkParents({ id: 'album', type: 'folder', of: 'object', parent: 'album' }, find)[0].message).toMatch(/in itself/)
+    expect(checkParents({ id: 'sammlung', type: 'folder', of: 'object' }, find)).toEqual([])
   })
 })

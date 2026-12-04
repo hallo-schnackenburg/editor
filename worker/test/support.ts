@@ -1,4 +1,5 @@
 import { handle, type Env } from '../src/index.js'
+import { forgetIndexes } from '../src/index-read.js'
 
 export const env: Env = {
   GITHUB_CLIENT_ID: 'cid',
@@ -18,6 +19,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
  * `base-snapshot` (the base branch as it was at the start), and both can be read like a branch.
  */
 export function fakeGitHub(initial: Record<string, string> = {}, permissions = { push: true, admin: false }) {
+  forgetIndexes()
   const files = new Map(Object.entries(initial))
   const branches = new Map<string, Map<string, string>>([['main', new Map(files)]])
   const snapshot = new Map(files)

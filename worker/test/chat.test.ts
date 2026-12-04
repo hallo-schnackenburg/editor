@@ -92,7 +92,7 @@ describe('what the model is asked', () => {
     expect(SYSTEM_PROMPT).toContain('(Objekt, object)')
     const create = TOOLS.find((t) => t.name === 'create_entry')!.input_schema.properties as any
     expect(create.type.enum).toContain('object')
-    expect(create.kind.enum).toEqual(['image', 'document', 'audio', 'video', 'group'])
+    expect(create.kind.enum).toEqual(['image', 'document', 'audio', 'video'])
     expect(create.type.enum).toContain('place')
   })
 
@@ -148,7 +148,7 @@ describe('the answer of the model', () => {
       content: [
         use('patch', { field: 'description', value: 'Der Sportplatz.', old: undefined }),
         use('set_text', { role: 'teaser', value: 'Heute!' }),
-        use('create_entry', { type: 'place', name: ' Alte Fähre ', parents: ['gummern'], fields: { description: 'Fähre' } }),
+        use('create_entry', { type: 'place', name: ' Alte Fähre ', parent: 'gummern', fields: { description: 'Fähre' } }),
         use('say', { text: 'Fertig.' }),
         { type: 'text', text: 'Und noch etwas.' },
       ],
@@ -156,7 +156,7 @@ describe('the answer of the model', () => {
     expect(calls).toEqual([
       { tool: 'patch', field: 'description', value: 'Der Sportplatz.', old: undefined },
       { tool: 'set_text', role: 'teaser', value: 'Heute!' },
-      { tool: 'create_entry', type: 'place', name: 'Alte Fähre', parents: ['gummern'], fields: { description: 'Fähre' }, kind: undefined, files: undefined },
+      { tool: 'create_entry', type: 'place', name: 'Alte Fähre', parent: 'gummern', holds: undefined, fields: { description: 'Fähre' }, kind: undefined, files: undefined },
       { tool: 'say', text: 'Fertig.' },
       { tool: 'say', text: 'Und noch etwas.' },
     ])
@@ -198,7 +198,7 @@ describe('the answer of the model', () => {
     expect(calls).toEqual([{ tool: 'refine_correction', note: 'Stadtfest zur 650-Jahr-Feier', all: true }, { tool: 'refine_correction', note: 'Chor', all: false }])
   })
 
-  it('has pictures named: the group or picture given, or the open one', () => {
+  it('has pictures named: the folder or picture given, or the open one', () => {
     const calls = toToolCalls({ content: [use('label_images', { entry: ' Website ' }), use('label_images', {})] })
     expect(calls).toEqual([
       { tool: 'label_images', entry: 'Website' },

@@ -168,7 +168,7 @@ describe('the diff of a reference', () => {
   it('tells the name of the entry, not its id', async () => {
     const { fieldChanges } = await import('../src/diff.js')
     const before = 'id: 01m8yr78b83bqy7jxhfs8fgfaa\ntype: place\nname: Marktplatz\n'
-    const after = before + 'parents:\n  - 01m8yr78b83bqy7jxhfs8fgfbb\n'
+    const after = before + 'parent: 01m8yr78b83bqy7jxhfs8fgfbb\n'
     expect(JSON.stringify(fieldChanges(before, after))).toContain('01m8yr78b83bqy7jxhfs8fgfbb')
     const named = JSON.stringify(fieldChanges(before, after, (id) => (id === '01m8yr78b83bqy7jxhfs8fgfbb' ? 'Schnackenburg' : undefined)))
     expect(named).toContain('Schnackenburg')

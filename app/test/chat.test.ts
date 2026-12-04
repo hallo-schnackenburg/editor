@@ -205,7 +205,7 @@ describe('changing a field', () => {
       new Scripted([
         { tool: 'patch', field: 'published', value: '2026-01-01' }, // a person has no such field
         { tool: 'patch', field: 'kind', value: 'galaxy' },
-        { tool: 'patch', field: 'parents', value: ['nirgendwo'] },
+        { tool: 'patch', field: 'parent', value: 'nirgendwo' },
         { tool: 'patch', field: 'address', value: ['a', 'b'] },
         { tool: 'patch', field: 'links', value: [{ label: 'Ohne Adresse' }] },
       ]),
@@ -222,10 +222,10 @@ describe('changing a field', () => {
   })
 
   it('sets references to ids that exist, a single one also given as a list', async () => {
-    const ws = await started(new Scripted([{ tool: 'patch', field: 'parents', value: [ID.feuerwehrhaus] }, { tool: 'patch', field: 'kind', value: 'building' }]))
+    const ws = await started(new Scripted([{ tool: 'patch', field: 'parent', value: [ID.feuerwehrhaus] }, { tool: 'patch', field: 'kind', value: 'building' }]))
     await ws.select(FESTPLATZ)
     await ws.send('Gehört zum Feuerwehrhaus')
-    expect(ws.selected!.data).toMatchObject({ parents: [ID.feuerwehrhaus], kind: 'building' })
+    expect(ws.selected!.data).toMatchObject({ parent: ID.feuerwehrhaus, kind: 'building' })
   })
 
   it('needs an open entry', async () => {
@@ -380,24 +380,24 @@ describe('objects made from files dropped into the chat', () => {
   it('saves every object of one answer, the last (open) one too', async () => {
     const names = ['a.tif', 'b.tif', 'c.tif', 'd.tif']
     const ws = await started(new Scripted([
-      { tool: 'create_entry', type: 'object', name: 'Winter', kind: 'group' },
-      ...names.map((n) => ({ tool: 'create_entry' as const, type: 'object' as const, name: `Foto ${n[0]}`, kind: 'image', subtype: 'photo', group: 'Winter', files: [n] })),
+      { tool: 'create_entry', type: 'folder', holds: 'object', name: 'Winter' },
+      ...names.map((n) => ({ tool: 'create_entry' as const, type: 'object' as const, name: `Foto ${n[0]}`, kind: 'image', subtype: 'photo', parent: 'Winter', files: [n] })),
     ]))
     staged(ws, ...names)
-    await ws.send('Vier Fotos in die Gruppe Winter')
+    await ws.send('Vier Fotos in den Ordner Winter')
     await vi.waitFor(() => expect(ws.dirty).toEqual([]))
     expect(ws.refused).toEqual([])
-    const group = ws.entries.find((e) => e.data?.type === 'object' && e.data?.kind === 'group' && e.data?.title === 'Winter')!
+    const group = ws.entries.find((e) => e.data?.type === 'folder' && e.data?.name === 'Winter')!
     const photos = ws.entries.filter((e) => String(e.data?.title ?? '').startsWith('Foto '))
     expect(photos).toHaveLength(4)
-    expect(photos.every((e) => JSON.stringify(e.data?.parents).includes(idOf(group)))).toBe(true)
+    expect(photos.every((e) => e.data?.parent === idOf(group))).toBe(true)
     expect(ws.changes.length).toBe(5)
     expect(texts(ws).filter((t) => t.startsWith('status:'))).toEqual(['status: Erledigt.'])
   })
 
   it('has the pictures of the group of this answer labeled, not only the last one', async () => {
     const ws = await started(new Scripted([
-      { tool: 'create_entry', type: 'object', name: 'Winter', kind: 'group' },
+      { tool: 'create_entry', type: 'folder', holds: 'object', name: 'Winter' },
       { tool: 'create_entry', type: 'object', name: 'Winterbild 1', kind: 'image', files: ['a.tif'] },
       { tool: 'create_entry', type: 'object', name: 'Winterbild 2', kind: 'image', files: ['b.tif'] },
       { tool: 'label_images' },
@@ -467,7 +467,7 @@ describe('objects made from files dropped into the chat', () => {
   })
 
   it('works with a file that is still being uploaded, and saves the object when the file is on the list', async () => {
-    const ws = await started(new Scripted([{ tool: 'create_entry', type: 'object', name: 'Winter', kind: 'group' }, { tool: 'create_entry', type: 'object', name: 'Winterbild', kind: 'image', files: ['a.tif'] }]))
+    const ws = await started(new Scripted([{ tool: 'create_entry', type: 'folder', holds: 'object', name: 'Winter' }, { tool: 'create_entry', type: 'object', name: 'Winterbild', kind: 'image', files: ['a.tif'] }]))
     ws.picked.push(1)
     ws.staged.push({ id: 1, name: 'a.tif', fraction: 0.5, entry: file('a.tif'), sha256: file('a.tif').sha256, added: '2026-12-02T12:00:00.000Z' })
     await ws.send('Ein Winterbild')
@@ -564,8 +564,8 @@ describe('objects made from files dropped into the chat', () => {
     expect(ws.staged.map((s) => s.object)).toEqual([idOf(ws.selected!)])
   })
 
-  it('keeps a file that does not fit (a group has none)', async () => {
-    const ws = await started(new Scripted([{ tool: 'create_entry', type: 'object', name: 'Album', kind: 'group', files: ['a.tif'] }]))
+  it('keeps a file that does not fit (a folder has none)', async () => {
+    const ws = await started(new Scripted([{ tool: 'create_entry', type: 'folder', holds: 'object', name: 'Album', files: ['a.tif'] }]))
     staged(ws, 'a.tif')
     await ws.send('Album')
     expect(ws.selected!.data!.files).toBeUndefined()

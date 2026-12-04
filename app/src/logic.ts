@@ -25,7 +25,7 @@ export const isMarker = (text: string | undefined): boolean => text !== undefine
 /** An entry as far as the index tells: enough for the tree, the search, the references and the checks of the others; the file is read when it is opened. */
 export function makeStub(line: Line): Entry {
   const data: Data = { id: line.id ?? line.path, type: line.type, [line.type in MODEL.types ? nameFieldOf(line.type as EntryType) : 'name']: line.title }
-  for (const key of ['kind', 'subtype', 'parents', 'date', 'refs', 'tags', 'relates'] as const) if (line[key] !== undefined) data[key] = line[key]
+  for (const key of ['kind', 'subtype', 'parent', 'of', 'date', 'refs', 'tags', 'relates'] as const) if (line[key] !== undefined) data[key] = line[key]
   if (line.recurring) data.recurring = true
   if (line.names) data.other_names = line.names.map((name) => ({ name }))
   if (line.postal) data.postal_code = line.postal
@@ -49,11 +49,8 @@ export const isDirty = (entry: Entry) => entry.text !== entry.saved
 /** The id: as the entry says, else the file name (the id is the name of the file). */
 export const idOf = (entry: Entry): string => (typeof entry.data?.id === 'string' ? entry.data.id : (entry.path.split('/').pop() ?? '').replace(/\.yaml$/, ''))
 
-/** The groups an entry is in (`parents`): for a place the one it lies in. */
-export const parentsIn = (entry: Entry): string[] => (Array.isArray(entry.data?.parents) ? (entry.data!.parents as unknown[]).filter((p): p is string => typeof p === 'string') : [])
-
-/** The first of its parents: the place a place lies in, the topic a topic lies in. */
-export const parentIdOf = (entry: Entry | undefined): string | undefined => (entry ? parentsIn(entry)[0] : undefined)
+/** The id of the place or folder an entry lies in (`parent`). */
+export const parentIdOf = (entry: Entry | undefined): string | undefined => (typeof entry?.data?.parent === 'string' && entry.data.parent ? entry.data.parent : undefined)
 export const typeOf = (entry: Entry): EntryType | undefined => (typeof entry.data?.type === 'string' && entry.data.type in MODEL.types ? (entry.data.type as EntryType) : undefined)
 
 /** What a person calls it: the name, the title, or at last the id. */
@@ -130,20 +127,24 @@ export function shownTitle(entry: Entry): string {
   return type && !name ? `Neu: ${MODEL.types[type].label}` : titleOf(entry)
 }
 
-/** The ids a reference field must not offer: the entry itself, and for its `parents` also what lies in it (a circle) and, for an object, what is no group. */
+/** The ids a reference field must not offer: the entry itself, and for its `parent` also what lies in it (a circle) and, but for a place, the folders that hold something else. */
 export function excludedTargets(entry: Entry, field: string, all: Entry[]): string[] {
   const out = new Set([idOf(entry)])
-  if (field === 'parents') {
+  if (field === 'parent') {
     for (let grew = true; grew; ) {
       grew = false
       for (const e of all) {
-        if (!out.has(idOf(e)) && parentsIn(e).some((p) => out.has(p))) {
+        const up = parentIdOf(e)
+        if (!out.has(idOf(e)) && up !== undefined && out.has(up)) {
           out.add(idOf(e))
           grew = true
         }
       }
     }
-    if (typeOf(entry) === 'object') for (const e of all) if (typeOf(e) === 'object' && e.data?.kind !== 'group') out.add(idOf(e))
+    if (typeOf(entry) !== 'place') {
+      const kind = filedAs(entry)
+      for (const e of all) if (isFolder(e) && e.data?.of !== kind) out.add(idOf(e))
+    }
   }
   return [...out]
 }
@@ -290,84 +291,83 @@ export function movedFile(files: FileEntry[], sha: string, by: number, numbered:
 
 export const setRole = (entry: Entry, role: string, value: string): string => setText(entry.text, role, value)
 
-/** What a place in the tree suggests for a new entry: the type (if the place decides it), the groups it is made in (`parents`) and the kind of a place. */
+/** What a place in the tree suggests for a new entry: the type (if the place decides it), what it is made in (`parent`), the kind of a place, what a folder holds (`of`). */
 export interface NewContext {
   type?: EntryType
-  parents?: string[]
+  parent?: string
   kind?: string
+  of?: FolderKind
 }
 
 export interface NewOptions {
-  /** The groups a new entry is in: the place a place lies in, the topics of a content, the groups of an object. */
-  parents?: string[]
+  /** The id of what a new entry lies in: the place a place lies in, the folder of anything else. */
+  parent?: string
   kind?: string
+  /** A folder: what it holds. */
+  of?: string
 }
 
 /**
  * A new entry of this type with the name (or title) given. Its id is a ULID, made once, and the file is named by it, wherever the entry
- * is in the tree: the tree is the field `parents`, never the path.
+ * is in the tree: the tree is the field `parent`, never the path.
  */
 export function newEntry(type: EntryType, label: string, options: NewOptions = {}, random?: (bytes: Uint8Array) => Uint8Array): Entry {
   const t = MODEL.types[type]
   if (!label.trim()) throw new Error('Ein Name fehlt: mindestens ein Buchstabe oder eine Ziffer.')
   const id = newId(undefined, random)
   const field = 'name' in t.fields ? 'name' : 'title'
-  const parents = [...new Set(options.parents ?? [])]
-  const extra = `${options.kind && 'kind' in t.fields ? `kind: ${options.kind}\n` : ''}${parents.length > 0 && 'parents' in t.fields ? `parents:\n${parents.map((p) => `  - ${p}\n`).join('')}` : ''}`
-  return makeEntry(entryPath(type, id), `id: ${id}\ntype: ${type}\n${field}: ${JSON.stringify(label.trim())}\n${extra}`, undefined, '')
+  const of = options.of && 'of' in t.fields ? `of: ${options.of}\n` : ''
+  const extra = `${options.kind && 'kind' in t.fields ? `kind: ${options.kind}\n` : ''}${options.parent && 'parent' in t.fields ? `parent: ${options.parent}\n` : ''}`
+  return makeEntry(entryPath(type, id), `id: ${id}\ntype: ${type}\n${of}${field}: ${JSON.stringify(label.trim())}\n${extra}`, undefined, '')
 }
 
-/** The nodes of the tree for the types of entities (the places are a tree of their own below theirs). */
-export const ENTITY_NODES: Partial<Record<EntryType, string>> = { event: 'entities/events', organization: 'entities/organizations', person: 'entities/people', place: 'entities/places', thing: 'entities/things' }
-const typeAt = (node: string): EntryType | undefined => (Object.keys(ENTITY_NODES) as EntryType[]).find((t) => ENTITY_NODES[t] === node)
+/** What a folder can hold: contents, objects, or the entries of one type of entities. Places are not filed in folders. */
+export type FolderKind = 'content' | 'object' | 'person' | 'organization' | 'event' | 'thing'
+export const FOLDER_KINDS: readonly FolderKind[] = ['content', 'object', 'person', 'organization', 'event', 'thing']
+
+/** A folder. */
+export const isFolder = (e: Entry): boolean => typeOf(e) === 'folder'
+
+/** What an entry is filed as: a folder by what it holds, any other entry (not a place) by its type. */
+export function filedAs(e: Entry): FolderKind | undefined {
+  const type = typeOf(e)
+  const kind = type === 'folder' ? e.data?.of : type
+  return FOLDER_KINDS.find((k) => k === kind)
+}
 
 /**
- * A tree of groups: the objects below groups (an album), or the contents below topics. A group is a root if it is in none; what is in no
- * (existing) group is loose. One member can be in several groups.
+ * A tree of folders for one kind of entries: the folders of that kind and the entries filed as that kind. What is in no (existing) folder is at
+ * the top, together with the folders that lie in none.
  */
 export interface GroupIndex {
-  /** Every member and group by id. */
+  /** Every folder and entry of the kind by id. */
   byId: Map<string, Entry>
-  /** The groups without a group above them. */
+  /** What lies at the top: folders first, then the entries, by title. */
   roots: Entry[]
-  /** Members (not groups) that are in no group that exists. */
-  loose: Entry[]
-  /** What is in a group, groups first, then by title. */
+  /** What is in a folder, folders first, then by title. */
   members: Map<string, Entry[]>
-  /** The groups an entry is in. */
-  up: Map<string, string[]>
+  /** The folder an entry is in (none: it is at the top). */
+  up: Map<string, string | undefined>
 }
 
-/** A group of objects (an album, a collection). */
-export const isGroup = (e: Entry): boolean => typeOf(e) === 'object' && e.data?.kind === 'group'
-/** A topic of the contents. */
-export const isTopic = (e: Entry): boolean => typeOf(e) === 'topic'
-/** What other entries are in as a group: a group of objects or a topic. */
-export const isHolder = (e: Entry): boolean => isGroup(e) || isTopic(e)
-
-export type TreeKind = 'object' | 'content'
-
-export function groupIndex(entries: Entry[], kind: TreeKind = 'object'): GroupIndex {
-  const mine = (e: Entry) => (kind === 'object' ? typeOf(e) === 'object' : typeOf(e) === 'topic' || typeOf(e) === 'content')
-  const holder = (e: Entry) => (kind === 'object' ? isGroup(e) : isTopic(e))
-  const objects = entries.filter(mine)
-  const byId = new Map(objects.map((e) => [idOf(e), e]))
-  const up = new Map<string, string[]>()
+export function folderIndex(entries: Entry[], kind: FolderKind): GroupIndex {
+  const mine = entries.filter((e) => filedAs(e) === kind)
+  const byId = new Map(mine.map((e) => [idOf(e), e]))
+  const up = new Map<string, string | undefined>()
   const members = new Map<string, Entry[]>()
   const roots: Entry[] = []
-  const loose: Entry[] = []
-  for (const e of objects) {
-    const listed = parentsIn(e)
-    const parents = [...new Set(listed)].filter((id) => id !== idOf(e) && byId.get(id) && holder(byId.get(id)!))
-    up.set(idOf(e), parents)
-    if (parents.length === 0) (holder(e) && listed.length === 0 ? roots : loose).push(e)
-    for (const id of parents) members.set(id, [...(members.get(id) ?? []), e])
+  for (const e of mine) {
+    const id = parentIdOf(e)
+    const holder = id !== undefined && id !== idOf(e) ? byId.get(id) : undefined
+    const folder = holder && isFolder(holder) ? id : undefined
+    up.set(idOf(e), folder)
+    if (folder === undefined) roots.push(e)
+    else members.set(folder, [...(members.get(folder) ?? []), e])
   }
-  const order = (a: Entry, b: Entry) => Number(holder(b)) - Number(holder(a)) || titleOf(a).localeCompare(titleOf(b), 'de', { numeric: true })
+  const order = (a: Entry, b: Entry) => Number(isFolder(b)) - Number(isFolder(a)) || titleOf(a).localeCompare(titleOf(b), 'de', { numeric: true })
   for (const list of members.values()) list.sort(order)
   roots.sort(order)
-  loose.sort(order)
-  return { byId, roots, loose, members, up }
+  return { byId, roots, members, up }
 }
 
 /** A place that other places lie in: a locality, a street or a square. */
@@ -378,112 +378,95 @@ const kindIn = (parent: Entry | undefined) => (['street', 'square'].includes(Str
 
 /**
  * What a new entry at the node `path` of the tree is like. `own`: the entry the node stands for. A new place gets that place as its
- * parent; directly under "Orte" it is a locality. A new content in a topic is in it, a new object in a group.
+ * parent; directly under "Orte" it is a locality. (The other nodes are folders and the tops of the trees of folders: newContextIn.)
  */
 export function newContextFor(path: string, own?: Entry): NewContext | undefined {
   if (own) return newContextBelow(own)
-  if (path === 'contents') return { type: 'topic' }
-  if (path === 'objects') return { type: 'object' }
-  const type = typeAt(path)
-  return type ? { type, ...(type === 'place' ? { kind: 'locality' } : {}) } : undefined
+  return path === 'entities/places' ? { type: 'place', kind: 'locality' } : undefined
 }
 
-/** What a new entry below this one is: in a place that holds others a place, in a topic a content, in a group an object. */
+/** What a new entry in a folder (or at the top of the tree of a kind, without `folder`) is: an entry of that kind, or with `asFolder` a folder. */
+export function newContextIn(kind: FolderKind, folder?: Entry, asFolder = false): NewContext {
+  return { ...(asFolder ? { type: 'folder' as const, of: kind } : { type: kind as EntryType }), ...(folder ? { parent: idOf(folder) } : {}) }
+}
+
+/** What a new entry below this one is: in a place that holds others a place, in a folder an entry of what it holds. */
 export function newContextBelow(e: Entry): NewContext | undefined {
-  if (holds(e)) return { type: 'place', parents: [idOf(e)], kind: kindIn(e) }
-  if (isTopic(e)) return { type: 'content', parents: [idOf(e)] }
-  if (isGroup(e)) return { type: 'object', parents: [idOf(e)] }
-  return undefined
+  if (holds(e)) return { type: 'place', parent: idOf(e), kind: kindIn(e) }
+  const kind = isFolder(e) ? filedAs(e) : undefined
+  return kind ? newContextIn(kind, e) : undefined
 }
 
-/** What something is dropped on in the tree: an entry that holds others (`parent` a place, `group` a topic or a group of objects), or the top of one of the trees. */
+/** What something is dropped on in the tree: a place that holds others (`parent`), a folder, or the top of one of the trees. */
 export interface DropTarget {
   parent?: Entry
-  /** A topic of the contents or a group of the objects. */
-  group?: Entry
+  folder?: Entry
   /** "Orte" itself: a place dropped there lies in none. */
   places?: true
-  /** "Inhalte" itself: a topic dropped there is a topic of the top. */
-  contents?: true
-  /** "Objekte" itself: a group dropped there is in no group any more (a root). */
-  objects?: true
+  /** The top of the tree of this kind (Inhalte, Objekte, Personen, ...): what is dropped there is in no folder. */
+  root?: FolderKind
 }
 
-/** What a place or a topic is as a target when something is dropped beside it, as its sibling: what it lies in, or the top of its tree if it lies in none. */
+/** What a place or a folder or an entry is as a target when something is dropped beside it, as its sibling: what it lies in, or the top of its tree if it lies in none. */
 export function siblingTarget(entry: Entry | undefined, entries: readonly Entry[]): DropTarget | undefined {
   if (!entry) return undefined
   const type = typeOf(entry)
-  if (type !== 'place' && type !== 'topic') return undefined
   const parentId = parentIdOf(entry)
-  if (!parentId) return type === 'place' ? { places: true } : { contents: true }
-  const parent = entries.find((e) => idOf(e) === parentId)
-  if (type === 'place') return holds(parent) ? { parent } : undefined
-  return parent && isTopic(parent) ? { group: parent } : undefined
+  const parent = parentId ? entries.find((e) => idOf(e) === parentId) : undefined
+  if (type === 'place') {
+    if (!parentId) return { places: true }
+    return holds(parent) ? { parent } : undefined
+  }
+  const kind = filedAs(entry)
+  if (!kind) return undefined
+  return parent && isFolder(parent) ? { folder: parent } : { root: kind }
 }
 
-/** Where something goes when it is dropped on a target: the groups it is in then (`parents`). Only these change, the id and the file never. */
-export interface ParentsMove {
-  parents: string[]
+/** Where something goes when it is dropped on a target: what it lies in then (`parent`; none: the top). Only this changes, the id and the file never. */
+export interface ParentMove {
+  parent?: string
 }
 
 /**
- * What dropping `dragged` on `target` does, if it can be done: it is in the target instead of the one it was dragged out of (`from`; none if it
- * was loose), and in its other groups still (an object or a content can be in several, a place or a topic in one). Not into itself or into
- * what lies below it, not in a place of a kind the model does not allow, not where it already is. A group of objects or a topic dropped on
- * the top of its tree is in none; an object, a content and a place of a kind that needs one are not.
+ * What dropping `dragged` on `target` does, if it can be done: it lies in the target instead of where it lay. Not into itself or into
+ * what lies below it, not in a place of a kind the model does not allow, not in a folder that holds something else, not where it already is.
+ * Dropped on the top of its tree, it lies in none.
  */
-export function moveOf(dragged: Entry, target: DropTarget, entries: readonly Entry[], from?: string): ParentsMove | undefined {
+export function moveOf(dragged: Entry, target: DropTarget, entries: readonly Entry[]): ParentMove | undefined {
   const type = typeOf(dragged)
   const id = idOf(dragged)
-  if (!type || !['place', 'topic', 'content', 'object'].includes(type)) return undefined
-  const now = parentsIn(dragged)
-  const several = type === 'content' || type === 'object'
+  if (!type) return undefined
   let into: Entry | undefined
-  let top = false
   if (type === 'place') {
-    if (target.group || target.contents || target.objects) return undefined
+    if (target.folder || target.root) return undefined
     if (target.parent) into = target.parent
-    else if (target.places) top = true
-    else return undefined
+    else if (!target.places) return undefined
     if (into) {
       if (!holds(into)) return undefined
       const kind = typeof dragged.data?.kind === 'string' ? dragged.data.kind : undefined
       if (kind !== undefined && !canLieIn(kind, String(into.data?.kind))) return undefined
     }
-  } else if (type === 'topic') {
-    if (target.parent || target.places || target.objects) return undefined
-    if (target.group) into = isTopic(target.group) ? target.group : undefined
-    else if (target.contents) top = true
-    if (!into && !top) return undefined
-  } else if (type === 'content') {
-    if (target.parent || target.places || target.objects || target.contents) return undefined
-    into = target.group && isTopic(target.group) ? target.group : undefined
-    if (!into) return undefined
   } else {
-    if (target.parent || target.places || target.contents) return undefined
-    if (target.objects) {
-      if (!isGroup(dragged)) return undefined
-      top = true
-    } else into = target.group && isGroup(target.group) ? target.group : undefined
-    if (!into && !top) return undefined
+    const kind = filedAs(dragged)
+    if (!kind || target.parent || target.places) return undefined
+    if (target.root) {
+      if (target.root !== kind) return undefined
+    } else if (target.folder) {
+      if (!isFolder(target.folder) || target.folder.data?.of !== kind) return undefined
+      into = target.folder
+    } else return undefined
   }
   if (into) {
-    const intoId = idOf(into)
-    if (intoId === id) return undefined
-    // Not into what lies below the dragged one.
+    // Not into itself or what lies below the dragged one.
     const byId = new Map(entries.map((e) => [idOf(e), e]))
     const seen = new Set<string>()
-    const below = (at: string): boolean => {
-      if (at === id) return true
-      if (seen.has(at)) return false
+    for (let at: string | undefined = idOf(into); at !== undefined && !seen.has(at); at = parentIdOf(byId.get(at))) {
+      if (at === id) return undefined
       seen.add(at)
-      const ups = byId.get(at)
-      return !!ups && parentsIn(ups).some(below)
     }
-    if (below(intoId)) return undefined
   }
-  const next = top ? [] : several ? [...new Set([...now.filter((p) => p !== from), idOf(into!)])] : [idOf(into!)]
-  return next.length === now.length && next.every((p, i) => p === now[i]) ? undefined : { parents: next }
+  const next = into ? idOf(into) : undefined
+  return next === parentIdOf(dragged) ? undefined : { parent: next }
 }
 
 /** How far apart two words are: the number of letters to change, add or take away. */
@@ -577,7 +560,7 @@ export function findHolder(street: string, town: string | undefined, entries: re
  */
 export function holderOf(entry: Entry, entries: readonly Entry[]): { parent: Entry; number: string } | undefined {
   const d = entry.data
-  if (typeOf(entry) !== 'place' || !d || (d.kind !== undefined && d.kind !== 'building') || parentsIn(entry).length > 0) return undefined
+  if (typeOf(entry) !== 'place' || !d || (d.kind !== undefined && d.kind !== 'building') || parentIdOf(entry) !== undefined) return undefined
   for (const text of [d.address, d.name]) {
     if (typeof text !== 'string') continue
     const parsed = parseAddress(text)

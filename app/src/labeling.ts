@@ -1,7 +1,7 @@
 // Pure helpers for naming pictures: what the contents say about a picture, and a small copy of it for the model.
 
 import { MODEL } from '@editor/core'
-import { groupIndex, idOf, parentsIn, titleOf, typeOf, type Entry } from './logic.js'
+import { folderIndex, idOf, isFolder, parentIdOf, titleOf, typeOf, type Entry } from './logic.js'
 
 export interface Context {
   title: string
@@ -26,10 +26,10 @@ export function summaryOf(e: Entry): string {
  * What the contents that show the picture say about it: for each, its title and topic, the nearest heading above and the lines around
  * the place where the picture is shown (its own caption is part of that line). At most five contents.
  */
-/** The name of the topic a content is in (the first one), or none. */
+/** The name of the folder a content is in, or none. */
 export const topicNameOf = (content: Entry, all: readonly Entry[]): string => {
-  const topic = all.find((e) => typeOf(e) === 'topic' && parentsIn(content).includes(idOf(e)))
-  return topic ? titleOf(topic) : ''
+  const folder = all.find((e) => isFolder(e) && idOf(e) === parentIdOf(content))
+  return folder ? titleOf(folder) : ''
 }
 
 export function imageContexts(id: string, contents: Entry[], all: readonly Entry[] = contents): Context[] {
@@ -63,7 +63,7 @@ export function knownTags(entries: Entry[]): string[] {
   return [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'de')).map(([t]) => t).slice(0, 400)
 }
 
-/** The pictures (objects of the kind image) of a group, and of the groups below it. */
+/** The pictures (objects of the kind image) of a folder, and of the folders below it. */
 export function imagesBelow(entries: Entry[], group: Entry, members: Map<string, Entry[]>): Entry[] {
   const seen = new Set<string>()
   const out: Entry[] = []
@@ -71,9 +71,8 @@ export function imagesBelow(entries: Entry[], group: Entry, members: Map<string,
     if (seen.has(idOf(g))) return
     seen.add(idOf(g))
     for (const m of members.get(idOf(g)) ?? []) {
-      if (typeOf(m) !== 'object') continue
-      if (m.data?.kind === 'group') walk(m)
-      else if (m.data?.kind === 'image') out.push(m)
+      if (isFolder(m)) walk(m)
+      else if (typeOf(m) === 'object' && m.data?.kind === 'image') out.push(m)
     }
   }
   void entries
@@ -81,23 +80,22 @@ export function imagesBelow(entries: Entry[], group: Entry, members: Map<string,
   return out
 }
 
-/** The contents of a topic and of the topics below it. */
-export const contentPathsIn = (entries: Entry[], topic: string): string[] => {
-  const inside = new Set([topic])
+/** The contents of a folder and of the folders below it. */
+export const contentPathsIn = (entries: Entry[], folder: string): string[] => {
+  const inside = new Set([folder])
   for (let grew = true; grew; ) {
     grew = false
-    for (const e of entries) if (!inside.has(idOf(e)) && typeOf(e) === 'topic' && parentsIn(e).some((p) => inside.has(p))) (inside.add(idOf(e)), (grew = true))
+    for (const e of entries) if (!inside.has(idOf(e)) && isFolder(e) && inside.has(parentIdOf(e) ?? '')) (inside.add(idOf(e)), (grew = true))
   }
-  return entries.filter((e) => typeOf(e) === 'content' && parentsIn(e).some((p) => inside.has(p))).map((e) => e.path)
+  return entries.filter((e) => typeOf(e) === 'content' && inside.has(parentIdOf(e) ?? '')).map((e) => e.path)
 }
 
-/** The pictures the helper works on: the picture itself, or the pictures of the group and of the groups below it. */
+/** The pictures the helper works on: the picture itself, or the pictures of the folder and of the folders below it. */
 export function imagePathsOf(entry: Entry, entries: Entry[]): string[] {
   if (typeOf(entry) === 'content') return [entry.path]
+  if (isFolder(entry)) return entry.data?.of === 'object' ? imagesBelow(entries, entry, folderIndex(entries, 'object').members).map((e) => e.path) : []
   if (typeOf(entry) !== 'object') return []
-  if (entry.data?.kind === 'image') return [entry.path]
-  if (entry.data?.kind !== 'group') return []
-  return imagesBelow(entries, entry, groupIndex(entries).members).map((e) => e.path)
+  return entry.data?.kind === 'image' ? [entry.path] : []
 }
 
 /** A small copy of a picture for the model (at most `max` pixels on the long side, JPEG); the browser does the shrinking. */

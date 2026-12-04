@@ -6,7 +6,7 @@ Quelle ist `contents.yaml`. `npm run generate` macht daraus das JSON-Schema und 
 
 - **Entität**: etwas Reales (Person, Organisation, Ort, Ereignis, Ding). Kurz gehalten: was sie ausmacht und wie sie verbunden ist.
 - **Inhalt**: ein Text, über Entitäten oder nicht. Er verweist mit `about` auf sie und mit `objects` auf Objekte.
-- **Objekt**: ein Stück des Archivs (Foto, Brief, Aufnahme, Album). Die YAML-Datei beschreibt es. Die Dateien liegen im Object Store, der Inhalt kann auch anderswo liegen (`storage: external`), oder es gibt keine (Gruppe).
+- **Objekt**: ein Stück des Archivs (Foto, Brief, Aufnahme, Album). Die YAML-Datei beschreibt es. Die Dateien liegen im Object Store, der Inhalt kann auch anderswo liegen (`storage: external`), oder es gibt keine.
 
 Bei Objekten ist „Datei“ das, was im Store liegt, und „Objekt“ die Beschreibung davon. Ein Objekt hat null bis viele Dateien.
 
@@ -14,27 +14,27 @@ Bei Objekten ist „Datei“ das, was im Store liegt, und „Objekt“ die Besch
 
 - **Eine Datei ist ein Record mit einer ID.** Der Pfad ist reiner Speicherort und hat keine Bedeutung.
 - **ID** jedes Eintrags: eine ULID in Kleinbuchstaben, einmal beim Anlegen erzeugt und nie geändert; sie steht im Feld `id`. Keine lesbaren IDs, kein Slug in ID, Pfad oder Daten. URLs erzeugt der View Builder aus Titel und ID.
-- **Datei**: `<Klasse>/<vorletztes Zeichen>/<letztes Zeichen>/<id>.yaml` mit den Klassen `entities/`, `contents/`, `objects/`, also `entities/k/3/01k….yaml`. Zwei Ebenen mit je einem Zeichen halten jeden Ordner unter 32 Unterordnern (GitHub zeigt nur die ersten 1000 Einträge eines Ordners).
+- **Datei**: `<Klasse>/<vorletztes Zeichen>/<letztes Zeichen>/<id>.yaml` mit den Klassen `entities/`, `contents/`, `objects/`, `folders/`, also `entities/k/3/01k….yaml`. Zwei Ebenen mit je einem Zeichen halten jeden Ordner unter 32 Unterordnern (GitHub zeigt nur die ersten 1000 Einträge eines Ordners).
 - **Umbenennen** ändert nur `name` oder `title`; ID und Datei bleiben.
 
 ## Hierarchie
 
-- **`parents`** (Liste von IDs) steht am Kind, nie am Elternteil. Die Kardinalität steht je Typ im Modell: Orte und Themen höchstens ein Elternteil, Inhalte und Objekte beliebig viele, Objekte mindestens eine Gruppe (außer Wurzeln).
-- **Der erste Eintrag** ist der Elternteil, unter dem der Eintrag im Baum steht; weitere sind Zweitstrukturen.
-- **Themen** der Inhalte sind eigene Einträge (Typ `topic`); Inhalte zeigen über `parents` auf sie. Es gibt keine Themenordner.
-- **Zyklen** sind für alle Typen mit `parents` ausgeschlossen: ein Eintrag liegt nicht in sich selbst und nicht in einem seiner Nachfahren.
-- **Ziehen im Baum** ändert nur `parents`.
+- **`parent`** (eine ID) steht am Kind, nie am Elternteil. Jeder Eintrag hat höchstens einen Elternteil, beliebig tief. Ohne `parent` liegt er auf der obersten Ebene, wie in einem Dateisystem.
+- **Ordner** (Typ `folder`) sind eigene Einträge: Name, Untertyp (Album, Sammlung), Beschreibung, Notiz, `parent`. `of` legt fest, was ein Ordner enthält: Inhalte, Objekte, Personen, Organisationen, Ereignisse oder Dinge. Ordner verschiedener Arten mischen sich nie. Einen Eintrag legt man in einen Ordner der passenden Art.
+- **Orte** bilden ihren eigenen Baum über `parent` (Ortsteil, Straße, Platz, Gebäude, mit den Regeln der Arten) und liegen nicht in Ordnern.
+- **Zyklen** sind ausgeschlossen: ein Eintrag liegt nicht in sich selbst und nicht in einem seiner Nachfahren.
+- **Ziehen im Baum** ändert nur `parent`.
 - **Reihenfolge**: alphabetisch. Falls später nötig, eine optionale Liste `order` am Elternteil.
 - **SQLite** wird aus den Records erzeugt und ist nie die Quelle.
 
 ## Objekte
 
 - **ID**: eine ULID in Kleinbuchstaben, beim Anlegen des Entwurfs erzeugt. Die Datei liegt wie alle Einträge unter `objects/<vorletztes Zeichen>/<letztes Zeichen>/<id>.yaml`.
-- **Typ** (`kind`): `image`, `document`, `audio`, `video`, `group`. Der Schlüssel `type` ist die Klasse des Eintrags (`object`), deshalb heißt der Typ im YAML `kind`. Der **Untertyp** (`subtype`) gehört zum Typ (Foto, Zeichnung, Brief, Album, …).
-- **Dateien pro Typ**: Bild genau eine mit der Rolle `main`, Dokument beliebig viele Seiten (`page`, mit eindeutiger `num`), Audio und Video mit `main`, Gruppe keine. Bei `storage: external` sind nur `thumbnail` und `screenshot` erlaubt, und `external` ist Pflicht. Die Mindestzahl wird erst geprüft, wenn es den Upload gibt.
+- **Typ** (`kind`): `image`, `document`, `audio`, `video`. Der Schlüssel `type` ist die Klasse des Eintrags (`object`), deshalb heißt der Typ im YAML `kind`. Der **Untertyp** (`subtype`) gehört zum Typ (Foto, Zeichnung, Brief, Album, …).
+- **Dateien pro Typ**: Bild genau eine mit der Rolle `main`, Dokument beliebig viele Seiten (`page`, mit eindeutiger `num`), Audio und Video mit `main`. Bei `storage: external` sind nur `thumbnail` und `screenshot` erlaubt, und `external` ist Pflicht. Die Mindestzahl wird erst geprüft, wenn es den Upload gibt.
 - **Felder, die nur zu manchen Typen gehören** (`applies`): `recipient` und `language` bei Dokumenten, `alt` bei Bildern.
 - **Verweise statt Texten**: `origin.by` (wer es gemacht hat), `origin.place` (Ort der Entstehung, nur wenn er sich nicht aus dem Urheber ergibt), `about` (was es zeigt oder erwähnt), `original.holder`, `owner`, `recipient`. Koordinaten stehen am Ort, nicht am Objekt.
-- **Gruppen**: `parents` am Mitglied nennt die Gruppen. Eine Gruppe kann in Gruppen liegen, aber nicht in sich selbst, auch nicht über andere.
+- **Ordner**: `parent` am Objekt nennt den Ordner (Art `object`). Ein Ordner kann in Ordnern liegen, aber nicht in sich selbst, auch nicht über andere.
 - **Datum**: EDTF (`1963`, `1963-07`, `196X`, `1960/1969`, `1963?`).
 
 ## Namen
@@ -71,13 +71,13 @@ Der Chat sucht erst, fragt bei mehreren Treffern und legt nur an, wenn nichts pa
 
 ## Wo geprüft wird
 
-Alle Prüfungen laufen im Browser vor dem Einreichen und in der CI mit demselben Code (`core`): Schema, Pfad zum Hash, Dateien pro Typ, Verweise, Gruppen ohne Zyklen, Orte ohne Zyklen.
+Alle Prüfungen laufen im Browser vor dem Einreichen und in der CI mit demselben Code (`core`): Schema, Pfad zum Hash, Dateien pro Typ, Verweise, Ordner der passenden Art, keine Zyklen.
 
 ## Vom alten Archivmodell
 
 | Archiv | jetzt |
 | --- | --- |
-| `type` (image, document, group) | `kind` |
+| `type` (image, document) | `kind` |
 | `subtype` | `subtype` |
 | `location`, `geocode` am Objekt | entfallen, der Ort steht an der Entität |
 | `origin` (eingebettete Entität) | `origin.by` und `origin.place` (Verweise) |

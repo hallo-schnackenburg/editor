@@ -13,6 +13,10 @@ export const MODEL = {
     "object": {
       "label": "Objekt",
       "dir": "objects"
+    },
+    "folder": {
+      "label": "Ordner",
+      "dir": "folders"
     }
   },
   "ids": {
@@ -106,6 +110,15 @@ export const MODEL = {
           "kind": "string",
           "required": false,
           "multiline": true
+        },
+        "parent": {
+          "label": "Ordner",
+          "kind": "ref",
+          "required": false,
+          "ref": [
+            "folder"
+          ],
+          "single": true
         }
       }
     },
@@ -218,6 +231,15 @@ export const MODEL = {
           "kind": "string",
           "required": false,
           "multiline": true
+        },
+        "parent": {
+          "label": "Ordner",
+          "kind": "ref",
+          "required": false,
+          "ref": [
+            "folder"
+          ],
+          "single": true
         }
       }
     },
@@ -241,15 +263,15 @@ export const MODEL = {
           },
           "description": "Where it stands in the hierarchy: a locality (Ort: town, village, quarter; may lie in another locality) contains streets and squares, those contain buildings (or a building lies directly in a locality); any other place is filed in a locality or has no parent. Without a kind the place is not checked."
         },
-        "parents": {
+        "parent": {
           "label": "In",
           "kind": "ref",
           "required": false,
           "ref": [
             "place"
           ],
-          "max": 1,
-          "description": "The place it lies in (its id). A street or square in a locality, a building in a street, square or locality; a locality may lie in another one. One at most."
+          "single": true,
+          "description": "The place it lies in (its id). A street or square in a locality, a building in a street, square or locality; a locality may lie in another one."
         },
         "name": {
           "label": "Name",
@@ -489,6 +511,15 @@ export const MODEL = {
           "kind": "string",
           "required": false,
           "multiline": true
+        },
+        "parent": {
+          "label": "Ordner",
+          "kind": "ref",
+          "required": false,
+          "ref": [
+            "folder"
+          ],
+          "single": true
         }
       }
     },
@@ -630,30 +661,68 @@ export const MODEL = {
           "kind": "string",
           "required": false,
           "multiline": true
+        },
+        "parent": {
+          "label": "Ordner",
+          "kind": "ref",
+          "required": false,
+          "ref": [
+            "folder"
+          ],
+          "single": true
         }
       }
     },
-    "topic": {
-      "class": "content",
-      "label": "Thema",
-      "dir": "contents",
+    "folder": {
+      "class": "folder",
+      "label": "Ordner",
+      "dir": "folders",
       "id": "ulid",
-      "subtypes": {},
+      "subtypes": {
+        "album": "Album",
+        "collection": "Sammlung"
+      },
       "fields": {
-        "title": {
-          "label": "Titel",
-          "kind": "string",
-          "required": true
-        },
-        "parents": {
+        "parent": {
           "label": "In",
           "kind": "ref",
           "required": false,
           "ref": [
-            "topic"
+            "folder"
           ],
-          "max": 1,
-          "description": "The topic it lies in (its id). One at most; without one it is a topic of the top level."
+          "single": true,
+          "description": "The folder it lies in (its id), one that holds the same kind of entries. Without one it is a folder of the top level."
+        },
+        "of": {
+          "label": "Enthält",
+          "kind": "choice",
+          "required": true,
+          "options": {
+            "content": "Inhalte",
+            "object": "Objekte",
+            "person": "Personen",
+            "organization": "Organisationen",
+            "event": "Ereignisse",
+            "thing": "Dinge"
+          },
+          "description": "What the folder holds: contents, objects or the entries of one entity type. Set when the folder is made."
+        },
+        "name": {
+          "label": "Name",
+          "kind": "string",
+          "required": true
+        },
+        "description": {
+          "label": "Beschreibung",
+          "kind": "string",
+          "required": false,
+          "multiline": true
+        },
+        "note": {
+          "label": "Anmerkungen",
+          "kind": "string",
+          "required": false,
+          "multiline": true
         }
       }
     },
@@ -669,14 +738,14 @@ export const MODEL = {
           "kind": "string",
           "required": true
         },
-        "parents": {
-          "label": "Themen",
+        "parent": {
+          "label": "Ordner",
           "kind": "ref",
           "required": false,
           "ref": [
-            "topic"
+            "folder"
           ],
-          "description": "The topics the content is in; several are possible. Only this side is written."
+          "single": true
         },
         "authors": {
           "label": "Autoren",
@@ -741,9 +810,7 @@ export const MODEL = {
         "letter": "Brief",
         "note": "Notiz",
         "protocol": "Protokoll",
-        "brochure": "Broschüre",
-        "album": "Album",
-        "collection": "Sammlung"
+        "brochure": "Broschüre"
       },
       "fields": {
         "kind": {
@@ -754,18 +821,17 @@ export const MODEL = {
             "image": "Bild",
             "document": "Dokument",
             "audio": "Audio",
-            "video": "Video",
-            "group": "Gruppe"
+            "video": "Video"
           }
         },
-        "parents": {
-          "label": "In",
+        "parent": {
+          "label": "Ordner",
           "kind": "ref",
           "required": false,
           "ref": [
-            "object"
+            "folder"
           ],
-          "description": "The groups this object is in (album, collection); several are possible. Only this side is written. A group can be in groups, but not in itself, not through others."
+          "single": true
         },
         "date": {
           "label": "Datum",
@@ -950,9 +1016,6 @@ export const MODEL = {
               "main"
             ],
             "max": 1
-          },
-          "parents": {
-            "min": 1
           }
         },
         "document": {
@@ -968,9 +1031,6 @@ export const MODEL = {
               "page"
             ],
             "numbered": true
-          },
-          "parents": {
-            "min": 1
           }
         },
         "audio": {
@@ -980,9 +1040,6 @@ export const MODEL = {
             "roles": [
               "main"
             ]
-          },
-          "parents": {
-            "min": 1
           }
         },
         "video": {
@@ -992,19 +1049,6 @@ export const MODEL = {
             "roles": [
               "main"
             ]
-          },
-          "parents": {
-            "min": 1
-          }
-        },
-        "group": {
-          "label": "Gruppe",
-          "subtypes": {
-            "album": "Album",
-            "collection": "Sammlung"
-          },
-          "files": {
-            "max": 0
           }
         }
       }

@@ -7,7 +7,7 @@
 import { MODEL, isWhen, kindSpec, readPeriod, periodText, readValue, relationLabel, ruleProblem, setField, setText, slugify, TEXT_ROLES } from '@editor/core'
 import type { ToolCall } from './agent.js'
 import { SignedOut } from './api.js'
-import { autoAddress, cleanRelation, holderOf, holds, idOf, isGroup, isTopic, nameFieldOf, namesOf, parentIdOf, parentsIn, relationsOf, setValue, titleOf, typeOf, withFile, withRelation, withText, type Entry, type Relation } from './logic.js'
+import { FOLDER_KINDS, autoAddress, cleanRelation, filedAs, holderOf, holds, idOf, isFolder, nameFieldOf, namesOf, parentIdOf, relationsOf, setValue, titleOf, typeOf, withFile, withRelation, withText, type Entry, type FolderKind, type Relation } from './logic.js'
 import { imagePathsOf } from './labeling.js'
 import type { FileEntry } from './prepare.js'
 import type { Workspace } from './workspace.svelte.js'
@@ -555,10 +555,12 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
           // An object needs its kind first (it decides the files and fields): the one the assistant named, else by what the files are.
           const staged = (call.files ?? []).map((n) => ws.stagedTarget.find((s) => s.name === n)?.entry)
           const kind = call.type === 'object' ? (call.kind ?? (staged.length === 1 && String(staged[0]?.mime ?? '').startsWith('image/') ? 'image' : 'document')) : undefined
-          // What it is in (`parents`): the ones named (by id, path or name), else the open entry if that can hold it (an object, but a group, is in a group,
-          // a content in a topic), else the group used last in this answer.
-          const canHold = (e: Entry): boolean => (call.type === 'place' ? holds(e) : call.type === 'object' ? isGroup(e) : isTopic(e))
-          const wantsParent = call.type === 'object' ? kind !== 'group' : call.type === 'content' || call.type === 'place' || call.type === 'topic'
+          // What a folder holds (`holds`): the kind named, else what the open entry is filed as.
+          const open = ws.entries.find((e) => e.path === ws.selectedPath)
+          const holding: FolderKind | undefined = call.type === 'folder' ? (FOLDER_KINDS.find((k) => k === call.holds) ?? (open ? filedAs(open) : undefined)) : FOLDER_KINDS.find((k) => k === call.type)
+          if (call.type === 'folder' && !holding) throw new Error('Was der Ordner enthält, fehlt (holds).')
+          // What it lies in (`parent`): the one named (by id, path or name), else the open entry if that can hold it, else the folder used last in this answer.
+          const canHold = (e: Entry): boolean => (call.type === 'place' ? holds(e) : isFolder(e) && e.data?.of === holding)
           const candidates = ws.entries.filter(canHold)
           const named = (ref: string): Entry | undefined => {
             const found = resolve(ref, ws.entries)
@@ -566,21 +568,17 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
             const same = candidates.filter((e) => titleOf(e).trim().toLowerCase() === ref.trim().toLowerCase())
             return same.length === 1 ? same[0] : undefined
           }
-          let parents: string[] = []
-          if (call.parents?.length) {
-            for (const ref of call.parents) {
-              const holder = named(ref)
-              if (!holder || !canHold(holder)) throw new Error(`„${ref}“ passt hier nicht als Oberbegriff.`)
-              parents.push(idOf(holder))
-            }
-          } else if (wantsParent && call.type !== 'place') {
-            const open = ws.entries.find((e) => e.path === ws.selectedPath)
+          let parent: string | undefined
+          if (call.parent) {
+            const holder = named(call.parent)
+            if (!holder || !canHold(holder)) throw new Error(`„${call.parent}“ passt hier nicht als Oberbegriff.`)
+            parent = idOf(holder)
+          } else if (call.type !== 'place') {
             const holder = open && canHold(open) ? open : candidates.find((e) => idOf(e) === lastGroup)
-            if (holder) parents = [idOf(holder)]
+            if (holder) parent = idOf(holder)
           }
-          if (call.type === 'place' || call.type === 'topic') parents = parents.slice(0, 1)
-          usedGroup = call.type === 'object' ? parents[0] : undefined
-          ws.create(call.type, call.name, { parents, kind })
+          usedGroup = call.type !== 'place' ? parent : undefined
+          ws.create(call.type, call.name, { parent, kind, of: call.type === 'folder' ? holding : undefined })
           path = ws.selectedPath!
         } catch (error) {
           note((error as Error).message)
@@ -590,17 +588,17 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
         show = path
         created.push(path)
         const madeEntry = ws.entries.find((e) => e.path === path)
-        if (madeEntry?.data?.type === 'object' && madeEntry.data.kind === 'group') lastGroup = idOf(madeEntry)
+        if (madeEntry && isFolder(madeEntry)) lastGroup = idOf(madeEntry)
         else if (usedGroup) lastGroup = usedGroup
         logged(`${MODEL.types[call.type].label} „${call.name}“ angelegt.`)
         if (call.subtype) patch(path, 'subtype', call.subtype, undefined, true)
         for (const [field, value] of Object.entries(call.fields ?? {})) patch(path, field, value, undefined, true)
         if (call.type === 'object' && call.files?.length) attach(path, call.files)
-        // A house that lies in no place yet goes where its name or address says (the parents and the kind).
+        // A house that lies in no place yet goes where its name or address says (the parent and the kind).
         const homeless = ws.entries.find((e) => e.path === path)
         const holder = homeless && holderOf(homeless, ws.entries)
         if (homeless && holder) {
-          ws.edit(setValue(homeless, 'parents', 'ref', [idOf(holder.parent)]))
+          ws.edit(setValue(homeless, 'parent', 'ref', idOf(holder.parent)))
           const moved = ws.entries.find((e) => e.path === path)
           if (moved && moved.data?.kind === undefined) ws.edit(setValue(moved, 'kind', 'string', 'building'))
         }
@@ -612,7 +610,7 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
         const made = ws.entries.find((e) => e.path === path)
         // An entity or a group that was made is told with its id, so that the assistant can go on (the objects of the group).
         if (!made) return undefined
-        if (call.type === 'object' && call.kind === 'group') return `Angelegt: Gruppe „${call.name}“, id ${idOf(made)}. Lege jetzt die Objekte darin an (group: diese id).`
+        if (call.type === 'folder') return `Angelegt: Ordner „${call.name}“, id ${idOf(made)}. Lege jetzt die Einträge darin an (parent: diese id).`
         return call.type === 'object' ? `Angelegt: Objekt „${call.name}“, id ${idOf(made)}.` : `Angelegt: ${call.type} „${call.name}“, id ${idOf(made)}.`
       }
       case 'add_relation': {

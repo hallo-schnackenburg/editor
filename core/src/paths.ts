@@ -1,12 +1,12 @@
 // Where an entry lives and what its id looks like. The id of every entry is a ULID in the file (`id:`), made once and never changed. The file
 // lies in <class>/<second last character of the id>/<last character>/<id>.yaml (the beginning of a ULID is the time, the end is random, so
-// the folders fill evenly and none gets large). The path means nothing: the hierarchy is the field `parents` of the entries.
+// the folders fill evenly and none gets large). The path means nothing: the hierarchy is the field `parent` of the entries.
 
 import { MODEL, type EntryType } from './model.generated.js'
 import type { Issue } from './types.js'
 
 /** An entry file: `<class>/<x>/<y>/<id>.yaml`, the folders being the last two characters of the id (checkPath checks that they are). */
-export const ENTRY_PATH = /^(?:entities|contents|objects)\/[0-9a-z]\/[0-9a-z]\/[0-7][0-9a-hjkmnp-tv-z]{25}\.yaml$/
+export const ENTRY_PATH = /^(?:entities|contents|objects|folders)\/[0-9a-z]\/[0-9a-z]\/[0-7][0-9a-hjkmnp-tv-z]{25}\.yaml$/
 
 /** Whether the editor keeps a file of this path: an entry. */
 export const isStoredPath = (path: string): boolean => ENTRY_PATH.test(path)

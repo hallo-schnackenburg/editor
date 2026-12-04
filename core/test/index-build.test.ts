@@ -27,14 +27,14 @@ describe('index', () => {
     expect(erika).toMatchObject({ id: EX['erika-mustermann'], type: 'person', title: 'Erika Mustermann', tags: ['_stub', 'Chor'] })
     const object = indexEntry({
       path: entryPath('object', '01kb4z8m3q7xv2n5r6t9c0d1ae'),
-      text: 'id: 01kb4z8m3q7xv2n5r6t9c0d1ae\ntype: object\nkind: image\nsubtype: photo\ntitle: Fähre\ndate: "1952"\nparents: [01kb4z8m3q7xv2n5r6t9c0d1aa]\n',
+      text: 'id: 01kb4z8m3q7xv2n5r6t9c0d1ae\ntype: object\nkind: image\nsubtype: photo\ntitle: Fähre\ndate: "1952"\nparent: 01kb4z8m3q7xv2n5r6t9c0d1aa\n',
     }, 'y')
-    expect(object).toMatchObject({ kind: 'image', subtype: 'photo', title: 'Fähre', date: '1952', parents: ['01kb4z8m3q7xv2n5r6t9c0d1aa'] })
+    expect(object).toMatchObject({ kind: 'image', subtype: 'photo', title: 'Fähre', date: '1952', parent: '01kb4z8m3q7xv2n5r6t9c0d1aa' })
   })
 
   it('lists what an entry refers to, nested too', () => {
     const object = indexEntry(
-      { path: entryPath('object', '01kb4z8m3q7xv2n5r6t9c0d1ae'), text: `id: 01kb4z8m3q7xv2n5r6t9c0d1ae\ntype: object\nkind: image\ntitle: Fähre\norigin:\n  by: [${EX['erika-mustermann']}]\n  place: ${EX.feuerwehrhaus}\nabout: [${EX['erika-mustermann']}]\nparents: [01kb4z8m3q7xv2n5r6t9c0d1aa]\n` },
+      { path: entryPath('object', '01kb4z8m3q7xv2n5r6t9c0d1ae'), text: `id: 01kb4z8m3q7xv2n5r6t9c0d1ae\ntype: object\nkind: image\ntitle: Fähre\norigin:\n  by: [${EX['erika-mustermann']}]\n  place: ${EX.feuerwehrhaus}\nabout: [${EX['erika-mustermann']}]\nparent: 01kb4z8m3q7xv2n5r6t9c0d1aa\n` },
       'y',
     )
     expect([...(object?.refs ?? [])].sort()).toEqual(['01kb4z8m3q7xv2n5r6t9c0d1aa', EX['erika-mustermann'], EX.feuerwehrhaus].sort())
@@ -61,10 +61,12 @@ describe('index', () => {
     expect(place).toMatchObject({ postal: '29493' })
   })
 
-  it('has the parents of every type, a place in one', () => {
+  it('has the parent of every type, and what a folder holds', () => {
     const a = uid('aaaa'), b = uid('bbbb')
-    const place = indexEntry({ path: entryPath('place', a), text: `id: ${a}\ntype: place\nname: A\nparents: [${b}]\n` }, 'x')
-    expect(place?.parents).toEqual([b])
-    expect(place).not.toHaveProperty('parent')
+    const place = indexEntry({ path: entryPath('place', a), text: `id: ${a}\ntype: place\nname: A\nparent: ${b}\n` }, 'x')
+    expect(place?.parent).toBe(b)
+    const folder = indexEntry({ path: entryPath('folder', b), text: `id: ${b}\ntype: folder\nof: object\nname: B\n` }, 'x')
+    expect(folder).toMatchObject({ type: 'folder', of: 'object', title: 'B' })
+    expect(folder).not.toHaveProperty('parent')
   })
 })

@@ -18,8 +18,10 @@ export interface IndexEntry {
   /** For objects: the kind (image, document, …) and its subtype. */
   kind?: string
   subtype?: string
-  /** The groups the entry is in (a place in at most one). */
-  parents?: string[]
+  /** The id of the place or folder the entry lies in. */
+  parent?: string
+  /** A folder: what it holds (content, object or an entity type). */
+  of?: string
   date?: string
   /** What tells entries of one type apart in a list: the day a content was published, the address of a place. */
   hint?: string
@@ -40,8 +42,8 @@ export interface IndexEntry {
 }
 
 export interface RepoIndex {
-  /** 3 has `parents` for every type (no `parent`, no folders); 2 has the hashes of the files of objects (`files`); 1 has not. */
-  version: 1 | 2 | 3
+  /** 4 has `parent` (one id) and the folders; 3 has a list `parents`; 2 has the hashes of the files of objects (`files`); 1 has not. */
+  version: 1 | 2 | 3 | 4
   /** The commit of the base branch the index was made from. */
   commit: string
   entries: IndexEntry[]
@@ -55,13 +57,11 @@ export function indexEntry(file: RepoFile, sha: string): IndexEntry | undefined 
   const data = readObject(file.text)
   if (!data) return undefined
   const id = text(data.id) ?? file.path.slice(file.path.lastIndexOf('/') + 1).replace(/\.yaml$/, '')
-  const parents = Array.isArray(data.parents) ? data.parents.filter((p): p is string => typeof p === 'string') : []
   const entry: IndexEntry = { path: file.path, sha, id, type: text(data.type) ?? '', title: text(data.name) ?? text(data.title) ?? id }
-  for (const key of ['kind', 'subtype', 'date'] as const) {
+  for (const key of ['kind', 'subtype', 'date', 'parent', 'of'] as const) {
     const value = text(data[key])
     if (value) entry[key] = value
   }
-  if (parents.length > 0) entry.parents = parents
   const hint = text(data.type === 'content' ? data.published : data.type === 'place' ? data.address : undefined)
   if (hint) entry.hint = hint
   if (data.type === 'place' && typeof data.postal_code === 'string' && data.postal_code) entry.postal = data.postal_code
@@ -103,5 +103,5 @@ export function buildBundle(files: RepoFile[], commit: string, shaOf: (text: str
 /** The index of the files of a repository, in path order so that the same repository gives the same index. */
 export function buildIndex(files: RepoFile[], commit: string, shaOf: (text: string) => string): RepoIndex {
   const entries = files.flatMap((file) => indexEntry(file, shaOf(file.text)) ?? []).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
-  return { version: 3, commit, entries }
+  return { version: 4, commit, entries }
 }

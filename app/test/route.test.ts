@@ -27,9 +27,9 @@ describe('the address', () => {
 
   it('says where a new entry is made', () => {
     roundtrip({ view: 'new', context: { type: 'person' } })
-    roundtrip({ view: 'new', context: { type: 'place', parents: ['gummern'], kind: 'building' } })
-    roundtrip({ submission: 7, view: 'new', context: { type: 'object', parents: ['01kb4z8m3q7xv2n5r6t9c0d1gr'] } })
-    roundtrip({ view: 'new', context: { type: 'topic' } })
+    roundtrip({ view: 'new', context: { type: 'place', parent: 'gummern', kind: 'building' } })
+    roundtrip({ submission: 7, view: 'new', context: { type: 'object', parent: '01kb4z8m3q7xv2n5r6t9c0d1gr' } })
+    roundtrip({ view: 'new', context: { type: 'folder', of: 'content' } })
     expect(parseRoute('#/neu/nonsense')).toEqual({ view: 'new', context: { type: undefined } })
   })
 

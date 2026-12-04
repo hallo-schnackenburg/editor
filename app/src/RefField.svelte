@@ -8,7 +8,7 @@
   import { REF_CREATE, type RefCreate } from './refcreate.js'
   import type { Option } from './combo.js'
 
-  let { value, targets, max, entries, exclude = [], placeholder = '', kinds, onchange }: { value: string[]; targets: readonly string[]; max?: number; entries: Entry[]; exclude?: readonly string[]; placeholder?: string; kinds?: readonly string[]; onchange: (ids: string[]) => void } = $props()
+  let { value, targets, max, entries, exclude = [], placeholder = '', kinds, locked = false, onchange }: { value: string[]; targets: readonly string[]; max?: number; entries: Entry[]; exclude?: readonly string[]; placeholder?: string; kinds?: readonly string[]; locked?: boolean; onchange: (ids: string[]) => void } = $props()
 
   // Where an entry can be made on the fly (set by the form of an entry that can be edited).
   const maker = getContext<RefCreate | undefined>(REF_CREATE)
@@ -42,7 +42,7 @@
     <span class="chip" class:missing={!target}>
       {target ? titleOf(target) : `${id} (fehlt)`}
       {#if kind && targets.length > 1}<small>{MODEL.types[kind].label}</small>{/if}
-      <button type="button" title="Entfernen" onclick={() => onchange(value.filter((v) => v !== id))}>×</button>
+      {#if !locked}<button type="button" title="Entfernen" onclick={() => onchange(value.filter((v) => v !== id))}>×</button>{/if}
     </span>
   {/each}
   {#if max === undefined || value.length < max}

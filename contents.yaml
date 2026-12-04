@@ -4,16 +4,17 @@
 #
 # classes     three kinds of entries. An entity is something real (a person, a place, ...). A content is a text,
 #             about entities or not. An object is a piece of the archive (a photo, a letter, a recording, an album): the
-#             YAML file describes it; its files live in the object store, somewhere else, or it has none (a group).
+#             YAML file describes it; its files live in the object store, somewhere else, or it has none.
 # types       the types of entries. `class` says which kind, `dir` where the files of the type are kept (the
 #             folder below the class folder is free for contents, fixed for the others), `id` the rule for the id.
 # text_roles  the purposes a text of a content can be written for; see below.
 # defs        building blocks (the file entries of objects, copied from the archive).
 #
 # Every entry has a ULID as its id and lies in <class>/<second last character>/<last character>/<id>.yaml: the path is only where it is
-# kept, it means nothing. The hierarchy is the field `parents` of the child (ids of its groups); the parent keeps no list of its
-# children. A place has a `kind` and at most one parent: locality > street or square > building, and a locality may lie in another
-# one (Gummern in Schnackenburg). A content lies in topics (entries of the type topic), an object in groups.
+# kept, it means nothing. The hierarchy is the field `parent` of the child (one id, at most); the parent keeps no list of its
+# children. A place has a `kind` and lies in a place: locality > street or square > building, and a locality may lie in another
+# one (Gummern in Schnackenburg). Everything else is filed in folders, as in a file system: a folder (type `folder`, class folder)
+# holds entries of one kind only (`of`: contents, objects or one entity type) and lies in a folder of the same kind.
 
 # Open, on purpose: licenses (a list, later), the fields of the entities beyond the bare minimum, which types the
 # reference fields accept (shown as `ref:` with a first guess), collections.
@@ -35,8 +36,12 @@ classes:
     dir: contents
   object:
     label: Objekt
-    description: "One piece of the archive: a photo, a letter, a recording, an album. Described by its YAML file; the content is kept in the object store, held somewhere else, or it is a group of objects."
+    description: "One piece of the archive: a photo, a letter, a recording, an album. Described by its YAML file; the content is kept in the object store or held somewhere else."
     dir: objects
+  folder:
+    label: Ordner
+    description: "Where entries are filed. A folder holds entries of one kind (contents, objects or one entity type) and other folders of that kind. Places are not filed in folders: they lie in places."
+    dir: folders
 
 ids:
   ulid:
@@ -75,6 +80,11 @@ types:
         label: Anmerkungen
         multiline: true
         schema: { type: string }
+      parent:
+        label: Ordner
+        ref: [folder]
+        single: true
+
   organization:
     class: entity
     label: Organisation
@@ -112,6 +122,11 @@ types:
         label: Anmerkungen
         multiline: true
         schema: { type: string }
+      parent:
+        label: Ordner
+        ref: [folder]
+        single: true
+
   place:
     class: entity
     label: Ort
@@ -123,11 +138,11 @@ types:
         description: "Where it stands in the hierarchy: a locality (Ort: town, village, quarter; may lie in another locality) contains streets and squares, those contain buildings (or a building lies directly in a locality); any other place is filed in a locality or has no parent. Without a kind the place is not checked."
         options: { locality: Ort, street: Straße, square: Platz, building: Gebäude, other: Sonstiger Ort }
         schema: { enum: [locality, street, square, building, other] }
-      parents:
+      parent:
         label: In
-        description: "The place it lies in (its id). A street or square in a locality, a building in a street, square or locality; a locality may lie in another one. One at most."
+        description: "The place it lies in (its id). A street or square in a locality, a building in a street, square or locality; a locality may lie in another one."
         ref: [place]
-        max: 1
+        single: true
       name:
         label: Name
         required: true
@@ -226,6 +241,10 @@ types:
         label: Anmerkungen
         multiline: true
         schema: { type: string }
+      parent:
+        label: Ordner
+        ref: [folder]
+        single: true
 
   thing:
     class: entity
@@ -270,22 +289,41 @@ types:
         label: Anmerkungen
         multiline: true
         schema: { type: string }
+      parent:
+        label: Ordner
+        ref: [folder]
+        single: true
 
-  topic:
-    class: content
-    label: Thema
-    dir: contents
+  folder:
+    class: folder
+    label: Ordner
+    dir: folders
     id: ulid
+    subtypes: { album: Album, collection: Sammlung }
     fields:
-      title:
-        label: Titel
+      parent:
+        label: In
+        description: "The folder it lies in (its id), one that holds the same kind of entries. Without one it is a folder of the top level."
+        ref: [folder]
+        single: true
+      of:
+        label: Enthält
+        required: true
+        description: "What the folder holds: contents, objects or the entries of one entity type. Set when the folder is made."
+        schema: { enum: [content, object, person, organization, event, thing] }
+        options: { content: Inhalte, object: Objekte, person: Personen, organization: Organisationen, event: Ereignisse, thing: Dinge }
+      name:
+        label: Name
         required: true
         schema: { type: string, minLength: 1 }
-      parents:
-        label: In
-        description: "The topic it lies in (its id). One at most; without one it is a topic of the top level."
-        ref: [topic]
-        max: 1
+      description:
+        label: Beschreibung
+        multiline: true
+        schema: { type: string }
+      note:
+        label: Anmerkungen
+        multiline: true
+        schema: { type: string }
 
   content:
     class: content
@@ -297,10 +335,10 @@ types:
         label: Titel
         required: true
         schema: { type: string, minLength: 1 }
-      parents:
-        label: Themen
-        description: "The topics the content is in; several are possible. Only this side is written."
-        ref: [topic]
+      parent:
+        label: Ordner
+        ref: [folder]
+        single: true
       authors:
         label: Autoren
         ref: [person, organization]
@@ -331,43 +369,34 @@ types:
     id: ulid
     # The type of an object (the `kind`; `type` is taken by the entry type) decides which files and fields it may have.
     # files: roles the files may have, `numbered` (each file has a `num`, unique), `min` and `max` for their count.
-    # Without files: a group, or content kept elsewhere. The minimum is not enforced yet (an object may be made before its files).
-    # parents: `min` groups the object has to be in. A group without parents is a root (no extra marker); everything else is in a group.
+    # Without files: content kept elsewhere. The minimum is not enforced yet (an object may be made before its files).
     kinds:
       image:
         label: Bild
         subtypes: { photo: Foto, drawing: Zeichnung, print: Druckgrafik, plan: Karte / Plan }
         files: { roles: [main], max: 1 }
-        parents: { min: 1 }
       document:
         label: Dokument
         subtypes: { letter: Brief, note: Notiz, protocol: Protokoll, brochure: Broschüre }
         files: { roles: [page], numbered: true }
-        parents: { min: 1 }
       audio:
         label: Audio
         subtypes: {}
         files: { roles: [main] }
-        parents: { min: 1 }
       video:
         label: Video
         subtypes: {}
         files: { roles: [main] }
-        parents: { min: 1 }
-      group:
-        label: Gruppe
-        subtypes: { album: Album, collection: Sammlung }
-        files: { max: 0 }
     fields:
       kind:
         label: Typ
         required: true
-        schema: { enum: [image, document, audio, video, group] }
-        options: { image: Bild, document: Dokument, audio: Audio, video: Video, group: Gruppe }
-      parents:
-        label: In
-        description: "The groups this object is in (album, collection); several are possible. Only this side is written. A group can be in groups, but not in itself, not through others."
-        ref: [object]
+        schema: { enum: [image, document, audio, video] }
+        options: { image: Bild, document: Dokument, audio: Audio, video: Video }
+      parent:
+        label: Ordner
+        ref: [folder]
+        single: true
       date:
         label: Datum
         schema: { $ref: '#/$defs/edtf' }

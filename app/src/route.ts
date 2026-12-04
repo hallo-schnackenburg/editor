@@ -5,7 +5,7 @@
 //   #/e/<path>                              an entry of the database
 //   #/bearbeiten/<path>                     the form of an entry
 //   #/yaml/<path>                           the YAML of an entry, to read
-//   #/neu/<type>?eltern=<id>,<id>&art=            the form for a new entry (what a "+" in the lists knows)
+//   #/neu/<type>?eltern=<id>&art=            the form for a new entry (what a "+" in the lists knows)
 //   #/fassung/<n>                       the details of a submission (it is the active one); `?markiert=<path>` marks one of its changes
 //   #/fassung/<n>/e/<path>              the same three, in a submission
 //   #/fassung/<n>/bearbeiten/<path>
@@ -14,7 +14,7 @@
 // No hash at all is not an address: the person comes back to where they were last.
 
 import { ENTRY_TYPES, type EntryType } from '@editor/core'
-import type { NewContext } from './logic.js'
+import { FOLDER_KINDS, type FolderKind, type NewContext } from './logic.js'
 
 export interface Route {
   /** The number of the submission that is worked on; none: the database. */
@@ -60,8 +60,10 @@ export function parseRoute(hash: string | null | undefined): Route | undefined {
   if (rest[0] === 'neu') {
     const type = rest[1] as EntryType | undefined
     const context: NewContext = { type: type && ENTRY_TYPES.includes(type) ? type : undefined }
-    const parents = (params.get('eltern') ?? '').split(',').filter(Boolean)
-    if (parents.length > 0) context.parents = parents
+    const parent = params.get('eltern')
+    if (parent) context.parent = parent
+    const of = params.get('enthaelt')
+    if (of && FOLDER_KINDS.includes(of as FolderKind)) context.of = of as FolderKind
     const kind = params.get('art')
     if (kind) context.kind = kind
     return route({ view: 'new', context })
@@ -81,7 +83,8 @@ export function formatRoute(route: Route): string {
   if (route.view === 'new') {
     const c = route.context
     const query = new URLSearchParams()
-    if (c?.parents?.length) query.set('eltern', c.parents.join(','))
+    if (c?.parent) query.set('eltern', c.parent)
+    if (c?.of) query.set('enthaelt', c.of)
     if (c?.kind) query.set('art', c.kind)
     return `${base}/neu${c?.type ? `/${c.type}` : ''}${query.size > 0 ? `?${query}` : ''}`
   }

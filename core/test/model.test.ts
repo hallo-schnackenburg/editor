@@ -15,24 +15,26 @@ describe('contents.yaml', () => {
   })
 
   it('lists the types and the text roles', () => {
-    expect(ENTRY_TYPES).toEqual(['person', 'organization', 'place', 'event', 'thing', 'topic', 'content', 'object'])
+    expect(ENTRY_TYPES).toEqual(['person', 'organization', 'place', 'event', 'thing', 'folder', 'content', 'object'])
     expect(TEXT_ROLES).toEqual(['body', 'teaser', 'summary'])
     expect(MODEL.types.object.subtypes).toHaveProperty('photo', 'Foto')
-    expect(MODEL.types.object.kinds.group.files).toEqual({ max: 0 })
+    expect(MODEL.types.object.kinds).not.toHaveProperty('group')
+    expect(MODEL.types.folder.subtypes).toHaveProperty('album', 'Album')
   })
 
   it('tells the editor how each field is shown', () => {
     const kinds = (type: keyof typeof MODEL.types) => Object.fromEntries(Object.entries(MODEL.types[type].fields).map(([name, f]) => [name, f.kind]))
-    expect(kinds('place')).toEqual({ name: 'string', other_names: 'names', description: 'string', kind: 'choice', parents: 'ref', location: 'location', address: 'string', postal_code: 'string', relations: 'relations', tags: 'tags', links: 'links', note: 'string' })
+    expect(kinds('place')).toEqual({ name: 'string', other_names: 'names', description: 'string', kind: 'choice', parent: 'ref', location: 'location', address: 'string', postal_code: 'string', relations: 'relations', tags: 'tags', links: 'links', note: 'string' })
     // the description is written over several lines
     expect(MODEL.types.place.fields.description).toMatchObject({ multiline: true })
     for (const type of ['organization', 'place', 'event'] as const) expect(kinds(type)).toMatchObject({ description: 'string', links: 'links', note: 'string' })
     expect(kinds('person')).toMatchObject({ links: 'links', note: 'string' })
     expect(kinds('person')).not.toHaveProperty('description')
     expect(MODEL.types.place.fields.kind.options).toMatchObject({ locality: 'Ort', building: 'Gebäude' })
-    expect(MODEL.types.place.fields.parents).toMatchObject({ kind: 'ref', max: 1 })
-    expect(kinds('topic')).toEqual({ title: 'string', parents: 'ref' })
-    expect(kinds('content')).toEqual({ title: 'string', parents: 'ref', authors: 'ref', about: 'ref', objects: 'ref', published: 'date', text: 'text', tags: 'tags' })
+    expect(MODEL.types.place.fields.parent).toMatchObject({ kind: 'ref', single: true })
+    expect(kinds('folder')).toEqual({ of: 'choice', name: 'string', parent: 'ref', description: 'string', note: 'string' })
+    for (const type of ['person', 'organization', 'event', 'thing', 'content', 'object'] as const) expect(MODEL.types[type].fields.parent).toMatchObject({ kind: 'ref', ref: ['folder'], single: true })
+    expect(kinds('content')).toEqual({ title: 'string', parent: 'ref', authors: 'ref', about: 'ref', objects: 'ref', published: 'date', text: 'text', tags: 'tags' })
     expect(kinds('event')).toMatchObject({ recurring: 'boolean', organizers: 'ref' })
     expect(kinds('person')).toMatchObject({ links: 'links' })
     expect(kinds('object')).toMatchObject({ kind: 'choice', files: 'files', alt: 'string', date: 'string', origin: 'group', original: 'group', about: 'ref', external: 'other' })

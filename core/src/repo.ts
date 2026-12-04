@@ -21,7 +21,7 @@ export interface RepoProblem {
 }
 
 /** Where entries may be kept; a file there that is not an entry file is a mistake. Everything else in the repository is not our business. */
-const OURS = /^(?:entities|contents|objects)\//
+const OURS = /^(?:entities|contents|objects|folders)\//
 
 /** The problems of the files of a repository, by file; none if all is well. Issues marked `warning` are incomplete, not wrong. */
 export function validateRepo(files: RepoFile[]): RepoProblem[] {

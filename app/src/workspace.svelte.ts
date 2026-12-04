@@ -16,7 +16,7 @@ import { Assistant } from './assistant.svelte.js'
 const MAX_STEPS = 8
 import { carryOut, type ChatMessage } from './chat.js'
 import { ApiError, PENDING, SignedOut, type Api, type StagedChange, type RemoteEntry, type Submission, type SubmissionItem, type SubmissionRef, type Comment, type Listener, type News, type User } from './api.js'
-import { autoAddress, planAddresses, idOf, setValue, withFile, describeIssue, isMarker, issuesOf, makeEntry, makeStub, marker, nameFieldOf, newEntry, parentIdOf, parentsIn, planRemoval, refsIn, shownTitle, titleOf, typeOf, withText, type Entry, type ParentsMove } from './logic.js'
+import { autoAddress, planAddresses, idOf, setValue, withFile, describeIssue, isMarker, issuesOf, makeEntry, makeStub, marker, nameFieldOf, newEntry, parentIdOf, planRemoval, refsIn, shownTitle, titleOf, typeOf, withText, type Entry, type ParentMove } from './logic.js'
 import { prepareFile, type FileEntry } from './prepare.js'
 import { MemoryTextStore, type TextStore } from './texts.js'
 import { Known, MemoryStore, type Listed, type Store, type View } from './known.js'
@@ -900,7 +900,6 @@ export class Workspace implements Host {
       const live = new Set<string>()
       for (const [i, group] of [this.#known.base?.entries ?? [], this.branch ? (this.#known.recall(this.branch)?.entries ?? []) : []].entries()) {
         for (const l of group) {
-          if (l.type === 'folder') continue
           live.add(l.sha)
           if (!have.has(l.sha) && !missing.has(l.sha)) missing.set(l.sha, { path: l.path, branch: i === 0 ? undefined : this.branch })
         }
@@ -1078,10 +1077,10 @@ export class Workspace implements Host {
     return !this.#saved.has(path)
   }
 
-  /** Makes a new entry and opens it. Its id is a new ULID; `parents` are the groups it is made in. */
-  create(type: EntryType, label: string, options: { parents?: string[]; kind?: string; placeholder?: boolean } = {}): void {
+  /** Makes a new entry and opens it. Its id is a new ULID; `parent` is what it is made in, `of` what a new folder holds. */
+  create(type: EntryType, label: string, options: { parent?: string; kind?: string; of?: string; placeholder?: boolean } = {}): void {
     if (!this.editable) throw new Error(this.readonlyReason)
-    let entry = newEntry(type, label, { parents: options.parents, kind: options.kind })
+    let entry = newEntry(type, label, { parent: options.parent, kind: options.kind, of: options.of })
     // With a placeholder, the label only stands in for the name for now; the name field starts empty.
     if (options.placeholder) {
       const blanked = setField(entry.text, nameFieldOf(type), '', entry.data?.[nameFieldOf(type)])
@@ -1093,9 +1092,9 @@ export class Workspace implements Host {
   }
 
   /** Makes a new entry without opening it (a reference field created it on the fly); only its name is set, the rest stays empty. Returns its id. */
-  make(type: EntryType, label: string, options: { parents?: string[] } = {}): string {
+  make(type: EntryType, label: string, options: { parent?: string; of?: string } = {}): string {
     if (!this.editable) throw new Error(this.readonlyReason)
-    const entry = newEntry(type, label, { parents: options.parents })
+    const entry = newEntry(type, label, { parent: options.parent, of: options.of })
     this.entries = [...this.entries, entry]
     return idOf(entry)
   }
@@ -1148,31 +1147,6 @@ export class Workspace implements Host {
     const name = this.#nameForNew(this.user!.login)
     this.#named = name
     return { branch: submissionBranch(this.user!.login, name), name }
-  }
-
-  /** Makes a topic of the contents (an entry of its own, in the topic `parent` if there is one) and saves it at once. Returns its id; throws what is wrong in words. */
-  async createTopic(title: string, parent?: string): Promise<string> {
-    if (!this.editable) throw new Error(this.readonlyReason)
-    const name = title.replace(/\s+/g, ' ').trim()
-    if (!name) throw new Error('Der Name darf nicht leer sein.')
-    if (this.entries.some((e) => typeOf(e) === 'topic' && titleOf(e).toLowerCase() === name.toLowerCase())) throw new Error(`Ein Thema „${name}“ gibt es schon.`)
-    this.error = undefined
-    const id = this.make('topic', name, { parents: parent ? [parent] : [] })
-    await this.sync({ wait: false })
-    return id
-  }
-
-  /** Deletes an empty topic: nothing is in it (no content, no topic). */
-  async removeTopic(id: string): Promise<void> {
-    if (!this.editable) return
-    const topic = this.entries.find((e) => idOf(e) === id && typeOf(e) === 'topic')
-    if (!topic) return
-    if (this.entries.some((e) => parentsIn(e).includes(id))) {
-      this.error = 'In dem Thema liegt noch etwas.'
-      return
-    }
-    await this.select(topic.path)
-    await this.remove()
   }
 
   /** What a save writes, and what the editor looks like once it counts as saved. 'none': nothing to write; 'refused': it cannot be written (`error` says why). */
@@ -1320,14 +1294,14 @@ export class Workspace implements Host {
     return this.sync(options)
   }
 
-  /** The entries that lie in an entry, however deep (by `parents`). */
+  /** The entries that lie in an entry, however deep (by `parent`). */
   #below(id: string): Entry[] {
     const found = new Set<string>([id])
     const out: Entry[] = []
     for (let grew = true; grew; ) {
       grew = false
       for (const e of this.entries) {
-        if (!found.has(idOf(e)) && parentsIn(e).some((p) => found.has(p))) {
+        if (!found.has(idOf(e)) && found.has(parentIdOf(e) ?? '')) {
           found.add(idOf(e))
           out.push(e)
           grew = true
@@ -1417,39 +1391,55 @@ export class Workspace implements Host {
   }
 
   /**
-   * Something is dropped on a group in the tree: its `parents` change, nothing else (the id and the file stay, so nothing that refers to it
+   * Something is dropped on a place or a folder in the tree: its `parent` changes, nothing else (the id and the file stay, so nothing that refers to it
    * changes). A house that is named after its street ("Niedernstraße 3") is named after the new one, and its address, if it was made from
    * the name, is made again. Done and saved at once, or nothing is changed. Returns what went wrong, in words.
    */
-  async move(path: string, move: ParentsMove): Promise<string | undefined> {
+  async move(path: string, move: ParentMove): Promise<string | undefined> {
+    return this.moveMany([{ path, move }])
+  }
+
+  /**
+   * Moves several entries at once: they are in their new places in the list at once, and all of them are saved together as ONE commit
+   * in the background (if that fails, they are unsaved again and `error` says why). Returns what went wrong, in words.
+   */
+  async moveMany(moves: { path: string; move: ParentMove }[]): Promise<string | undefined> {
     if (!this.editable) return this.readonlyReason
-    await this.#queue
-    if (this.unsavedWork.some((e) => e.path !== path)) return 'Erst die offenen Änderungen fertigstellen, dann lässt sich der Eintrag verschieben.'
-    await this.select(path)
-    const entry = this.entries.find((e) => e.path === path)
-    if (!entry?.data) return undefined
+    const paths = new Set(moves.map((m) => m.path))
+    if (this.unsavedWork.some((e) => !paths.has(e.path))) return 'Erst die offenen Änderungen fertigstellen, dann lässt sich der Eintrag verschieben.'
+    await this.ensure([...paths])
+    const moved = new Map<string, Entry>()
+    for (const { path, move } of moves) {
+      const entry = this.entries.find((e) => e.path === path)
+      if (entry?.data) moved.set(path, this.#movedTo(entry, move))
+    }
+    if (moved.size === 0) return undefined
+    this.entries = this.entries.map((e) => moved.get(e.path) ?? e)
+    this.refused = []
+    if (await this.sync({ wait: false })) return undefined
+    const message = this.error ?? 'Der Eintrag konnte nicht verschoben werden.'
+    this.error = undefined
+    return message
+  }
+
+  /** The entry as it is after it was moved: its parent, and for a house the name and the address that follow the new street. */
+  #movedTo(entry: Entry, move: ParentMove): Entry {
     const change = (e: Entry, field: string, value: unknown): Entry => withText(e, setValue(e, field, 'ref', value))
-    let moved = change(entry, 'parents', move.parents)
-    if (typeOf(entry) === 'place') {
+    let moved = change(entry, 'parent', move.parent)
+    if (typeOf(entry) === 'place' && entry.data) {
       const before = this.entries.find((e) => idOf(e) === parentIdOf(entry))
-      const holder = this.entries.find((e) => idOf(e) === move.parents[0])
+      const holder = this.entries.find((e) => idOf(e) === move.parent)
       const addressBefore = autoAddress(entry, this.entries)
       const name = typeof entry.data.name === 'string' ? entry.data.name : ''
       const oldName = typeof before?.data?.name === 'string' ? before.data.name : undefined
       const newName = typeof holder?.data?.name === 'string' ? holder.data.name : undefined
       const text = (e: Entry, field: string, value: string): Entry => withText(e, setValue(e, field, 'string', value))
       if (entry.data.kind === 'building' && oldName && newName && name.startsWith(`${oldName} `) && /^\d/.test(name.slice(oldName.length + 1))) moved = text(moved, 'name', `${newName} ${name.slice(oldName.length + 1)}`)
-      const made = autoAddress(moved, this.entries.map((e) => (e.path === path ? moved : e)))
+      const made = autoAddress(moved, this.entries.map((e) => (e.path === entry.path ? moved : e)))
       const have = entry.data.address
       if (made !== undefined && (!have || have === addressBefore)) moved = text(moved, 'address', made)
     }
-    this.edit(moved.text)
-    if (await this.finish(undefined, { wait: false })) return undefined
-    // It did not work (the server refused): the entry is as it was.
-    const message = this.error ?? 'Der Eintrag konnte nicht verschoben werden.'
-    if (this.selected?.path === path) this.edit(entry.text)
-    this.error = undefined
-    return message
+    return moved
   }
 
   // --- the draft as a submission ---

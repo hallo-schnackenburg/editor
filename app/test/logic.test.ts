@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ID, uid } from './ids.js'
 import { entryPath } from '@editor/core'
-import { autoAddress, similarEntries, findHolder, fullName, holderOf, parseAddress, streetKey, describeIssue, issueText, nextDates, whenText, fieldOfIssue, groups, idOf, namesOf, isDirty, issuesOf, makeEntry, newEntry, setRole, setValue, titleOf, typeOf, withText, shortName, newContextFor, newContextBelow, excludedTargets, movedFile, renumbered, groupIndex, isGroup, type Entry } from '../src/logic.js'
+import { autoAddress, similarEntries, findHolder, fullName, holderOf, parseAddress, streetKey, describeIssue, issueText, nextDates, whenText, fieldOfIssue, groups, idOf, namesOf, isDirty, issuesOf, makeEntry, newEntry, setRole, setValue, titleOf, typeOf, withText, shortName, newContextFor, newContextIn, newContextBelow, excludedTargets, movedFile, renumbered, folderIndex, isFolder, type Entry } from '../src/logic.js'
 
 const ROOT = new URL('../../core/test/fixtures/examples/', import.meta.url).pathname
 const walk = (dir: string): string[] => readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? walk(join(dir, n)) : [join(dir, n)]))
@@ -55,9 +55,9 @@ describe('groups', () => {
       ['Organisation', ['Freiwillige Feuerwehr Schnackenburg']],
       ['Ort', ['Festplatz am Elbdeich', 'Feuerwehrhaus Schnackenburg']],
       ['Ereignis', ['Osterfeuer in Schnackenburg']],
-      ['Thema', ['Traditionen']],
+      ['Ordner', ['Osterfeuer', 'Traditionen']],
       ['Inhalt', ['Das Osterfeuer am Elbdeich']],
-      ['Objekt', ['Osterfeuer', 'Osterfeuer am Deich']],
+      ['Objekt', ['Osterfeuer am Deich']],
     ])
     expect(groups(all, 'feuerwehr').map((g) => g.label)).toEqual(['Organisation', 'Ort'])
   })
@@ -105,18 +105,20 @@ describe('newEntry', () => {
     expect(idOf(newEntry('person', 'Erika Müller'))).not.toBe(idOf(e))
   })
 
-  it('files a content by its id too, as a title, in the topics it is made in (parents)', () => {
-    const e = newEntry('content', 'Das Osterfeuer', { parents: [ID.traditionen] })
+  it('files a content by its id too, as a title, in the folder it is made in (parent)', () => {
+    const e = newEntry('content', 'Das Osterfeuer', { parent: ID.traditionen })
     expect(e.path).toMatch(/^contents\/[0-9a-z]\/[0-9a-z]\//)
     expect(e.text).toContain('title: "Das Osterfeuer"')
-    expect(e.data?.parents).toEqual([ID.traditionen])
+    expect(e.data?.parent).toBe(ID.traditionen)
     expect(idOf(e)).toMatch(ULID)
   })
 
-  it('writes the kind and the parents of a place, and no parents for a type that has none', () => {
-    const e = newEntry('place', 'Haus 4', { parents: ['gummern', 'gummern'], kind: 'building' })
-    expect(e.text).toMatch(/^id: [0-7][0-9a-hjkmnp-tv-z]{25}\ntype: place\nname: "Haus 4"\nkind: building\nparents:\n {2}- gummern\n$/)
-    expect(newEntry('person', 'Erika', { parents: ['x'] }).text).not.toContain('parents')
+  it('writes the kind and the parent of a place, and the parent of an entry in a folder', () => {
+    const e = newEntry('place', 'Haus 4', { parent: 'gummern', kind: 'building' })
+    expect(e.text).toMatch(/^id: [0-7][0-9a-hjkmnp-tv-z]{25}\ntype: place\nname: "Haus 4"\nkind: building\nparent: gummern\n$/)
+    expect(newEntry('person', 'Erika', { parent: 'x' }).data?.parent).toBe('x')
+    const folder = newEntry('folder', 'Alben', { of: 'object' })
+    expect(folder.text).toMatch(/^id: [0-7][0-9a-hjkmnp-tv-z]{25}\ntype: folder\nof: object\nname: "Alben"\n$/)
   })
 
   it('makes ids from the random bytes it is given, and refuses a name that has no letter', () => {
@@ -129,25 +131,30 @@ describe('newEntry', () => {
 })
 
 describe('where a new entry is made (the plus in the tree)', () => {
-  const at = (id: string, name: string, kind: string, parent?: string) => makeEntry(`entities/places/${id}.yaml`, `id: ${id}\ntype: place\nname: ${name}\nkind: ${kind}\n${parent ? `parents: [${parent}]\n` : ''}`)
+  const at = (id: string, name: string, kind: string, parent?: string) => makeEntry(`entities/places/${id}.yaml`, `id: ${id}\ntype: place\nname: ${name}\nkind: ${kind}\n${parent ? `parent: ${parent}\n` : ''}`)
   const gummern = at('gummern', 'Gummern', 'locality', 'schnackenburg')
   const markt = at('am-markt', 'Am Markt', 'street', 'schnackenburg')
-  const topic = makeEntry(`contents/9/a/${ID.traditionen}.yaml`, `id: ${ID.traditionen}\ntype: topic\ntitle: Traditionen\n`)
-  const group = makeEntry('objects/a/a/aa.yaml', 'id: aa\ntype: object\nkind: group\ntitle: Fotos\n')
+  const topic = makeEntry(`folders/9/a/${ID.traditionen}.yaml`, `id: ${ID.traditionen}\ntype: folder\nof: content\nname: Traditionen\n`)
+  const group = makeEntry('folders/a/a/aa.yaml', 'id: aa\ntype: folder\nof: object\nname: Fotos\n')
 
   it('takes the type from the node of the tree', () => {
     expect(newContextFor('entities')).toBeUndefined()
-    expect(newContextFor('entities/people')).toEqual({ type: 'person' })
     expect(newContextFor('entities/places')).toEqual({ type: 'place', kind: 'locality' }) // the first places are localities
-    expect(newContextFor('contents')).toEqual({ type: 'topic' })
-    expect(newContextFor('objects')).toEqual({ type: 'object' })
+    expect(newContextFor('contents')).toBeUndefined()
   })
 
-  it('makes the entry a node stands for the parent of a new one: a place in a place, a content in a topic, an object in a group', () => {
-    expect(newContextFor('', gummern)).toEqual({ type: 'place', parents: ['gummern'], kind: undefined })
-    expect(newContextFor('', markt)).toEqual({ type: 'place', parents: ['am-markt'], kind: 'building' })
-    expect(newContextFor('', topic)).toEqual({ type: 'content', parents: [ID.traditionen] })
-    expect(newContextFor('', group)).toEqual({ type: 'object', parents: ['aa'] })
+  it('makes an entry or a folder at the top of a tree of folders, or in a folder', () => {
+    expect(newContextIn('person')).toEqual({ type: 'person' })
+    expect(newContextIn('content', undefined, true)).toEqual({ type: 'folder', of: 'content' })
+    expect(newContextIn('object', group)).toEqual({ type: 'object', parent: 'aa' })
+    expect(newContextIn('object', group, true)).toEqual({ type: 'folder', of: 'object', parent: 'aa' })
+  })
+
+  it('makes the entry a node stands for the parent of a new one: a place in a place, a content in a folder of contents, an object in a folder of objects', () => {
+    expect(newContextFor('', gummern)).toEqual({ type: 'place', parent: 'gummern', kind: undefined })
+    expect(newContextFor('', markt)).toEqual({ type: 'place', parent: 'am-markt', kind: 'building' })
+    expect(newContextFor('', topic)).toEqual({ type: 'content', parent: ID.traditionen })
+    expect(newContextFor('', group)).toEqual({ type: 'object', parent: 'aa' })
   })
 
   it('does not offer an entry itself or what is in it as what it is in', () => {
@@ -155,13 +162,13 @@ describe('where a new entry is made (the plus in the tree)', () => {
     const strasse = at('b', 'B', 'street', 'a')
     const haus = at('c', 'Haus', 'building', 'b')
     const andere = at('d', 'C', 'locality')
-    expect(excludedTargets(ort, 'parents', [ort, strasse, haus, andere]).sort()).toEqual(['a', 'b', 'c'])
-    expect(excludedTargets(strasse, 'parents', [ort, strasse, haus, andere]).sort()).toEqual(['b', 'c'])
+    expect(excludedTargets(ort, 'parent', [ort, strasse, haus, andere]).sort()).toEqual(['a', 'b', 'c'])
+    expect(excludedTargets(strasse, 'parent', [ort, strasse, haus, andere]).sort()).toEqual(['b', 'c'])
     expect(excludedTargets(ort, 'about', [ort, strasse])).toEqual(['a'])
   })
 
   it('offers a plus at a street, but not at a building', () => {
-    expect(newContextBelow(markt)).toEqual({ type: 'place', parents: ['am-markt'], kind: 'building' })
+    expect(newContextBelow(markt)).toEqual({ type: 'place', parent: 'am-markt', kind: 'building' })
     expect(newContextBelow(at('h', 'Am Markt 3', 'building', 'am-markt'))).toBeUndefined()
   })
 })
@@ -178,18 +185,18 @@ describe('places', () => {
     expect(idOf(makeEntry('entities/x/y/z.yaml', 'id: x\n'))).toBe('x')
   })
 
-  it('writes the parents as a list, and takes them out when emptied', () => {
+  it('writes the parent as one value, and takes it out when emptied', () => {
     const place = newEntry('place', 'Gummern')
-    const set = setValue(place, 'parents', 'ref', ['schnackenburg'])
-    expect(set).toContain('parents:\n  - schnackenburg')
-    expect(setValue(withText(place, set), 'parents', 'ref', [])).not.toContain('parents')
+    const set = setValue(place, 'parent', 'ref', 'schnackenburg')
+    expect(set).toContain('parent: schnackenburg')
+    expect(setValue(withText(place, set), 'parent', 'ref', undefined)).not.toContain('parent')
   })
 
   it('checks the kind of a place against the kind of its parent', () => {
     const [S, H, T] = [uid('s'), uid('h'), uid('st')]
     const town = mk('place', `id: ${S}\ntype: place\nname: S\nkind: locality\n`)
-    const house = mk('place', `id: ${H}\ntype: place\nname: H\nkind: building\nparents: [${S}]\n`)
-    const street = mk('place', `id: ${T}\ntype: place\nname: St\nkind: street\nparents: [${H}]\n`)
+    const house = mk('place', `id: ${H}\ntype: place\nname: H\nkind: building\nparent: ${S}\n`)
+    const street = mk('place', `id: ${T}\ntype: place\nname: St\nkind: street\nparent: ${H}\n`)
     expect(issuesOf(house, [town, house, street])).toEqual([])
     expect(issuesOf(street, [town, house, street]).map((i) => i.message)).toEqual(['a street lies in a locality, not in a building'])
   })
@@ -248,23 +255,27 @@ describe('objects in the form', () => {
     expect(setValue(withText(entry, text), 'origin', 'group', { by: [], place: '' })).not.toContain('origin')
   })
 
-  it('offers as parents only groups that do not lie in the object itself', () => {
-    const group = (id: string, parents?: string[]) => makeEntry(`objects/x/x/${id}.yaml`, `id: ${id}\ntype: object\nkind: group\ntitle: ${id}\n${parents ? `parents: [${parents.join(', ')}]\n` : ''}`, 'sha')
-    const outer = group('outer')
-    const inner = group('inner', ['outer'])
-    const other = group('other')
+  it('offers as parent only folders that do not lie in the entry itself, and only of what it is filed as', () => {
+    const folder = (id: string, of: string, parent?: string) => makeEntry(`folders/x/x/${id}.yaml`, `id: ${id}\ntype: folder\nof: ${of}\nname: ${id}\n${parent ? `parent: ${parent}\n` : ''}`, 'sha')
+    const outer = folder('outer', 'object')
+    const inner = folder('inner', 'object', 'outer')
+    const other = folder('other', 'object')
+    const strange = folder('strange', 'content')
     const single = makeEntry('objects/x/x/single.yaml', 'id: single\ntype: object\nkind: image\ntitle: Foto\n', 'sha')
-    expect(excludedTargets(outer, 'parents', [outer, inner, other, single]).sort()).toEqual(['inner', 'outer', 'single'])
+    expect(excludedTargets(outer, 'parent', [outer, inner, other, strange, single]).sort()).toEqual(['inner', 'outer', 'strange'])
   })
 
-  it('finds a group that lies in itself, and a parent that is no group', () => {
-    const [A, B, C, E] = ['01kb4z8m3q7xv2n5r6t9c0d1aa', '01kb4z8m3q7xv2n5r6t9c0d1ab', '01kb4z8m3q7xv2n5r6t9c0d1ac', '01kb4z8m3q7xv2n5r6t9c0d1ae']
-    const a = mk('object', `id: ${A}\ntype: object\nkind: group\ntitle: A\nparents: [${B}]\n`)
-    const b = mk('object', `id: ${B}\ntype: object\nkind: group\ntitle: B\nparents: [${A}]\n`)
-    expect(issuesOf(a, [a, b]).map((i) => i.message)).toContain('an entry cannot be in itself or in an entry that is in it')
-    const photo = mk('object', `id: ${E}\ntype: object\nkind: image\ntitle: F\nparents: [${C}]\n`)
-    const notGroup = mk('object', `id: ${C}\ntype: object\nkind: image\ntitle: G\n`)
-    expect(issuesOf(photo, [photo, notGroup]).map((i) => i.message)).toEqual([`"${C}" is not a group`])
+  it('finds a folder that lies in itself, a parent that is no folder, and one that holds something else', () => {
+    const [A, B, C, E, F] = ['01kb4z8m3q7xv2n5r6t9c0d1aa', '01kb4z8m3q7xv2n5r6t9c0d1ab', '01kb4z8m3q7xv2n5r6t9c0d1ac', '01kb4z8m3q7xv2n5r6t9c0d1ae', '01kb4z8m3q7xv2n5r6t9c0d1af']
+    const a = mk('folder', `id: ${A}\ntype: folder\nof: object\nname: A\nparent: ${B}\n`)
+    const b = mk('folder', `id: ${B}\ntype: folder\nof: object\nname: B\nparent: ${A}\n`)
+    expect(issuesOf(a, [a, b]).map((i) => i.message)).toContain('an entry cannot lie in itself or in an entry that lies in it')
+    const photo = mk('object', `id: ${E}\ntype: object\nkind: image\ntitle: F\nparent: ${C}\n`)
+    const notFolder = mk('object', `id: ${C}\ntype: object\nkind: image\ntitle: G\n`)
+    expect(issuesOf(photo, [photo, notFolder]).map((i) => i.message)).toContain(`"${C}" is not a folder`)
+    const contents = mk('folder', `id: ${F}\ntype: folder\nof: content\nname: Inhalte\n`)
+    const wrong = mk('object', `id: ${uid('w')}\ntype: object\nkind: image\ntitle: W\nparent: ${F}\n`)
+    expect(issuesOf(wrong, [wrong, contents]).map((i) => i.message)).toContain(`"${F}" holds Inhalte, not Objekte`)
   })
 })
 
@@ -294,9 +305,10 @@ describe('the order of files', () => {
   })
 })
 
-describe('the groups of the objects', () => {
-  const object = (id: string, kind: string, title: string, parents?: string[]) =>
-    makeEntry(`objects/${id.slice(-2, -1)}/${id.slice(-1)}/${id}.yaml`, `id: ${id}\ntype: object\nkind: ${kind}\ntitle: ${title}\n${parents ? `parents: [${parents.join(', ')}]\n` : ''}`, 'sha')
+describe('the folders of the objects', () => {
+  const folder = (id: string, name: string, parent?: string) => makeEntry(`folders/${id.slice(-2, -1)}/${id.slice(-1)}/${id}.yaml`, `id: ${id}\ntype: folder\nof: object\nname: ${name}\n${parent ? `parent: ${parent}\n` : ''}`, 'sha')
+  const object = (id: string, kind: string, title: string, parent?: string) =>
+    makeEntry(`objects/${id.slice(-2, -1)}/${id.slice(-1)}/${id}.yaml`, `id: ${id}\ntype: object\nkind: ${kind}\ntitle: ${title}\n${parent ? `parent: ${parent}\n` : ''}`, 'sha')
   const A = '01kb4z8m3q7xv2n5r6t9c0d1aa'
   const B = '01kb4z8m3q7xv2n5r6t9c0d1bb'
   const C = '01kb4z8m3q7xv2n5r6t9c0d1cc'
@@ -304,40 +316,38 @@ describe('the groups of the objects', () => {
   const E = '01kb4z8m3q7xv2n5r6t9c0d1ee'
   const titles = (list: ReturnType<typeof makeEntry>[] | undefined) => (list ?? []).map(titleOf)
 
-  it('is a tree: groups without a group are the roots, groups come before the other members', () => {
-    const all = [object(A, 'group', 'Fotos'), object(B, 'group', 'Alben', [A]), object(C, 'image', 'Brücke', [A]), object(D, 'image', 'Deich', [B])]
-    const tree = groupIndex(all)
-    expect(titles(tree.roots)).toEqual(['Fotos'])
+  it('is a tree: what lies in no folder is a root, folders come before the other members', () => {
+    const all = [folder(A, 'Fotos'), folder(B, 'Alben', A), object(C, 'image', 'Brücke', A), object(D, 'image', 'Deich', B), object(E, 'image', 'Lose')]
+    const tree = folderIndex(all, 'object')
+    expect(titles(tree.roots)).toEqual(['Fotos', 'Lose'])
     expect(titles(tree.members.get(A))).toEqual(['Alben', 'Brücke'])
     expect(titles(tree.members.get(B))).toEqual(['Deich'])
-    expect(tree.loose).toEqual([])
+    expect(tree.up.get(D)).toBe(B)
+    expect(tree.up.get(E)).toBeUndefined()
   })
 
-  it('has an object in several groups', () => {
-    const tree = groupIndex([object(A, 'group', 'Fotos'), object(B, 'group', 'Favoriten'), object(C, 'image', 'Brücke', [A, B])])
-    expect(titles(tree.members.get(A))).toEqual(['Brücke'])
-    expect(titles(tree.members.get(B))).toEqual(['Brücke'])
-    expect(tree.up.get(C)).toEqual([A, B])
+  it('keeps the kinds apart: folders and entries of other kinds are not in the tree', () => {
+    const tree = folderIndex([folder(A, 'Fotos'), object(C, 'image', 'Brücke', A), ...examples().filter((e) => typeOf(e) !== 'object' && !(isFolder(e) && e.data?.of === 'object'))], 'object')
+    expect(titles([...tree.byId.values()]).sort()).toEqual(['Brücke', 'Fotos'])
+    expect(isFolder(tree.byId.get(A)!)).toBe(true)
+    expect(isFolder(tree.byId.get(C)!)).toBe(false)
   })
 
-  it('keeps what is in no group that exists apart, and the other entries out', () => {
-    const tree = groupIndex([object(A, 'group', 'Fotos'), object(C, 'image', 'Ohne'), object(D, 'image', 'Verwaist', [E]), object(B, 'group', 'Verwaist', [E]), object(E, 'image', 'Kein Gruppe', [A]), ...examples().filter((e) => typeOf(e) !== 'object')])
-    expect(titles(tree.roots)).toEqual(['Fotos'])
-    expect(titles(tree.loose).sort()).toEqual(['Ohne', 'Verwaist', 'Verwaist'])
-    expect(isGroup(tree.byId.get(A)!)).toBe(true)
-    expect(isGroup(tree.byId.get(C)!)).toBe(false)
+  it('puts what lies in something that is no folder, or in a folder that is not there, at the top', () => {
+    const tree = folderIndex([folder(A, 'Fotos'), object(C, 'image', 'Bild', E), object(E, 'image', 'Kein Ordner', A), object(D, 'image', 'Verwaist', B)], 'object')
+    expect(titles(tree.roots)).toEqual(['Fotos', 'Bild', 'Verwaist'])
   })
 
-  it('is not led in circles by groups that are in each other', () => {
-    const tree = groupIndex([object(A, 'group', 'A', [B]), object(B, 'group', 'B', [A]), object(C, 'group', 'C', [C])])
-    expect(tree.roots).toEqual([])
+  it('is not led in circles by folders that lie in each other', () => {
+    const tree = folderIndex([folder(A, 'A', B), folder(B, 'B', A), folder(C, 'C', C)], 'object')
+    expect(titles(tree.roots)).toEqual(['C'])
     expect(titles(tree.members.get(A))).toEqual(['B'])
-    expect(tree.up.get(C)).toEqual([])
+    expect(tree.up.get(C)).toBeUndefined()
   })
 
-  it('is in a new object when it is made in a group', () => {
-    const photo = newEntry('object', 'Kirchturm', { kind: 'image', parents: [A] }, (b) => b.fill(0))
-    expect(photo.data?.parents).toEqual([A])
+  it('is in a new object when it is made in a folder', () => {
+    const photo = newEntry('object', 'Kirchturm', { kind: 'image', parent: A }, (b) => b.fill(0))
+    expect(photo.data?.parent).toBe(A)
   })
 })
 
@@ -345,11 +355,11 @@ describe('the address of a building', () => {
   const place = (id: string, extra: string) => makeEntry(`entities/places/${id}.yaml`, `id: ${id}\ntype: place\n${extra}`, 'sha')
   const world = [
     place('schnackenburg', 'name: Schnackenburg\nkind: locality\npostal_code: "29493"\n'),
-    place('gummern', 'name: Gummern\nkind: locality\nparents: [schnackenburg]\n'),
+    place('gummern', 'name: Gummern\nkind: locality\nparent: schnackenburg\n'),
     place('aulosen', 'name: Aulosen\nkind: locality\npostal_code: "39615"\n'),
-    place('aulosen/haus', 'name: Aulosen 4\nkind: building\nparents: [aulosen]\n'),
+    place('aulosen/haus', 'name: Aulosen 4\nkind: building\nparent: aulosen\n'),
   ]
-  const building = (name: string, parent = 'gummern') => place('gummern/x', `name: ${name}\nkind: building\nparents: [${parent}]\n`)
+  const building = (name: string, parent = 'gummern') => place('gummern/x', `name: ${name}\nkind: building\nparent: ${parent}\n`)
 
   it('is the name, the postal code of the nearest place above that has one, and its name', () => {
     expect(autoAddress(building('Gummern 3'), world)).toBe('Gummern 3, 29493 Schnackenburg')
@@ -359,14 +369,14 @@ describe('the address of a building', () => {
   it('is nothing for a name that is not a place and a house number, for another kind, or without a postal code above', () => {
     expect(autoAddress(building('Gasthaus Gummern'), world)).toBeUndefined()
     expect(autoAddress(building('Gummern'), world)).toBeUndefined()
-    expect(autoAddress(place('gummern/y', 'name: Gummern 3\nkind: other\nparents: [gummern]\n'), world)).toBeUndefined()
+    expect(autoAddress(place('gummern/y', 'name: Gummern 3\nkind: other\nparent: gummern\n'), world)).toBeUndefined()
     expect(autoAddress(building('Gummern 3'), world.filter((e) => idOf(e) !== 'schnackenburg'))).toBeUndefined()
     expect(autoAddress(building('Gummern 3', 'nowhere'), world)).toBeUndefined()
   })
 
   it('does not run in circles when places lie in each other', () => {
-    const loop = [place('a', 'name: A\nkind: locality\nparents: [b]\n'), place('b', 'name: B\nkind: locality\nparents: [a]\n')]
-    expect(autoAddress(place('a/1', 'name: A 1\nkind: building\nparents: [a]\n'), loop)).toBeUndefined()
+    const loop = [place('a', 'name: A\nkind: locality\nparent: b\n'), place('b', 'name: B\nkind: locality\nparent: a\n')]
+    expect(autoAddress(place('a/1', 'name: A 1\nkind: building\nparent: a\n'), loop)).toBeUndefined()
   })
 })
 
@@ -374,11 +384,11 @@ describe('finding where a house belongs', () => {
   const place = (id: string, extra: string) => makeEntry(`entities/places/${id}.yaml`, `id: ${id}\ntype: place\n${extra}`, 'sha')
   const world = [
     place('schnackenburg', 'name: Schnackenburg\nkind: locality\npostal_code: "29493"\n'),
-    place('schnackenburg/niedernstrasse', 'name: Niedernstraße\nkind: street\nparents: [schnackenburg]\n'),
-    place('gummern', 'name: Gummern\nkind: locality\nparents: [schnackenburg]\n'),
-    place('schnackenburg/dorfstrasse', 'name: Dorfstraße\nkind: street\nparents: [schnackenburg]\n'),
+    place('schnackenburg/niedernstrasse', 'name: Niedernstraße\nkind: street\nparent: schnackenburg\n'),
+    place('gummern', 'name: Gummern\nkind: locality\nparent: schnackenburg\n'),
+    place('schnackenburg/dorfstrasse', 'name: Dorfstraße\nkind: street\nparent: schnackenburg\n'),
     place('kapern', 'name: Kapern\nkind: locality\n'),
-    place('kapern/dorfstrasse', 'name: Dorfstraße\nkind: street\nparents: [kapern]\n'),
+    place('kapern/dorfstrasse', 'name: Dorfstraße\nkind: street\nparent: kapern\n'),
   ]
 
   it('compares street names however they are written', () => {
@@ -405,15 +415,15 @@ describe('finding where a house belongs', () => {
     const house = (extra: string) => place('schnackenburg/x', `kind: building\n${extra}`)
     expect(holderOf(house('name: Niedernstraße 3\n'), world)?.parent).toBe(world[1])
     expect(holderOf(house('name: Haus\naddress: Gummern 10, 29493 Schnackenburg\n'), world)).toMatchObject({ number: '10' })
-    expect(holderOf(house('name: Niedernstraße 3\nparents: [gummern]\n'), world)).toBeUndefined()
+    expect(holderOf(house('name: Niedernstraße 3\nparent: gummern\n'), world)).toBeUndefined()
     expect(holderOf(place('x', 'name: Niedernstraße 3\nkind: street\n'), world)).toBeUndefined()
   })
 
   it('names a building that is only a number after its street, and makes its address from that', () => {
-    const house = place('schnackenburg/niedernstrasse/3', 'name: "3"\nkind: building\nparents: [schnackenburg/niedernstrasse]\n')
+    const house = place('schnackenburg/niedernstrasse/3', 'name: "3"\nkind: building\nparent: schnackenburg/niedernstrasse\n')
     expect(fullName(house, world)).toBe('Niedernstraße 3')
     expect(autoAddress(house, world)).toBe('Niedernstraße 3, 29493 Schnackenburg')
-    expect(fullName(place('x', 'name: Feuerwehr\nkind: building\nparents: [gummern]\n'), world)).toBe('Feuerwehr')
+    expect(fullName(place('x', 'name: Feuerwehr\nkind: building\nparent: gummern\n'), world)).toBe('Feuerwehr')
   })
 })
 

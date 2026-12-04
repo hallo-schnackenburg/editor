@@ -48,21 +48,9 @@
     return !kinds || kinds.includes(String(data('kind')))
   }
   const kinds = $derived((model as { kinds?: Record<string, { label: string; subtypes: Record<string, string> }> } | undefined)?.kinds)
-  // A group has no files of its own.
+  // A kind of object can have no files of its own.
   const noFiles = $derived((kinds?.[String(data('kind'))] as { files?: { max?: number } } | undefined)?.files?.max === 0 && data('storage') !== 'external')
   const subtypes = $derived(kinds?.[String(data('kind'))]?.subtypes ?? {})
-  // A plain group is only a folder for other objects: title and place; the rest is for albums and collections.
-  const plainGroup = $derived(type === 'object' && data('kind') === 'group' && !data('subtype'))
-  const PLAIN = ['kind', 'title']
-  // The group(s) an object is in are shown as text, at the top: it is moved by dragging it in the tree, not here.
-  const parentTitles = $derived.by(() => {
-    const titles = (Array.isArray(data('parents')) ? (data('parents') as unknown[]) : []).flatMap((id) => {
-      const parent = ws.entries.find((e) => idOf(e) === id)
-      return parent ? [titleOf(parent)] : []
-    })
-    // A group in no group is at the top of the objects ("Objekte" in the tree).
-    return titles.length === 0 && data('kind') === 'group' ? ['Objekte'] : titles
-  })
   // The subtype belongs to the kind: when the kind changes, a subtype of the old one goes.
   function setKind(value: string) {
     ws.assistant.touch(entry.path, 'kind')
@@ -209,12 +197,9 @@
     <!-- Return in a field finishes the form (as "Fertig"); in a text with several lines Cmd/Ctrl+Return does. -->
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <fieldset class="fields" disabled={!editable} use:finishing>
-      {#if type === 'object' && parentTitles.length > 0}
-        <div class="field in"><span class="inl">In</span><span>{parentTitles.join(', ')}</span></div>
-      {/if}
       {#each Object.entries(model.fields) as [name, field] (name)}
         {@const kind = field.kind as FieldKind}
-        {#if !(type === 'event' && (name === 'schedule' || name === 'rule') && data('recurring') !== true) && applies(field) && !(name === 'files' && noFiles) && !(plainGroup && !PLAIN.includes(name)) && !(type === 'object' && name === 'parents')}
+        {#if !(type === 'folder' && name === 'of') && !(type === 'event' && (name === 'schedule' || name === 'rule') && data('recurring') !== true) && applies(field) && !(name === 'files' && noFiles)}
         {#if name === 'kind' && Object.keys(subtypes).length > 0}
           <div class="pair">{@render box(name, field, kind)}{@render subtype()}</div>
         {:else}
@@ -254,7 +239,7 @@
     {:else if kind === 'ref'}
       {#if (field as { single?: boolean }).single}
         <!-- One id, a string: the same chooser, with room for one. -->
-        <RefField value={data(name) ? [data(name)] : []} targets={(field as { ref: readonly string[] }).ref} max={1} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} onchange={(ids) => set(name, 'string', ids[0] ?? '')} />
+        <RefField value={data(name) ? [data(name)] : []} targets={(field as { ref: readonly string[] }).ref} max={1} locked={type === 'folder' && name === 'parent'} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} onchange={(ids) => set(name, 'string', ids[0] ?? '')} />
       {:else}
         <RefField value={data(name) ?? []} targets={(field as { ref: readonly string[] }).ref} max={(field as { max?: number }).max} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} onchange={(ids) => set(name, kind, ids)} />
       {/if}
@@ -360,6 +345,4 @@
   .similar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; font-size: 0.8667rem; color: var(--muted, #667); }
   .similar button { padding: 1px 8px; border: 1px solid var(--line, #d0d4dc); border-radius: 999px; background: none; color: inherit; font: inherit; cursor: pointer; }
   .similar button:hover { border-color: var(--accent, #3b5bdb); color: var(--accent, #3b5bdb); }
-  .in { display: flex; flex-direction: column; gap: 4px; }
-  .inl { font-weight: 600; }
 </style>

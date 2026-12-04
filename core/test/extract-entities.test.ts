@@ -141,11 +141,11 @@ describe('run', () => {
     expect(readFileSync(path, 'utf8')).toContain(`id: ${contentId}`)
   })
 
-  it('does not take a topic for a content', async () => {
+  it('does not take a folder for a content', async () => {
     const { root } = repo()
-    const topic = join(root, entryPath('topic', uid('vereine')))
+    const topic = join(root, entryPath('folder', uid('vereine')))
     mkdirSync(dirname(topic), { recursive: true })
-    writeFileSync(topic, `id: ${uid('vereine')}\ntype: topic\ntitle: Vereine\n`)
+    writeFileSync(topic, `id: ${uid('vereine')}\ntype: folder\nof: content\nname: Vereine\n`)
     let asked = 0
     await run({ root, ask: async () => (asked++, ask()), log: () => {}, makeId: counter() })
     expect(asked).toBe(1)

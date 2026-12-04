@@ -1,38 +1,48 @@
-// The hierarchy is the field `parents` of the child: the ids of the groups an entry is in (an object in albums and collections, a content in
-// topics, a topic in a topic, a place in a place). Only the child writes the relation. Nothing can be in itself, not through others.
+// The hierarchy is the field `parent` of the child: the id of the one entry it lies in. Places lie in places, everything else is filed in
+// folders: a folder holds entries of one kind (`of`) and lies in a folder of that kind. Only the child writes the relation. Nothing can lie
+// in itself, not through others.
 
+import { MODEL } from './model.generated.js'
 import type { Issue } from './types.js'
 
 export type GroupLookup = (id: string) => { type: string; data?: Record<string, unknown> } | undefined
 
-/** The ids of the groups an entry is in. */
-export const parentsOf = (entry: { parents?: unknown }): string[] => (Array.isArray(entry.parents) ? entry.parents.filter((p): p is string => typeof p === 'string') : [])
+/** The id of the entry this one lies in. */
+export const parentOf = (entry: { parent?: unknown }): string | undefined => (typeof entry.parent === 'string' && entry.parent ? entry.parent : undefined)
 
-/** Whether one of the groups above `ids` is `self`. */
-function reaches(self: unknown, ids: string[], find: GroupLookup): boolean {
+/** What an entry is filed as: a folder by what it holds, any other entry by its type (a content, an object, a person, ...). */
+export const filedAs = (entry: { type?: unknown; of?: unknown }): string | undefined => (entry.type === 'folder' ? (typeof entry.of === 'string' ? entry.of : undefined) : typeof entry.type === 'string' ? entry.type : undefined)
+
+const OF = MODEL.types.folder.fields.of.options as Record<string, string>
+
+/** Whether the entry is one of the entries above `start` (following `parent` upwards). */
+function reaches(self: unknown, start: string | undefined, find: GroupLookup): boolean {
   const seen = new Set<string>()
-  for (let todo = [...ids]; todo.length > 0; ) {
-    const at = todo.pop()!
+  for (let at = start; at !== undefined; ) {
     if (at === self) return true
-    if (seen.has(at)) continue
+    if (seen.has(at)) return false
     seen.add(at)
-    const found = find(at)
-    if (found) todo.push(...parentsOf(found.data ?? {}))
+    at = parentOf(find(at)?.data ?? {})
   }
   return false
 }
 
-/** Checks that the `parents` of an object are groups and that no entry lies in itself. References that lead nowhere are the business of checkRefs, the types they may lead to that of the field. */
+/**
+ * Checks that the `parent` of an entry is a folder that holds what the entry is (a place is checked by checkParent), and that no entry lies in
+ * itself. References that lead nowhere are the business of checkRefs.
+ */
 export function checkParents(entry: unknown, find: GroupLookup): Issue[] {
   if (typeof entry !== 'object' || entry === null) return []
-  const own = entry as { id?: unknown; type?: unknown; parents?: unknown }
+  const own = entry as { id?: unknown; type?: unknown; of?: unknown; parent?: unknown }
   const issues: Issue[] = []
-  if (own.type === 'object') {
-    parentsOf(own).forEach((id, i) => {
-      const found = find(id)
-      if (found?.type === 'object' && found.data?.kind !== 'group') issues.push({ path: `/parents/${i}`, message: `"${id}" is not a group` })
-    })
+  const parent = parentOf(own)
+  if (parent === undefined) return issues
+  if (own.type !== 'place') {
+    const found = find(parent)
+    const wanted = filedAs(own)
+    if (found && found.type !== 'folder') issues.push({ path: '/parent', message: `"${parent}" is not a folder` })
+    else if (found && wanted && found.data?.of !== wanted) issues.push({ path: '/parent', message: `"${parent}" holds ${OF[String(found.data?.of)] ?? 'something else'}, not ${OF[wanted] ?? wanted}` })
   }
-  if (reaches(own.id, parentsOf(own), find)) issues.push({ path: '/parents', message: 'an entry cannot be in itself or in an entry that is in it' })
+  if (reaches(own.id, parent, find)) issues.push({ path: '/parent', message: 'an entry cannot lie in itself or in an entry that lies in it' })
   return issues
 }

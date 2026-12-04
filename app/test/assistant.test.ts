@@ -96,11 +96,11 @@ describe('the helper', () => {
 })
 
 describe('the helper and the parent', () => {
-  it('sets the parents of a place', async () => {
+  it('sets the parent of a place', async () => {
     const entry = makeEntry('entities/places/fischerhaus.yaml', 'id: fischerhaus\ntype: place\nname: Fischerhaus\nkind: building\n', 'sha')
-    const { state, ws, assistant } = stand(entry, (r) => (r.stage === 'fields' ? { fields: { parents: ['schnackenburg'] } } : { fields: {} }))
+    const { state, ws, assistant } = stand(entry, (r) => (r.stage === 'fields' ? { fields: { parent: 'schnackenburg' } } : { fields: {} }))
     assistant.nudge(ws.selected.path)
     await settle()
-    expect(ws.selected.data?.parents).toEqual(['schnackenburg'])
+    expect(ws.selected.data?.parent).toBe('schnackenburg')
   })
 })

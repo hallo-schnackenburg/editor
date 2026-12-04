@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { handle } from '../src/index.js'
+import { forgetIndexes } from '../src/index-read.js'
 import { applyChanges, STAGED_BRANCH } from '../src/staged.js'
 import { env, fakeGitHub, request, signIn } from './support.js'
 
@@ -133,6 +134,7 @@ describe('the staged files', () => {
       const { gh, fn, deleted, cookie } = await withStore()
       await handle(post(cookie, { add: [itemOf('a')] }), s3, fn)
       gh.branches.get('main')!.set('objects/a/m/01m8yr78b83bqy7jxhfs8fgfam.yaml', objectOn('a'))
+      forgetIndexes() // the fake keeps the head of main the same; a real commit would move it
       const answer = (await (await handle(post(cookie, { remove: [sha('a')] }), s3, fn)).json()) as { deleted: number }
       expect(answer.deleted).toBe(0)
       expect(deleted).toEqual([])

@@ -1,5 +1,5 @@
 // Takes the pictures that the contents link to on the old site (`![text](https://schnackenburg.de/wp-content/uploads/…)`) into the archive:
-// every picture becomes an object (kind image, in the group "Bilder der alten Website"), the content refers to it as `![text](object:<id>)`
+// every picture becomes an object (kind image, in the folder "Bilder der alten Website"), the content refers to it as `![text](object:<id>)`
 // and lists it in `objects`.
 //
 //   npm run import-images -- <data repository> --fix        (the objects of an earlier run get the rules for titles and credits)
@@ -17,7 +17,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import YAML from 'yaml'
-import { objectId } from '../src/index.js'
+import { entryPath, newId } from '../src/index.js'
 import { presign, type S3Config } from '../src/s3.js'
 
 const GROUP_TITLE = 'Bilder der alten Website'
@@ -69,7 +69,6 @@ const extOf = (url: string, mime: string): string => {
   return Object.entries(MIME).find(([, m]) => m === mime)?.[0] ?? 'bin'
 }
 
-const objectPath = (id: string) => `objects/${id.slice(-2)}/${id}.yaml`
 const dump = (data: unknown) => YAML.stringify(data, { lineWidth: 0 })
 
 /** The title of a picture from the name of its file: without the extension, the size and the hash the uploads carry, words apart, each starting with a capital letter (the rest of a word as it is: DRK, IMG). */
@@ -100,14 +99,18 @@ export async function importImages(repo: string, out: string, options: { write: 
   const log = options.log ?? (() => {})
   const site = options.site.replace(/\/$/, '')
 
-  // What is there: the objects made earlier (by the address in their notes) and the group.
+  // What is there: the objects made earlier (by the address in their notes) and the folder.
   const known = new Map<string, string>()
   let group: string | undefined
   for (const file of walk(join(repo, 'objects'))) {
     const data = YAML.parse(readFileSync(file, 'utf8')) as Record<string, unknown> | null
     if (!data || typeof data.id !== 'string') continue
-    if (data.kind === 'group' && data.title === GROUP_TITLE) group = data.id
     if (typeof data.notes === 'string' && data.notes.startsWith(NOTE)) known.set(data.notes.slice(NOTE.length).trim(), data.id)
+  }
+
+  for (const file of walk(join(repo, 'folders'))) {
+    const data = YAML.parse(readFileSync(file, 'utf8')) as Record<string, unknown> | null
+    if (data && data.type === 'folder' && data.of === 'object' && data.name === GROUP_TITLE && typeof data.id === 'string') group = data.id
   }
 
   const contents = walk(join(repo, 'contents'))
@@ -136,8 +139,8 @@ export async function importImages(repo: string, out: string, options: { write: 
   const failed: string[] = []
   const made: [string, string][] = [] // path, text
   if (!group) {
-    group = objectId()
-    made.push([objectPath(group), dump({ id: group, type: 'object', kind: 'group', subtype: 'collection', title: GROUP_TITLE })])
+    group = newId()
+    made.push([entryPath('folder', group), dump({ id: group, type: 'folder', of: 'object', name: GROUP_TITLE, subtype: 'collection' })])
   }
   const ids = new Map(known)
   const alts = new Map<string, string>()
@@ -166,11 +169,11 @@ export async function importImages(repo: string, out: string, options: { write: 
     mkdirSync(dirname(join(out, path)), { recursive: true })
     writeFileSync(join(out, path), bytes)
     if (options.upload && (await options.upload(path, bytes, MIME[ext] ?? mime)) === 'uploaded') uploaded++
-    const id = objectId()
+    const id = newId()
     ids.set(url, id)
     const name = decodeURIComponent(url.split('/').pop() ?? 'bild')
     files.set(url, { role: 'main', original_name: name, path, sha256: sha, mime: MIME[ext] ?? mime, bytes: bytes.length })
-    made.push([objectPath(id), dump({ id, type: 'object', kind: 'image', ...describePicture(url, alts.get(url) ?? ''), parents: [group], files: [files.get(url)], notes: `${NOTE}${url}`, tags: ['_import'] })])
+    made.push([entryPath('object', id), dump({ id, type: 'object', kind: 'image', ...describePicture(url, alts.get(url) ?? ''), parent: group, files: [files.get(url)], notes: `${NOTE}${url}`, tags: ['_import'] })])
     created++
   }
   for (const [path, text] of made) {

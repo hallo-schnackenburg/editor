@@ -3,14 +3,14 @@ import type { Agent, LabelRequest } from '../src/agent.js'
 import { FakeApi } from '../src/fake.js'
 import { imageContexts, imagesBelow, knownTags } from '../src/labeling.js'
 import { BATCH, Labeling, otherFields } from '../src/labeling.svelte.js'
-import { groupIndex, makeEntry, titleOf } from '../src/logic.js'
+import { folderIndex, makeEntry, titleOf } from '../src/logic.js'
 import { Workspace } from '../src/workspace.svelte.js'
 
 const ID = '01m8rsew55x6a8vkshp3cy8ktg'
 const TOPIC = '01m8rsew55x6a8vkshp3cy8kt1'
-const topic = makeEntry(`contents/t/1/${TOPIC}.yaml`, `id: ${TOPIC}\ntype: topic\ntitle: Kultur\n`)
+const topic = makeEntry(`folders/t/1/${TOPIC}.yaml`, `id: ${TOPIC}\ntype: folder\nof: content\nname: Kultur\n`)
 const image = makeEntry(`objects/t/g/${ID}.yaml`, `id: ${ID}\ntype: object\nkind: image\ntitle: '1'\nalt: Auftritt in den 1980er Jahren\ncaption: Auftritt in den 1980er Jahren\ntags:\n  - _import\n`)
-const content = makeEntry('contents/o/r/chor0000000000000000000or.yaml', `id: chor0000000000000000000or\ntype: content\ntitle: Gemischter Chor Schnackenburg\nparents:\n  - ${TOPIC}\nobjects:\n  - ${ID}\ntext:\n  body: |\n    #### Der Chor\n\n    Er singt seit Jahrzehnten.\n\n    ![Auftritt in den 1980er Jahren](object:${ID})\n\n    Proben sind donnerstags.\n`)
+const content = makeEntry('contents/o/r/chor0000000000000000000or.yaml', `id: chor0000000000000000000or\ntype: content\ntitle: Gemischter Chor Schnackenburg\nparent: ${TOPIC}\nobjects:\n  - ${ID}\ntext:\n  body: |\n    #### Der Chor\n\n    Er singt seit Jahrzehnten.\n\n    ![Auftritt in den 1980er Jahren](object:${ID})\n\n    Proben sind donnerstags.\n`)
 const other = makeEntry('entities/things/x.yaml', 'id: x\ntype: thing\nname: X\ntags:\n  - Musik\n  - _import\n')
 
 describe('what the contents say about a picture', () => {
@@ -24,7 +24,7 @@ describe('what the contents say about a picture', () => {
     expect(c.text).not.toContain('object:')
   })
   it('lists a content that has the picture without showing it in its text, by title and topic', () => {
-    const quiet = makeEntry('contents/s/e/leise.yaml', `id: leise\ntype: content\ntitle: Leise\nparents:\n  - ${TOPIC}\ntext:\n  body: Nichts.\n`)
+    const quiet = makeEntry('contents/s/e/leise.yaml', `id: leise\ntype: content\ntitle: Leise\nparent: ${TOPIC}\ntext:\n  body: Nichts.\n`)
     expect(imageContexts(ID, [quiet], [topic, quiet])).toEqual([{ title: 'Leise', topic: 'Kultur', summary: 'Nichts.', text: '' }])
   })
 })
@@ -33,13 +33,13 @@ it('knows the tags that exist, the most used first, without the internal ones', 
   expect(knownTags([image, other, other])).toEqual(['Musik'])
 })
 
-it('finds the pictures below a group and the groups under it, each once', () => {
-  const g1 = makeEntry('objects/a/g1.yaml', 'id: g1\ntype: object\nkind: group\ntitle: Website\n')
-  const g2 = makeEntry('objects/a/g2.yaml', 'id: g2\ntype: object\nkind: group\ntitle: Chor\nparents:\n  - g1\n')
-  const i1 = makeEntry('objects/a/i1.yaml', 'id: i1\ntype: object\nkind: image\ntitle: A\nparents:\n  - g2\n')
-  const i2 = makeEntry('objects/a/i2.yaml', 'id: i2\ntype: object\nkind: document\ntitle: B\nparents:\n  - g1\n')
+it('finds the pictures below a folder and the folders under it, each once', () => {
+  const g1 = makeEntry('folders/a/g1.yaml', 'id: g1\ntype: folder\nof: object\nname: Website\n')
+  const g2 = makeEntry('folders/a/g2.yaml', 'id: g2\ntype: folder\nof: object\nname: Chor\nparent: g1\n')
+  const i1 = makeEntry('objects/a/i1.yaml', 'id: i1\ntype: object\nkind: image\ntitle: A\nparent: g2\n')
+  const i2 = makeEntry('objects/a/i2.yaml', 'id: i2\ntype: object\nkind: document\ntitle: B\nparent: g1\n')
   const all = [g1, g2, i1, i2]
-  expect(imagesBelow(all, g1, groupIndex(all).members).map((e) => e.path)).toEqual(['objects/a/i1.yaml'])
+  expect(imagesBelow(all, g1, folderIndex(all, 'object').members).map((e) => e.path)).toEqual(['objects/a/i1.yaml'])
 })
 
 describe('the run', () => {
@@ -177,7 +177,7 @@ describe('the run', () => {
   })
 
   it('tells the helper the other fields, with the original file names', () => {
-    const e = makeEntry('objects/a/x.yaml', 'id: x\ntype: object\nkind: image\ntitle: T\nparents:\n  - g\nsource: Priess\nfiles:\n  - role: main\n    original_name: priess-1985.jpeg\n    path: files/a/original.jpg\n    sha256: abc\n    mime: image/jpeg\n    bytes: 5\n')
+    const e = makeEntry('objects/a/x.yaml', 'id: x\ntype: object\nkind: image\ntitle: T\nparent: g\nsource: Priess\nfiles:\n  - role: main\n    original_name: priess-1985.jpeg\n    path: files/a/original.jpg\n    sha256: abc\n    mime: image/jpeg\n    bytes: 5\n')
     expect(otherFields(e)).toEqual({ kind: 'image', source: 'Priess', files: [{ role: 'main', original_name: 'priess-1985.jpeg', mime: 'image/jpeg' }] })
   })
 
@@ -224,8 +224,8 @@ describe('the run', () => {
 
 describe('taking single proposals', () => {
   it('enters only the picked proposal, with what was corrected, and keeps the others', async () => {
-    const a = makeEntry('objects/0/1/01m8rsew55x6a8vkshp3cy8k01.yaml', 'id: 01m8rsew55x6a8vkshp3cy8k01\ntype: object\nkind: group\ntitle: A\n')
-    const b = makeEntry('objects/0/2/01m8rsew55x6a8vkshp3cy8k02.yaml', 'id: 01m8rsew55x6a8vkshp3cy8k02\ntype: object\nkind: group\ntitle: B\n')
+    const a = makeEntry('objects/0/1/01m8rsew55x6a8vkshp3cy8k01.yaml', 'id: 01m8rsew55x6a8vkshp3cy8k01\ntype: object\nkind: image\ntitle: A\n')
+    const b = makeEntry('objects/0/2/01m8rsew55x6a8vkshp3cy8k02.yaml', 'id: 01m8rsew55x6a8vkshp3cy8k02\ntype: object\nkind: image\ntitle: B\n')
     const ws = new Workspace(new FakeApi({ 'entities/organizations/verein.yaml': 'id: verein\ntype: organization\nname: Verein\n', [a.path]: a.text, [b.path]: b.text }))
     await ws.start()
     ws.stopLive()

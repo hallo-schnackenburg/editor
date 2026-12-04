@@ -18,7 +18,7 @@ const fetcher = (calls: string[] = []): Fetcher => async (url) => {
   calls.push(url)
   return { bytes: new TextEncoder().encode(`bytes of ${url}`), mime: url.endsWith('.png') ? 'image/png' : 'image/jpeg' }
 }
-const objects = (dir: string) => readdirSync(join(dir, 'objects'), { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => YAML.parse(readFileSync(join(f.parentPath, f.name), 'utf8')))
+const objects = (dir: string, top = 'objects') => readdirSync(join(dir, top), { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => YAML.parse(readFileSync(join(f.parentPath, f.name), 'utf8')))
 
 describe('import-images', () => {
   it('finds the pictures of the site in a text', () => {
@@ -42,11 +42,11 @@ describe('import-images', () => {
     const result = await importImages(dir, out, { write: true, site: SITE, fetch: fetcher() })
     expect(result).toMatchObject({ pictures: 2, fetched: 2, objects: 2, contents: 1 })
     const all = objects(dir)
-    const group = all.find((o) => o.kind === 'group')
+    const group = objects(dir, 'folders')[0]
     const images = all.filter((o) => o.kind === 'image')
-    expect(group.title).toBe('Bilder der alten Website')
+    expect(group).toMatchObject({ type: 'folder', of: 'object', name: 'Bilder der alten Website' })
     expect(images).toHaveLength(2)
-    expect(images[0].parents).toEqual([group.id])
+    expect(images[0].parent).toBe(group.id)
     const file = images.find((o) => o.notes.endsWith('a.png')).files[0]
     expect(file).toMatchObject({ role: 'main', mime: 'image/png', path: expect.stringMatching(/^files\/[0-9a-f]{2}\/[0-9a-f]{2}\/[0-9a-f]{64}\/original\.png$/) })
     expect(existsSync(join(out, file.path))).toBe(true)

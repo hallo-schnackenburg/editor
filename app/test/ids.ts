@@ -19,7 +19,7 @@ export const PATH = {
   festplatz: entryPath('place', ID.festplatz),
   feuerwehrhaus: entryPath('place', ID.feuerwehrhaus),
   tradition: entryPath('content', ID.tradition),
-  traditionen: entryPath('topic', ID.traditionen),
+  traditionen: entryPath('folder', ID.traditionen),
 } as const
 
 /** A valid id (ULID) made from a short name, the same one every time (tests that need ids with names). */
@@ -36,8 +36,8 @@ export function uid(name: string): string {
 }
 
 /** An entry as it would be read from the repository: id made from `name`, file by `entryPath`, `fields` as YAML lines. */
-export function mk(type: Parameters<typeof entryPath>[0], name: string, fields: string, parents: string[] = []): Entry {
+export function mk(type: Parameters<typeof entryPath>[0], name: string, fields: string, parent?: string): Entry {
   const id = uid(name)
-  const lines = `id: ${id}\ntype: ${type}\n${fields}${parents.length ? `parents:\n${parents.map((p) => `  - ${p}\n`).join('')}` : ''}`
+  const lines = `id: ${id}\ntype: ${type}\n${fields}${parent ? `parent: ${parent}\n` : ''}`
   return makeEntry(entryPath(type, id), lines, 'sha')
 }

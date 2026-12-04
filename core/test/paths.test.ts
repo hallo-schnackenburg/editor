@@ -33,7 +33,7 @@ describe('entryPath', () => {
     expect(entryPath('place', '01kb4z8m3q7xv2n5r6t9c0pq6a')).toBe('entities/6/a/01kb4z8m3q7xv2n5r6t9c0pq6a.yaml')
     expect(entryPath('object', '01kb4z8m3q7xv2n5r6t9c0d1ae')).toBe('objects/a/e/01kb4z8m3q7xv2n5r6t9c0d1ae.yaml')
     expect(entryPath('content', '01kb4z8m3q7xv2n5r6t9c0ct8c')).toBe('contents/8/c/01kb4z8m3q7xv2n5r6t9c0ct8c.yaml')
-    expect(entryPath('topic', '01kb4z8m3q7xv2n5r6t9c0tp9a')).toBe('contents/9/a/01kb4z8m3q7xv2n5r6t9c0tp9a.yaml')
+    expect(entryPath('folder', '01kb4z8m3q7xv2n5r6t9c0tp9a')).toBe('folders/9/a/01kb4z8m3q7xv2n5r6t9c0tp9a.yaml')
   })
 })
 

@@ -111,14 +111,14 @@ describe('the changes', () => {
 
   it('make entries in a group (parents), each with an id and a file of its own, also when the name is in use', async () => {
     const ws = await started()
-    ws.create('place', 'Haus', { parents: [PARENT], kind: 'building' })
+    ws.create('place', 'Haus', { parent: PARENT, kind: 'building' })
     const first = ws.selected!
-    ws.create('place', 'Haus', { parents: [PARENT], kind: 'building' })
+    ws.create('place', 'Haus', { parent: PARENT, kind: 'building' })
     const second = ws.selected!
     expect(first.path).toBe(entryPath('place', idOf(first)))
     expect(second.path).not.toBe(first.path)
     expect(second.text).toContain(PARENT)
-    expect(second.data).toMatchObject({ parents: [PARENT], kind: 'building', name: 'Haus' })
+    expect(second.data).toMatchObject({ parent: PARENT, kind: 'building', name: 'Haus' })
     ws.create('person', 'Erika Mustermann')
     expect(ws.selected?.path).not.toBe(ERIKA)
     expect(ws.entries.filter((e) => idOf(e) === idOf(ws.selected!))).toHaveLength(1)
