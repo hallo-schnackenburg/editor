@@ -33,7 +33,7 @@
 
 <div class="app">
   <header>
-    <strong>Contents Editor</strong>
+    <strong>Datenbank</strong>
     <Active {ws} />
     <span class="spacer"></span>
     <Team {ws} />

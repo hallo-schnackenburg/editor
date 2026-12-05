@@ -2,6 +2,7 @@
 // Anthropic key; the browser never sees it.
 
 import { SignedOut } from './api.js'
+import { spend } from './spend.svelte.js'
 import type { Agent, AgentRequest, AssistAnswer, AssistRequest, LabelAnswer, LabelRequest, ToolCall } from './agent.js'
 
 export class WorkerAgent implements Agent {
@@ -10,12 +11,13 @@ export class WorkerAgent implements Agent {
   async respond(request: AgentRequest): Promise<ToolCall[]> {
     let response: Response
     try {
-      response = await fetch(`${this.base}/chat`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request) })
+      response = await fetch(`${this.base}/chat`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...request, model: spend.model }) })
     } catch {
       throw new Error('Der Server ist nicht erreichbar.')
     }
-    const data = (await response.json().catch(() => ({}))) as { calls?: ToolCall[]; error?: string }
+    const data = (await response.json().catch(() => ({}))) as { calls?: ToolCall[]; error?: string; cost?: { usd?: number } }
     if (response.status === 401) throw new SignedOut()
+    spend.add(data.cost?.usd)
     if (!response.ok || !Array.isArray(data.calls)) throw new Error(data.error ?? `Der Server antwortete mit ${response.status}.`)
     return data.calls
   }
@@ -27,7 +29,7 @@ export class WorkerAgent implements Agent {
   }
 
   async label(request: LabelRequest, signal?: AbortSignal): Promise<LabelAnswer> {
-    const send = () => fetch(`${this.base}/label`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request), signal })
+    const send = () => fetch(`${this.base}/label`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...request, model: spend.model }), signal })
     let response = await send()
     // The server spaces the calls of one person; a call that comes too soon just waits a little.
     for (let tries = 0; response.status === 429 && tries < 4; tries++) {
@@ -35,7 +37,8 @@ export class WorkerAgent implements Agent {
       response = await send()
     }
     if (response.status === 401) throw new SignedOut()
-    const data = (await response.json().catch(() => ({}))) as LabelAnswer & { error?: string }
+    const data = (await response.json().catch(() => ({}))) as LabelAnswer & { error?: string; cost?: { usd?: number } }
+    spend.add(data.cost?.usd)
     if (!response.ok) throw new Error(data.error ?? `Der Server antwortete mit ${response.status}.`)
     return { teaser: data.teaser, summary: data.summary, description: data.description, date: data.date, subtype: data.subtype, title: data.title, caption: data.caption, alt: data.alt, tags: data.tags }
   }
@@ -52,9 +55,10 @@ export class WorkerAgent implements Agent {
   }
 
   async assist(request: AssistRequest, signal?: AbortSignal): Promise<AssistAnswer> {
-    const response = await fetch(`${this.base}/assist`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request), signal })
+    const response = await fetch(`${this.base}/assist`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...request, model: spend.model }), signal })
     if (response.status === 401) throw new SignedOut()
-    const data = (await response.json().catch(() => ({}))) as Partial<AssistAnswer> & { error?: string }
+    const data = (await response.json().catch(() => ({}))) as Partial<AssistAnswer> & { error?: string; cost?: { usd?: number } }
+    spend.add(data.cost?.usd)
     if (!response.ok || typeof data.fields !== 'object' || data.fields === null) throw Object.assign(new Error(data.error ?? `Der Server antwortete mit ${response.status}.`), { status: response.status })
     return { type: data.type, fields: data.fields, source: data.source, above: data.above, notes: data.notes }
   }

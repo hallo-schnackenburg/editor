@@ -19,10 +19,23 @@ import type { Auth } from './session.js'
 
 export const STAGED_BRANCH = 'staged-objects'
 
+/** What the camera wrote into a picture (the app reads it when the file is put in): kept with the file, so that pictures that belong together are still found after a reload. */
+export interface StagedExif {
+  taken?: string
+  at?: string
+  camera?: string
+  serial?: string
+  gps?: string
+  pitch?: number
+  yaw?: number
+  height?: number
+}
+
 /** What the pane lists: the entry for `files` of an object, with the name the file had and when it was put in. */
 export interface StagedItem {
   name: string
   added: string
+  exif?: StagedExif
   /** The object (its id) that holds the file, once there is one. */
   object?: string
   entry: Record<string, unknown>
@@ -37,6 +50,26 @@ const OBJECT_ID = /^[0-9A-Za-z]{1,40}$/
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const fileOf = (login: string) => `${login}.json`
+
+/** Only the known tags, each in its form; anything else (or anything odd) is left out, never repaired. */
+export function exifOf(value: unknown): StagedExif | undefined {
+  if (!isRecord(value)) return undefined
+  const found: StagedExif = {}
+  const text = (key: 'taken' | 'at' | 'camera' | 'serial' | 'gps', pattern: RegExp, max: number) => {
+    const v = value[key]
+    if (typeof v === 'string' && v.length <= max && pattern.test(v)) found[key] = v
+  }
+  text('taken', /^\d{4}-\d\d-\d\d$/, 10)
+  text('at', /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/, 19)
+  text('camera', /^[^\u0000-\u001f]+$/, 120)
+  text('serial', /^[^\u0000-\u001f]+$/, 64)
+  text('gps', /^-?\d{1,3}(\.\d+)?, -?\d{1,3}(\.\d+)?$/, 40)
+  for (const key of ['pitch', 'yaw', 'height'] as const) {
+    const v = value[key]
+    if (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 100_000) found[key] = v
+  }
+  return Object.keys(found).length > 0 ? found : undefined
+}
 
 function item(value: unknown): StagedItem {
   if (!isRecord(value) || !isRecord(value.entry)) throw new Refused('A staged file needs an entry.')
@@ -54,10 +87,12 @@ function item(value: unknown): StagedItem {
   if (typeof value.name !== 'string' || !value.name || value.name.length > 300) throw new Refused('A staged file needs its name.')
   const object = value.object
   if (object !== undefined && (typeof object !== 'string' || !OBJECT_ID.test(object))) throw new Refused('The object of a staged file is not valid.')
+  const exif = exifOf(value.exif)
   return {
     name: value.name,
     added: typeof value.added === 'string' && !Number.isNaN(Date.parse(value.added)) ? value.added : new Date().toISOString(),
     ...(object ? { object } : {}),
+    ...(exif ? { exif } : {}),
     entry,
   }
 }
@@ -99,7 +134,10 @@ export function applyChanges(items: StagedItem[], data: Record<string, unknown>)
     const at = list.findIndex((i) => i.entry.sha256 === next.entry.sha256)
     // A file that is there already stays (and keeps its object); a new try only fills in what the first one had not.
     if (at < 0) list.push(next)
-    else list[at] = { ...next, ...(list[at].object ? { object: list[at].object } : {}), added: list[at].added }
+    else {
+      const exif = next.exif ?? list[at].exif
+      list[at] = { ...next, ...(list[at].object ? { object: list[at].object } : {}), ...(exif ? { exif } : {}), added: list[at].added }
+    }
   }
   for (const value of remove) {
     const sha = shaOf(value)

@@ -4,6 +4,7 @@
 // Everything but `handleChat` is free of the network, so it can be tested on its own.
 
 import { decodePlusCode, ENTRY_TYPES, findPlusCode, MODEL, TEXT_ROLES, type EntryType } from '@editor/core'
+import { costOf, modelOf, sumCosts, toolChoice, type Cost } from './usage.js'
 import { MAX_BODY, json } from './common.js'
 
 export interface ChatEnv {
@@ -54,6 +55,8 @@ export interface ChatRequest {
   history: { role: 'user' | 'assistant'; text: string }[]
   /** The rounds of this answer so far. */
   trail: TrailStep[]
+  /** The model the person chose (haiku, sonnet, opus). */
+  model?: string
 }
 
 /**
@@ -80,6 +83,7 @@ export type ToolCall = { id?: string } & (
   | { tool: 'create_entry'; type: EntryType; name: string; parent?: string; holds?: string; fields?: Record<string, unknown>; kind?: string; subtype?: string; files?: string[] }
   | { tool: 'attach_files'; files: string[]; entry?: string }
   | { tool: 'label_images'; entry?: string }
+  | { tool: 'make_pictures'; parent?: string; fields?: Record<string, unknown>; subtype?: string; facts?: string[] }
   | { tool: 'refine_correction'; note: string; all?: boolean }
   | { tool: 'add_relation'; entry?: string; kind?: string; role?: string; with?: string; period?: string; note?: string }
   | { tool: 'rename_draft'; name: string }
@@ -123,6 +127,7 @@ export function parseChatRequest(data: unknown): ChatRequest {
   if (!Array.isArray(trail) || trail.length > MAX_STEPS) throw new BadRequest(`trail: list of at most ${MAX_STEPS} expected.`)
 
   return {
+    model: typeof data.model === 'string' ? data.model : undefined,
     message,
     entry: entry === null ? null : { path: (entry as { path: string }).path.slice(0, 300), id: (entry as { id: string }).id.slice(0, 200), text: (entry as { text: string }).text },
     index: index.map((e) => {
@@ -268,7 +273,7 @@ Tools that change entries. What an answer changed is saved into the draft at onc
 - patch: change one field of the OPEN entry. Pass the value you saw as "old", so that nothing the person typed in the meantime is overwritten. A field that is empty or missing has no old value: leave "old" out then. A list (links, references) is always sent whole, with the old list as "old". An empty value removes the field.
 - set_text: set one text role of the open entry (see the roles below). The whole text of that role is sent.
 - create_entry: make a new entry: type, name, parent (the id of the folder or place it lies in: a place in the place it lies in, any other entry in a folder of what it holds; its id is made once and never follows the name), holds (only for type folder: what the folder holds: content, object, person, organization, event or thing) and fields (the other fields, as far as the person said them). It becomes the open entry.
-- refine_correction: the person tells a fact about the entries (pictures or contents) that are being corrected ("Das war beim Stadtfest zur 650-Jahr-Feier", "Das ist der Chor von 1985"): note is the fact in the person's words (short, complete, German). The proposal selected in the review list is made again with it. all is true when the fact obviously holds for all pictures of the run ("alle", "die ganze Gruppe", "die Bilder hier"): then every proposal and the pictures still to come use it. Only when a proposal is selected or all is true. Do not use it for other changes of an entry.
+- refine_correction: the person tells a fact about the entries (pictures or contents) that are being corrected ("Das war beim Stadtfest zur 650-Jahr-Feier", "Das ist der Chor von 1985"): note is the fact in the person's words (short, complete, German). The proposal selected in the review list is made again with it. all is true when the fact obviously holds for all pictures of the run ("alle", "die ganze Gruppe", "die Bilder hier"): then every proposal and the pictures still to come use it. Only when a proposal is selected or all is true. Do not use it for other changes of an entry. A message often holds facts of two kinds: what holds for the whole run (the place, the occasion, the year) and what holds for this picture only (the direction of the view, a detail, what stands in front). Then make two calls: one with all true and only the general fact, one without all and only the fact of this picture. A view, a direction, a position or a detail is never for all. A correction of a word or a name that the pictures of this run share ("Das ist eine Fähre, keine Brücke", "Das ist der Marktplatz") is always all true, unless the person says it is about this picture only ("dieses Bild", "hier").
 - label_images: have the pictures of a folder (an album such as "Website"), or one picture, named (only for pictures, never for a person, place or other entity): title, caption, alternative text and tags are proposed by the helper and shown to the person to look through before anything is entered. entry is the group or the picture (the open one without it). It runs in the background: do not wait for it, do not list the proposals.
 - attach_files: put files that were dropped into the chat into an object (the open one, or the entry given). Their names are the ones in the list of files; a file belongs to one object only.
 - rename_draft: give the person's draft another name.
@@ -281,11 +286,11 @@ Objects (the pieces of the archive: photos, letters, recordings, albums): the pe
 
 Do not ask questions the person did not need to be asked: what is missing and can be made (a person, a place, an organization), you make; what is unclear but harmless, you decide and say in a few words what you decided. Ask only when two different things could be meant and a wrong choice would be hard to see.
 
-A request of the conversation that was answered with a change is done: the conversation has a line "Erledigt: …" for it, which tells what was made. Never come back to such a request, never make its entries again, never say that it is still open or that you will do it afterwards. While a correction is selected (the state says so), every message that tells something about the picture(s) (who or what is shown, where, when, "Das Dorf ist Schnackenburg", "Man sieht die Gartenstraße") or that corrects what was proposed is a call of refine_correction with that in note: it is no instruction to change objects, places, folders or files, and you do not answer about them. Besides that call only the calls are made that put these facts into the object itself (see below). Only a clear other request ("lege an", "benenne um", "übernimm", "verwirf") is not a fact. What the person says about the picture also belongs in the object itself: when it names a place, a person or an organization, make the ones that are missing (create_entry, from the name only; a street is a place, in the place the person names) and add them to the references of that object (patch with entry = the selected correction, field about, add true, value the ids; the photographer or the place of the picture is origin, only when the person says so). Do this without asking: refine_correction and the create_entry calls go in one answer, and in the next step (the answers tell you the ids) the patch calls. Into the note of refine_correction goes only what the person says in this message about the selected picture, never what was said earlier about other pictures (unless all is true). After that say nothing more than what changed.
+A request of the conversation that was answered with a change is done: the conversation has a line "Erledigt: …" for it, which tells what was made. Never come back to such a request, never make its entries again, never say that it is still open or that you will do it afterwards. While a correction is selected (the state says so), every message that tells something about the picture(s) (who or what is shown, where, when, "Das ist der Marktplatz", "Man sieht die Gartenstraße") or that corrects what was proposed is a call of refine_correction with that in note: it is no instruction to change objects, places, folders or files, and you do not answer about them. Besides that call only the calls are made that put these facts into the object itself (see below). Only a clear other request ("lege an", "benenne um", "übernimm", "verwirf") is not a fact. What the person says about the picture also belongs in the object itself: when it names a place, a person or an organization, make the ones that are missing (create_entry, from the name only; a street is a place, in the place the person names) and add them to the references of that object (patch with entry = the selected correction, field about, add true, value the ids; the photographer or the place of the picture is origin, only when the person says so). Do this without asking: refine_correction and the create_entry calls go in one answer, and in the next step (the answers tell you the ids) the patch calls. A fact that tells what the picture does not show ("keine Autos", "kein Boot") is never written into a field of the object as a negation (not into the description, caption or notes): put the positive fact there ("Dächer von Häusern, von oben"), or nothing. Into the note of refine_correction goes only what the person says in this message about the selected picture, never what was said earlier about other pictures (unless all is true). After that say nothing more than what changed.
 
-When the state lists files, they are there and uploaded: use them, never ask the person to drop them again or say that files are missing. Single photos are one object each (one create_entry per file, with that file in files), pages of a document are one object.
+When the state lists files, they are there and uploaded: use them, never ask the person to drop them again or say that files are missing. Single photos are one object each, pages of a document are one object. For one picture file call create_entry with that file in files. For two or more picture files that are single pictures (photos, a series) never make the objects one by one: make the folder first if one is wanted (create_entry type folder, holds object), then call make_pictures once (parent: the folder, fields: what holds for all of them, as far as the person said it; facts: what the person said about what the pictures show, such as "Das ist eine Fähre, keine Brücke", the place, the occasion, in the person's words: the naming uses it and would otherwise not know it). The app matches files and objects itself, orders them by the time they were taken, gives each its date and subtype and starts the naming; you never list file names for them and never call label_images for them.
 
-If an entity is missing for the objects (the photographer, a place), make it first with create_entry; the answer tells you its id, and in the next step you make the objects with that id in origin or about. Make all the objects that were asked for (one create_entry each), never only the entity. If the person wants titles, captions or descriptions made from the pictures, give each object a short plain working title (the theme and a number: "Winterbild 3"; never the file name or a part of it, and no brackets) and then call label_images once for the folder (without entry: it takes the folder the objects were made in). Without such a wish, the title is the one the person gave, or the theme and a number, never the file name. Wishes like "hübsche sie", "benenne sie", "mit Titeln und Beschreibungen" are such a wish.
+If an entity is missing for the objects (the photographer, a place), make it first with create_entry; the answer tells you its id, and in the next step you make the objects with that id in origin or about. Make all the objects that were asked for (one create_entry each), never only the entity. Pictures that come from a camera (the state shows the time they were taken, the camera or GPS): after making their objects, call label_images once for the folder (without entry: it takes the folder the objects were made in) without waiting for a wish, unless the person says otherwise (no titles, only the objects, a title of their own). The working title of such an object is what it is and when it was taken: "Luftaufnahme 05.01.2026, 14:03:22" for a drone picture, "Foto 28.11.2026, 17:36:10" for another one (the EXIF time); never only a number, never the file name or a part of it, no brackets; the helper replaces it from the picture. For other pictures, if the person wants titles, captions or descriptions made from the pictures ("hübsche sie", "benenne sie", "mit Titeln und Beschreibungen"), give each object a short plain working title (the theme, no number alone, never the file name) and then call label_images once for the folder. Without such a wish, the title is the one the person gave, never only a number and never the file name.
 
 When you make a person (create_entry type person), set gender (female or male) if the first name makes it clear, and leave it out when the name is unclear or could be either (Kai, Andrea in Italy, a foreign or unusual name). Never ask about it. The same when the person asks you to "hübschen" or complete a person that exists (the open entry, or the one named): patch gender when it is empty and the first name makes it clear (nothing else is guessed). "Hübschen" of a person, a place, an organization or any entity is never label_images: that is only for pictures (an image, a folder of images).
 
@@ -364,6 +369,12 @@ export const TOOLS = [
     files: { type: 'array', items: { type: 'string' }, description: 'Only for an object: the names of the dropped files that belong to it.' },
   }, ['type', 'name']),
   tool('refine_correction', 'Tell a fact about the pictures being corrected; the selected proposal (or all of them) is made again with it. Only while the state says a proposal is selected; never for an open entry.', { note: { type: 'string' }, all: { type: 'boolean' } }, ['note']),
+  tool('make_pictures', 'Make one picture object of EACH dropped picture file (the pictures the message is about), in the order they were taken, and have them named from the pictures. The app does the work: it matches files and objects itself, takes the time from the EXIF data and starts the naming. Give only what is the same for all of them.', {
+    parent: { type: 'string', description: 'The id of the folder (objects) they lie in. Without it: the open entry if it is such a folder, else the folder made last in this answer.' },
+    fields: { type: 'object', additionalProperties: true, description: 'Fields that hold for all the pictures, as far as the person said them (origin, about, place, ...).' },
+    subtype: { type: 'string', description: 'Their subtype, usually photo.' },
+    facts: { type: 'array', items: { type: 'string' }, description: 'What the person said in this message about what the pictures show, for the naming: corrections of words ("Das ist eine Fähre, keine Brücke"), the place, the occasion, the year. One short German sentence each, in the person\'s words.' },
+  }),
   tool('label_images', 'Have the pictures of a folder, or one picture, named (title, caption, alternative text, tags); the person looks at the proposals before they are entered.', { entry: OPEN_ENTRY }),
   tool('attach_files', 'Put files dropped into the chat into an object.', { files: { type: 'array', items: { type: 'string' }, description: 'Their names, as in the list of files.' }, entry: OPEN_ENTRY }, ['files']),
   tool('add_relation', 'Add a relation to an entry, to the ones it has: its kind, with whom (with, if the kind takes a counterpart) and when (period). Made at once; the person can take it back.', {
@@ -447,7 +458,7 @@ export function buildModelRequest(request: ChatRequest, model: string, now: Date
     // No temperature, top_p or top_k: Haiku 5.5 rejects them.
     system: SYSTEM_PROMPT,
     tools: TOOLS,
-    tool_choice: { type: 'any' }, // always answer with a tool call
+    tool_choice: toolChoice(model), // always answer with a tool call
     messages,
   }
 }
@@ -484,6 +495,7 @@ const PARSERS: Record<string, (input: Parsed) => ToolCall | undefined> = {
         }
       : undefined,
   add_relation: (i) => ((typeof i.kind === 'string' && i.kind in MODEL.relationKinds) || (text(i.role) && !isPlaceholder(i.role)) ? { tool: 'add_relation', entry: text(i.entry), kind: typeof i.kind === 'string' && i.kind in MODEL.relationKinds ? i.kind : undefined, role: typeof i.kind === 'string' && i.kind in MODEL.relationKinds ? undefined : text(i.role), with: text(i.with), period: text(i.period), note: text(i.note) } : undefined),
+  make_pictures: (i) => ({ tool: 'make_pictures', parent: text(i.parent), fields: isRecord(i.fields) ? Object.fromEntries(Object.entries(i.fields).filter(([, value]) => !isPlaceholder(value))) : undefined, subtype: text(i.subtype), facts: names(i.facts) }),
   label_images: (i) => ({ tool: 'label_images', entry: text(i.entry) }),
   refine_correction: (i) => (text(i.note) ? { tool: 'refine_correction', note: text(i.note)!, all: i.all === true } : undefined),
   attach_files: (i) => (names(i.files)?.length ? { tool: 'attach_files', files: names(i.files)!, entry: text(i.entry) } : undefined),
@@ -631,7 +643,9 @@ export async function handleChat(request: Request, route: string, env: ChatEnv, 
     return json({ error: error instanceof BadRequest ? error.message : 'Body must be valid JSON.' }, 400)
   }
 
-  const body = buildModelRequest(chat, env.MODEL ?? 'claude-haiku-5-5')
+  const model = modelOf(chat.model, env)
+  const body = buildModelRequest(chat, model)
+  const costs: (Cost | undefined)[] = []
   // The lookups of this request that the model has the answers to; the app puts them into the trail with the final calls.
   const looked: ToolCall[] = []
   for (let lookups = 0; ; lookups++) {
@@ -659,12 +673,13 @@ export async function handleChat(request: Request, route: string, env: ChatEnv, 
       return json({ error: `Das Modell hat mit einem Fehler geantwortet (${answer.status})${reason ? `: ${reason}` : ''}` }, 502)
     }
     const data = await answer.json()
+    costs.push(costOf(model, isRecord(data) ? data.usage : undefined))
     // What the Worker looks up itself (coordinates, the web) is answered here, and the model goes on; the rest goes to the app.
     const content = isRecord(data) && Array.isArray(data.content) ? data.content : []
     const own = content.filter((b): b is Block => isRecord(b) && b.type === 'tool_use' && typeof b.name === 'string' && OWN_TOOLS.includes(b.name))
     // Calls of the app in the same answer (a place made together with its coordinates asked for) must not get lost.
     const others = content.some((b) => isRecord(b) && b.type === 'tool_use' && typeof b.name === 'string' && !OWN_TOOLS.includes(b.name))
-    if (own.length === 0 || (lookups >= MAX_LOOKUPS && !others)) return json({ calls: await withLocations([...looked, ...toToolCalls(data)], fetchFn) })
+    if (own.length === 0 || (lookups >= MAX_LOOKUPS && !others)) return json({ calls: await withLocations([...looked, ...toToolCalls(data)], fetchFn), cost: sumCosts(costs) })
     const results = await Promise.all(own.map(async (b) => ({ type: 'tool_result', tool_use_id: b.id, content: await runLookup(b, env, fetchFn) })))
     const found = own.map((b, i): ToolCall => ({ tool: 'lookup', id: typeof b.id === 'string' ? b.id : undefined, name: String(b.name), input: isRecord(b.input) ? b.input : {}, text: String(results[i].content) }))
     if (others) {

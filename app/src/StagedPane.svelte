@@ -43,6 +43,53 @@
   }
 </script>
 
+{#snippet tile(file: StagedFile)}
+    {@const picture = pictureOf(file)}
+    {@const at = tiles.findIndex((t) => t.id === file.id)}
+    <div
+      class="tile"
+      role="button"
+      tabindex="0"
+      draggable={!!file.entry}
+      class:picked={ws.picked.includes(file.id)}
+      class:failed={!!file.error}
+      title={file.error ? `${file.name}: ${file.error}` : file.name}
+      ondragstart={(event) => dragstart(event, file)}
+      onclick={(event) => click(event, file)}
+      onkeydown={(event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return
+        event.preventDefault()
+        click(event, file)
+      }}
+    >
+      <span class="thumb">
+        {#if picture}
+          <img src={picture} alt="" draggable="false" />
+        {:else}
+          <span class="noimg">{extension(file.name)}</span>
+        {/if}
+        {#if at >= 0}
+          <button class="zoom" class:shifted={!file.registered || !!file.error} title="Vergrößern" aria-label="{file.name} vergrößern" onpointerdown={alone} onclick={(event) => { event.stopPropagation(); looking = at }} onkeydown={alone} ondblclick={alone}>
+            <svg viewBox="0 0 20 20" width="12" height="12" aria-hidden="true"><path d="M11 4h5v5M9 16H4v-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          </button>
+        {/if}
+        {#if file.error}
+          <span class="badge bad" title={file.error}>!</span>
+        {:else if !file.registered}
+          <span class="badge" title="wird hochgeladen">
+            <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+              <circle cx="10" cy="10" r="6.5" fill="none" stroke="#dcdcdc" stroke-width="2.4" />
+              <circle cx="10" cy="10" r="6.5" fill="none" stroke="#4a7fd4" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="40.84" stroke-dashoffset={40.84 * (1 - Math.max(0.04, file.fraction))} transform="rotate(-90 10 10)" />
+            </svg>
+          </span>
+        {/if}
+        <button class="remove" title="Entfernen" aria-label="{file.name} entfernen" onpointerdown={alone} onclick={(event) => { event.stopPropagation(); ws.unstage([file.id]) }} onkeydown={alone}>×</button>
+      </span>
+      <span class="name">{file.name}</span>
+      {#if file.error}<span class="problem">{file.error}</span>{/if}
+    </div>
+{/snippet}
+
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <aside
   class:over
@@ -70,50 +117,7 @@
 >
   <div class="grid">
     {#each ws.listed as file (file.id)}
-      {@const picture = pictureOf(file)}
-      {@const at = tiles.findIndex((t) => t.id === file.id)}
-      <div
-        class="tile"
-        role="button"
-        tabindex="0"
-        draggable={!!file.entry}
-        class:picked={ws.picked.includes(file.id)}
-        class:failed={!!file.error}
-        title={file.error ? `${file.name}: ${file.error}` : file.name}
-        ondragstart={(event) => dragstart(event, file)}
-        onclick={(event) => click(event, file)}
-        onkeydown={(event) => {
-          if (event.key !== 'Enter' && event.key !== ' ') return
-          event.preventDefault()
-          click(event, file)
-        }}
-      >
-        <span class="thumb">
-          {#if picture}
-            <img src={picture} alt="" draggable="false" />
-          {:else}
-            <span class="noimg">{extension(file.name)}</span>
-          {/if}
-          {#if at >= 0}
-            <button class="zoom" class:shifted={!file.registered || !!file.error} title="Vergrößern" aria-label="{file.name} vergrößern" onpointerdown={alone} onclick={(event) => { event.stopPropagation(); looking = at }} onkeydown={alone} ondblclick={alone}>
-              <svg viewBox="0 0 20 20" width="12" height="12" aria-hidden="true"><path d="M11 4h5v5M9 16H4v-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
-            </button>
-          {/if}
-          {#if file.error}
-            <span class="badge bad" title={file.error}>!</span>
-          {:else if !file.registered}
-            <span class="badge" title="wird hochgeladen">
-              <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
-                <circle cx="10" cy="10" r="6.5" fill="none" stroke="#dcdcdc" stroke-width="2.4" />
-                <circle cx="10" cy="10" r="6.5" fill="none" stroke="#4a7fd4" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="40.84" stroke-dashoffset={40.84 * (1 - Math.max(0.04, file.fraction))} transform="rotate(-90 10 10)" />
-              </svg>
-            </span>
-          {/if}
-          <button class="remove" title="Entfernen" aria-label="{file.name} entfernen" onpointerdown={alone} onclick={(event) => { event.stopPropagation(); ws.unstage([file.id]) }} onkeydown={alone}>×</button>
-        </span>
-        <span class="name">{file.name}</span>
-        {#if file.error}<span class="problem">{file.error}</span>{/if}
-      </div>
+      {@render tile(file)}
     {/each}
   </div>
   {#if over}<div class="overlay">Zum Hinzufügen loslassen</div>{/if}

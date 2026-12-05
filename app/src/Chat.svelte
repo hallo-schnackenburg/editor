@@ -2,6 +2,7 @@
   import { tick } from 'svelte'
   import { PromptHistory } from './history.js'
   import { titleOf } from './logic.js'
+  import { dollars, MODEL_CHOICES, spend, type ModelChoice } from './spend.svelte.js'
   import type { Workspace } from './workspace.svelte.js'
 
   // `height` and `open` belong to the layout of the page (Browse), which has the borders that change them.
@@ -47,6 +48,16 @@
   const take = (files: FileList | File[] | null) => files && ws.stage([...files])
 
   const toEnd = () => void tick().then(() => input?.setSelectionRange(text.length, text.length))
+
+  /** Typing anywhere on the page goes to the chat: a printable key outside of a field moves the focus to the composer (the key is typed there). */
+  function typing(event: KeyboardEvent) {
+    if (!open || !input || event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.key.length !== 1) return
+    const target = event.target as HTMLElement | null
+    if (target?.closest('input, textarea, select, [contenteditable], dialog, [role="dialog"]')) return
+    // A space on a button or a link is its click.
+    if (event.key === ' ' && target?.closest('button, a, summary, [role="button"]')) return
+    input.focus()
+  }
 
   function onkeydown(event: KeyboardEvent) {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
@@ -117,6 +128,8 @@
   const subject = $derived(ws.labeling.focused ? `Hübschen: ${ws.labeling.focused.current.title}` : ws.selected ? `Eintrag: ${titleOf(ws.selected)}` : '')
 </script>
 
+<svelte:window onkeydown={typing} />
+
 <section
   class="chat"
   class:closed={!open}
@@ -134,6 +147,12 @@
     {#if subject}<span class="subject" title={subject}>{subject}</span>{/if}
     {#if ws.thinking}<span class="spinner" role="status" aria-label="Der Assistent arbeitet"></span>{/if}
     <span class="spacer"></span>
+    {#if open}
+      <span class="spend">{dollars(spend.session)} · Monat {dollars(spend.month)}</span>
+      <select class="model" aria-label="Modell" value={spend.model} onchange={(event) => spend.choose(event.currentTarget.value as ModelChoice)}>
+        {#each MODEL_CHOICES as choice (choice.key)}<option value={choice.key}>{choice.label}</option>{/each}
+      </select>
+    {/if}
     {#if open}<button class="link" onclick={() => (showLog = !showLog)} aria-pressed={showLog}>Protokoll</button>{/if}
     {#if open && ws.chat.length > 0}<button class="link" onclick={() => ws.clearChat()} disabled={ws.thinking}>Neu beginnen</button>{/if}
   </header>
@@ -234,6 +253,8 @@
   .arrow { display: inline-block; width: 1em; color: var(--muted); }
   .subject { font-size: 0.8rem; color: var(--accent); background: var(--accent-wash); padding: 1px 8px; border-radius: 999px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .spacer { flex: 1; }
+  .spend { flex: none; white-space: nowrap; font-size: 0.78rem; color: #888; }
+  .model { flex: none; font: inherit; font-size: 0.78rem; color: #666; border: 0; background: transparent; cursor: pointer; }
   header .link { flex: none; white-space: nowrap; }
   .log { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 4px 12px 8px; }
   p { margin: 0; padding: 6px 10px; border-radius: 8px; max-width: 88%; white-space: pre-line; font-size: 0.9333rem; }

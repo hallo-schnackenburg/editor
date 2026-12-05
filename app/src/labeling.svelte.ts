@@ -181,7 +181,7 @@ export class Labeling {
   }
 
   /** Starts with these pictures: the first few are looked at, then it waits (`more`). */
-  async run(paths: string[]): Promise<void> {
+  async run(paths: string[], hints: string[] = []): Promise<void> {
     if (!this.agent?.label || this.running) return
     this.open = true
     this.items = []
@@ -194,7 +194,7 @@ export class Labeling {
     this.total = paths.length
     this.#titles = new Map()
     this.queue = [...paths]
-    this.hints = []
+    this.hints = [...hints]
     this.focus = undefined
     await this.more()
   }

@@ -1,7 +1,15 @@
 /** What the camera wrote into a JPEG: when the picture was taken, with what, and where. Nothing is made up: a missing tag is missing. */
 export interface Exif {
-  /** Local time of the shot, ISO without zone: 2026-01-05T13:34:25. */
+  /** The day of the shot: 2026-01-05. */
   taken?: string
+  /** Local time of the shot with the time of day, ISO without zone: 2026-01-05T13:34:25. */
+  at?: string
+  /** The serial number of the camera: it tells two cameras of the same model apart. */
+  serial?: string
+  /** Drones: the tilt of the camera in degrees (0 level, -90 straight down), where it looks (compass degrees, 0 north) and the height above the start in metres. */
+  pitch?: number
+  yaw?: number
+  height?: number
   camera?: string
   /** Decimal degrees, "lat, lon". */
   gps?: string
@@ -14,17 +22,48 @@ export async function readExif(file: Blob): Promise<Exif | undefined> {
     if (!/^image\/jpe?g$/.test(file.type)) return undefined
     const view = new DataView(await file.slice(0, 256 * 1024).arrayBuffer())
     if (view.getUint16(0) !== 0xffd8) return undefined
+    const result: Exif = {}
     for (let at = 2; at + 4 < view.byteLength; ) {
       const marker = view.getUint16(at)
       const size = view.getUint16(at + 2)
-      if (marker === 0xffe1 && view.getUint32(at + 4) === 0x45786966) return parse(view, at + 10)
-      if ((marker & 0xff00) !== 0xff00 || marker === 0xffda) return undefined
+      if (marker === 0xffe1) {
+        if (view.getUint32(at + 4) === 0x45786966) Object.assign(result, parse(view, at + 10))
+        else Object.assign(result, droneOf(view, at + 4, size - 2))
+      }
+      if ((marker & 0xff00) !== 0xff00 || marker === 0xffda) break
       at += 2 + size
     }
+    return Object.keys(result).length > 0 ? result : undefined
   } catch {
     // unreadable: no data
   }
   return undefined
+}
+
+const XMP = 'http://ns.adobe.com/xap/1.0/'
+
+/** What a drone writes into the XMP of its pictures: where the camera looks, and how high it flies. */
+function droneOf(view: DataView, start: number, length: number): Exif | undefined {
+  if (start + XMP.length > view.byteLength || length < XMP.length) return undefined
+  let head = ''
+  for (let i = 0; i < XMP.length; i++) head += String.fromCharCode(view.getUint8(start + i))
+  if (head !== XMP) return undefined
+  const end = Math.min(view.byteLength, start + Math.min(length, 65_000))
+  let xmp = ''
+  for (let i = start + XMP.length; i < end; i++) xmp += String.fromCharCode(view.getUint8(i))
+  const number = (name: string): number | undefined => {
+    const m = new RegExp(`drone-dji:${name}="([+-]?[0-9.]+)"`).exec(xmp)
+    const value = m ? Number(m[1]) : NaN
+    return Number.isFinite(value) ? value : undefined
+  }
+  const found: Exif = {}
+  const pitch = number('GimbalPitchDegree')
+  const yaw = number('GimbalYawDegree')
+  const height = number('RelativeAltitude')
+  if (pitch !== undefined) found.pitch = pitch
+  if (yaw !== undefined) found.yaw = yaw
+  if (height !== undefined) found.height = height
+  return Object.keys(found).length > 0 ? found : undefined
 }
 
 function parse(view: DataView, start: number): Exif | undefined {
@@ -60,7 +99,15 @@ function parse(view: DataView, start: number): Exif | undefined {
   const stamp = exif?.get(0x9003) ?? exif?.get(0x9004) ?? main.get(0x0132)
   if (stamp) {
     const m = /^(\d{4}):(\d\d):(\d\d) (\d\d:\d\d:\d\d)/.exec(text(stamp.at, stamp.count))
-    if (m && m[1] !== '0000') result.taken = `${m[1]}-${m[2]}-${m[3]}`
+    if (m && m[1] !== '0000') {
+      result.taken = `${m[1]}-${m[2]}-${m[3]}`
+      result.at = `${result.taken}T${m[4]}`
+    }
+  }
+  const serial = exif?.get(0xa431)
+  if (serial) {
+    const body = text(serial.at, serial.count)
+    if (body) result.serial = body
   }
   const make = main.get(0x010f)
   const model = main.get(0x0110)

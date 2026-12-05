@@ -52,7 +52,7 @@
   <main class="center"><p class="muted">Einen Moment ...</p></main>
 {:else if ws.user === null}
   <main class="center">
-    <h1>Contents Editor</h1>
+    <h1>Datenbank</h1>
     <p class="muted">Die Inhalte von Schnackenburg bearbeiten.</p>
     {#if failed === 'denied'}
       <p class="error-box">{who ?? 'Dieses Konto'} darf in diesem Repository nichts ändern.</p>

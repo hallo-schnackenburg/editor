@@ -35,9 +35,9 @@ export class FakeApi implements Api {
 
   /** Like the Worker: the list of the person, changed by what is added, taken out and given to objects. */
   async changeStaged(change: StagedChange): Promise<{ files: StagedItem[]; duplicates: Record<string, string> }> {
-    for (const { name, entry } of change.add ?? []) {
+    for (const { name, entry, exif } of change.add ?? []) {
       const at = this.listed.findIndex((i) => i.entry.sha256 === entry.sha256)
-      if (at < 0) this.listed.push({ name, added: new Date().toISOString(), entry: structuredClone(entry) })
+      if (at < 0) this.listed.push({ name, added: new Date().toISOString(), ...(exif ? { exif: { ...exif } } : {}), entry: structuredClone(entry) })
     }
     const gone = new Set([...(change.remove ?? []), ...(change.release ?? [])])
     this.listed = this.listed.filter((i) => !gone.has(i.entry.sha256 as string))

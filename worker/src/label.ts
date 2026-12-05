@@ -4,6 +4,7 @@
 // it says is cut to length and the tags are matched to the ones that exist, then the person looks at it before anything is entered.
 
 import { MAX_BODY, json } from './common.js'
+import { costOf, modelOf, toolChoice } from './usage.js'
 import type { ChatEnv } from './chat.js'
 import type { Auth } from './session.js'
 import { objectUrl } from './s3.js'
@@ -12,6 +13,8 @@ import { s3Config, type UploadEnv } from './upload.js'
 export class BadLabel extends Error {}
 
 export interface LabelRequest {
+  /** The model the person chose (haiku, sonnet, opus). */
+  model?: string
   /** What the object has now. */
   title: string
   caption: string
@@ -66,6 +69,7 @@ export function parseLabelRequest(data: unknown): LabelRequest {
   const image = isRecord(data.image) && typeof data.image.data === 'string' && MIMES.includes(String(data.image.mime)) ? { mime: String(data.image.mime), data: data.image.data } : undefined
   if (image && image.data.length > MAX_IMAGE) throw new BadLabel('Image too large.')
   return {
+    model: typeof data.model === 'string' ? data.model : undefined,
     title: text(data.title, 300),
     caption: text(data.caption, 600),
     alt: text(data.alt, 600),
@@ -96,11 +100,14 @@ export function parseLabelRequest(data: unknown): LabelRequest {
 export const LABEL_PROMPT = `You name the pictures of the archive and the website of the town of Schnackenburg an der Elbe. The pictures were imported from an old website: their titles are file names or numbers, and their caption and alternative text are often the same short line. You get what the object has now, all its other fields (also the original file names), the contents (articles) that show it, and the picture itself. A name in a file name or another field (a person, a place) may be a hint for the subject; use it only when it fits the picture, and never because a file name says so alone.
 
 Rules (answer in German):
-- facts_from_the_person are told by the person who knows the occasion: take them as true and use them in title, caption, alternative text and tags where they fit what you see (for example the occasion or the year). They do not replace what the picture shows.
+- facts_from_the_person are told by the person who knows the occasion: take them as true and use them in title, caption, alternative text and tags where they fit what you see (for example the occasion or the year). They do not replace what the picture shows. But when they correct a word or a name ("Das ist eine Fähre, keine Brücke", "Das ist ein Sportplatz, kein Acker"), the correction wins over your impression of the picture: the wrong word appears in no field any more, the right one stands in its place ("Fähre" instead of "Brücke").
 - shown_in_contents has for each content its summary (when it has one, otherwise the beginning of its text) and the lines around the picture.
 - The picture comes first: look at it and say what it shows. The contents that show it only help to name the subject (the club, the place, the occasion) and only when they fit what you see. A picture is often used to illustrate a text about something else, so never take the topic of the article for the picture. When the picture and the texts disagree, trust the picture. Read what is legible in the picture (headings, signs, captions) and use it: a printed song, a letter, a poster, a newspaper clipping or a map is named as exactly that, with its own heading.
 - Keep what the object already tells: the occasion, the year, the place and the source in its old title, caption and alternative text must not get lost. Put them into the new title as far as it fits (a year belongs into it) and into the caption.
-- series: when it is given, the picture is one of "total" pictures of a series, and "titles" are the titles of the ones before it. Titles of a series are all of one cast: the common subject and place (and the year, when it is known), then after a comma what is special about this picture (a view, a direction, a detail). Without titles you make the first one, with a form that the others can follow (a subject that holds for all of them, not a detail of this one). With titles you keep their form and wording and change only what differs in this picture, and no two pictures of the series get the same title. Caption and alternative text follow the same wording. A picture that shows something quite different from the titles gets a name of its own.
+- series: when it is given, the picture is one of "total" pictures of a series, and "titles" are the titles of the ones before it. Titles of a series are all of one cast: the common subject and place (and the year, when it is known), then after a comma what is special about this picture (a view, a direction, a detail). Without titles you make the first one, with a form that the others can follow (a subject that holds for all of them, not a detail of this one). With titles you keep their form and wording and change only what differs in this picture, and no two pictures of the series get the same title. Caption and alternative text follow the same wording. A view, a direction, a position or a detail that is named in an earlier title or in facts_from_the_person only for another picture ("Blick Richtung Kirche") is not taken over: it stays out unless this picture shows it. A picture that shows something quite different from the titles gets a name of its own.
+- seeing: say only what you can clearly make out. Small, distant or low-contrast areas are easily misread (snow, roofs or shadows for water, a hedge for a wall): name a thing only when its typical signs are visible, and leave it out when you are not sure. Never name an object just to fill a sentence. When the picture is hard to read, write less and a plain title. Facts that tell what the picture does NOT show ("keine Autos", "kein Boot") are corrections: leave out what they deny and never write the negation into a field.
+- people: never describe a person: no gender, age, looks or clothing, in no field (not "eine Frau", "ein älterer Mann"). At most "Person", "Personen" or "Kinder", and only when it matters for what the picture shows.
+- fresh pictures: when the title the object has is only a working title ("Luftaufnahme", "Foto", either with a date and a time such as "Luftaufnahme 05.01.2026, 14:03:22", a number, a file name), the picture is new in the archive and has no old texts to keep. Then the title names only the motif, what is seen, in a few words: no date and no names of people (date and people are fields of the object, not part of its title); a place only when the person told it (facts_from_the_person), then by its name ("Hamburg"), never by a generic word like "Dorf" or "Stadt". In a series the motif is the common core of a scene ("Fachwerkhaus im Sonnenlicht", "Kirche von oben"), with what is special after a comma; never the same title twice.
 - title: a short name that says what the picture shows, for a list of many pictures (up to about 60 characters). No file names, no numbers alone, no "Bild" or "Foto". Add the occasion and the time when the picture or the old texts tell it. Write decades out ("1980er Jahre"), not "80er".
 - date: the date of the picture as EDTF (1950, 1950-06, 1950-06-14, 195X for a decade, 1950? when it is not sure), only when the object has no date (see date) and the old title, caption, texts or file name tell it clearly: a year in the caption, a date in a file name such as 20230812_154131. Never guess it from how the picture looks.
 - description: two to four plain sentences for the archive: what the picture shows, and what the old texts and the contents tell about the occasion, the time and the place, so that somebody who knows nothing about it understands it. Only when the object has no description (see description); never make up facts, say less. Not the same as the caption or the alternative text.
@@ -170,7 +177,7 @@ export function buildLabelModelRequest(request: LabelRequest, model: string) {
       max_tokens: 800,
       system: CONTENT_PROMPT,
       tools: [CONTENT_TOOL],
-      tool_choice: { type: 'tool', name: 'suggest' },
+      tool_choice: toolChoice(model, 'suggest'),
       messages: [{ role: 'user', content: [{ type: 'text', text: JSON.stringify(state) }] }],
     }
   }
@@ -198,7 +205,7 @@ export function buildLabelModelRequest(request: LabelRequest, model: string) {
     max_tokens: 1200,
     system: LABEL_PROMPT,
     tools: [TOOL],
-    tool_choice: { type: 'tool', name: 'suggest' },
+    tool_choice: toolChoice(model, 'suggest'),
     messages: [{ role: 'user', content }],
   }
 }
@@ -329,7 +336,7 @@ export async function handleLabel(request: Request, route: string, session: Auth
     answer = await fetchFn('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify(buildLabelModelRequest(label, env.MODEL ?? 'claude-haiku-5-5')),
+      body: JSON.stringify(buildLabelModelRequest(label, modelOf(label.model, env))),
     })
   } catch {
     return json({ error: 'Das Modell ist nicht erreichbar.' }, 502)
@@ -338,5 +345,7 @@ export async function handleLabel(request: Request, route: string, session: Auth
     console.error('Anthropic API error (label)', answer.status, await answer.text().catch(() => ''))
     return json({ error: `Das Modell hat mit einem Fehler geantwortet (${answer.status}).` }, 502)
   }
-  return json(sanitizeLabel(labelOf(await answer.json()), label))
+  const reply = await answer.json()
+  const cost = costOf(modelOf(label.model, env), isRecord(reply) ? reply.usage : undefined)
+  return json({ ...sanitizeLabel(labelOf(reply), label), ...(cost ? { cost } : {}) })
 }

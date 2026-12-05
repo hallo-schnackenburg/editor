@@ -2,6 +2,7 @@
 // out without GitHub, a copy of the examples in memory (fake.ts).
 
 import type { IndexEntry, Issue } from '@editor/core'
+import type { Exif } from './exif.js'
 import { Live, liveUrl, type News } from './live.js'
 import type { ActivityEvent, Doing, TeamMessage } from './team.js'
 import type { FileEntry } from './prepare.js'
@@ -101,6 +102,8 @@ export interface Listener {
 export interface StagedItem {
   name: string
   added: string
+  /** What the camera wrote into the picture. */
+  exif?: Exif
   /** The id of the object that holds the file, once there is one. */
   object?: string
   entry: FileEntry
@@ -108,7 +111,7 @@ export interface StagedItem {
 
 /** What is changed in the list: files added (by their entry), taken out, or given to an object (or freed again with `null`). */
 export interface StagedChange {
-  add?: { name: string; entry: FileEntry }[]
+  add?: { name: string; entry: FileEntry; exif?: Exif }[]
   /** Off the list and out of the store (unless something still refers to the file). */
   remove?: string[]
   /** Off the list only: an object has the file now. */

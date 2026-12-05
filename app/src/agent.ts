@@ -73,6 +73,7 @@ export type ToolCall = { id?: string } & (
   | { tool: 'create_entry'; type: EntryType; name: string; parent?: string; holds?: string; fields?: Record<string, unknown>; kind?: string; subtype?: string; files?: string[] }
   | { tool: 'attach_files'; files: string[]; entry?: string }
   | { tool: 'label_images'; entry?: string }
+  | { tool: 'make_pictures'; parent?: string; fields?: Record<string, unknown>; subtype?: string; facts?: string[] }
   | { tool: 'refine_correction'; note: string; all?: boolean }
   | { tool: 'add_relation'; entry?: string; kind?: string; role?: string; with?: string; period?: string; note?: string }
   | { tool: 'rename_draft'; name: string }
@@ -157,7 +158,7 @@ export interface Agent {
 }
 
 /** The version of the Worker's helper this app needs. */
-export const ASSIST_VERSION_NEEDED = 2
+export const ASSIST_VERSION_NEEDED = 3
 
 const say = (text: string): ToolCall => ({ tool: 'say', text })
 

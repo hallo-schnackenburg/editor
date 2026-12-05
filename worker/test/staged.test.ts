@@ -167,3 +167,25 @@ describe('the staged files', () => {
     expect(() => applyChanges(list, { add: Array.from({ length: 101 }, () => itemOf('a')) })).toThrow()
   })
 })
+
+describe('what the camera wrote', () => {
+  it('is kept with the file, only the known tags and only in their form', () => {
+    const exif = { taken: '2026-11-28', at: '2026-11-28T17:36:50', camera: 'Canon EOS 750D', serial: '103032007716', gps: '53.03833, 11.56250', pitch: -87.3, yaw: 169.2, height: 98.8, owner: 'somebody' }
+    const [kept] = applyChanges([], { add: [itemOf('1', { exif })] })
+    expect(kept.exif).toEqual({ taken: '2026-11-28', at: '2026-11-28T17:36:50', camera: 'Canon EOS 750D', serial: '103032007716', gps: '53.03833, 11.56250', pitch: -87.3, yaw: 169.2, height: 98.8 })
+  })
+
+  it('leaves out what is odd, and everything when nothing is left', () => {
+    const [odd] = applyChanges([], { add: [itemOf('1', { exif: { at: 'yesterday', camera: 'a\nb', gps: 'here', pitch: 'steep', yaw: Infinity, height: 1e9 } })] })
+    expect(odd.exif).toBeUndefined()
+    expect('exif' in odd).toBe(false)
+    const [none] = applyChanges([], { add: [itemOf('2', { exif: 'x' })] })
+    expect('exif' in none).toBe(false)
+  })
+
+  it('stays when the file is put in again without it', () => {
+    const first = applyChanges([], { add: [itemOf('1', { exif: { at: '2026-11-28T17:36:50' } })] })
+    const again = applyChanges(first, { add: [itemOf('1')] })
+    expect(again[0].exif).toEqual({ at: '2026-11-28T17:36:50' })
+  })
+})

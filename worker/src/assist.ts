@@ -4,6 +4,7 @@
 // field by field here (a choice is one of its options, a reference leads to an entry of the index), the rest is dropped.
 // Everything but `handleAssist` is free of the network, so it can be tested on its own.
 
+import { costOf, modelOf, toolChoice } from './usage.js'
 import { MODEL, type EntryType } from '@editor/core'
 import { CHAT_TYPES, describeTypes, type ChatEnv, type IndexEntry } from './chat.js'
 import { MAX_BODY, json } from './common.js'
@@ -13,12 +14,14 @@ import type { Auth } from './session.js'
 export class BadAssist extends Error {}
 
 /** What this Worker can do for the app; the app warns when it is older than it needs (`GET /assist`). */
-export const ASSIST_VERSION = 2
+export const ASSIST_VERSION = 3
 
 /** `fields`: the type and the fields from what the form holds. `location`: the coordinates of the place or organization, from a map search. */
 export type Stage = 'fields' | 'location' | 'kind'
 
 export interface AssistRequest {
+  /** The model the person chose (haiku, sonnet, opus). */
+  model?: string
   stage: Stage
   /** The type of the entry, if the person has chosen it or it is known. */
   type: EntryType | null
@@ -62,6 +65,7 @@ export function parseAssistRequest(data: unknown): AssistRequest {
   if (index.length > MAX_INDEX) throw new BadAssist('Too many entries in the index.')
   const near = isRecord(data.near) && typeof data.near.lat === 'number' && typeof data.near.lon === 'number' ? { lat: data.near.lat, lon: data.near.lon } : undefined
   return {
+    model: typeof data.model === 'string' ? data.model : undefined,
     stage,
     type,
     data: data.data,
@@ -110,7 +114,7 @@ export function buildAssistModelRequest(request: AssistRequest, model: string, f
         },
       },
     ],
-    tool_choice: { type: 'tool', name: 'fill' },
+    tool_choice: toolChoice(model, 'fill'),
     messages: [{ role: 'user', content: JSON.stringify({ type: request.type, data: request.data, open: request.open, ...(facts ? { facts } : {}) }) }],
   }
 }
@@ -570,7 +574,7 @@ export async function handleAssist(request: Request, route: string, session: Aut
     answer = await fetchFn('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify(buildAssistModelRequest(assist, env.MODEL ?? 'claude-haiku-5-5', await factsOf(assist, fetchFn))),
+      body: JSON.stringify(buildAssistModelRequest(assist, modelOf(assist.model, env), await factsOf(assist, fetchFn))),
     })
   } catch {
     return json({ error: 'Das Modell ist nicht erreichbar.' }, 502)
@@ -586,5 +590,7 @@ export async function handleAssist(request: Request, route: string, session: Aut
     }
     return json({ error: `Das Modell hat mit einem Fehler geantwortet (${answer.status})${reason ? `: ${reason}` : ''}` }, 502)
   }
-  return json(sanitizeFill(fillOf(await answer.json()), assist))
+  const reply = await answer.json()
+  const cost = costOf(modelOf(assist.model, env), isRecord(reply) ? reply.usage : undefined)
+  return json({ ...sanitizeFill(fillOf(reply), assist), ...(cost ? { cost } : {}) })
 }

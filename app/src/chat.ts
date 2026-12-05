@@ -224,6 +224,8 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
   /** A call the assistant made that did not fit the state: it is told and goes on. */
   let unfit = false
   const log: string[] = []
+  /** For whom a correction of the pictures holds, said after "Erledigt.". */
+  const scopes: string[] = []
   /** Something was done: it goes to the log, and the chat says "Erledigt." once for the answer. */
   const logged = (text: string): void => {
     log.push(text)
@@ -658,6 +660,32 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
         logged(`Relation „${relationLabel(relation)}“ (${[counterpart ? titleOf(counterpart) : '', relation.period ? periodText(relation.period) : ''].filter(Boolean).join(', ')}) bei „${titleOf(entry)}“ hinzugefügt.`)
         return undefined
       }
+      case 'make_pictures': {
+        // One object for each picture the message is about, in the order they were taken. The files are matched here, never by the model.
+        const pictures = ws.stagedTarget
+          .filter((s) => String(s.entry?.mime ?? '').startsWith('image/'))
+          .sort((a, b) => (a.exif?.at ?? '￿').localeCompare(b.exif?.at ?? '￿') || a.name.localeCompare(b.name, 'de', { numeric: true }))
+        if (pictures.length === 0) return note('Es sind keine Bilder ausgewählt.'), 'Keine Bilder.'
+        for (const picture of pictures) {
+          const exif = picture.exif
+          // A working title says what it is and when it was taken, so that the pictures can be told apart until the naming replaces it.
+          const kind = exif?.yaw !== undefined || exif?.height !== undefined ? 'Luftaufnahme' : 'Foto'
+          const when = exif?.at ? /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2}:\d{2})/.exec(exif.at) : null
+          const name = when ? `${kind} ${when[3]}.${when[2]}.${when[1]}, ${when[4]}` : kind
+          const fields: Record<string, unknown> = { ...(exif?.taken && !('date' in (call.fields ?? {})) ? { date: exif.taken } : {}), ...call.fields }
+          const made = await one({ tool: 'create_entry', type: 'object', name, kind: 'image', subtype: call.subtype ?? 'photo', parent: call.parent, fields, files: [picture.name] })
+          if (made?.startsWith('Angelegt') === false) return made
+        }
+        const group = lastGroup ? resolve(lastGroup, ws.entries) : undefined
+        if (group && 'entry' in group && ws.labeling.available && !ws.labeling.running) {
+          const paths = imagePathsOf(group.entry, ws.entries)
+          if (paths.length > 0) {
+            void ws.labeling.run(paths, call.facts ?? [])
+            logged(`Hübschen von ${paths.length} ${paths.length === 1 ? 'Bild' : 'Bildern'} gestartet. Die Vorschläge stehen zur Prüfung bereit.`)
+          }
+        }
+        return `Angelegt: ${pictures.length} Objekte.`
+      }
       case 'label_images': {
         // Without an entry: the group the objects of this answer were made in, else the open entry.
         const found = call.entry === undefined && lastGroup ? resolve(lastGroup, ws.entries) : which(call.entry)
@@ -678,6 +706,7 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
           return 'No review of proposals is open, so nothing can be refined. The fact is about the open entry: put it into that entry yourself (patch, e.g. about with add true; make the places or people that are missing with create_entry) and do not ask the person to select anything.'
         }
         if (problem) return note(problem), problem
+        scopes.push(call.all ? 'Für alle.' : 'Dieses Bild.')
         logged(`Vorschlag angepasst (${call.all ? 'alle Vorschläge' : 'ausgewählter Vorschlag'}): ${call.note}`)
         return undefined
       }
@@ -764,7 +793,7 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
     results.push(result ?? (messages.slice(before).map((m) => m.text).join(' ') || 'ok'))
   }
   // What was done is said once: "Erledigt." (with "Rückgängig" where that is possible), the words are in the log.
-  if (log.length > 0 && !messages.some((m) => m.undo)) messages.push({ role: 'status', text: 'Erledigt.', did: log.join(' ') })
+  if (log.length > 0 && !messages.some((m) => m.undo)) messages.push({ role: 'status', text: ['Erledigt.', ...new Set(scopes)].join(' '), did: log.join(' ') })
   // The assistant goes on when it only looked, or when a lookup in the answer has an answer it has not seen (it came with other calls).
   const looksOnly = calls.length > 0 && calls.every((c) => LOOKING.has(c.tool) || c.tool === 'create_entry' || c.tool === 'lookup')
   const unseen = calls.some((c) => INFORMING.has(c.tool) || (c.tool === 'lookup' && !c.seen))

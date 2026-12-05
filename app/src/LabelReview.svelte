@@ -3,6 +3,7 @@
   import { BATCH, type Proposal } from './labeling.svelte.js'
   import { MODEL } from '@editor/core'
   import type { Workspace } from './workspace.svelte.js'
+  import { untrack } from 'svelte'
 
   let { ws, onopen }: { ws: Workspace; onopen: (path: string) => void } = $props()
   const l = $derived(ws.labeling)
@@ -29,6 +30,11 @@
     const at = l.items.indexOf(item)
     return l.items[at + 1] ?? l.items[at - 1]
   }
+  // A list of proposals that is shown anew (a run, the next ones, a new try) starts with its first one selected and open in the middle.
+  $effect(() => {
+    const first = l.items[0]
+    if (first && !l.items.some((i) => i.path === l.focus)) untrack(() => go(first))
+  })
   async function take(item: Proposal) {
     const next = neighbour(item)
     await apply([item])

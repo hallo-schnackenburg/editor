@@ -107,7 +107,7 @@ interface Drop {
   duplicates: string[]
   message: ChatMessage
   /** Uploaded, and waiting to be put on the list with the others. */
-  waiting: { id: number; name: string; entry: FileEntry }[]
+  waiting: { id: number; name: string; entry: FileEntry; exif?: Exif }[]
   /** On their way to the list. */
   committing: number
   timer?: ReturnType<typeof setTimeout>
@@ -299,7 +299,7 @@ export class Workspace implements Host {
       const known = new Map(this.staged.flatMap((s) => (s.sha256 ? [[s.sha256, s] as const] : [])))
       const listed = items.map((item): StagedFile => {
         const have = known.get(item.entry.sha256 as string)
-        return { ...(have ?? { id: ++this.#stagedId, fraction: 1 }), name: item.name, added: item.added, sha256: item.entry.sha256 as string, entry: item.entry, registered: true, object: item.object, error: undefined }
+        return { ...(have ?? { id: ++this.#stagedId, fraction: 1 }), name: item.name, added: item.added, sha256: item.entry.sha256 as string, entry: item.entry, exif: item.exif ?? have?.exif, registered: true, object: item.object, error: undefined }
       })
       this.staged = [...listed, ...this.staged.filter((s) => !s.registered && (!s.sha256 || !listed.some((l) => l.sha256 === s.sha256)))]
       // Files that were already on the list when the page was opened are picked once, like files that are put in.
@@ -383,7 +383,7 @@ export class Workspace implements Host {
       const result = await this.upload(file, entry, (f) => mine() && (mine()!.fraction = 0.5 + f / 2), { preview: item?.preview, web: item?.web })
       if (result.status === 'conflict') throw new Error(result.message ?? 'Der Speicher hat schon eine andere Datei unter diesem Pfad.')
       // The reference is on GitHub before the file counts as done (nothing stays in the store that nobody knows of), in one commit for the drop.
-      drop.waiting.push({ id, name: file.name, entry })
+      drop.waiting.push({ id, name: file.name, entry, exif: item?.exif })
       this.#settle(drop)
     } catch (error) {
       this.#failed(id, error, file.name, drop)
@@ -407,7 +407,7 @@ export class Workspace implements Host {
     // Files that were taken out meanwhile are not put on the list.
     const alive = batch.filter((b) => this.staged.some((s) => s.id === b.id))
     try {
-      if (alive.length > 0) await this.#change({ add: alive.map((b) => ({ name: b.name, entry: b.entry })) })
+      if (alive.length > 0) await this.#change({ add: alive.map((b) => ({ name: b.name, entry: b.entry, ...(b.exif ? { exif: b.exif } : {}) })) })
       for (const b of alive) {
         const existing = this.#existing.get(b.entry.sha256 as string)
         if (existing !== undefined) {

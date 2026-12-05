@@ -471,6 +471,29 @@ describe('objects made from files dropped into the chat', () => {
     expect(ws.changes.length).toBe(5)
   })
 
+  it('make_pictures: one object for each picture, in the order they were taken, files matched by the app', async () => {
+    const agent: Agent = {
+      respond: async (request) => {
+        if (request.trail.length === 0) return [{ tool: 'create_entry', type: 'folder', holds: 'object', name: 'Winterbilder 2026' }] as ToolCall[]
+        if (request.trail.length === 1) return [{ tool: 'make_pictures', fields: { about: [] } }] as ToolCall[]
+        return []
+      },
+    }
+    const ws = await started(agent)
+    staged(ws, 'DJI_c.jpg', 'DJI_a.jpg', 'DJI_b.jpg')
+    // taken in the order b, c, a; the drone writes yaw
+    const taken = { 'DJI_b.jpg': '2026-01-05T14:00:00', 'DJI_c.jpg': '2026-01-05T14:01:00', 'DJI_a.jpg': '2026-01-05T14:02:00' } as Record<string, string>
+    for (const s of ws.staged) s.exif = { taken: '2026-01-05', at: taken[s.name], yaw: 12 }
+    await ws.send('Drohnenbilder')
+    await vi.waitFor(() => expect(ws.entries.filter((e) => String(e.data?.title).startsWith('Luftaufnahme')).length).toBe(3))
+    const made = ws.entries.filter((e) => String(e.data?.title).startsWith('Luftaufnahme'))
+    expect(made.map((e) => (e.data?.files as { name?: string; path?: string }[] | undefined)?.length)).toEqual([1, 1, 1])
+    expect(made.every((e) => String(e.data?.title).startsWith('Luftaufnahme') && e.data?.subtype === 'photo')).toBe(true)
+    expect(made.every((e) => String(e.data?.date) === '2026-01-05')).toBe(true)
+    const order = made.map((e) => JSON.stringify(e.data?.files))
+    expect(order.some((o) => o.includes('DJI_b'))).toBe(true)
+  })
+
   it('waits for files that are still on their way, then asks the assistant with them', async () => {
     const agent = new Scripted([{ tool: 'say', text: 'ok' }])
     const ws = await started(agent)
