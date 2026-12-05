@@ -1444,7 +1444,6 @@ export class Workspace implements Host {
   async moveMany(moves: { path: string; move: ParentMove }[]): Promise<string | undefined> {
     if (!this.editable) return this.readonlyReason
     const paths = new Set(moves.map((m) => m.path))
-    if (this.unsavedWork.some((e) => !paths.has(e.path))) return 'Erst die offenen Änderungen fertigstellen, dann lässt sich der Eintrag verschieben.'
     await this.ensure([...paths])
     const moved = new Map<string, Entry>()
     for (const { path, move } of moves) {
@@ -1454,7 +1453,8 @@ export class Workspace implements Host {
     if (moved.size === 0) return undefined
     this.entries = this.entries.map((e) => moved.get(e.path) ?? e)
     this.refused = []
-    if (await this.sync({ wait: false })) return undefined
+    // Only the moved entries are saved: what is open elsewhere stays as it is.
+    if (await this.sync({ wait: false, only: paths })) return undefined
     const message = this.error ?? 'Der Eintrag konnte nicht verschoben werden.'
     this.error = undefined
     return message
@@ -1823,6 +1823,7 @@ export class Workspace implements Host {
       await this.#awaitUploads()
       for (let step = 0; step < MAX_STEPS; step++) {
         const open = this.selected
+        const seen = new Map(this.entries.map((e) => [e.path, e.text] as const))
         const calls = await this.#agent.respond({
           message: text,
           entry: open ? { path: open.path, id: idOf(open), text: open.text } : null,
@@ -1831,7 +1832,7 @@ export class Workspace implements Host {
           history,
           trail: [...trail],
         })
-        const outcome = await carryOut(calls, open?.path, this)
+        const outcome = await carryOut(calls, open?.path, this, seen)
         // "Erledigt." once for the whole answer (it can take several rounds), the words of all of them are kept for the conversation.
         did.push(...outcome.log)
         created.push(...outcome.created)

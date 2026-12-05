@@ -4,7 +4,7 @@
 // prepared: the chat shows a question with a button, and the action is done when the person presses it, not by the assistant.
 // The rights and rules are those of the screens: what a button there does not allow, the assistant cannot do.
 
-import { MODEL, isWhen, kindSpec, readPeriod, periodText, readValue, relationLabel, ruleProblem, setField, setText, slugify, TEXT_ROLES } from '@editor/core'
+import { MODEL, isWhen, placeSubtypes, kindSpec, readPeriod, periodText, readValue, relationLabel, ruleProblem, setField, setText, slugify, TEXT_ROLES } from '@editor/core'
 import type { ToolCall } from './agent.js'
 import { SignedOut } from './api.js'
 import { FOLDER_KINDS, autoAddress, cleanRelation, filedAs, holderOf, holds, idOf, isFolder, nameFieldOf, namesOf, parentIdOf, relationsOf, setValue, titleOf, typeOf, withFile, withRelation, withText, type Entry, type FolderKind, type Relation } from './logic.js'
@@ -208,7 +208,7 @@ function resolve(ref: string, pool: Entry[]): { entry: Entry } | { problem: stri
 }
 
 /** Carries out the calls of one answer, one after the other. `openPath` is the entry that was open when the answer came. */
-export async function carryOut(calls: ToolCall[], openPath: string | undefined, ws: Workspace): Promise<Outcome> {
+export async function carryOut(calls: ToolCall[], openPath: string | undefined, ws: Workspace, seen?: ReadonlyMap<string, string>): Promise<Outcome> {
   const messages: ChatMessage[] = []
   const results: string[] = []
   let target = openPath
@@ -264,6 +264,16 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
     if (!entry) return note('Der Eintrag ist nicht mehr da; ich ändere nichts.')
     const type = typeOf(entry)
     if (!type || !entry.data) return note('Der Eintrag ist noch kein gültiges YAML; ich fasse ihn nicht an. Das siehst du im Reiter „YAML“.')
+    // What the person changed while the assistant was working is left alone: that is compared with the text the assistant was given,
+    // not with what it says it saw (it may name a reference by its title). What the person asks for in the message itself is no such change.
+    const snapshot = making ? undefined : seen?.get(path)
+    if (snapshot !== undefined && snapshot.trim() !== '') {
+      try {
+        old = readValue(snapshot, field)
+      } catch {
+        old = entry.data[field]
+      }
+    }
     const fields = MODEL.types[type].fields as unknown as Record<string, FieldDef>
     // The name is changed with the renaming (the addresses below a place follow); the id and the type are never changed.
     if (field === nameFieldOf(type) || field === 'id' || field === 'type') {
@@ -271,10 +281,10 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
       if (!making && !calls.some((c) => c.tool === 'rename_entry')) note(`„${field === 'id' ? 'ID' : field === 'type' ? 'Typ' : fields[field]?.label}“ ändert man mit „Umbenennen“.`)
       return
     }
-    // The subtype belongs to the kind of an object: one of the subtypes of that kind.
-    if (field === 'subtype' && type === 'object') {
+    // The subtype belongs to the kind of an object: one of the subtypes of that kind. Of a place it is the rank of a locality.
+    if (field === 'subtype' && (type === 'object' || type === 'place')) {
       const kind = (MODEL.types.object as unknown as { kinds: Record<string, { subtypes: Record<string, string> }> }).kinds[String(entry.data.kind)]
-      const options = Object.keys(kind?.subtypes ?? {})
+      const options = type === 'place' ? Object.keys(placeSubtypes(entry.data.kind)) : Object.keys(kind?.subtypes ?? {})
       if (value !== undefined && value !== '' && !options.includes(String(value))) return note(`Untertyp: „${String(value)}“ passt nicht (${options.length > 0 ? options.join(', ') : 'dieser Typ hat keine'}).`)
       try {
         const result = setField(entry.text, 'subtype', value === '' ? undefined : value, old)
@@ -591,6 +601,8 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
         if (madeEntry && isFolder(madeEntry)) lastGroup = idOf(madeEntry)
         else if (usedGroup) lastGroup = usedGroup
         logged(`${MODEL.types[call.type].label} „${call.name}“ angelegt.`)
+        // The rank belongs to a locality, the use to a building: the kind follows from the subtype.
+        if (call.type === 'place' && call.subtype) patch(path, 'kind', call.fields?.kind ?? (call.subtype in placeSubtypes('building') ? 'building' : 'locality'), undefined, true)
         if (call.subtype) patch(path, 'subtype', call.subtype, undefined, true)
         for (const [field, value] of Object.entries(call.fields ?? {})) patch(path, field, value, undefined, true)
         if (call.type === 'object' && call.files?.length) attach(path, call.files)

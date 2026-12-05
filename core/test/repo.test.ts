@@ -108,13 +108,14 @@ describe('validateRepo and the places', () => {
 
   it('knows bodies of water and bridges: in a locality or alone, nothing in them; a district is a locality with a rank', () => {
     const rank = (name: string, kind: string, subtype: string, parent: string) => ({ ...place(name, kind, parent), text: `id: ${uid(name)}\ntype: place\nname: ${name}\nkind: ${kind}\nsubtype: ${subtype}\nparent: ${uid(parent)}\n` })
-    const good = [rank('ortsteil', 'locality', 'district', 'schnackenburg'), place('unterteil', 'locality', 'ortsteil'), place('strasse-o', 'street', 'ortsteil'), place('elbe', 'water'), place('see', 'water', 'gummern'), place('bruecke', 'crossing', 'ortsteil'), place('faehre', 'crossing')]
+    const good = [rank('ortsteil', 'locality', 'district', 'schnackenburg'), place('unterteil', 'locality', 'ortsteil'), place('strasse-o', 'street', 'ortsteil'), place('elbe', 'water'), place('see', 'water', 'gummern'), place('bruecke', 'crossing', 'ortsteil'), place('faehre', 'crossing'), rank('museum-haus', 'building', 'museum', 'schnackenburg')]
     expect(validateRepo([...files(), ...tree, ...good])).toEqual([])
-    const bad = [place('haus-im-wasser', 'building', 'elbe'), place('haus-auf-bruecke', 'building', 'bruecke'), rank('strasse-mit-rang', 'street', 'village', 'schnackenburg')]
-    expect(byName(validateRepo([...files(), ...tree, ...good, ...bad]), ['haus-im-wasser', 'haus-auf-bruecke', 'strasse-mit-rang'])).toEqual({
+    const bad = [rank('haus-mit-rang', 'building', 'village', 'schnackenburg'), place('haus-im-wasser', 'building', 'elbe'), place('haus-auf-bruecke', 'building', 'bruecke'), rank('strasse-mit-rang', 'street', 'village', 'schnackenburg')]
+    expect(byName(validateRepo([...files(), ...tree, ...good, ...bad]), ['haus-im-wasser', 'haus-auf-bruecke', 'strasse-mit-rang', 'haus-mit-rang'])).toEqual({
+      'haus-mit-rang': ['not a subtype of this kind of place'],
       'haus-im-wasser': ['a building lies in a street, a square or a locality, not in a body of water'],
       'haus-auf-bruecke': ['a building lies in a street, a square or a locality, not in a bridge or ferry'],
-      'strasse-mit-rang': ['the subtype goes with a locality only'],
+      'strasse-mit-rang': ['this kind of place has no subtype'],
     })
   })
 

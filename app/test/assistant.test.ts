@@ -184,7 +184,7 @@ describe('the helper and what the map says about a place', () => {
     assistant.nudge(ws.selected.path)
     await settle()
     expect(ws.selected.data).toMatchObject({ kind: 'locality', subtype: 'hamlet', parent: 'aulosen' })
-    expect(state.requests.find((r) => r.stage === 'kind')?.open).toEqual(['kind', 'subtype', 'parent', 'location', 'links', 'postal_code'])
+    expect(state.requests.find((r) => r.stage === 'kind')?.open).toEqual(['kind', 'subtype', 'parent', 'address', 'location', 'links', 'postal_code'])
   })
 
   it('treats the kind "Ort" of a new place as not chosen yet, but not that of a saved place', async () => {
@@ -246,6 +246,33 @@ describe('the helper and the places above', () => {
     expect(state.entries.length).toBeGreaterThan(2)
     expect(saved.flat()).toContain('entities/places/aland.yaml')
     expect(saved.flat()).not.toContain(ws.selected.path)
+  })
+
+  it('looks at the place a complete entry lies in, and makes what is missing above it', async () => {
+    const museum = makeEntry('entities/places/museum.yaml', 'id: museum\ntype: place\nname: Grenzlandmuseum\nkind: building\nsubtype: museum\nparent: schnackenburg\naddress: Am Markt 4\nlocation: { lat: 53.03, lon: 11.56 }\nlinks:\n  - label: Wikipedia\n    url: https://de.wikipedia.org/wiki/X\n', 'sha')
+    const { state, ws, assistant } = stand(museum, (r) =>
+      r.stage === 'kind' && r.data.name === 'Schnackenburg'
+        ? { fields: { kind: 'locality', subtype: 'city' }, above: [{ name: 'Landkreis Lüchow-Dannenberg', subtype: 'county' }] }
+        : { fields: {} },
+    )
+    assistant.nudge(ws.selected.path)
+    for (let i = 0; i < 6; i++) await settle()
+    expect(state.entries.find((e) => e.data?.name === 'Landkreis Lüchow-Dannenberg')?.data).toMatchObject({ kind: 'locality', subtype: 'county' })
+    expect(state.entries.find((e) => e.data?.id === 'schnackenburg')?.data?.subtype).toBe('city')
+  })
+
+  it('puts a building with a street in its address into that street, made if it is missing', async () => {
+    const house = makeEntry('entities/places/elbstr-9.yaml', 'id: elbstr-9\ntype: place\nname: Elbstr. 9\nkind: building\nsubtype: dwelling\nparent: schnackenburg\naddress: Elbstraße 9, 29493 Schnackenburg\nlocation: { lat: 53.03, lon: 11.56 }\n', 'sha')
+    const { state, ws, assistant } = stand(house, () => ({ fields: {} }))
+    assistant.nudge(ws.selected.path)
+    for (let i = 0; i < 4; i++) await settle()
+    const street = state.entries.find((e) => e.data?.name === 'Elbstraße')
+    expect(street?.data).toMatchObject({ kind: 'street', parent: 'schnackenburg' })
+    expect(state.entries[0].data?.parent).toBe(street?.data?.id)
+    // a second look does not make it again
+    assistant.nudge(ws.selected.path)
+    for (let i = 0; i < 4; i++) await settle()
+    expect(state.entries.filter((e) => e.data?.name === 'Elbstraße')).toHaveLength(1)
   })
 
   it('does not make a place twice when one of that name is there', async () => {

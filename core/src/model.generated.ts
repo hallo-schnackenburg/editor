@@ -257,11 +257,49 @@ export const MODEL = {
         "hamlet": "Weiler",
         "district": "Ortsteil/Ortschaft",
         "county": "Landkreis",
-        "state": "Bundesland"
+        "state": "Bundesland",
+        "dwelling": "Wohnhaus",
+        "church": "Kirche/Kapelle",
+        "museum": "Museum",
+        "town_hall": "Rathaus/Verwaltung",
+        "school": "Schule/Kita",
+        "fire_station": "Feuerwehrhaus",
+        "inn": "Gaststätte/Hotel",
+        "shop": "Laden/Gewerbe",
+        "farm": "Landwirtschaft",
+        "tower": "Turm/Tor/Befestigung",
+        "mill": "Mühle",
+        "memorial": "Denkmal/Gedenkstätte",
+        "other_building": "Sonstiges Gebäude"
       },
-      "subtypeKinds": [
-        "locality"
-      ],
+      "subtypeKinds": {
+        "locality": [
+          "city",
+          "municipality",
+          "joint_municipality",
+          "market_town",
+          "village",
+          "hamlet",
+          "district",
+          "county",
+          "state"
+        ],
+        "building": [
+          "dwelling",
+          "church",
+          "museum",
+          "town_hall",
+          "school",
+          "fire_station",
+          "inn",
+          "shop",
+          "farm",
+          "tower",
+          "mill",
+          "memorial",
+          "other_building"
+        ]
+      },
       "fields": {
         "kind": {
           "label": "Typ",

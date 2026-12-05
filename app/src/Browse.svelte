@@ -266,18 +266,12 @@
   let right = $state(size(stored.right, 448))
   let chatHeight = $state(size(stored.chat, 260))
   let chatOpen = $state(stored.chat_open !== false)
-  // The log at the right: open (a column) or closed (a thin strip).
+  // The log at the right: open (a column) or closed; only the person opens and closes it.
   let logOpen = $state(stored.log_open === true)
-  // A critical entry (an outdated Worker, say) opens the column, so that nobody misses it.
-  let criticals = 0
-  $effect(() => {
-    const n = ws.journal.entries.filter((e) => e.level === 'critical').length
-    if (n > criticals) logOpen = true
-    criticals = n
-  })
   const LOG_W = 280
-  const STRIP_W = 24
-  const logW = $derived((logOpen ? LOG_W : STRIP_W) + 8)
+  // The tab of the log in the row of tabs shows whether something is wrong.
+  const worstLog = $derived(ws.journal.entries.some((e) => e.level === 'critical') ? 'critical' : ws.journal.entries.some((e) => e.level === 'warn') ? 'warn' : undefined)
+  const logW = $derived(logOpen ? LOG_W + 8 : 0)
   // The block of changes in an entry: open or closed for all entries alike.
   let changesOpen = $state(stored.changes_open !== false)
   let width = $state(window.innerWidth)
@@ -350,6 +344,10 @@
   })
   const type = $derived(selected ? typeOf(selected) : undefined)
   const model = $derived(type ? MODEL.types[type] : undefined)
+  // The label of the kind of the selected entry (Straße, Gebäude): it is told in the header, not as a row.
+  const kindLabelOf = $derived(
+    selected && model ? (model.fields as unknown as Record<string, { options?: Record<string, string> }>).kind?.options?.[String(selected.data?.kind)] : undefined,
+  )
   const links = $derived((selected && index.back.get(idOf(selected))) || [])
   /** The relations of the open entry, as they are written at it (what is shown below the fields, as a list). */
   const relations = $derived(
@@ -422,7 +420,7 @@
       <article>
         <header>
           <div>
-            <div class="muted small">{model.label}{#if selected.data?.subtype}{' · '}{model.subtypes[selected.data.subtype as keyof typeof model.subtypes] ?? selected.data.subtype}{/if}</div>
+                        <div class="muted small">{model.label}{#if kindLabelOf && kindLabelOf !== model.label}{' · '}{kindLabelOf}{/if}{#if selected.data?.subtype}{' · '}{model.subtypes[selected.data.subtype as keyof typeof model.subtypes] ?? selected.data.subtype}{/if}</div>
             <h1>{titleOf(selected)}{#if selected.data?.recurring === true}<span class="recurring" title="Wiederkehrend" role="img" aria-label="Wiederkehrend">↻</span>{/if}</h1>
             <div class="muted mono small">{selected.path}</div>
           </div>
@@ -480,7 +478,7 @@
                   </dd>
                 {/if}
               {/each}
-            {:else if value !== undefined && field.kind !== 'text' && field.kind !== 'relations' && name !== 'title' && name !== 'name' && !(name === 'recurring' && value === true)}
+            {:else if value !== undefined && field.kind !== 'text' && field.kind !== 'relations' && !(name === 'kind' && (field as { options?: unknown }).options) && name !== 'title' && name !== 'name' && !(name === 'recurring' && value === true)}
               <dt>{field.kind === 'former' ? '' : field.label}</dt>
               <dd>
                 {#if field.kind === 'ref' && (Array.isArray(value) || typeof value === 'string')}
@@ -520,6 +518,10 @@
                   <span>{(value as { lat: number; lon: number }).lat}, {(value as { lat: number; lon: number }).lon}</span>
                 {:else if field.kind === 'choice'}
                   {(field as { options?: Record<string, string> }).options?.[String(value)] ?? String(value)}
+                {:else if field.kind === 'names' && Array.isArray(value)}
+                  {#each value.filter((n) => n && typeof n === 'object') as n}
+                    <div>{n.name}{#if n.period} <span class="muted small">{periodText(n.period)}</span>{/if}</div>
+                  {/each}
                 {:else if field.kind === 'boolean'}
                   {value ? 'Ja' : 'Nein'}
                 {:else if field.kind === 'files' && Array.isArray(value)}
@@ -605,6 +607,7 @@
           <input type="file" multiple hidden onchange={(event) => { ws.stage([...(event.currentTarget.files ?? [])]); event.currentTarget.value = '' }} />
         </label>
       {/if}
+      {#if !logOpen}<button class="logtab" title="Log öffnen" onclick={() => (logOpen = true)}>Log{#if worstLog}<span class="dot {worstLog}">●</span>{/if}</button>{/if}
     </div>
     {#if ws.labeling.open && sideTab === 'corrections'}
       <LabelReview {ws} onopen={pick} />
@@ -621,7 +624,7 @@
     <Chat {ws} height={chatHeight} bind:open={chatOpen} />
   </div>
 
-  <div class="logcol" style:width="{logOpen ? LOG_W + 8 : STRIP_W + 8}px"><LogPane log={ws.journal} bind:open={logOpen} /></div>
+  <div class="logcol" style:width="{logW}px"><LogPane log={ws.journal} bind:open={logOpen} /></div>
 </div>
 
 {#if leaving && unsaved}
@@ -664,12 +667,15 @@
   .sidetabs button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 1.8rem; padding: 0 16px; border: 1px solid transparent; border-radius: 999px; background: none; color: #666; font-weight: 600; font-size: 0.82rem; }
   .sidetabs button:hover:not(.on) { color: var(--accent); }
   .sidetabs button.on { background: #fff; border-color: var(--line); color: var(--accent); cursor: default; box-shadow: 0 1px 2px rgb(0 0 0 / 0.06); }
-  .sidetabs .add { margin-left: auto; width: 1.6rem; height: 1.6rem; display: grid; place-items: center; border-radius: 50%; color: var(--accent); font-size: 1.3rem; line-height: 1; cursor: pointer; }
+  .sidetabs .logtab { margin-left: auto; }
+  .sidetabs .add ~ .logtab { margin-left: 0; }
+  .sidetabs .add { margin-left: auto; margin-right: 2px; width: 1.6rem; height: 1.6rem; display: grid; place-items: center; border-radius: 50%; color: var(--accent); font-size: 1.3rem; line-height: 1; cursor: pointer; }
   .sidetabs .add:hover { background: var(--accent-wash); }
+  .sidetabs .dot.warn { color: #d98a00; }
+  .sidetabs .dot.critical { color: var(--bad); }
   .sidetabs .n { font-size: 0.7rem; min-width: 1.2rem; padding: 0 5px; border-radius: 999px; background: #fdebd7; color: #a85408; line-height: 1.2rem; text-align: center; }
   .logcol { display: flex; flex-direction: column; min-height: 0; }
   .logcol > :global(*) { flex: 1; }
-  .logcol > :global(.strip) { flex: none; }
   .panes { flex: 1; display: grid; grid-template-columns: var(--left) 12px minmax(0, 1fr) 12px var(--right) auto; padding: 12px 16px; min-height: 0; }
   aside { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; min-height: 0; }
   .tools { padding: 10px; position: relative; display: flex; align-items: center; gap: 6px; }

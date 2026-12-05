@@ -1,6 +1,6 @@
 <script lang="ts">
   import { SvelteSet } from 'svelte/reactivity'
-  import { FOLDER_KINDS, filedAs, folderIndex, holds, idOf, isDirty, isFolder, newContextBelow, newContextFor, newContextIn, namesOf, moveOf, parentIdOf, shortName, siblingTarget, titleOf, typeOf, type DropTarget, type Entry, type FolderKind, type GroupIndex, type NewContext, type ParentMove } from './logic.js'
+  import { FOLDER_KINDS, FOLDER_TITLES, filedAs, folderIndex, holds, idOf, isDirty, isFolder, newContextBelow, newContextFor, newContextIn, namesOf, moveOf, parentIdOf, shortName, siblingTarget, titleOf, typeOf, type DropTarget, type Entry, type FolderKind, type GroupIndex, type NewContext, type ParentMove } from './logic.js'
 
   let { entries, selected, filter = '', hint, repeating, made, canMove = false, onselect, oncreate, onmove, onfiles, pills }: { entries: Entry[]; selected?: string; filter?: string; hint?: (entry: Entry) => string; repeating?: (entry: Entry) => boolean; made?: (entry: Entry) => boolean; canMove?: boolean; onselect: (path: string) => void; oncreate?: (context: NewContext) => void; onmove?: (moves: { path: string; move: ParentMove }[]) => void; onfiles?: (path: string, ids: number[]) => void; pills?: (entry: Entry) => { text: string; type?: boolean }[] } = $props()
 
@@ -10,12 +10,12 @@
 
   /** The trees of folders: what they hold, what they are called on screen (plural), the node they stand for, how deep they stand. */
   const SECTIONS: Record<FolderKind, { title: string; path: string; depth: number }> = {
-    content: { title: 'Inhalte', path: 'contents', depth: 0 },
-    object: { title: 'Objekte', path: 'objects', depth: 0 },
-    thing: { title: 'Dinge', path: 'entities/things', depth: 1 },
-    event: { title: 'Ereignisse', path: 'entities/events', depth: 1 },
-    organization: { title: 'Organisationen', path: 'entities/organizations', depth: 1 },
-    person: { title: 'Personen', path: 'entities/people', depth: 1 },
+    content: { title: FOLDER_TITLES.content, path: 'contents', depth: 0 },
+    object: { title: FOLDER_TITLES.object, path: 'objects', depth: 0 },
+    thing: { title: FOLDER_TITLES.thing, path: 'entities/things', depth: 1 },
+    event: { title: FOLDER_TITLES.event, path: 'entities/events', depth: 1 },
+    organization: { title: FOLDER_TITLES.organization, path: 'entities/organizations', depth: 1 },
+    person: { title: FOLDER_TITLES.person, path: 'entities/people', depth: 1 },
   }
   /** What the entities are listed as, by name: the places are a tree of their own. */
   const ENTITY_ROWS: (FolderKind | 'places')[] = ['thing', 'event', 'organization', 'places', 'person']

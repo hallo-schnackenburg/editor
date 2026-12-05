@@ -1,11 +1,10 @@
 <script lang="ts">
-  // The narrow column at the right with the log; it can be opened and closed (closed, it is a thin strip that still says whether something is wrong).
+  // The narrow column at the right with the log; it can be opened and closed (closed, it is not shown: its tab is in the row of tabs next to it).
   import type { Log } from './log.svelte.js'
 
   let { log, open = $bindable(true) }: { log: Log; open?: boolean } = $props()
 
   const time = (at: number) => new Date(at).toLocaleTimeString('de-DE')
-  const worst = $derived(log.entries.some((e) => e.level === 'critical') ? 'critical' : log.entries.some((e) => e.level === 'warn') ? 'warn' : undefined)
   const shown = $derived([...log.entries].reverse())
 </script>
 
@@ -29,11 +28,6 @@
       {/each}
     </ol>
   </section>
-{:else}
-  <button type="button" class="strip" title="Log öffnen" aria-label="Log öffnen" onclick={() => (open = true)}>
-    <span class="word">Log</span>
-    {#if worst}<span class="dot {worst}">●</span>{/if}
-  </button>
 {/if}
 
 <style>
@@ -52,9 +46,4 @@
   li.warn .level { color: #a85408; }
   li.critical .level { color: var(--bad); }
   li.critical .text { color: var(--bad); }
-  .strip { margin-left: 8px; width: 24px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--muted); font-size: 0.8rem; }
-  .strip:hover { color: var(--accent); }
-  .word { writing-mode: vertical-rl; }
-  .dot.warn { color: #d98a00; }
-  .dot.critical { color: var(--bad); }
 </style>

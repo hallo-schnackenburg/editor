@@ -82,7 +82,7 @@ Rules:
 - Names of the town and places are German; "Freiwillige Feuerwehr Schnackenburg" is an organization in the place Schnackenburg.
 - The gender of a person: only from a first name that is clearly female or male; else leave it out.
 - other_names: well-known spelling variants or abbreviations of the very same name ("Elbstr." for "Elbstraße"); never another thing, and leave it out when in doubt.
-- A place has a kind: locality (town, village, Ortsteil: the rank goes in the subtype), street, square, building, water (Gewässer), crossing (bridge or ferry), or other.
+- A place has a kind: locality (town, village, Ortsteil: the rank goes in the subtype), street, square, building (its use goes in the subtype: dwelling, church, museum, town_hall, school, fire_station, inn, shop, farm, tower, mill, memorial, other_building), water (Gewässer), crossing (bridge or ferry), or other.
 - Answer by calling fill. Put the fields in "fields", keyed by their names.
 
 The types and their fields:
@@ -93,8 +93,8 @@ export function buildAssistModelRequest(request: AssistRequest, model: string, f
   const index = request.index.map((e) => `${e.id}|${e.type}|${e.name}`).join('\n')
   return {
     model,
+    // No temperature, top_p or top_k: Haiku 5.5 rejects them.
     max_tokens: 700,
-    temperature: 0,
     system: [
       { type: 'text', text: ASSIST_PROMPT + describeTypes(), cache_control: { type: 'ephemeral' } },
       { type: 'text', text: `The index (id|type|name):\n${index}`, cache_control: { type: 'ephemeral' } },
@@ -251,21 +251,71 @@ export async function wikipedia(name: string, type: string, fetchFn: typeof fetc
 }
 
 /** What to look for on the map: the address of a place if it has one, else its name with the place it lies in. */
+/** A name as the map knows it: without the addition in brackets that tells entries apart ("Schnackenburg (Stadt)"). */
+export function plainName(name: string): string {
+  return name.replace(/\s*\([^)]*\)/g, '').replace(/\s+/g, ' ').trim() || name.trim()
+}
+
 export function locationQuery(request: AssistRequest): string | undefined {
   const d = request.data
   const name = typeof d.name === 'string' ? d.name.trim() : typeof d.title === 'string' ? d.title.trim() : ''
   if (!name) return undefined
   if (typeof d.address === 'string' && d.address.trim()) return d.address.trim()
   const parentId = typeof d.parent === 'string' ? d.parent : undefined
-  const parent = parentId ? request.index.find((e) => e.id === parentId)?.name : undefined
-  return parent && !name.includes(parent) ? `${name}, ${parent}` : name
+  const parent = parentId ? plainName(request.index.find((e) => e.id === parentId)?.name ?? '') : ''
+  const own = plainName(name)
+  return parent && !own.includes(parent) ? `${own}, ${parent}` : own
 }
 
 const fromMap = { place: ['hamlet', 'village', 'town', 'city', 'suburb', 'neighbourhood', 'quarter', 'city_district', 'isolated_dwelling', 'locality', 'square'] }
 
-/** What kind of place the map says a hit is, and for a locality its rank; nothing if the hit says nothing clear. */
-export function placeKindOf(hit: { category?: string; type?: string }): { kind: string; subtype?: string } | undefined {
+/** The use of a building as the map's tags say it (category and type of a hit), or the name gives it away. */
+export function useOfBuilding(category = '', type = '', name = ''): string | undefined {
+  const t = type.toLowerCase()
+  if (category === 'tourism' && t === 'museum') return 'museum'
+  if (category === 'tourism' && ['hotel', 'guest_house', 'hostel', 'motel', 'apartment'].includes(t)) return 'inn'
+  if (category === 'amenity') {
+    if (t === 'place_of_worship') return 'church'
+    if (t === 'townhall') return 'town_hall'
+    if (['school', 'kindergarten', 'college'].includes(t)) return 'school'
+    if (t === 'fire_station') return 'fire_station'
+    if (['restaurant', 'pub', 'cafe', 'bar', 'biergarten', 'fast_food'].includes(t)) return 'inn'
+  }
+  if (category === 'man_made' && ['tower', 'water_tower', 'lighthouse'].includes(t)) return 'tower'
+  if (category === 'man_made' && ['watermill', 'windmill'].includes(t)) return 'mill'
+  if (category === 'historic' && ['memorial', 'monument', 'wayside_cross', 'wayside_shrine'].includes(t)) return 'memorial'
+  if (category === 'historic' && ['castle', 'city_gate', 'tower', 'fort'].includes(t)) return 'tower'
+  if (category === 'building') {
+    if (['church', 'chapel', 'cathedral', 'mosque', 'synagogue', 'temple'].includes(t)) return 'church'
+    if (['house', 'residential', 'detached', 'semidetached_house', 'terrace', 'apartments', 'farmhouse', 'dormitory'].includes(t)) return 'dwelling'
+    if (['farm', 'farm_auxiliary', 'barn', 'stable', 'cowshed', 'greenhouse', 'silo'].includes(t)) return 'farm'
+    if (['school', 'kindergarten'].includes(t)) return 'school'
+    if (t === 'townhall' || t === 'civic' || t === 'public') return 'town_hall'
+    if (t === 'fire_station') return 'fire_station'
+    if (['retail', 'commercial', 'shop', 'industrial', 'warehouse'].includes(t)) return 'shop'
+    if (['hotel'].includes(t)) return 'inn'
+  }
+  return useFromName(name)
+}
+
+/** The use a name gives away ("Heimatmuseum", "St.-Georg-Kirche", "Feuerwehrhaus"). */
+export function useFromName(name: string): string | undefined {
+  if (/museum/i.test(name)) return 'museum'
+  if (/kirche|kapelle|dom\b/i.test(name)) return 'church'
+  if (/rathaus/i.test(name)) return 'town_hall'
+  if (/feuerwehr/i.test(name)) return 'fire_station'
+  if (/schule|kita|kindergarten/i.test(name)) return 'school'
+  if (/mühle/i.test(name)) return 'mill'
+  if (/gasthof|gaststätte|gasthaus|hotel|pension|restaurant/i.test(name)) return 'inn'
+  if (/denkmal|gedenk/i.test(name)) return 'memorial'
+  return undefined
+}
+
+/** What kind of place the map says a hit is, and for a locality its rank, for a building its use; nothing if the hit says nothing clear. */
+export function placeKindOf(hit: { category?: string; type?: string; name?: string }): { kind: string; subtype?: string } | undefined {
   const { category, type = '' } = hit
+  const use = useOfBuilding(category, type)
+  if (use && category !== 'place' && category !== 'natural' && category !== 'waterway' && category !== 'highway' && !(category === 'man_made' && type === 'bridge')) return { kind: 'building', subtype: use }
   if (category === 'place') {
     if (type === 'square') return { kind: 'square' }
     if (type === 'hamlet') return { kind: 'locality', subtype: 'hamlet' }
@@ -279,7 +329,7 @@ export function placeKindOf(hit: { category?: string; type?: string }): { kind: 
   if (category === 'man_made' && type === 'bridge') return { kind: 'crossing' }
   if ((category === 'amenity' && type === 'ferry_terminal') || (category === 'route' && type === 'ferry')) return { kind: 'crossing' }
   if (category === 'highway' && !['bus_stop', 'platform', 'street_lamp', 'crossing'].includes(type)) return { kind: 'street' }
-  if (category === 'building') return { kind: 'building' }
+  if (category === 'building') return { kind: 'building', ...(hit.name && useFromName(hit.name) ? { subtype: useFromName(hit.name) } : {}) }
   if (['tourism', 'historic', 'leisure'].includes(category ?? '')) return { kind: 'other' }
   return undefined
 }
@@ -358,7 +408,7 @@ function mergeChains(wd: NonNullable<AssistAnswer['above']>, osm: NonNullable<As
 async function placeFromTheWeb(assist: AssistRequest, fetchFn: typeof fetch): Promise<AssistAnswer> {
   const query = locationQuery(assist)
   if (assist.type !== 'place' || !query) return { fields: {} }
-  const name = typeof assist.data.name === 'string' ? assist.data.name.trim() : ''
+  const name = typeof assist.data.name === 'string' ? plainName(assist.data.name) : ''
   const params = new URLSearchParams({ q: query, format: 'jsonv2', limit: '8', addressdetails: '1', extratags: '1', 'accept-language': 'de', viewbox: viewboxOf(assist.near), bounded: '1' })
   type Hit = { display_name?: string; name?: string; osm_id?: number; lat?: string; lon?: string; category?: string; type?: string; address?: Record<string, string>; extratags?: Record<string, string> }
   let hits: Hit[]
@@ -393,12 +443,22 @@ async function placeFromTheWeb(assist: AssistRequest, fetchFn: typeof fetch): Pr
   const found = placeKindOf(first) ?? (own?.ranks.length ? { kind: 'locality' } : undefined)
   if (found && has('kind')) Object.assign(fields, { kind: found.kind }), (source.kind = from)
   const kind = found?.kind ?? (typeof assist.data.kind === 'string' ? assist.data.kind : '')
+  if (kind === 'building' && has('subtype') && found?.subtype) Object.assign(fields, { subtype: found.subtype }), (source.subtype = from)
   if (kind === 'locality' && has('subtype')) {
     // The rank the administration gives (Gemeinde, Ortsteil) goes before what the map's tag says (village, hamlet).
     if (own?.ranks[0]) Object.assign(fields, { subtype: own.ranks[0] }), (source.subtype = wd)
     else if (found?.subtype) Object.assign(fields, { subtype: found.subtype }), (source.subtype = from)
   }
   if (has('location')) Object.assign(fields, { location: { lat: round(Number(first.lat)), lon: round(Number(first.lon)) } }), (source.location = from)
+  if (kind === 'building' && has('address')) {
+    // The address a hit carries (street and number); else the one at its coordinates.
+    const a = first.address
+    const road = a?.road
+    const place = a?.village ?? a?.town ?? a?.city ?? a?.hamlet ?? a?.suburb
+    const line = road && a?.house_number ? `${road} ${a.house_number}${a.postcode && place ? `, ${a.postcode} ${place}` : ''}` : await reverseAddress(Number(first.lat), Number(first.lon), fetchFn)
+    if (line) Object.assign(fields, { address: line }), (source.address = from)
+    else notes.push('Adresse: Straße und Hausnummer nicht bekannt.')
+  }
   if (kind === 'locality' && has('postal_code')) {
     const code = own?.postcodes.length === 1 ? own.postcodes[0] : /^\d{5}$/.test(first.address?.postcode ?? '') ? first.address!.postcode : undefined
     if (code) Object.assign(fields, { postal_code: code }), (source.postal_code = own?.postcodes.length === 1 ? wd : from)
@@ -516,8 +576,15 @@ export async function handleAssist(request: Request, route: string, session: Aut
     return json({ error: 'Das Modell ist nicht erreichbar.' }, 502)
   }
   if (!answer.ok) {
-    console.error('Anthropic API error (assist)', answer.status, await answer.text().catch(() => ''))
-    return json({ error: `Das Modell hat mit einem Fehler geantwortet (${answer.status}).` }, 502)
+    const detail = await answer.text().catch(() => '')
+    console.error('Anthropic API error (assist)', answer.status, detail)
+    let reason = ''
+    try {
+      reason = String(JSON.parse(detail)?.error?.message ?? '').slice(0, 300)
+    } catch {
+      // not JSON; keep only the status
+    }
+    return json({ error: `Das Modell hat mit einem Fehler geantwortet (${answer.status})${reason ? `: ${reason}` : ''}` }, 502)
   }
   return json(sanitizeFill(fillOf(await answer.json()), assist))
 }

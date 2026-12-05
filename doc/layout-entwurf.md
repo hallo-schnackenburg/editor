@@ -59,7 +59,7 @@ Ein Lauf: (1) Karte (Nominatim, `extratags`): ein Objekt wird gewählt (nur `pla
 
 ## Speichern
 
-Ein Formular endet mit „Speichern“ (ein Commit in der Fassung) oder „Verwerfen“. Wer den Eintrag mit ungespeicherten Änderungen verlässt, bekommt „Speichern / Verwerfen / Abbrechen“. Ein neuer Eintrag mit Änderungen, aber ohne Namen, erhält „Neu: <Typ> <n>“. Was Auto anlegt oder im Hintergrund vervollständigt, wird nach dem Lauf in einem Commit gespeichert (nicht der offene Eintrag). Im Baum gibt es keinen Punkt für „ungespeichert“; von Auto angelegte Orte haben einen dezent gelben Hintergrund, bis sie geöffnet wurden.
+Ein Formular endet mit „Speichern“ (ein Commit in der Fassung) oder „Verwerfen“. „Verwerfen“ ist immer aktiv und schließt das Formular (mit Änderungen nimmt es sie zurück, ohne schließt es nur); „Speichern“ ist nur bei Änderungen aktiv; Return im Textfeld wirkt wie „Speichern“, ohne Änderungen wie „Verwerfen“. Wer den Eintrag mit ungespeicherten Änderungen verlässt, bekommt „Speichern / Verwerfen / Abbrechen“. Ein neuer Eintrag mit Änderungen, aber ohne Namen, erhält „Neu: <Typ> <n>“. Was Auto anlegt oder im Hintergrund vervollständigt, wird nach dem Lauf in einem Commit gespeichert (nicht der offene Eintrag). Im Baum gibt es keinen Punkt für „ungespeichert“; von Auto angelegte Orte haben einen dezent gelben Hintergrund, bis sie geöffnet wurden.
 
 ## Zurück und Vor
 

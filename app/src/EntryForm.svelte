@@ -2,8 +2,8 @@
   import { onMount, setContext, untrack } from 'svelte'
   import { REF_CREATE } from './refcreate.js'
   import { ENTER_DONE, noNewline } from './text.js'
-  import { MODEL, setField, type EntryType, type TextRole } from '@editor/core'
-  import { autoAddress, similarEntries, fullName, holderOf, idOf, excludedTargets, fieldOfIssue, issueText, nameFieldOf, setRole, setValue, titleOf, typeOf, type FieldKind } from './logic.js'
+  import { MODEL, placeSubtypes, setField, type EntryType, type TextRole } from '@editor/core'
+  import { FOLDER_TITLES, autoAddress, similarEntries, fullName, holderOf, idOf, excludedTargets, fieldOfIssue, issueText, nameFieldOf, setRole, setValue, titleOf, typeOf, type FieldKind, type FolderKind } from './logic.js'
   import type { Workspace } from './workspace.svelte.js'
   import RefField from './RefField.svelte'
   import LinksField from './LinksField.svelte'
@@ -52,7 +52,7 @@
   // A kind of object can have no files of its own.
   const noFiles = $derived((kinds?.[String(data('kind'))] as { files?: { max?: number } } | undefined)?.files?.max === 0 && data('storage') !== 'external')
   // Of a type with kinds: the subtypes of the kind. Of a place: the rank, for the kinds that have one (localities).
-  const subtypesFor = (kind: string): Record<string, string> => kinds?.[kind]?.subtypes ?? ((model as { subtypeKinds?: readonly string[] } | undefined)?.subtypeKinds?.includes(kind) ? (model?.subtypes as Record<string, string>) : {})
+  const subtypesFor = (kind: string): Record<string, string> => kinds?.[kind]?.subtypes ?? (type === 'place' ? placeSubtypes(kind) : {})
   const subtypes = $derived(subtypesFor(String(data('kind'))))
   // A place opened without a kind, or an old Ortsteil (kind "district"): the helper looks at it at once.
   $effect(() => {
@@ -62,7 +62,7 @@
   // The form is opened: the helper looks at what is still missing (it asks only for what is empty, and each state of the entry once).
   $effect(() => {
     void entry.path
-    untrack(() => ws.assistant.nudge(entry.path))
+    untrack(() => ws.assistant.opened(entry.path))
   })
   // The subtype belongs to the kind: when the kind changes, a subtype of the old one goes.
   function setKind(value: string) {
@@ -164,7 +164,15 @@
     return { destroy: () => { node.removeEventListener('keydown', keydown); node.removeEventListener(ENTER_DONE, enter) } }
   }
 
+  /** Closes the form; what was changed in it is taken back (nothing, if nothing was changed). */
+  function discard() {
+    if (editable) ws.revert()
+    ondone()
+  }
+
+  /** Saves and closes the form; if nothing was changed it only closes (that is "Verwerfen"). */
   async function done() {
+    if (!dirty || !editable) return discard()
     if (await ws.finish(undefined, { wait: false })) ondone()
   }
 
@@ -187,9 +195,9 @@
     </div>
     <div class="head-side">
     <div class="actions">
-      <button onclick={() => { const gone = entry.sha === undefined; ws.revert(); if (gone) ondone() }} disabled={!dirty || !editable}>Verwerfen</button>
+      <button onclick={discard}>Verwerfen</button>
       <button class="danger" onclick={() => (deleting = true)} disabled={!editable}>Löschen</button>
-      <button class="primary" onclick={done}>Speichern</button>
+      <button class="primary" onclick={done} disabled={!dirty || !editable}>Speichern</button>
     </div>
       {#if ws.assistant.available}
         <label class="auto">Auto<input type="checkbox" role="switch" checked={ws.assistant.on} onchange={(event) => ws.assistant.setOn(event.currentTarget.checked)} /><span class="track" aria-hidden="true"></span></label>
@@ -262,7 +270,7 @@
     {:else if kind === 'ref'}
       {#if (field as { single?: boolean }).single}
         <!-- One id, a string: the same chooser, with room for one. -->
-        <RefField value={data(name) ? [data(name)] : []} targets={(field as { ref: readonly string[] }).ref} max={1} locked={type === 'folder' && name === 'parent'} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} onchange={(ids) => set(name, 'string', ids[0] ?? '')} />
+        <RefField value={data(name) ? [data(name)] : []} targets={(field as { ref: readonly string[] }).ref} max={1} locked={type === 'folder' && name === 'parent'} top={type === 'folder' && name === 'parent' ? FOLDER_TITLES[String(data('of')) as FolderKind] : undefined} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} onchange={(ids) => set(name, 'string', ids[0] ?? '')} />
       {:else}
         <RefField value={data(name) ?? []} targets={(field as { ref: readonly string[] }).ref} max={(field as { max?: number }).max} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} onchange={(ids) => set(name, kind, ids)} />
       {/if}

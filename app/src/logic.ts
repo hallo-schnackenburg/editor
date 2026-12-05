@@ -325,6 +325,9 @@ export function newEntry(type: EntryType, label: string, options: NewOptions = {
 export type FolderKind = 'content' | 'object' | 'person' | 'organization' | 'event' | 'thing'
 export const FOLDER_KINDS: readonly FolderKind[] = ['content', 'object', 'person', 'organization', 'event', 'thing']
 
+/** What the tree of each kind of folder is called on screen (plural). */
+export const FOLDER_TITLES: Record<FolderKind, string> = { content: 'Inhalte', object: 'Objekte', thing: 'Dinge', event: 'Ereignisse', organization: 'Organisationen', person: 'Personen' }
+
 /** A folder. */
 export const isFolder = (e: Entry): boolean => typeOf(e) === 'folder'
 

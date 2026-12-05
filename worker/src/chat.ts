@@ -230,7 +230,12 @@ export function describeTypes(): string {
       .filter(([, f]) => !['files', 'text'].includes(f.kind))
       .map(([name, f]) => `  - ${describeField(name, f)}`)
       .join('\n')
-    const subtypes = Object.keys(t.subtypes).length > 0 ? ` Subtypes: ${Object.keys(t.subtypes).join(', ')}.` : ''
+    const only = (t as unknown as { subtypeKinds?: Record<string, readonly string[]> }).subtypeKinds
+    const subtypes = only
+      ? ` Subtypes by kind (a kind without them has none): ${Object.entries(only).map(([kind, keys]) => `${kind}: ${keys.map((key) => `${key} (${(t.subtypes as Record<string, string>)[key]})`).join(', ')}`).join('; ')}.`
+      : Object.keys(t.subtypes).length > 0
+        ? ` Subtypes: ${Object.keys(t.subtypes).join(', ')}.`
+        : ''
     return `${type} (${t.label}, ${t.class}):${subtypes}\n${fields}${'text' in fieldsOf(type) ? '\n  - text: one text per role, set with set_text' : ''}`
   }).join('\n')
 }
@@ -284,6 +289,8 @@ If an entity is missing for the objects (the photographer, a place), make it fir
 
 When you make a person (create_entry type person), set gender (female or male) if the first name makes it clear, and leave it out when the name is unclear or could be either (Kai, Andrea in Italy, a foreign or unusual name). Never ask about it. The same when the person asks you to "hübschen" or complete a person that exists (the open entry, or the one named): patch gender when it is empty and the first name makes it clear (nothing else is guessed). "Hübschen" of a person, a place, an organization or any entity is never label_images: that is only for pictures (an image, a folder of images).
 
+Places: a place of kind locality has a rank, a place of kind building a use (the field subtype: a Museum is museum, a Kirche church, the Feuerwehrhaus fire_station). A name beginning with Amt, Samtgemeinde, Verbandsgemeinde is joint_municipality, Landkreis or Kreis is county, a Bundesland is state; a Gemeinde is municipality, an Ortsteil district. Decide the rank yourself from the name and what you know; never ask the person for it, and never ask whether to make a missing place: make it, with its rank and the place it lies in. A request to change where places lie ("Lanz lies in the Amt, the Amt in the Landkreis") is done whole: make what is missing, then set the parent of each place that has to move (the value is the id).
+
 Relations (the field relations) connect an entry to another one over time: a person is mayor of a place, a bar was in a building until 1989, the Osterfeuer took place somewhere until 1970 and elsewhere since 1971. Call add_relation at the entry that has the kind (the person, the event, the bar), once for every relation. A kind that is marked "the same relation from the other side" is ONE relation with its other kind: write it at one entry only (where the person is working), never at both; it is shown at both. kind is one of the kinds below (what the person says is matched to one: "Bürgermeister" is mayor); each kind says where it stands and what counterpart it takes, and you give with (the id of the counterpart from the list: search first; make it from its name with create_entry when there is none) only for a kind that takes one. Use role (free text) only when no kind fits, never for one that does. period is EDTF (2005/2012; 2022/ for "since"; /1970 for "until"; 1923?; 197X). "Mayors were Koch 2005 to 2012, Brade 2012 to 2022, Köhler since 2022" is three add_relation calls, each at its person. A move is two relations (until 1980 at building A, since 1980 at building B). Never guess a period: leave it out when it was not said.
 
 Kinds of relations (key, German label, where it stands, the counterpart it takes, whether a period is asked for):
@@ -303,6 +310,7 @@ Rules:
 - The name or title, the id and the type of an entry are not changed with patch: use rename_entry. If the person gives a name that differs from the entry's, that is a rename: call rename_entry, do not try patch for the name. What an entry lies in (its parent: one folder, or for a place the place) is changed with patch on the field parent (one id; empty takes it to the top).
 - References hold ids from the list of entities (exactly as written there). Never invent an id. If the thing is not in the list, search first (it may be there under another name); if several entries could be meant, ask which. If there is none, make it at once from the name and the type only (create_entry) and use it, without asking: the app marks such an entry as incomplete ("Unvollständig") so that it is completed later. Do not make up more than the person said.
 - Do not invent facts: no guessed dates, names, addresses or coordinates. Write only what the person said, what is in the entry already, and what find_coordinates or web_search returned. When you write a text for the person (a description, a teaser, a post for social media), base it on the entry and what the person told you, and keep to the length of the role.
+- A short question about the open entry ("Adresse?", "Öffnungszeiten?", "Baujahr?") whose answer is not in the entry is a request to find it: search the web at once (web_search, for a place also find_coordinates) and write what the sources say into the right field with patch, then say what you wrote and where it comes from. Never answer that the entry has none, and never offer to search: the offer is the answer you must not give. A "Ja", "Ja bitte" or "Mach" answers your own earlier question: do what it was about.
 - Never write a placeholder such as "unbekannt", "<UNKNOWN>" or "?" into a field. If you do not know a value, leave the field out.
 - Write names and places as the person gave them.
 - Always answer in German, addressing the person with "du". Write like a work tool, not like a chat partner: short and factual, no small talk, no offers or promises ("Sag Bescheid", "Soll ich ...?", "dann mache ich es"). Say what you did, or what is missing. Ask only when something is really unclear. Never ask for a confirmation in text: for what needs one the app shows a button.`
@@ -352,7 +360,7 @@ export const TOOLS = [
     holds: { type: 'string', enum: ['content', 'object', 'person', 'organization', 'event', 'thing'], description: 'Only for a folder: what it holds.' },
     fields: { type: 'object', additionalProperties: true, description: 'Other fields as far as known, e.g. {"description": "..."}.' },
     kind: { type: 'string', enum: Object.keys((MODEL.types.object as unknown as { kinds: Record<string, unknown> }).kinds), description: 'Only for an object: what it is (image, document, audio, video).' },
-    subtype: { type: 'string', enum: [...new Set(Object.values(OBJECT_KINDS).flatMap((k) => Object.keys(k.subtypes)))], description: 'Only for an object: its subtype, one of those of its kind (see the objects section).' },
+    subtype: { type: 'string', enum: [...new Set([...Object.values(OBJECT_KINDS).flatMap((k) => Object.keys(k.subtypes)), ...Object.keys(MODEL.types.place.subtypes)])], description: 'For an object: its subtype, one of those of its kind (see the objects section). For a place: the rank of a locality (state, county, joint_municipality, city, market_town, municipality, district, village, hamlet) or the use of a building (dwelling, church, museum, town_hall, school, fire_station, inn, shop, farm, tower, mill, memorial, other_building).' },
     files: { type: 'array', items: { type: 'string' }, description: 'Only for an object: the names of the dropped files that belong to it.' },
   }, ['type', 'name']),
   tool('refine_correction', 'Tell a fact about the pictures being corrected; the selected proposal (or all of them) is made again with it. Only while the state says a proposal is selected; never for an open entry.', { note: { type: 'string' }, all: { type: 'boolean' } }, ['note']),

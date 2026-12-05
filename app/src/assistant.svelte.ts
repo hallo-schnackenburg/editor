@@ -63,6 +63,8 @@ export class Assistant {
   /** By path of a place looked at in the background: the entry that led to it (the map search starts around that one). */
   readonly #from = new Map<string, string>()
   #draining = false
+  /** The places looked at in the background since the open entry was looked at (a loop in the places stops there). */
+  readonly #chain = new Set<string>()
   /** The places the helper made or looked at in the background: they are saved by themselves (the open entry is the person's, it is saved by them). */
   readonly #touched = new Set<string>()
   #timer: ReturnType<typeof setTimeout> | undefined
@@ -179,6 +181,29 @@ export class Assistant {
     this.#timer = setTimeout(() => void this.#run(path), this.delay)
   }
 
+  /** A form is opened: the entry is looked at afresh, and the log says why not if it cannot be. */
+  opened(path: string): void {
+    const entry = this.ws.entries.find((e) => e.path === path)
+    const title = entry ? titleOf(entry) : path
+    if (!this.on) return this.#say('info', `„${title}“ geöffnet: Auto ist aus.`)
+    if (!this.agent?.assist) return this.#say('warn', `„${title}“ geöffnet: Auto ist hier nicht verfügbar.`)
+    if (!this.ws.editable) return this.#say('warn', `„${title}“ geöffnet: hier kann nichts geändert werden.`)
+    this.#say('info', `„${title}“ geöffnet.`)
+    this.forget(path)
+    this.nudge(path)
+  }
+
+  /** The entry is looked at afresh: what was asked about it before is not remembered. */
+  forget(path: string): void {
+    // The places above it too: they are looked at again with it.
+    let at = this.ws.entries.find((e) => e.path === path)
+    for (let step = 0; at && step < 16; step++) {
+      for (const stage of ['kind', 'fields', 'location']) this.#asked.delete(at.path + stage)
+      const parent = parentIdOf(at)
+      at = parent ? this.ws.entries.find((e) => idOf(e) === parent) : undefined
+    }
+  }
+
   /** The helper enters nothing in this entry any more (it was closed or the person leaves it). */
   stop(): void {
     clearTimeout(this.#timer)
@@ -217,7 +242,11 @@ export class Assistant {
   async #run(path: string, background = false, controller = new AbortController()): Promise<void> {
     const agent = this.agent
     const entry = this.#current(path, background)
-    if (!this.on || !agent?.assist || !entry || !this.ws.editable || !defsOf(entry)) return
+    if (!background) this.#chain.clear()
+    if (!this.on || !agent?.assist || !entry || !this.ws.editable || !defsOf(entry)) {
+      if (entry && this.on && !this.ws.editable) this.#say('warn', `„${titleOf(entry)}“ wird nicht angesehen: hier kann nichts geändert werden.`)
+      return
+    }
     // A place made when "Ortsteil" was a kind of its own: a locality with that rank.
     if (typeOf(entry) === 'place' && entry.data?.kind === 'district') this.#apply(path, { fields: { kind: 'locality', subtype: 'district' }, source: { kind: 'bisher Ortsteil' } }, ['kind'], background)
     // A place made when "Amt" was a rank of its own: now one rank with the Samtgemeinde.
@@ -248,6 +277,7 @@ export class Assistant {
         }
       }
       for (const stage of ['fields', 'location'] as const) {
+       try {
         const now = this.#current(path, background)
         if (!now || controller.signal.aborted) return
         let open = this.openFields(now, stage)
@@ -269,7 +299,14 @@ export class Assistant {
         this.#notes(answer)
         if (Object.keys(answer.fields).length === 0) this.#say('info', `„${name.trim()}“: ${stage === 'fields' ? 'das Modell' : 'Karte und Wikipedia'} wusste nichts Sicheres.`)
         this.#apply(path, answer, [], background)
+       } catch (error) {
+        // one question failing (the model, the map) must not stop the others
+        if (controller.signal.aborted || (error as Error)?.name === 'AbortError') throw error
+        this.#unask(path)
+        this.#say('critical', `„${name.trim()}“: ${(error as Error)?.message ?? 'die Anfrage ist fehlgeschlagen'}`)
+       }
       }
+      if (!controller.signal.aborted) this.#street(path, background)
     } catch (error) {
       // aborted by the next change: nothing to show, the person goes on typing; anything else is told
       if (!controller.signal.aborted && (error as Error)?.name !== 'AbortError') this.#say('critical', `„${name.trim()}“: ${(error as Error)?.message ?? 'die Anfrage ist fehlgeschlagen'}`)
@@ -322,10 +359,19 @@ export class Assistant {
     if (!agent?.assist || !now) return
     const kind = now.data?.kind
     const preset = this.ws.isNew(path) && kind === 'locality' && empty(now.data?.subtype)
-    const open = [...(empty(kind) || preset ? ['kind'] : []), ...(empty(now.data?.subtype) && (empty(kind) || kind === 'locality') ? ['subtype'] : []), ...(empty(now.data?.parent) ? ['parent'] : []), ...(empty(now.data?.location) ? ['location'] : []), ...(empty(now.data?.links) ? ['links'] : []), ...(empty(now.data?.postal_code) && (empty(kind) || kind === 'locality') && !inheritedPostalCode(now, this.ws.entries) ? ['postal_code'] : [])]
-    if (open.length === 0) return
+    const open = [...(empty(kind) || preset ? ['kind'] : []), ...(empty(now.data?.subtype) && (empty(kind) || kind === 'locality' || kind === 'building') ? ['subtype'] : []), ...(empty(now.data?.parent) ? ['parent'] : []), ...(empty(now.data?.address) && (empty(kind) || kind === 'building') ? ['address'] : []), ...(empty(now.data?.location) ? ['location'] : []), ...(empty(now.data?.links) ? ['links'] : []), ...(empty(now.data?.postal_code) && (empty(kind) || kind === 'locality') && !inheritedPostalCode(now, this.ws.entries) ? ['postal_code'] : [])]
+    // The place it lies in may be incomplete (no rank, no place above it) even when this one is complete: it is looked at too.
+    const parentId = parentIdOf(now)
+    if (parentId) this.#later(parentId, path)
+    if (open.length === 0) {
+      this.#say('info', `„${titleOf(now)}“: bei Typ, Rang und „In“ ist nichts offen.`)
+      return
+    }
     const signature = `kind|${JSON.stringify(now.data)}|${open.join(',')}`
-    if (this.#asked.get(path + 'kind') === signature) return
+    if (this.#asked.get(path + 'kind') === signature) {
+      this.#say('info', `„${titleOf(now)}“: die Karte wurde mit diesem Stand schon gefragt.`)
+      return
+    }
     this.asking = { ...this.asking, [path]: open }
     this.#say('info', `„${titleOf(now)}“: Karte nach Typ, Rang und „In“ gefragt${this.#near(path) ? ' (im Umkreis des Ortes, von dem aus er gefunden wurde)' : ''}.`)
     const answer = await this.#ask({ stage: 'kind', type: 'place', data: now.data ?? {}, open, index: this.#index(), near: this.#near(path) }, controller.signal)
@@ -337,7 +383,7 @@ export class Assistant {
     this.#apply(path, answer, preset ? ['kind'] : [], background)
     if (answer.above?.length) this.#makeAbove(path, answer.above, background)
     // A place above that was there already may be incomplete (no rank, no place above it): it is looked at too, and may lead further up.
-    const above = typeof answer.fields.parent === 'string' ? answer.fields.parent : answer.above?.find((p) => p.id)?.id
+    const above = typeof answer.fields.parent === 'string' ? answer.fields.parent : (answer.above?.find((p) => p.id)?.id ?? parentId)
     if (above) this.#later(above, path)
   }
 
@@ -374,10 +420,50 @@ export class Assistant {
     if (parent) this.#apply(path, { fields: { parent }, source: { parent: 'Von der Karte' } }, [], background)
   }
 
+  /** A building in a locality, with a street in its address, lies in that street: the street is made if it does not exist yet. */
+  #street(path: string, background: boolean): void {
+    const now = this.#current(path, background)
+    if (!now || typeOf(now) !== 'place' || now.data?.kind !== 'building' || typeof now.data.address !== 'string') return
+    const street = /^(.+?)\s+\d+\s*[a-zA-Z]?\s*(?:,|$)/.exec(now.data.address.trim())?.[1]?.trim()
+    if (!street || street.length < MIN_NAME) return
+    const holder = this.ws.entries.find((e) => idOf(e) === parentIdOf(now))
+    // Only a building that lies in a locality (not already in a street or a square).
+    if (!holder || holder.data?.kind !== 'locality') return
+    const below = (e: Entry): boolean => {
+      for (let at: Entry | undefined = e, step = 0; at && step < 16; step++) {
+        if (idOf(at) === idOf(holder)) return true
+        const up = parentIdOf(at)
+        at = up ? this.ws.entries.find((x) => idOf(x) === up) : undefined
+      }
+      return false
+    }
+    const same = this.ws.entries.find((e) => typeOf(e) === 'place' && e.data?.kind === 'street' && titleOf(e).trim().toLowerCase() === street.toLowerCase() && below(e))
+    let id: string | undefined = same ? idOf(same) : undefined
+    try {
+      if (!id) {
+        const guessed = kindFromName(street)
+        id = this.ws.make('place', street, { parent: idOf(holder), kind: guessed === 'square' ? 'square' : 'street' })
+        const made = this.ws.entries.find((e) => idOf(e) === id)
+        if (!made) return
+        this.made = { ...this.made, [made.path]: true }
+        const mark = { at: Date.now(), source: 'Aus der Adresse' }
+        this.filled = { ...this.filled, [made.path]: { kind: mark, parent: mark } }
+        this.#say('info', `Straße „${street}“ angelegt (in „${titleOf(holder)}“).`)
+        this.#from.set(made.path, path)
+        this.#touched.add(made.path)
+        this.#queue.push(made.path)
+      }
+    } catch {
+      return
+    }
+    if (id) this.#apply(path, { fields: { parent: id }, source: { parent: 'Aus der Adresse' } }, ['parent'], background)
+  }
+
   /** An entry that was there already is looked at in the background, after the open one. */
   #later(id: string, from: string): void {
     const found = this.ws.entries.find((e) => idOf(e) === id)
-    if (!found) return
+    if (!found || this.#chain.has(found.path)) return
+    this.#chain.add(found.path)
     this.#from.set(found.path, from)
     if (!this.#queue.includes(found.path)) {
       this.#queue.push(found.path)

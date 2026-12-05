@@ -66,11 +66,19 @@ export function advisePlace(entry: unknown, find: PlaceLookup): Issue[] {
   return []
 }
 
-/** The rank of a locality (its subtype) goes with that kind only. */
+/** The subtypes a kind of place has: the rank of a locality, the use of a building; none for the other kinds. */
+export function placeSubtypes(kind: unknown): Record<string, string> {
+  const place = MODEL.types.place as unknown as { subtypes: Record<string, string>; subtypeKinds?: Record<string, readonly string[]> }
+  const keys = typeof kind === 'string' ? place.subtypeKinds?.[kind] : undefined
+  return Object.fromEntries((keys ?? []).map((k) => [k, place.subtypes[k] ?? k]))
+}
+
+/** The subtype of a place goes with a kind that has it, and is one of that kind's. */
 export function checkSubtype(entry: unknown): Issue[] {
   if (typeof entry !== 'object' || entry === null) return []
   const place = entry as { type?: unknown; kind?: unknown; subtype?: unknown }
   if (place.type !== 'place' || place.subtype === undefined) return []
-  const kinds = (MODEL.types.place as unknown as { subtypeKinds?: readonly string[] }).subtypeKinds ?? []
-  return typeof place.kind === 'string' && kinds.includes(place.kind) ? [] : [{ path: '/subtype', message: 'the subtype goes with a locality only' }]
+  const own = placeSubtypes(place.kind)
+  if (typeof place.subtype === 'string' && place.subtype in own) return []
+  return [{ path: '/subtype', message: Object.keys(own).length > 0 ? 'not a subtype of this kind of place' : 'this kind of place has no subtype' }]
 }

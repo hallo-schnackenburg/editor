@@ -81,6 +81,28 @@ describe('handleAssist', () => {
     const response = await handleAssist(post({ stage: 'location', type: 'place', data: { name: 'Feuerwehr Schnackenburg' }, open: ['location'], index }), '/assist', some(), env, map, clock)
     expect(await response!.json()).toEqual({ fields: { location: { lat: 52.9921, lon: 11.5551 } }, source: { location: 'OpenStreetMap: Feuerwehr, Schnackenburg' } })
   })
+  it('takes street and number from the hit, and says when the map has none', async () => {
+    const hit = (address: Record<string, string>) => ({ display_name: 'Grenzlandmuseum, Schnackenburg', name: 'Grenzlandmuseum', lat: '53.03', lon: '11.56', category: 'tourism', type: 'museum', address })
+    const ask = async (hits: unknown[]) =>
+      (await handleAssist(post({ stage: 'kind', type: 'place', data: { name: 'Grenzlandmuseum' }, open: ['kind', 'subtype', 'address'], index: [] }), '/assist', some(), env, (async (url: string) => new Response(JSON.stringify(String(url).includes('/reverse') ? {} : hits))) as never, clock))!.json()
+    expect(await ask([hit({ road: 'Elbstraße', house_number: '9', postcode: '29493', village: 'Schnackenburg' })])).toMatchObject({ fields: { kind: 'building', subtype: 'museum', address: 'Elbstraße 9, 29493 Schnackenburg' } })
+    const none = await ask([hit({ village: 'Schnackenburg' })])
+    expect(none.fields).not.toHaveProperty('address')
+    expect(none.notes).toContain('Adresse: Straße und Hausnummer nicht bekannt.')
+  })
+
+  it('asks the map for a name without the addition in brackets', async () => {
+    const { locationQuery, plainName } = await import('../src/assist.js')
+    expect(plainName('Schnackenburg (Stadt)')).toBe('Schnackenburg')
+    expect(locationQuery({ stage: 'kind', type: 'place', data: { name: 'Schnackenburg', parent: 'stadt' }, open: [], index: [{ id: 'stadt', type: 'place', name: 'Schnackenburg (Stadt)' }] } as never)).toBe('Schnackenburg')
+    expect(locationQuery({ stage: 'kind', type: 'place', data: { name: 'Lanz (Ort)', parent: 'amt' }, open: [], index: [{ id: 'amt', type: 'place', name: 'Amt Lenzen-Elbtalaue' }] } as never)).toBe('Lanz, Amt Lenzen-Elbtalaue')
+  })
+
+  it('sends no temperature to the model (Haiku 5.5 rejects it)', async () => {
+    const { buildAssistModelRequest } = await import('../src/assist.js')
+    expect(buildAssistModelRequest({ stage: 'fields', type: 'place', data: { name: 'X' }, open: ['description'], index: [] } as never, 'claude-haiku-5-5')).not.toHaveProperty('temperature')
+  })
+
   it('says what a place is: kind, rank and the place above, only what the index knows', async () => {
     const hit = (category: string, type: string, address: Record<string, string> = {}) => ({ display_name: 'Stresow, Aland', lat: '53.0', lon: '11.6', category, type, address })
     const idx = [{ id: 'aulosen', type: 'place', name: 'Aulosen' }, { id: 'aland', type: 'place', name: 'Aland' }]
@@ -162,5 +184,17 @@ describe('handleAssist', () => {
   })
   it('is none of its business for other routes', async () => {
     expect(await handleAssist(post({}), '/chat', some(), env, model({}), clock)).toBeUndefined()
+  })
+})
+
+describe('the use of a building', () => {
+  it('comes from the tags of the hit, or from the name', async () => {
+    const { placeKindOf, useOfBuilding } = await import('../src/assist.js')
+    expect(placeKindOf({ category: 'tourism', type: 'museum' })).toEqual({ kind: 'building', subtype: 'museum' })
+    expect(placeKindOf({ category: 'amenity', type: 'place_of_worship' })).toEqual({ kind: 'building', subtype: 'church' })
+    expect(placeKindOf({ category: 'building', type: 'yes', name: 'Feuerwehrhaus Schnackenburg' })).toEqual({ kind: 'building', subtype: 'fire_station' })
+    expect(placeKindOf({ category: 'building', type: 'yes' })).toEqual({ kind: 'building' })
+    expect(placeKindOf({ category: 'highway', type: 'residential' })).toEqual({ kind: 'street' })
+    expect(useOfBuilding('building', 'yes', 'Alte Mühle')).toBe('mill')
   })
 })

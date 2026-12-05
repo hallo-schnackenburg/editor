@@ -164,13 +164,35 @@ describe('changing a field', () => {
   })
 
   it('leaves a field alone that the person changed since the assistant saw it', async () => {
+    const holder: { ws?: Awaited<ReturnType<typeof started>> } = {}
+    const ws = await started(
+      new Scripted(() => {
+        // The person types while the assistant is working.
+        const e = holder.ws!.selected!
+        holder.ws!.setTextOf(e.path, e.text.replace('Am Markt 3', 'Getippt 9'))
+        return [{ tool: 'patch', field: 'address', value: 'Neu 1', old: 'Alt 2' }]
+      }),
+    )
+    holder.ws = ws
+    await ws.select(PATH.feuerwehrhaus)
+    await ws.send('Adresse')
+    expect(ws.selected!.text).toContain('Getippt 9')
+    expect(ws.openForm).toBeUndefined()
+    expect(texts(ws)[1]).toMatch(/^status: Adresse: Das hast du inzwischen geändert/)
+  })
+
+  it('does not trust the old value the assistant names: the text it was given decides', async () => {
     const ws = await started(new Scripted([{ tool: 'patch', field: 'address', value: 'Neu 1', old: 'Alt 2' }]))
     await ws.select(PATH.feuerwehrhaus)
     await ws.send('Adresse')
-    expect(ws.selected!.text).toContain('Am Markt 3')
-    expect(ws.dirty).toEqual([])
-    expect(ws.openForm).toBeUndefined()
-    expect(texts(ws)[1]).toMatch(/^status: Adresse: Das hast du inzwischen geändert/)
+    expect(ws.selected!.text).toContain('Neu 1')
+  })
+
+  it('makes a locality with its rank', async () => {
+    const ws = await started(new Scripted([{ tool: 'create_entry', type: 'place', name: 'Amt Lenzen-Elbtalaue', kind: 'locality', subtype: 'joint_municipality' }]))
+    await ws.send('Amt anlegen')
+    expect(ws.selected!.text).toContain('subtype: joint_municipality')
+    expect(texts(ws).join('\n')).not.toMatch(/gibt es bei/)
   })
 
   it('removes a field when the value is empty', async () => {

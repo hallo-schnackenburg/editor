@@ -13,7 +13,7 @@ export { ENTRY_PATH, isStoredPath, assertSha256, checkPath, entryPath, fileDir, 
 export { SUBMISSION_BRANCH, authorOf, submissionBranch, isSubmissionBranch } from './submissions.js'
 export { checkText, resolveText, servingRole, unserved } from './text.js'
 export type { Texts } from './text.js'
-export { canLieIn, checkParent } from './places.js'
+export { canLieIn, checkParent, placeSubtypes } from './places.js'
 export type { PlaceLookup } from './places.js'
 export { checkParents, filedAs, parentOf } from './groups.js'
 export type { GroupLookup } from './groups.js'

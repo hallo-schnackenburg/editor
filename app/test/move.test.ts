@@ -107,6 +107,13 @@ describe('Workspace.move', () => {
     expect(ws.dirty).toEqual([])
   })
 
+  it('moves although another entry has unsaved changes, and leaves those alone', async () => {
+    const ws = await started()
+    ws.setTextOf(rathaus.path, rathaus.text.replace('Rathaus', 'Rathaus (geändert)'))
+    expect(await ws.move(house.path, { parent: idOf(markt) })).toBeUndefined()
+    expect(ws.dirty.map((e) => e.path)).toEqual([rathaus.path])
+  })
+
   it('keeps the name and a hand-written address of a house that is not named after its street', async () => {
     const ws = await started()
     expect(await ws.move(rathaus.path, { parent: idOf(markt) })).toBeUndefined()

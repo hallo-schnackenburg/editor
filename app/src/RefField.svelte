@@ -8,7 +8,7 @@
   import { REF_CREATE, type RefCreate } from './refcreate.js'
   import type { Option } from './combo.js'
 
-  let { value, targets, max, entries, exclude = [], placeholder = '', kinds, locked = false, onchange }: { value: string[]; targets: readonly string[]; max?: number; entries: Entry[]; exclude?: readonly string[]; placeholder?: string; kinds?: readonly string[]; locked?: boolean; onchange: (ids: string[]) => void } = $props()
+  let { value, targets, max, entries, exclude = [], placeholder = '', kinds, locked = false, top, onchange }: { value: string[]; targets: readonly string[]; max?: number; entries: Entry[]; exclude?: readonly string[]; placeholder?: string; kinds?: readonly string[]; locked?: boolean; top?: string; onchange: (ids: string[]) => void } = $props()
 
   // Where an entry can be made on the fly (set by the form of an entry that can be edited).
   const maker = getContext<RefCreate | undefined>(REF_CREATE)
@@ -45,7 +45,8 @@
       {#if !locked}<button type="button" title="Entfernen" onclick={() => onchange(value.filter((v) => v !== id))}>×</button>{/if}
     </span>
   {/each}
-  {#if max === undefined || value.length < max}
+  {#if locked && value.length === 0 && top}<span class="chip top">{top}</span>{/if}
+  {#if !locked && (max === undefined || value.length < max)}
   <Combobox {options} {creates} label={placeholder || 'Hinzufügen'} {placeholder} onpick={(id) => id && onchange([...value, id])} />
   {/if}
 </div>
@@ -54,6 +55,7 @@
   .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .chip { display: inline-flex; align-items: center; gap: 4px; background: var(--accent-wash); color: var(--accent); border-radius: 999px; padding: 2px 4px 2px 10px; font-size: 0.9333rem; }
   .chip small { opacity: 0.65; font-size: 0.8rem; }
+  .chip.top { padding-right: 10px; }
   .chip.missing { background: var(--bad-wash); color: var(--bad); }
   .chip button { border: 0; background: none; padding: 0 6px; color: inherit; font-size: 1.0667rem; line-height: 1; }
 </style>

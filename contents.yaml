@@ -132,9 +132,11 @@ types:
     label: Ort
     dir: entities
     id: ulid
-    # The rank of a locality (the subtype): Stadt, Gemeinde, Ortsteil, ... Other kinds have none.
-    subtypes: { city: Stadt, municipality: Gemeinde, joint_municipality: Samtgemeinde/Verbandsgemeinde/Amt, market_town: Flecken, village: Dorf, hamlet: Weiler, district: Ortsteil/Ortschaft, county: Landkreis, state: Bundesland }
-    subtype_kinds: [locality]
+    # The subtype of a place goes with some kinds only (`subtype_kinds`): the rank of a locality (Stadt, Gemeinde, Ortsteil, ...) and the use of a building (Museum, Kirche, ...).
+    subtypes: { city: Stadt, municipality: Gemeinde, joint_municipality: Samtgemeinde/Verbandsgemeinde/Amt, market_town: Flecken, village: Dorf, hamlet: Weiler, district: Ortsteil/Ortschaft, county: Landkreis, state: Bundesland, dwelling: Wohnhaus, church: Kirche/Kapelle, museum: Museum, town_hall: Rathaus/Verwaltung, school: Schule/Kita, fire_station: Feuerwehrhaus, inn: Gaststätte/Hotel, shop: Laden/Gewerbe, farm: Landwirtschaft, tower: Turm/Tor/Befestigung, mill: Mühle, memorial: Denkmal/Gedenkstätte, other_building: Sonstiges Gebäude }
+    subtype_kinds:
+      locality: [city, municipality, joint_municipality, market_town, village, hamlet, district, county, state]
+      building: [dwelling, church, museum, town_hall, school, fire_station, inn, shop, farm, tower, mill, memorial, other_building]
     fields:
       kind:
         label: Typ

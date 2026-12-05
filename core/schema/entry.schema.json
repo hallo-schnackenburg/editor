@@ -683,7 +683,20 @@
             "hamlet",
             "district",
             "county",
-            "state"
+            "state",
+            "dwelling",
+            "church",
+            "museum",
+            "town_hall",
+            "school",
+            "fire_station",
+            "inn",
+            "shop",
+            "farm",
+            "tower",
+            "mill",
+            "memorial",
+            "other_building"
           ]
         },
         "kind": {

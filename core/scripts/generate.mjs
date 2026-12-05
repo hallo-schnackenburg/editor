@@ -49,7 +49,8 @@ export function read(yamlText) {
     }
     if (t.subtype_kinds !== undefined) {
       const options = t.fields?.kind?.schema?.enum
-      if (!Array.isArray(t.subtype_kinds) || !Array.isArray(options) || t.subtype_kinds.some((k) => !options.includes(k)) || !t.subtypes) fail(`types.${type}.subtype_kinds must name values of the field kind, and the type needs subtypes.`)
+      const groups = isRecord(t.subtype_kinds) ? Object.entries(t.subtype_kinds) : []
+      if (groups.length === 0 || !Array.isArray(options) || !t.subtypes || groups.some(([k, keys]) => !options.includes(k) || !Array.isArray(keys) || keys.some((s) => !(s in t.subtypes)))) fail(`types.${type}.subtype_kinds must map values of the field kind to subtypes of the type.`)
     }
     for (const [field, spec] of Object.entries(t.fields ?? {})) {
       if (!NAME.test(field) || ['id', 'type', 'subtype'].includes(field)) fail(`types.${type}.fields.${field}: not a usable field name.`)

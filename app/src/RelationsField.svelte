@@ -108,8 +108,11 @@
 <style>
   .rows { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
   .row { display: flex; flex-direction: column; gap: 6px; width: 100%; }
-  .line { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
-  .kind { border: 0; background: var(--accent-wash); color: var(--accent); border-radius: 999px; padding: 4px 12px; font: inherit; cursor: pointer; }
+  .line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; --h: 2.5rem; }
+  .kind { border: 0; background: var(--accent-wash); color: var(--accent); border-radius: 999px; padding: 0 14px; min-height: var(--h); font: inherit; cursor: pointer; }
+  /* The kind, the other entry and the text fields of a row are equally high. */
+  .slot :global(.chip) { min-height: var(--h); padding-left: 14px; padding-right: 8px; box-sizing: border-box; }
+  .line :global(textarea.wrap) { min-height: var(--h); box-sizing: border-box; }
   .role { flex: 0 1 12rem; min-width: 8rem; }
   .slot { flex: 0 1 auto; }
   .slot :global(.combo), textarea.slot { width: 16rem; max-width: 100%; }
