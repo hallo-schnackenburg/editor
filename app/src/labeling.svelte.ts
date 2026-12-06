@@ -431,14 +431,26 @@ export class Labeling {
       tags: Array.isArray(entry.data?.tags) ? (entry.data!.tags as unknown[]).filter((t): t is string => typeof t === 'string') : [],
     }
     const series = this.total > 1 ? { total: this.total, titles: seriesTitles([...this.#titles].filter(([p]) => p !== path).map(([, t]) => t)) } : undefined
-    // What is known about the group the picture lies in (its description and notes) holds for each of its pictures.
+    // What is known about the group the picture lies in (its description) and the KI-Kontext of its folders and of what it refers to holds for it.
     const folder = this.ws.entries.find((e) => isFolder(e) && idOf(e) === entry.data?.parent)
-    const groupFacts = folder ? [folder.data?.description, folder.data?.note].filter((t): t is string => typeof t === 'string' && t.trim() !== '').map((t) => t.trim().slice(0, 600)) : []
+    const groupFacts = [...(typeof folder?.data?.description === 'string' && folder.data.description.trim() ? [folder.data.description.trim().slice(0, 600)] : []), ...(await this.#aiContext(entry))]
     const asked = performance.now()
     const answer = await agent.label!({ ...current, series, hint: [...new Set([...groupFacts, ...this.hints, ...extra])].join('\n') || undefined, notes: text('notes'), description: current.description || undefined, date: current.date || undefined, subtype: current.subtype || undefined, subtypes: Object.keys(subtypes).length > 0 ? subtypes : undefined, object: otherFields(entry), contexts, known, image }, signal)
     this.#timing.model.push(performance.now() - asked)
     if (!LABEL_FIELDS.some((f) => answer[f] !== undefined)) return undefined
     return { path, picture: preview, current, kind, subtypes, answer, pick: { title: true, subtype: true, date: true, description: true, caption: true, alt: true, teaser: true, summary: true, tags: true }, tagsText: (answer.tags ?? []).join(', '), remarks: [...extra] }
+  }
+
+  /** The KI-Kontext the entries around a picture hold: its folders (the outermost first) and the entries it refers to. */
+  async #aiContext(entry: Entry): Promise<string[]> {
+    const folders: Entry[] = []
+    for (let at = this.ws.entries.find((e) => isFolder(e) && idOf(e) === entry.data?.parent); at && folders.length < 8 && !folders.includes(at); at = this.ws.entries.find((e) => isFolder(e) && idOf(e) === at!.data?.parent)) folders.unshift(at)
+    const refs = new Set(refsIn(entry))
+    const named = this.ws.entries.filter((e) => !isFolder(e) && refs.has(idOf(e)))
+    await this.ws.ensure(named.map((e) => e.path))
+    const paths = [...folders, ...named].map((e) => e.path)
+    const found = paths.flatMap((path) => this.ws.entries.find((e) => e.path === path)?.data?.ai_context ?? [])
+    return found.filter((t): t is string => typeof t === 'string' && t.trim() !== '').map((t) => t.trim().slice(0, 600))
   }
 
   /** A content: the helper writes the teaser and the summary where there are none and proposes tags, from its text and the pictures it shows. */
@@ -474,7 +486,7 @@ export class Labeling {
       // What was proposed before is no model for the new titles when the person corrects it for all.
       this.#titles = new Map()
     } else for (const target of targets) target.remarks.push(note)
-    // A fact for the group stays with it (its notes): every later run for its pictures knows it.
+    // A fact for the group stays with it (its KI-Kontext): every later run for its pictures knows it.
     if (group) this.#keep(note)
     const controller = new AbortController()
     const known = knownTags(this.ws.entries)
@@ -499,15 +511,15 @@ export class Labeling {
     return undefined
   }
 
-  /** Writes a fact into the notes of the group the selected (or first) proposal lies in. */
+  /** Writes a fact into the KI-Kontext of the group the selected (or first) proposal lies in. */
   #keep(note: string): void {
     const item = this.items.find((i) => i.path === this.focus) ?? this.items[0]
     const entry = item && this.ws.entries.find((e) => e.path === item.path)
     const folder = entry && this.ws.entries.find((e) => isFolder(e) && idOf(e) === entry.data?.parent)
     if (!folder) return
-    const have = typeof folder.data?.note === 'string' ? folder.data.note.split('\n').map((l) => l.trim()).filter(Boolean) : []
+    const have = typeof folder.data?.ai_context === 'string' ? folder.data.ai_context.split('\n').map((l) => l.trim()).filter(Boolean) : []
     if (have.includes(note.trim())) return
-    this.ws.setTextOf(folder.path, setValue(folder, 'note', 'string', [...have, note.trim()].join('\n')))
+    this.ws.setTextOf(folder.path, setValue(folder, 'ai_context', 'string', [...have, note.trim()].join('\n')))
   }
 
   /** Puts a proposal that was made again in the place of the old one, with what was entered of the old one, and enters it. */

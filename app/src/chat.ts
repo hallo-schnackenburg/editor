@@ -248,12 +248,12 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
   const logged = (text: string): void => {
     log.push(text)
   }
-  /** What the person said about pictures stays with their group (its notes): every later run for them knows it. */
+  /** What the person said about pictures stays with their group (its KI-Kontext): every later run for them knows it. */
   const keepFacts = (holder: Entry | undefined, facts: string[] | undefined): void => {
     if (!holder || !isFolder(holder) || !facts?.length) return
-    const have = typeof holder.data?.note === 'string' ? holder.data.note.split('\n').map((l) => l.trim()).filter(Boolean) : []
+    const have = typeof holder.data?.ai_context === 'string' ? holder.data.ai_context.split('\n').map((l) => l.trim()).filter(Boolean) : []
     const added = [...new Set(facts.map((f) => f.trim()).filter((f) => f && !have.includes(f)))]
-    if (added.length > 0) ws.setTextOf(holder.path, setValue(holder, 'note', 'string', [...have, ...added].join('\n')))
+    if (added.length > 0) ws.setTextOf(holder.path, setValue(holder, 'ai_context', 'string', [...have, ...added].join('\n')))
   }
   const ids = () => new Set(ws.entries.map(idOf))
   /** The entry a call means: the one it names, or the open one. */

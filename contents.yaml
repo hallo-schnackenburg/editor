@@ -80,6 +80,11 @@ types:
         label: Anmerkungen
         multiline: true
         schema: { type: string }
+      ai_context:
+        label: KI-Kontext
+        description: "Internal: facts the assistant reads when it names or writes about this entry or what lies in it. Never published."
+        multiline: true
+        schema: { type: string }
       parent:
         label: Ordner
         ref: [folder]
@@ -120,6 +125,11 @@ types:
         schema: { type: string }
       note:
         label: Anmerkungen
+        multiline: true
+        schema: { type: string }
+      ai_context:
+        label: KI-Kontext
+        description: "Internal: facts the assistant reads when it names or writes about this entry or what lies in it. Never published."
         multiline: true
         schema: { type: string }
       parent:
@@ -191,6 +201,11 @@ types:
         label: Anmerkungen
         multiline: true
         schema: { type: string }
+      ai_context:
+        label: KI-Kontext
+        description: "Internal: facts the assistant reads when it names or writes about this entry or what lies in it. Never published."
+        multiline: true
+        schema: { type: string }
   event:
     class: entity
     label: Ereignis
@@ -247,6 +262,11 @@ types:
         label: Anmerkungen
         multiline: true
         schema: { type: string }
+      ai_context:
+        label: KI-Kontext
+        description: "Internal: facts the assistant reads when it names or writes about this entry or what lies in it. Never published."
+        multiline: true
+        schema: { type: string }
       parent:
         label: Ordner
         ref: [folder]
@@ -295,6 +315,11 @@ types:
         label: Anmerkungen
         multiline: true
         schema: { type: string }
+      ai_context:
+        label: KI-Kontext
+        description: "Internal: facts the assistant reads when it names or writes about this entry or what lies in it. Never published."
+        multiline: true
+        schema: { type: string }
       parent:
         label: Ordner
         ref: [folder]
@@ -328,6 +353,11 @@ types:
         schema: { type: string }
       note:
         label: Anmerkungen
+        multiline: true
+        schema: { type: string }
+      ai_context:
+        label: KI-Kontext
+        description: "Internal: facts the assistant reads when it names or writes about this entry or what lies in it. Never published."
         multiline: true
         schema: { type: string }
 

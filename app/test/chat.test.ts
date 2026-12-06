@@ -509,7 +509,7 @@ describe('objects made from files dropped into the chat', () => {
     }
   })
 
-  it('make_pictures: what the person said about the pictures stays in the notes of the group', async () => {
+  it('make_pictures: what the person said about the pictures stays in the KI-Kontext of the group', async () => {
     const agent: Agent = { respond: async (request) => (request.trail.length === 0 ? ([{ tool: 'make_pictures', group: 'Lichterfest 2026', facts: ['Das ist der Marktplatz'] }] as ToolCall[]) : []) }
     const ws = await started(agent)
     staged(ws, 'a.jpg')
@@ -518,7 +518,7 @@ describe('objects made from files dropped into the chat', () => {
     await vi.waitFor(() => expect(ws.entries.find((e) => e.data?.type === 'folder' && e.data?.title === 'Lichterfest 2026' || e.data?.name === 'Lichterfest 2026')).toBeDefined())
     await vi.waitFor(() => {
       const folder = ws.entries.find((e) => e.data?.type === 'folder' && (e.data?.name === 'Lichterfest 2026' || e.data?.title === 'Lichterfest 2026'))
-      expect(folder?.data?.note).toBe('Das ist der Marktplatz')
+      expect(folder?.data?.ai_context).toBe('Das ist der Marktplatz')
     })
   })
 

@@ -601,6 +601,9 @@
         "note": {
           "type": "string"
         },
+        "ai_context": {
+          "type": "string"
+        },
         "parent": {
           "description": "Id of: folder.",
           "type": "string",
@@ -653,6 +656,9 @@
           "type": "string"
         },
         "note": {
+          "type": "string"
+        },
+        "ai_context": {
           "type": "string"
         },
         "parent": {
@@ -763,6 +769,9 @@
         },
         "note": {
           "type": "string"
+        },
+        "ai_context": {
+          "type": "string"
         }
       }
     },
@@ -835,6 +844,9 @@
         "note": {
           "type": "string"
         },
+        "ai_context": {
+          "type": "string"
+        },
         "parent": {
           "description": "Id of: folder.",
           "type": "string",
@@ -902,6 +914,9 @@
         "note": {
           "type": "string"
         },
+        "ai_context": {
+          "type": "string"
+        },
         "parent": {
           "description": "Id of: folder.",
           "type": "string",
@@ -950,6 +965,9 @@
           "type": "string"
         },
         "note": {
+          "type": "string"
+        },
+        "ai_context": {
           "type": "string"
         }
       }

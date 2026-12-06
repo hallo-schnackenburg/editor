@@ -111,6 +111,13 @@ export const MODEL = {
           "required": false,
           "multiline": true
         },
+        "ai_context": {
+          "label": "KI-Kontext",
+          "kind": "string",
+          "required": false,
+          "description": "Internal: facts the assistant reads when it names or writes about this entry or what lies in it. Never published.",
+          "multiline": true
+        },
         "parent": {
           "label": "Ordner",
           "kind": "ref",
@@ -230,6 +237,13 @@ export const MODEL = {
           "label": "Anmerkungen",
           "kind": "string",
           "required": false,
+          "multiline": true
+        },
+        "ai_context": {
+          "label": "KI-Kontext",
+          "kind": "string",
+          "required": false,
+          "description": "Internal: facts the assistant reads when it names or writes about this entry or what lies in it. Never published.",
           "multiline": true
         },
         "parent": {
@@ -426,6 +440,13 @@ export const MODEL = {
           "kind": "string",
           "required": false,
           "multiline": true
+        },
+        "ai_context": {
+          "label": "KI-Kontext",
+          "kind": "string",
+          "required": false,
+          "description": "Internal: facts the assistant reads when it names or writes about this entry or what lies in it. Never published.",
+          "multiline": true
         }
       }
     },
@@ -569,6 +590,13 @@ export const MODEL = {
           "label": "Anmerkungen",
           "kind": "string",
           "required": false,
+          "multiline": true
+        },
+        "ai_context": {
+          "label": "KI-Kontext",
+          "kind": "string",
+          "required": false,
+          "description": "Internal: facts the assistant reads when it names or writes about this entry or what lies in it. Never published.",
           "multiline": true
         },
         "parent": {
@@ -721,6 +749,13 @@ export const MODEL = {
           "required": false,
           "multiline": true
         },
+        "ai_context": {
+          "label": "KI-Kontext",
+          "kind": "string",
+          "required": false,
+          "description": "Internal: facts the assistant reads when it names or writes about this entry or what lies in it. Never published.",
+          "multiline": true
+        },
         "parent": {
           "label": "Ordner",
           "kind": "ref",
@@ -781,6 +816,13 @@ export const MODEL = {
           "label": "Anmerkungen",
           "kind": "string",
           "required": false,
+          "multiline": true
+        },
+        "ai_context": {
+          "label": "KI-Kontext",
+          "kind": "string",
+          "required": false,
+          "description": "Internal: facts the assistant reads when it names or writes about this entry or what lies in it. Never published.",
           "multiline": true
         }
       }

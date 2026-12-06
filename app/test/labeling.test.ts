@@ -353,7 +353,7 @@ describe('the run', () => {
     expect(labeling.items.map((i) => i.answer.title)).toEqual(['Neu', 'Neu', 'Alt'])
   })
 
-  it('keeps a fact for the group in the notes of the folder, and the next run for its pictures knows it', async () => {
+  it('keeps a fact for the group in the KI-Kontext of the folder, and the next run for its pictures knows it', async () => {
     const GROUP = '01m8rsew55x6a8vkshp3cy8kg1'
     const group = makeEntry(`folders/g/1/${GROUP}.yaml`, `id: ${GROUP}\ntype: folder\nof: object\nname: Fest\n`)
     const child = makeEntry(`objects/t/g/${ID}.yaml`, `id: ${ID}\ntype: object\nkind: image\ntitle: '1'\nparent: ${GROUP}\n`)
@@ -366,10 +366,31 @@ describe('the run', () => {
     await labeling.run([child.path])
     labeling.focus = child.path
     expect(await labeling.refine('Die Kinder sind der Chor.', true, true)).toBeUndefined()
-    expect(ws.entries.find((e) => e.path === group.path)?.data?.note).toBe('Die Kinder sind der Chor.')
+    expect(ws.entries.find((e) => e.path === group.path)?.data?.ai_context).toBe('Die Kinder sind der Chor.')
     labeling.close()
     await labeling.run([child.path])
     expect(hints.at(-1)).toContain('Die Kinder sind der Chor.')
+  })
+
+  it('tells the naming the KI-Kontext of the folders and of what the picture refers to, not their notes', async () => {
+    const OUTER = '01m8rsew55x6a8vkshp3cy8kg2'
+    const GROUP = '01m8rsew55x6a8vkshp3cy8kg1'
+    const PLACE = '01m8rsew55x6a8vkshp3cy8kg3'
+    const outer = makeEntry(`folders/g/2/${OUTER}.yaml`, `id: ${OUTER}\ntype: folder\nof: object\nname: Feste\nai_context: Alle Feste sind in Schnackenburg.\nnote: Nur für Menschen.\n`)
+    const group = makeEntry(`folders/g/1/${GROUP}.yaml`, `id: ${GROUP}\ntype: folder\nof: object\nname: Fest\nparent: ${OUTER}\nai_context: Das Fest ist das Lichterfest.\n`)
+    const place = makeEntry(`entities/g/3/${PLACE}.yaml`, `id: ${PLACE}\ntype: place\nname: Zollhaus\nai_context: Heißt Zollhaus, nicht Zollhof.\n`)
+    const child = makeEntry(`objects/t/g/${ID}.yaml`, `id: ${ID}\ntype: object\nkind: image\ntitle: '1'\nparent: ${GROUP}\nabout: [${PLACE}]\n`)
+    const hints: (string | undefined)[] = []
+    const { ws, labeling } = await make(async (request) => {
+      hints.push(request.hint)
+      return { title: 'Titel' }
+    })
+    ws.entries = [...ws.entries.filter((e) => e.path !== image.path), outer, group, place, child]
+    await labeling.run([child.path])
+    const hint = hints.at(-1) ?? ''
+    expect(hint.indexOf('Alle Feste sind in Schnackenburg.')).toBeLessThan(hint.indexOf('Das Fest ist das Lichterfest.'))
+    expect(hint).toContain('Heißt Zollhaus, nicht Zollhof.')
+    expect(hint).not.toContain('Nur für Menschen.')
   })
 
   it('lists no picture that has nothing to propose, and says which could not be looked at', async () => {
