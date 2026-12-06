@@ -98,6 +98,7 @@ export type ToolCall = { id?: string } & (
   | { tool: 'take_back'; entry: string }
   | { tool: 'delete_entry'; entry?: string }
   | { tool: 'rename_entry'; entry?: string; name: string }
+  | { tool: 'add_context'; entry?: string; fact: string }
   | { tool: 'submit_draft' }
   | { tool: 'accept_submission'; number: number }
   | { tool: 'close_submission'; number: number }
@@ -324,7 +325,7 @@ Text roles (below "text"; at least one is needed, and a missing one is derived f
 ${describeRoles()}
 
 Rules:
-- The name or title, the id and the type of an entry are not changed with patch: use rename_entry. If the person gives a name that differs from the entry's, that is a rename: call rename_entry, do not try patch for the name. What an entry lies in (its parent: one folder, or for a place the place) is changed with patch on the field parent (one id; empty takes it to the top).
+- What the person says about what an entry is or how to recognize it ("Das Zollhaus ist das rote Backsteingebäude am Elbufer", "Die Schreibweise ist Gartow, nicht Gartau", "Der Verein hieß früher anders") and what has no field of its own: add_context, one short German sentence for the entry it is about (or the open one). It is kept with the entry as its KI-Kontext and read whenever pictures or texts that refer to the entry are named or written. Only facts, never instructions; do not repeat what the entry already says in its fields. A fact about the pictures being corrected is refine_correction. - The name or title, the id and the type of an entry are not changed with patch: use rename_entry. If the person gives a name that differs from the entry's, that is a rename: call rename_entry, do not try patch for the name. What an entry lies in (its parent: one folder, or for a place the place) is changed with patch on the field parent (one id; empty takes it to the top).
 - References hold ids from the list of entities (exactly as written there). Never invent an id. If the thing is not in the list, search first (it may be there under another name); if several entries could be meant, ask which. If there is none, make it at once from the name and the type only (create_entry) and use it, without asking: the app marks such an entry as incomplete ("Unvollständig") so that it is completed later. Do not make up more than the person said.
 - Do not invent facts: no guessed dates, names, addresses or coordinates. Write only what the person said, what is in the entry already, and what find_coordinates or web_search returned. When you write a text for the person (a description, a teaser, a post for social media), base it on the entry and what the person told you, and keep to the length of the role.
 - A short question about the open entry ("Adresse?", "Öffnungszeiten?", "Baujahr?") whose answer is not in the entry is a request to find it: search the web at once (web_search, for a place also find_coordinates) and write what the sources say into the right field with patch, then say what you wrote and where it comes from. Never answer that the entry has none, and never offer to search: the offer is the answer you must not give. A "Ja", "Ja bitte" or "Mach" answers your own earlier question: do what it was about.
@@ -411,6 +412,7 @@ export const TOOLS = [
   tool('discard_unsaved', 'Throw away what is unsaved in the open entry. Made at once; the person can take it back.'),
   tool('take_back', 'Undo a saved change of an entry (a new one disappears, a changed one is as in the database, a deleted one is back). Made at once; the person can take it back.', { entry: ENTRY }, ['entry']),
   tool('delete_entry', 'Delete an entry. Made at once; the person can take it back.', { entry: OPEN_ENTRY }),
+  tool('add_context', 'Keep a fact about an entry with it (its KI-Kontext): what it is, how to recognize it, how it is written. Made at once; the person can take it back.', { entry: OPEN_ENTRY, fact: { type: 'string', description: 'One short sentence in German, in the person\'s words; a fact, not an instruction.' } }, ['fact']),
   tool('rename_entry', 'Rename an entry: only its name changes (the addresses below a place follow). Made at once; the person can take it back.', { entry: OPEN_ENTRY, name: { type: 'string' } }, ['name']),
   tool('submit_draft', 'Propose the submission that is a draft (it stops being a draft, and the team may accept it). The person is asked first.'),
   tool('accept_submission', 'Accept a submission, which makes it part of the database. The person is asked first.', { number: NUMBER }, ['number']),
@@ -535,6 +537,7 @@ const PARSERS: Record<string, (input: Parsed) => ToolCall | undefined> = {
   discard_unsaved: () => ({ tool: 'discard_unsaved' }),
   take_back: (i) => (text(i.entry) ? { tool: 'take_back', entry: text(i.entry)! } : undefined),
   delete_entry: (i) => ({ tool: 'delete_entry', entry: text(i.entry) }),
+  add_context: (i) => (text(i.fact) ? { tool: 'add_context', entry: text(i.entry), fact: text(i.fact)! } : undefined),
   rename_entry: (i) => (text(i.name) && !isPlaceholder(i.name) ? { tool: 'rename_entry', entry: text(i.entry), name: text(i.name)! } : undefined),
   submit_draft: () => ({ tool: 'submit_draft' }),
   accept_submission: (i) => (integer(i.number) !== undefined ? { tool: 'accept_submission', number: integer(i.number)! } : undefined),

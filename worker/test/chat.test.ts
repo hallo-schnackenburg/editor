@@ -213,6 +213,11 @@ describe('the answer of the model', () => {
     expect(calls).toEqual([{ tool: 'rewrite_texts', field: 'title', instruction: 'Räumliche Bezüge entfernen' }])
   })
 
+  it('takes a fact for an entry, and not an empty one', () => {
+    const calls = toToolCalls({ content: [use('add_context', { entry: 'x', fact: ' Rotes Backsteingebäude am Elbufer. ' }), use('add_context', { fact: 'Ohne Eintrag' }), use('add_context', { entry: 'x' })] })
+    expect(calls).toEqual([{ tool: 'add_context', entry: 'x', fact: 'Rotes Backsteingebäude am Elbufer.' }, { tool: 'add_context', fact: 'Ohne Eintrag' }])
+  })
+
   it('takes what the person tells about the corrections', () => {
     const calls = toToolCalls({ content: [use('refine_correction', { note: ' Stadtfest zur 650-Jahr-Feier ', all: true }), use('refine_correction', { note: 'Chor' }), use('refine_correction', { note: 'Das ist der Chor', group: true }), use('refine_correction', {})] })
     expect(calls).toEqual([{ tool: 'refine_correction', note: 'Stadtfest zur 650-Jahr-Feier', all: true, group: false }, { tool: 'refine_correction', note: 'Chor', all: false, group: false }, { tool: 'refine_correction', note: 'Das ist der Chor', all: false, group: true }])

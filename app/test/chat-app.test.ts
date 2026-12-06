@@ -166,6 +166,19 @@ describe('what asks first', () => {
     expect(ws.entries.find((e) => e.path === ERIKA)?.data?.name).toBe('Erika Mustermann')
   })
 
+  it('keeps a fact about an entry in its KI-Kontext at once, once, and takes it back', async () => {
+    const agent = new Rounds(() => [{ tool: 'add_context', entry: ID.erika, fact: 'Erika wohnt am Elbdeich.' }])
+    const ws = await started(agent)
+    await ws.send('Erika wohnt am Elbdeich')
+    expect(ws.entries.find((e) => e.path === ERIKA)?.data?.ai_context).toBe('Erika wohnt am Elbdeich.')
+    const line = ws.chat.find((m) => m.undo)!
+    expect(line.text).toBe('Erledigt.')
+    await ws.send('Erika wohnt am Elbdeich')
+    expect(ws.entries.find((e) => e.path === ERIKA)?.data?.ai_context).toBe('Erika wohnt am Elbdeich.')
+    await ws.undo(line)
+    expect(ws.entries.find((e) => e.path === ERIKA)?.data?.ai_context).toBeUndefined()
+  })
+
   it('renames several entries of one answer together, in one commit, with one line', async () => {
     const agent = new Rounds(() => [
       { id: 'a', tool: 'rename_entry', entry: ID.erika, name: 'Erika Beispiel' },

@@ -843,6 +843,20 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
         done(`Gelöscht: ${titleOf(entry)}${refs > 0 ? ` (${refs === 1 ? 'ein Verweis' : `${refs} Verweise`} entfernt)` : ''}`, before)
         return 'Gelöscht.'
       }
+      case 'add_context': {
+        const found = which(call.entry)
+        if ('problem' in found) return note(found.problem), found.problem
+        await ws.ensure([found.entry.path])
+        const entry = ws.entries.find((e) => e.path === found.entry.path) ?? found.entry
+        if (!('ai_context' in (MODEL.types[typeOf(entry) as keyof typeof MODEL.types]?.fields ?? {}))) return 'Dieser Eintrag hat kein Feld „KI-Kontext“.'
+        const fact = call.fact.trim()
+        const have = typeof entry.data?.ai_context === 'string' ? entry.data.ai_context.split('\n').map((l) => l.trim()).filter(Boolean) : []
+        if (have.includes(fact)) return 'Das steht schon im KI-Kontext.'
+        const before = ws.snapshot()
+        ws.setTextOf(entry.path, setValue(entry, 'ai_context', 'string', [...have, fact].join('\n')))
+        done(`KI-Kontext von „${titleOf(entry)}“: ${fact}`, before)
+        return 'Eingetragen.'
+      }
       case 'rename_entry': {
         const prepared = await prepareMove(call)
         if (typeof prepared === 'string') return prepared
