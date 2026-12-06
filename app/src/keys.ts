@@ -65,7 +65,9 @@ export function stepList(event: KeyboardEvent, container: HTMLElement, spec: Lis
   if (!next) return
   event.preventDefault()
   quiet()
-  next.focus()
+  next.focus({ preventScroll: true })
+  // The list moves along when the row is (partly) out of sight, with the room the row's scroll-margin asks for.
+  next.scrollIntoView?.({ block: 'nearest' })
   if (spec.passive && next.matches(spec.passive)) return
   if (!spec.select?.(next)) next.click()
 }

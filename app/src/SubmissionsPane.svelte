@@ -38,7 +38,10 @@
     void ws.active?.number
     asking = undefined
     renaming = false
-    folded = false
+    // (`folded` is only written here: reading it would make this run again as soon as it is set.)
+    const landing = landed !== undefined && landed === ws.active?.number
+    if (landing) landed = undefined
+    folded = landing
   })
 
   async function pick(submission: Submission) {
@@ -49,6 +52,21 @@
     }
     onopen?.()
     await ws.work(submission)
+  }
+
+  /** The version the cursor keys went to: when it becomes the active one, its changes start folded (a click starts them open). */
+  let landed: number | undefined
+  /** The cursor keys land on a version as a click would, but its changes stay folded: right opens them. */
+  function land(row: HTMLElement): boolean {
+    const submission = review.shown.find((c) => String(c.number) === row.dataset.number)
+    if (!submission) return false
+    if (ws.active?.number === submission.number) folded = true
+    else {
+      onopen?.()
+      landed = submission.number
+      void ws.work(submission)
+    }
+    return true
   }
 
   /** Right on a version: its changes are open, and the cursor is on the first one (they may still be on their way). */
@@ -109,7 +127,7 @@
 <svelte:window onkeydown={modifier} onkeyup={modifier} onblur={() => (shortcut = false)} />
 
 <aside>
-  <ul use:arrowList={{ selector: 'li > button.card', current: 'li.open > button.card', enter }}>
+  <ul use:arrowList={{ selector: 'li > button.card', current: 'li.open > button.card', select: land, enter }}>
     <li class:open={ws.branch === undefined && !starting} class:plain={true}>
       <button class="card" onclick={() => void pickMain()}>
         <span class="name">Hauptfassung</span>
@@ -127,7 +145,7 @@
       {@const current = ws.active?.number === submission.number}
       {@const made = submission.number !== PENDING}
       <li class:open={current} class:expanded={current && !folded}>
-        <button class="card" aria-expanded={current && !folded} onclick={() => void pick(submission)}>
+        <button class="card" data-number={submission.number} aria-expanded={current && !folded} onclick={() => void pick(submission)}>
           <span class="name">{submission.name}</span>
           <span class="meta muted"><span>{submission.author} · {when(submission.updated)}</span>{#if submission.state === 'draft'}<span>Entwurf</span>{/if}</span>
         </button>

@@ -55,7 +55,7 @@
   .item.on { background: var(--accent-wash); }
   .item > button:not(.x) { border: 0; background: none; padding: 5px 6px; }
   .open:focus, .open:focus-visible { outline: none; box-shadow: none; }
-  .open { display: flex; gap: 8px; align-items: center; flex: 1; min-width: 0; text-align: left; }
+  .open { scroll-margin-block: 10px; display: flex; gap: 8px; align-items: center; flex: 1; min-width: 0; text-align: left; }
   .x { flex: none; margin-right: 6px; padding: 2px 10px; font-size: 0.8rem; opacity: 0; }
   :global(html:not(.keys)) .item:hover .x, .x:focus-visible { opacity: 1; }
   .what { display: flex; flex-direction: column; min-width: 0; flex: 1; }
