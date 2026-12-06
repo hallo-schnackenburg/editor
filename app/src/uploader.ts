@@ -49,10 +49,25 @@ function put(url: string, headers: Record<string, string>, body: Blob, onProgres
     request.onload = () =>
       request.status >= 200 && request.status < 300
         ? resolve()
-        : reject(new Error(`Der Speicher hat den Upload abgelehnt (${request.status}).`))
-    request.onerror = () => reject(new Error('Der Speicher ist nicht erreichbar.'))
+        : reject(new Error(`Der Speicher hat den Upload abgelehnt (${request.status}).`, { cause: request.status >= 500 ? 'again' : undefined }))
+    request.onerror = () => reject(new Error('Der Speicher ist nicht erreichbar.', { cause: 'again' }))
     request.send(body)
   })
+}
+
+/** Waits before the second and the third try of a part (tests shorten it). */
+export const RETRY_DELAYS = [1000, 3000]
+
+/** Tries again after a network error or a 5xx answer; anything else (a refusal) fails at once. */
+async function retrying(part: () => Promise<void>): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await part()
+    } catch (error) {
+      if ((error as Error).cause !== 'again' || attempt >= RETRY_DELAYS.length) throw error
+      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAYS[attempt]))
+    }
+  }
 }
 
 /**
@@ -86,7 +101,7 @@ export class S3Store implements FileStore {
     onProgress(total === 0 ? 1 : 0)
     for (const part of missing) {
       const { url, headers } = answers.get(part.path)!
-      await put(url!, headers ?? {}, part.body, (sent) => onProgress((done + sent) / total))
+      await retrying(() => put(url!, headers ?? {}, part.body, (sent) => onProgress((done + sent) / total)))
       done += part.body.size
     }
     return { status: 'uploaded' }

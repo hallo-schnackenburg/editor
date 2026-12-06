@@ -1,7 +1,7 @@
 <script lang="ts">
   import { MODEL_CHOICES, spend, type ModelChoice } from './spend.svelte.js'
   import { LABEL_FIELDS, labelOfField, type LabelField } from './labeling.js'
-  import { BATCH, type Proposal } from './labeling.svelte.js'
+  import { type Proposal } from './labeling.svelte.js'
   import { MODEL } from '@editor/core'
   import type { Workspace } from './workspace.svelte.js'
   import { untrack } from 'svelte'
@@ -74,7 +74,6 @@
       <select class="model" aria-label="Modell" value={spend.labelModel} onchange={(event) => spend.chooseLabel(event.currentTarget.value as ModelChoice)}>
         {#each MODEL_CHOICES as choice (choice.key)}<option value={choice.key}>{choice.label}</option>{/each}
       </select>
-      {#if !l.auto && !l.running && l.queue.length > 0}<button onclick={() => void l.more()}>Nächste {Math.min(BATCH, l.queue.length)} prüfen</button>{/if}
       {#if l.queue.length > 0 || l.running}<button onclick={() => l.toggle()} aria-label={l.auto ? 'Pause' : 'Weiter'} aria-pressed={l.auto}>{l.auto ? '⏸' : '▶'}</button>{/if}
       <button onclick={() => l.close()} disabled={applying}>Abbrechen</button>
     </div>

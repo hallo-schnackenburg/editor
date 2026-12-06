@@ -59,7 +59,7 @@ describe('staged files', () => {
     ws.stage([scan('kopie.tif', 'gleich'), scan('b.tif', 'anders')])
     await settled(ws, 2)
     expect(ws.staged.map((s) => s.name)).toEqual(['a.tif', 'b.tif'])
-    expect(ws.chat.at(-1)!.text).toBe('2 Dateien abgelegt: 1 hochgeladen, 1 schon vorhanden („kopie.tif“)')
+    expect(ws.chat.at(-1)!.text).toBe('2 Dateien abgelegt: 1 hochgeladen, 1 schon vorhanden')
   })
 
   it('come back after the page is loaded again, with their objects', async () => {
@@ -162,5 +162,21 @@ describe('staged files', () => {
     expect(ws.picked).toHaveLength(3)
     ws.pick(ws.staged[1].id, { toggle: true })
     expect(ws.picked).toHaveLength(2)
+  })
+
+  it('a failed upload is tried again by hand and then counts as uploaded', async () => {
+    const ws = await started()
+    let fail = true
+    ws.upload = async () => {
+      if (fail) throw new Error('Der Speicher ist nicht erreichbar.')
+      return { status: 'uploaded' }
+    }
+    ws.stage([scan('a.tif', 'eins'), scan('b.tif', 'zwei')])
+    await vi.waitFor(() => expect(ws.chat.at(-1)!.text).toMatch(/2 fehlgeschlagen/))
+    fail = false
+    ws.retryStaged(ws.staged[0].id)
+    await vi.waitFor(() => expect(ws.chat.at(-1)!.text).toBe('2 Dateien abgelegt: 1 hochgeladen, 1 fehlgeschlagen („b.tif“)'))
+    expect(ws.staged[0].error).toBeUndefined()
+    expect(ws.staged[0].registered).toBe(true)
   })
 })

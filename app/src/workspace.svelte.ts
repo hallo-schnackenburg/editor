@@ -17,6 +17,7 @@ const MAX_STEPS = 8
 import { carryOut, type ChatMessage } from './chat.js'
 import { ApiError, PENDING, SignedOut, type Api, type StagedChange, type RemoteEntry, type Submission, type SubmissionItem, type SubmissionRef, type Comment, type Listener, type News, type User } from './api.js'
 import { autoAddress, planAddresses, idOf, setValue, withFile, describeIssue, isMarker, issuesOf, makeEntry, makeStub, marker, nameFieldOf, newEntry, parentIdOf, planRemoval, refsIn, shownTitle, titleOf, typeOf, withText, type Entry, type ParentMove } from './logic.js'
+import { blobSha } from './blob-sha.js'
 import { prepareFile, type FileEntry } from './prepare.js'
 import { MemoryTextStore, type TextStore } from './texts.js'
 import { Known, MemoryStore, type Listed, type Store, type View } from './known.js'
@@ -117,6 +118,9 @@ interface Drop {
 const STAGED_BATCH = 50
 const STAGED_WAIT = 6000
 
+/** How long a text that was committed here stays as it is while the index still shows an older version. */
+const HOLD_COMMITTED = 3 * 60_000
+
 /** The changes to the list are sent together when nothing more comes for this long. */
 const STAGED_DELAY = 250
 /** The most the Worker takes of one kind in one request. */
@@ -182,6 +186,8 @@ export class Workspace implements Host {
   #pending = 0
   /** The commits this editor made itself (the newest ones): the news about them is nothing new. */
   #own: string[] = []
+  /** Texts this editor committed, until the index shows them (an index that is read right after can still be older). */
+  readonly #committed = new Map<string, { sha: string; text: string; at: number; branch: string }>()
   /** The conversation with the assistant; it lasts as long as the page. */
   chat = $state<ChatMessage[]>([])
   /** What the assistant did, in words, with the time: the chat only says "Erledigt.". */
@@ -273,6 +279,8 @@ export class Workspace implements Host {
   #stagedId = 0
   /** Files that an object on main has already, as the server told (sha256 → title of the object). */
   readonly #existing = new Map<string, string>()
+  /** What a failed file needs to be tried again. */
+  readonly #again = new Map<number, { file: File; drop: Drop }>()
   readonly #dropQueue: { file: File; id: number; drop: Drop }[] = []
   #preparing = false
   #changes: StagedChange = {}
@@ -325,6 +333,7 @@ export class Workspace implements Host {
       // A file that is put in is picked: the chat is about it.
       this.picked = [...this.picked, id]
       this.#dropQueue.push({ file, id, drop })
+      this.#again.set(id, { file, drop })
     }
     this.#report(drop)
     void this.#prepareNext()
@@ -336,7 +345,7 @@ export class Workspace implements Host {
     const done = drop.uploaded + drop.failed.length + drop.duplicates.length
     const names = (list: string[]) => `(${list.slice(0, 3).map((n) => `„${n}“`).join(', ')}${list.length > 3 ? ', …' : ''})`
     if (drop.uploaded) parts.push(`${drop.uploaded} hochgeladen`)
-    if (drop.duplicates.length) parts.push(`${drop.duplicates.length} schon vorhanden ${names(drop.duplicates)}`)
+    if (drop.duplicates.length) parts.push(`${drop.duplicates.length} schon vorhanden`)
     if (drop.failed.length) parts.push(`${drop.failed.length} fehlgeschlagen ${names(drop.failed)}`)
     if (done < drop.total) parts.push(`${drop.total - done} in Arbeit`)
     drop.message.text = `${drop.total} ${drop.total === 1 ? 'Datei' : 'Dateien'} abgelegt: ${parts.join(', ')}`
@@ -506,10 +515,29 @@ export class Workspace implements Host {
     return { taken, problems }
   }
 
+  /** Tries a failed file again (an upload that went through before is not sent twice). */
+  retryStaged(id: number): void {
+    const item = this.staged.find((s) => s.id === id)
+    const kept = this.#again.get(id)
+    if (!item?.error || !kept) return
+    const { file, drop } = kept
+    const at = drop.failed.indexOf(file.name)
+    if (at >= 0) drop.failed.splice(at, 1)
+    item.error = undefined
+    item.fraction = item.entry ? 0.5 : 0
+    this.#report(drop)
+    if (item.entry) void this.#put(file, item.entry, id, drop)
+    else {
+      this.#dropQueue.push({ file, id, drop })
+      void this.#prepareNext()
+    }
+  }
+
   /** Takes files off the list (and out of the pane) and out of the object store, unless something still refers to them. */
   unstage(ids: number[]): void {
     const gone = this.listed.filter((s) => ids.includes(s.id))
     this.staged = this.staged.filter((s) => !gone.includes(s))
+    for (const s of gone) this.#again.delete(s.id)
     this.picked = this.picked.filter((id) => !ids.includes(id))
     const done = gone.filter((s) => s.registered && s.sha256)
     // A file that still names an object that is gone (a submission thrown away) is freed first: the store keeps what an object has.
@@ -735,9 +763,29 @@ export class Workspace implements Host {
       const gone = new Set([...before.keys()].filter((p) => !this.entries.some((e) => e.path === p)))
       await this.#mergeRemote(typed, before, loaded, from)
       if (mine !== this.#loading) return
-      const entries = loaded.filter((r) => !gone.has(r.path)).map((r) => typed.get(r.path) ?? this.#entryOf(r))
-      for (const e of typed.values()) if (!loaded.some((r) => r.path === e.path)) entries.push(e)
-      this.#saved = this.#versions(loaded)
+      // A text that was committed here a moment ago stays, as long as the index still shows an older version of it.
+      const keep = new Map<string, Entry>()
+      const now = Date.now()
+      let expired = 0
+      for (const [path, c] of [...this.#committed]) {
+        const line = loaded.find((r) => r.path === path)
+        if (c.branch !== from || line?.sha === c.sha) {
+          this.#committed.delete(path)
+          continue
+        }
+        const own = this.entries.find((e) => e.path === path)
+        if (now - c.at > HOLD_COMMITTED) {
+          this.#committed.delete(path)
+          expired++
+        } else if (own && !typed.has(path) && own.text === c.text) keep.set(path, own)
+      }
+      if (keep.size > 0) this.journal.warn('Laden', `${keep.size} gespeicherte Einträge: der Server zeigt noch ältere Versionen, die gespeicherten Texte bleiben stehen.`)
+      if (expired > 0) this.journal.warn('Laden', `${expired} gespeicherte Einträge: der Server zeigt nach 3 Minuten noch eine andere Version, sie wird übernommen.`)
+      const entries = loaded.filter((r) => !gone.has(r.path)).map((r) => typed.get(r.path) ?? keep.get(r.path) ?? this.#entryOf(r))
+      for (const e of [...typed.values(), ...keep.values()]) if (!loaded.some((r) => r.path === e.path)) entries.push(e)
+      const versions = this.#versions(loaded)
+      for (const [path, e] of keep) versions.set(path, e.text)
+      this.#saved = versions
       this.entries = entries.map((e) => (typed.has(e.path) ? e : { ...e, saved: e.text }))
     } catch (error) {
       if (mine === this.#loading) this.#fail(error)
@@ -1236,7 +1284,9 @@ export class Workspace implements Host {
       if (this.staged.some((s) => s.sha256 && !s.registered && texts.some((t) => t.includes(s.sha256!)))) await this.#filesReady(texts)
       const result = await this.#api.commit(job.writes, job.removals, job.ref, job.message)
       pull = result.pull
-      if (result.commit) this.#own = [...this.#own, result.commit].slice(-20)
+      if (result.commit) this.#own = [...this.#own, result.commit].slice(-500)
+      const at = Date.now()
+      for (const w of job.writes) this.#committed.set(w.path, { sha: await blobSha(w.text), text: w.text, at, branch: job.ref.branch })
       this.#known.forget(job.ref.branch)
     } catch (error) {
       if (job.made) this.#release()
@@ -1544,6 +1594,7 @@ export class Workspace implements Host {
   async news(news?: News): Promise<void> {
     if (!this.user) return
     if (news?.head && this.#own.includes(news.head)) return // what this editor wrote itself: it knows
+    if (news) this.journal.info('Laden', `Meldung ${news.type}${news.head ? ` ${news.head.slice(0, 7)}` : ''}: nicht von hier, Liste wird neu gelesen.`)
     if (news?.branch !== undefined) this.#known.forget(news.branch)
     // Heard of the base (or of everything): it is read again; what is known of the branches stays right (a branch does not change with the base).
     if (!news || news.type === 'push') this.#baseKnown = false

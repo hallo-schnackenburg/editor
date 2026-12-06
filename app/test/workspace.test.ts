@@ -692,4 +692,20 @@ describe('somebody else changes an entry on the branch while it is being typed i
     expect(ws.selected!.text).toContain('name: Erika Muster')
     expect(ws.chat.at(-1)?.text).toContain('Erika Maria')
   })
+
+  describe('reloading right after a save', () => {
+    it('keeps the saved text while the index still shows an older version, and says so in the log', async () => {
+      const api = new FakeApi()
+      const ws = await started(api)
+      const older = await api.index(undefined)
+      await ws.select(ERIKA)
+      const text = ws.selected!.text.replace('Erika Mustermann', 'Erika M.')
+      ws.edit(text)
+      expect(await ws.finish()).toBe(true)
+      api.index = async () => ({ ...older, branch: ws.branch ?? null, exists: true })
+      await ws.load({ quiet: true })
+      expect(ws.entries.find((e) => e.path === ERIKA)!.text).toBe(text)
+      expect(ws.journal.entries.some((e) => /ältere Versionen/.test(e.text))).toBe(true)
+    })
+  })
 })

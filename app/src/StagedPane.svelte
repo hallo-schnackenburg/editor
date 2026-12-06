@@ -86,7 +86,7 @@
         <button class="remove" title="Entfernen" aria-label="{file.name} entfernen" onpointerdown={alone} onclick={(event) => { event.stopPropagation(); ws.unstage([file.id]) }} onkeydown={alone}>×</button>
       </span>
       <span class="name">{file.name}</span>
-      {#if file.error}<span class="problem">{file.error}</span>{/if}
+      {#if file.error}<span class="problem">{file.error} <button class="again" onpointerdown={alone} onclick={(event) => { event.stopPropagation(); ws.retryStaged(file.id) }} onkeydown={alone}>Nochmal</button></span>{/if}
     </div>
 {/snippet}
 
@@ -140,6 +140,7 @@
   .noimg { display: flex; align-items: center; justify-content: center; color: #888; text-transform: uppercase; font-weight: 600; }
   .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 2px; font-size: 0.72rem; color: #888; }
   .problem { font-size: 0.72rem; line-height: 1.2; color: #c92a2a; }
+  .again { padding: 0 4px; border: 1px solid #c92a2a; border-radius: 3px; background: #fff; color: #c92a2a; font-size: 0.72rem; cursor: pointer; }
   .badge { position: absolute; top: 8px; right: 8px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: rgba(255, 255, 255, 0.9); font-size: 0.8rem; font-weight: 700; pointer-events: none; }
   .badge.bad { background: #c92a2a; color: #fff; }
   .zoom, .remove { position: absolute; top: 8px; width: 22px; height: 22px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: #fff; color: #555; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); cursor: pointer; opacity: 0; transition: opacity 0.12s; }
