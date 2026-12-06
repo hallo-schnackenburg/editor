@@ -194,8 +194,8 @@ describe('the answer of the model', () => {
   })
 
   it('takes what the person tells about the corrections', () => {
-    const calls = toToolCalls({ content: [use('refine_correction', { note: ' Stadtfest zur 650-Jahr-Feier ', all: true }), use('refine_correction', { note: 'Chor' }), use('refine_correction', {})] })
-    expect(calls).toEqual([{ tool: 'refine_correction', note: 'Stadtfest zur 650-Jahr-Feier', all: true }, { tool: 'refine_correction', note: 'Chor', all: false }])
+    const calls = toToolCalls({ content: [use('refine_correction', { note: ' Stadtfest zur 650-Jahr-Feier ', all: true }), use('refine_correction', { note: 'Chor' }), use('refine_correction', { note: 'Das ist der Chor', group: true }), use('refine_correction', {})] })
+    expect(calls).toEqual([{ tool: 'refine_correction', note: 'Stadtfest zur 650-Jahr-Feier', all: true, group: false }, { tool: 'refine_correction', note: 'Chor', all: false, group: false }, { tool: 'refine_correction', note: 'Das ist der Chor', all: false, group: true }])
   })
 
   it('has pictures named: the folder or picture given, or the open one', () => {

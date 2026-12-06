@@ -76,7 +76,7 @@ export type ToolCall = { id?: string } & (
   | { tool: 'attach_files'; files: string[]; entry?: string }
   | { tool: 'label_images'; entry?: string; facts?: string[] }
   | { tool: 'make_pictures'; parent?: string; group?: string; fields?: Record<string, unknown>; subtype?: string; facts?: string[] }
-  | { tool: 'refine_correction'; note: string; all?: boolean }
+  | { tool: 'refine_correction'; note: string; all?: boolean; group?: boolean }
   | { tool: 'add_relation'; entry?: string; kind?: string; role?: string; with?: string; period?: string; note?: string }
   | { tool: 'rename_draft'; name: string }
   // asked about first

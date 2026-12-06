@@ -746,15 +746,16 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
         return undefined
       }
       case 'refine_correction': {
-        const problem = await ws.labeling.refine(call.note, call.all === true)
+        const forGroup = call.group === true
+        const problem = await ws.labeling.refine(call.note, call.all === true || forGroup, forGroup)
         // No review of proposals is open: the fact is about the entry that is open, which the assistant is told (the person is not bothered with it).
         if (problem?.startsWith('Es ist nichts zum Hübschen')) {
           unfit = true
           return 'No review of proposals is open, so nothing can be refined. The fact is about the open entry: put it into that entry yourself (patch, e.g. about with add true; make the places or people that are missing with create_entry) and do not ask the person to select anything.'
         }
         if (problem) return note(problem), problem
-        scopes.push(call.all ? 'Für alle.' : 'Dieses Bild.')
-        logged(`Vorschlag angepasst (${call.all ? 'alle Vorschläge' : 'ausgewählter Vorschlag'}): ${call.note}`)
+        scopes.push(forGroup ? 'Für die Gruppe.' : call.all ? 'Für alle.' : 'Dieses Bild.')
+        logged(`Vorschlag angepasst (${forGroup ? 'Gruppe' : call.all ? 'alle Vorschläge' : 'ausgewählter Vorschlag'}): ${call.note}`)
         return undefined
       }
       case 'attach_files': {

@@ -8,10 +8,13 @@ export const MODEL_CHOICES: { key: ModelChoice; label: string }[] = [
 ]
 
 const MODEL_KEY = 'ai.model'
+const LABEL_KEY = 'ai.label.model'
 const monthKey = (now: Date) => `ai.spent.${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`
 
 export class Spend {
   model = $state<ModelChoice>('sonnet')
+  /** The model that names the pictures (Hübschen): it has to recognize what it sees, so it is chosen apart from the chat's. */
+  labelModel = $state<ModelChoice>('sonnet')
   /** US dollars since the page was opened, and in this month (UTC, as the bills are). */
   session = $state(0)
   month = $state(0)
@@ -19,6 +22,8 @@ export class Spend {
   constructor(private storage: Pick<Storage, 'getItem' | 'setItem'> | undefined = typeof localStorage === 'undefined' ? undefined : localStorage, private now: () => Date = () => new Date()) {
     const kept = this.#read(MODEL_KEY)
     if (kept === 'haiku' || kept === 'sonnet' || kept === 'opus') this.model = kept
+    const keptLabel = this.#read(LABEL_KEY)
+    if (keptLabel === 'haiku' || keptLabel === 'sonnet' || keptLabel === 'opus') this.labelModel = keptLabel
     const spent = Number(this.#read(monthKey(this.now())))
     this.month = Number.isFinite(spent) && spent > 0 ? spent : 0
   }
@@ -37,6 +42,15 @@ export class Spend {
       this.storage?.setItem(MODEL_KEY, model)
     } catch {
       // storage may be blocked; the choice then holds for this page only
+    }
+  }
+
+  chooseLabel(model: ModelChoice): void {
+    this.labelModel = model
+    try {
+      this.storage?.setItem(LABEL_KEY, model)
+    } catch {
+      // see above
     }
   }
 

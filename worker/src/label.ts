@@ -103,6 +103,7 @@ Rules (answer in German):
 - facts_from_the_person are told by the person who knows the occasion: take them as true and use them in title, caption, alternative text and tags where they fit what you see (for example the occasion or the year). They do not replace what the picture shows. But when they correct a word or a name ("Das ist eine Fähre, keine Brücke", "Das ist ein Sportplatz, kein Acker"), the correction wins over your impression of the picture: the wrong word appears in no field any more, the right one stands in its place ("Fähre" instead of "Brücke").
 - shown_in_contents has for each content its summary (when it has one, otherwise the beginning of its text) and the lines around the picture.
 - The picture comes first: look at it and say what it shows. The contents that show it only help to name the subject (the club, the place, the occasion) and only when they fit what you see. A picture is often used to illustrate a text about something else, so never take the topic of the article for the picture. When the picture and the texts disagree, trust the picture. Read what is legible in the picture (headings, signs, captions) and use it: a printed song, a letter, a poster, a newspaper clipping or a map is named as exactly that, with its own heading.
+- facts_from_the_person win over the titles of a series: when a fact tells what something shown is, the earlier titles that say otherwise are wrong, and their wording is not followed. Where a fact tells who or what the people or things in a picture are, use that name and not a general description of them ("the choir", not "children", when the fact says they are the choir).
 - Keep what the object already tells: the occasion, the year, the place and the source in its old title, caption and alternative text must not get lost. Put them into the new title as far as it fits (a year belongs into it) and into the caption.
 - series: when it is given, the picture is one of "total" pictures of a series, and "titles" are the titles of the ones before it. Titles of a series are all of one cast: the same kind of wording and length, each saying what is special about its picture (the motif, a view, a direction, a detail). They do not share a common beginning, and they do not repeat what holds for the whole series (the occasion, the year, the place): that belongs into the caption. Without titles you make the first one, with a form that the others can follow (a subject that holds for all of them, not a detail of this one). With titles you keep their form and wording and change only what differs in this picture, and no two pictures of the series get the same title. Caption and alternative text follow the same wording. A view, a direction, a position or a detail that is named in an earlier title or in facts_from_the_person only for another picture ("Blick Richtung Kirche") is not taken over: it stays out unless this picture shows it. A picture that shows something quite different from the titles gets a name of its own.
 - seeing: say only what you can clearly make out. Small, distant or low-contrast areas are easily misread (snow, roofs or shadows for water, a hedge for a wall): name a thing only when its typical signs are visible, and leave it out when you are not sure. Never name an object just to fill a sentence. When the picture is hard to read, write less and a plain title. Facts that tell what the picture does NOT show ("keine Autos", "kein Boot") are corrections: leave out what they deny and never write the negation into a field.
@@ -291,9 +292,10 @@ export function labelOf(response: unknown): unknown {
   return isRecord(call) ? call.input : undefined
 }
 
-/** The least time between two calls of one person (a run of many pictures is one call after the other, not at once). */
-const MIN_GAP_MS = 250
-const lastCall = new Map<string, number>()
+/** How many calls one person may make in a moment: a run looks at several pictures at once, but not at an unlimited number. */
+const MAX_CALLS = 10
+const WINDOW_MS = 2000
+const lastCalls = new Map<string, number[]>()
 
 /** `POST /label`. Only for signed-in people (the caller checks); the key never reaches the browser. */
 const MAX_PICTURE = 15_000_000
@@ -326,9 +328,9 @@ export async function handleLabel(request: Request, route: string, session: Auth
   if (route === '/label/image') return request.method === 'GET' ? picture(request, env, fetchFn) : json({ error: 'Not found.' }, 404)
   if (route !== '/label') return undefined
   if (request.method !== 'POST') return json({ error: 'Not found.' }, 404)
-  const asked = lastCall.get(session.login) ?? 0
-  if (now() - asked < MIN_GAP_MS) return json({ error: 'Zu viele Anfragen.' }, 429)
-  lastCall.set(session.login, now())
+  const recent = (lastCalls.get(session.login) ?? []).filter((t) => now() - t < WINDOW_MS)
+  if (recent.length >= MAX_CALLS) return json({ error: 'Zu viele Anfragen.' }, 429)
+  lastCalls.set(session.login, [...recent, now()])
 
   let label: LabelRequest
   try {

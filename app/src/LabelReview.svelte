@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MODEL_CHOICES, spend, type ModelChoice } from './spend.svelte.js'
   import { LABEL_FIELDS, labelOfField, type LabelField } from './labeling.js'
   import { BATCH, type Proposal } from './labeling.svelte.js'
   import { MODEL } from '@editor/core'
@@ -69,9 +70,12 @@
       <div class="muted small">{l.done} / {l.total}{#if l.items.length > 0}{` · ${l.items.length} mit Vorschlag`}{/if}</div>
     </div>
     <div class="actions">
-      {#if l.running}<button onclick={() => l.stop()}>Stopp</button>{/if}
       {#if l.skipped.length > 0}<button onclick={() => l.includeSkipped()}>{l.skipped.length} schon gehübscht · trotzdem prüfen</button>{/if}
-      {#if !l.running && l.queue.length > 0}<button onclick={() => void l.more()}>Nächste {Math.min(BATCH, l.queue.length)} prüfen ({l.queue.length} übrig)</button>{/if}
+      <select class="model" aria-label="Modell" value={spend.labelModel} onchange={(event) => spend.chooseLabel(event.currentTarget.value as ModelChoice)}>
+        {#each MODEL_CHOICES as choice (choice.key)}<option value={choice.key}>{choice.label}</option>{/each}
+      </select>
+      {#if !l.auto && !l.running && l.queue.length > 0}<button onclick={() => void l.more()}>Nächste {Math.min(BATCH, l.queue.length)} prüfen</button>{/if}
+      {#if l.queue.length > 0 || l.running}<button onclick={() => l.toggle()} aria-label={l.auto ? 'Pause' : 'Weiter'} aria-pressed={l.auto}>{l.auto ? '⏸' : '▶'}</button>{/if}
       <button onclick={() => l.close()} disabled={applying}>Abbrechen</button>
     </div>
   </header>
@@ -131,6 +135,8 @@
 </aside>
 
 <style>
+  .model { flex: none; width: auto; min-width: 0; margin: 0; padding: 2px 4px; font: inherit; font-size: 0.78rem; color: #666; border: 0; border-radius: 4px; background: transparent; box-shadow: none; appearance: none; cursor: pointer; }
+  .model:hover { background: var(--wash); }
   aside { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; min-height: 0; flex: 1; }
   header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
   h2 { margin: 0; font-size: 1rem; }

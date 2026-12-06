@@ -91,10 +91,13 @@ describe('POST /label', () => {
     expect((await handleLabel(post(request()), '/label', { ...session, login: 'a' } as never, {}, model({}), () => 10_000))!.status).toBe(500)
     expect(await handleLabel(post({}), '/other', session as never, {}, model({}))).toBeUndefined()
   })
-  it('stops a loop that is too fast', async () => {
+  it('lets a run look at several pictures at once, and stops a loop that is too fast', async () => {
     const env = { ANTHROPIC_API_KEY: 'k' }
-    await handleLabel(post(request()), '/label', { ...session, login: 'b' } as never, env, model({}), () => 50_000)
-    expect((await handleLabel(post(request()), '/label', { ...session, login: 'b' } as never, env, model({}), () => 50_100))!.status).toBe(429)
+    const user = { ...session, login: 'b' } as never
+    for (let i = 0; i < 10; i++) expect((await handleLabel(post(request()), '/label', user, env, model({}), () => 50_000 + i))!.status).toBe(200)
+    expect((await handleLabel(post(request()), '/label', user, env, model({}), () => 50_100))!.status).toBe(429)
+    // A moment later it is allowed again.
+    expect((await handleLabel(post(request()), '/label', user, env, model({}), () => 53_000))!.status).toBe(200)
   })
 })
 

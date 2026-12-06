@@ -29,7 +29,7 @@ export class WorkerAgent implements Agent {
   }
 
   async label(request: LabelRequest, signal?: AbortSignal): Promise<LabelAnswer> {
-    const send = () => fetch(`${this.base}/label`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...request, model: spend.model }), signal })
+    const send = () => fetch(`${this.base}/label`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...request, model: spend.labelModel }), signal })
     let response = await send()
     // The server spaces the calls of one person; a call that comes too soon just waits a little.
     for (let tries = 0; response.status === 429 && tries < 4; tries++) {

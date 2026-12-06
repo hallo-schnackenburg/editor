@@ -31,6 +31,9 @@ export interface Proposal {
 /** How many pictures are looked at before the run waits for the person. */
 export const BATCH = 5
 
+/** While it plays, pictures are looked at ahead until this many proposals wait for the person. */
+export const AHEAD = 10
+
 /** The internal tag of a picture that was corrected: a new run leaves it out. */
 export const CORRECTED = '_huebsch'
 
@@ -67,6 +70,8 @@ export class Labeling {
   hints: string[] = []
   /** The pictures a run left out because they were corrected before. */
   skipped = $state<string[]>([])
+  /** Whether the next pictures are looked at in the background while the person goes through the proposals (play), or only when asked (pause). */
+  auto = $state(true)
   /** The path of the proposal that is selected (the chat's "das" means it). */
   focus = $state<string | undefined>()
 
@@ -228,59 +233,96 @@ export class Labeling {
     if (!this.running) void this.more()
   }
 
-  /** Looks at the next pictures of the queue one after the other; the header shows how far it is. */
-  async more(): Promise<void> {
+  /** Looks at the next pictures of the queue, all of the batch at once; the header shows how far it is. */
+  async more(asked = true): Promise<void> {
     if (!this.agent?.label || this.running || this.queue.length === 0) return
     const agent = this.agent
     const batch = this.queue.splice(0, BATCH)
+    // Paused while it works in the background: the batch goes back to the queue.
+    if (!asked && !this.auto) {
+      this.queue.unshift(...batch)
+      return
+    }
     this.running = true
     const controller = new AbortController()
     this.#abort = controller
     const known = knownTags(this.ws.entries)
+    const hintsBefore = this.hints.length
+    const made: Proposal[] = []
     try {
       await this.ws.busy.run(this.#label(batch), async (handle) => {
-        for (const path of batch) {
-          if (controller.signal.aborted) {
-            this.queue = []
-            break
+        const results = await Promise.all(
+          batch.map(async (path) => {
+            const entry = this.ws.entries.find((e) => e.path === path)
+            if (!entry) return { path }
+            try {
+              return { path, entry, proposal: await this.#one(agent, path, known, controller.signal) }
+            } catch (error) {
+              return { path, entry, error }
+            } finally {
+              handle.update({ done: ++this.done })
+            }
+          }),
+        )
+        if (controller.signal.aborted) {
+          this.queue = []
+          return
+        }
+        // In the order of the queue, whichever was ready first. Pictures that were looked at at the same time did not see each other's titles:
+        // the ones that got a title that is taken are looked at again, one after the other, with the titles before them.
+        const used = new Set(this.#titles.values())
+        const same: Proposal[] = []
+        for (const result of results) {
+          if (!result.entry) continue
+          if ('error' in result) {
+            this.failed.push({ title: titleOf(result.entry), path: result.path, message: result.error instanceof Error ? result.error.message : String(result.error) })
+          } else if (result.proposal) {
+            this.items.push(result.proposal)
+            made.push(result.proposal)
+            const title = result.proposal.answer.title
+            if (title && used.has(title)) same.push(result.proposal)
+            else if (title) {
+              used.add(title)
+              this.#titles.set(result.path, title)
+            }
           }
-          const entry = this.ws.entries.find((e) => e.path === path)
-          if (!entry) {
-            this.done++
-            continue
-          }
-          handle.update({ detail: titleOf(entry), done: this.done })
+        }
+        for (const old of same) {
+          if (controller.signal.aborted) break
           try {
-            const proposal = await this.#one(agent, path, known, controller.signal)
-            if (proposal) {
-              this.items.push(proposal)
-              if (proposal.answer.title) this.#titles.set(path, proposal.answer.title)
-            }
-          } catch (error) {
-            if (controller.signal.aborted) {
-              this.queue = []
-              break
-            }
-            this.failed.push({ title: titleOf(entry), path, message: error instanceof Error ? error.message : String(error) })
-            // A signed-out or unreachable server will not get better with the next picture.
-            if (this.failed.length >= 3 && this.failed.every((f) => f.message === this.failed[0].message)) {
-              // What was not looked at is kept as failed, so that it can be tried again.
-              const rest = [...batch.slice(batch.indexOf(path) + 1), ...this.queue]
-              for (const left of rest) this.failed.push({ title: titleOf(this.ws.entries.find((e) => e.path === left) ?? entry), path: left, message: 'Nicht bearbeitet.' })
-              this.total -= rest.length
-              this.done++
-              this.queue = []
-              break
-            }
+            const fresh = await this.#one(agent, old.path, known, controller.signal, old.remarks)
+            const at = this.items.findIndex((i) => i.path === old.path)
+            if (fresh && at >= 0) this.items[at] = fresh
+            if (fresh?.answer.title) this.#titles.set(old.path, fresh.answer.title)
+          } catch {
+            // The first proposal stays.
           }
-          this.done++
-          handle.update({ done: this.done })
+        }
+        // A signed-out or unreachable server will not get better with the next pictures.
+        if (this.failed.length >= 3 && this.failed.every((f) => f.message === this.failed[0].message)) {
+          // What was not looked at is kept as failed, so that it can be tried again.
+          for (const left of this.queue) this.failed.push({ title: titleOf(this.ws.entries.find((e) => e.path === left) ?? results[0].entry!), path: left, message: 'Nicht bearbeitet.' })
+          this.total -= this.queue.length
+          this.queue = []
         }
       }, { total: batch.length, cancel: () => controller.abort() })
+      // What the person said for all meanwhile did not reach the pictures that were already on their way: they are made again with it.
+      if (this.hints.length > hintsBefore && !controller.signal.aborted && made.length > 0) await this.#again(agent, made, known, controller.signal)
     } finally {
       this.running = false
       this.#abort = undefined
     }
+    this.#refill()
+  }
+
+  /** Makes proposals again (all at once), each with what was said about it. */
+  async #again(agent: Agent, old: Proposal[], known: string[], signal: AbortSignal): Promise<void> {
+    const fresh = await Promise.all(old.map((o) => this.#one(agent, o.path, known, signal, o.remarks).catch(() => undefined)))
+    old.forEach((o, i) => {
+      const at = this.items.findIndex((x) => x.path === o.path)
+      const f = fresh[i]
+      if (f && at >= 0) this.items[at] = f
+    })
   }
 
   /** What the run is called while it works: pictures, contents, or both. */
@@ -350,42 +392,49 @@ export class Labeling {
    * The person tells a fact about the picture(s) ("Das war beim Stadtfest zur 650-Jahr-Feier"): the selected proposal, or all of them,
    * are made again with it. A fact for all also counts for the pictures still to come. Returns what is wrong, in words.
    */
-  async refine(note: string, all: boolean): Promise<string | undefined> {
+  async refine(note: string, all: boolean, group = false): Promise<string | undefined> {
     if (!this.agent?.label || !this.open) return 'Es ist nichts zum Hübschen offen.'
-    if (this.running) return 'Es läuft schon ein Lauf.'
     const agent = this.agent
     const targets = all ? [...this.items] : this.items.filter((i) => i.path === this.focus)
     if (!all && targets.length === 0) return 'Es ist kein Vorschlag ausgewählt.'
-    if (all) this.hints.push(note)
-    else targets[0].remarks.push(note)
-    this.running = true
+    if (all) {
+      this.hints.push(note)
+      // What was proposed before is no model for the new titles when the person corrects it for all.
+      this.#titles = new Map()
+    } else targets[0].remarks.push(note)
+    // A fact for the group stays with it (its notes): every later run for its pictures knows it.
+    if (group) this.#keep(note)
     const controller = new AbortController()
-    this.#abort = controller
     const known = knownTags(this.ws.entries)
-    try {
-      await this.ws.busy.run(this.#label(targets.map((t) => t.path)), async (handle) => {
-        let done = 0
-        for (const old of targets) {
-          if (controller.signal.aborted) break
+    await this.ws.busy.run(this.#label(targets.map((t) => t.path)), async (handle) => {
+      let done = 0
+      await Promise.all(
+        targets.map(async (old) => {
           const entry = this.ws.entries.find((e) => e.path === old.path)
-          handle.update({ detail: entry ? titleOf(entry) : '', done })
           try {
             const fresh = await this.#one(agent, old.path, known, controller.signal, old.remarks)
             const at = this.items.findIndex((i) => i.path === old.path)
             if (fresh && at >= 0) this.items[at] = fresh
             if (fresh?.answer.title) this.#titles.set(old.path, fresh.answer.title)
           } catch (error) {
-            if (controller.signal.aborted) break
-            this.failed.push({ title: entry ? titleOf(entry) : old.path, message: error instanceof Error ? error.message : String(error) })
+            this.failed.push({ title: entry ? titleOf(entry) : old.path, path: old.path, message: error instanceof Error ? error.message : String(error) })
           }
           handle.update({ done: ++done })
-        }
-      }, { total: targets.length, cancel: () => controller.abort() })
-    } finally {
-      this.running = false
-      this.#abort = undefined
-    }
+        }),
+      )
+    }, { total: targets.length, cancel: () => controller.abort() })
     return undefined
+  }
+
+  /** Writes a fact into the notes of the group the selected (or first) proposal lies in. */
+  #keep(note: string): void {
+    const item = this.items.find((i) => i.path === this.focus) ?? this.items[0]
+    const entry = item && this.ws.entries.find((e) => e.path === item.path)
+    const folder = entry && this.ws.entries.find((e) => isFolder(e) && idOf(e) === entry.data?.parent)
+    if (!folder) return
+    const have = typeof folder.data?.note === 'string' ? folder.data.note.split('\n').map((l) => l.trim()).filter(Boolean) : []
+    if (have.includes(note.trim())) return
+    this.ws.setTextOf(folder.path, setValue(folder, 'note', 'string', [...have, note.trim()].join('\n')))
   }
 
   /** Enters what was picked into the pictures and saves it. */
@@ -437,9 +486,15 @@ export class Labeling {
     this.#refill()
   }
 
-  /** With one proposal left to look at, the next pictures are already looked at. */
+  /** While it plays, the next pictures are looked at as long as fewer than `AHEAD` proposals wait. */
   #refill(): void {
-    if (this.open && !this.running && this.queue.length > 0 && this.items.length <= 1) void this.more()
+    if (this.open && this.auto && !this.running && this.queue.length > 0 && this.items.length < AHEAD) void this.more(false)
+  }
+
+  /** Play: the next pictures are looked at in the background. Pause: only when asked. */
+  toggle(): void {
+    this.auto = !this.auto
+    if (this.auto) this.#refill()
   }
 
   close(): void {
