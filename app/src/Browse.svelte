@@ -8,6 +8,7 @@
   import { ruleText } from './ruletext.js'
   import { renderMarkdown } from './markdown.js'
   import { bucketPreview } from './viewer.js'
+  import { look as showPictures, tilesOf } from './pictures.svelte.js'
   import Chat from './Chat.svelte'
   import Splitter from './Splitter.svelte'
   import LogPane from './LogPane.svelte'
@@ -396,6 +397,17 @@
     const base = ws.user?.files
     return file?.path && base ? `${base.replace(/\/$/, '')}/${file.path}` : undefined
   }
+  /** A click on a picture in a text opens it in the lightbox (the pictures of the text, in the order they appear). */
+  function lookAtText(event: MouseEvent) {
+    const img = event.target
+    const base = ws.user?.files
+    if (!(img instanceof HTMLImageElement) || !base || !selected) return
+    const text = String((selected.data?.text as Record<string, string> | undefined)?.[activeRole ?? ''] ?? '')
+    const ids = [...text.matchAll(/object:([0-9a-z]{26})/g)].map((m) => m[1])
+    const tiles = ids.flatMap((id) => tilesOf(ws.entries.find((e) => idOf(e) === id), base).slice(0, 1))
+    const at = tiles.findIndex((t) => img.src.endsWith(`/${String(t.entry.path)}`))
+    if (at >= 0) showPictures(tiles, at, base)
+  }
   const roles = $derived(selected?.data?.text && typeof selected.data.text === 'object' ? Object.keys(selected.data.text as object) : [])
   const activeRole = $derived(role && roles.includes(role) ? role : roles[0])
 </script>
@@ -538,8 +550,9 @@
                 {:else if field.kind === 'files' && Array.isArray(value)}
                   {#each value as f}
                     {@const picture = ws.user?.files ? bucketPreview(f, ws.user.files) : undefined}
+                    {@const tiles = tilesOf(selected, ws.user?.files)}
                     <div class="file">
-                      {#if picture}<a class="thumb" href={`${ws.user!.files!.replace(/\/$/, '')}/${f.path}`} target="_blank" rel="noopener noreferrer"><img src={picture} alt={String(value.length > 1 ? f.original_name ?? '' : shownTitle(selected))} loading="lazy" /></a>{/if}
+                      {#if picture}<button type="button" class="thumb" onclick={() => showPictures(tiles, tiles.findIndex((t) => t.sha256 === f.sha256), ws.user?.files)} aria-label="Vergrößern"><img src={picture} alt={String(value.length > 1 ? f.original_name ?? '' : shownTitle(selected))} loading="lazy" /></button>{/if}
                       <span class="mono small path">{f.sha256}</span>
                       <span class="muted small">{f.mime} · {fmtBytes(f.bytes)}{#if f.width} · {f.width}×{f.height}{/if}{#if f.variants?.length} · {f.variants.length} Variante{f.variants.length > 1 ? 'n' : ''}{/if}</span>
                     </div>
@@ -584,7 +597,8 @@
               {/each}
               {#each TEXT_ROLES.filter((r) => !roles.includes(r)) as r}<span class="missing" title="Fehlt; wird aus einer anderen Rolle abgeleitet, wenn möglich">{roleLabel(r)}</span>{/each}
             </div>
-            <div class="body markdown">{@html renderMarkdown((selected.data!.text as Record<string, string>)[activeRole!] ?? '', pictureAddress)}</div>
+            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+            <div class="body markdown" onclick={lookAtText}>{@html renderMarkdown((selected.data!.text as Record<string, string>)[activeRole!] ?? '', pictureAddress)}</div>
           </div>
         {/if}
 
@@ -726,7 +740,8 @@
   .ref.tag.internal { color: var(--muted); border-style: dashed; }
   .ref.broken { color: var(--bad); background: var(--bad-wash); padding: 2px 10px; border-radius: 999px; }
   .file { display: flex; flex-direction: column; margin-bottom: 4px; }
-  .thumb { display: block; margin-bottom: 6px; }
+  .thumb { display: block; margin-bottom: 6px; padding: 0; border: 0; background: none; cursor: zoom-in; }
+  .markdown :global(img) { cursor: zoom-in; }
   .thumb img { display: block; max-width: min(100%, 28rem); max-height: 24rem; border-radius: 6px; border: 1px solid var(--line); }
   .texts { margin-top: 22px; }
   .tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); }

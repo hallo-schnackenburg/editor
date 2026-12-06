@@ -35,7 +35,8 @@ export interface AppState {
 /** One round: what the assistant called, and what the app answered to each call. */
 export interface TrailStep {
   calls: { id: string; tool: string; input: Record<string, unknown> }[]
-  results: { id: string; text: string }[]
+  /** `images`: pictures the assistant is shown with the answer (view_image); the request carries the newest ones only. */
+  results: { id: string; text: string; image?: { mime: string; data: string } }[]
 }
 
 export interface AgentRequest {
@@ -74,6 +75,7 @@ export type ToolCall = { id?: string } & (
   | { tool: 'set_text'; role: string; value: string }
   | { tool: 'create_entry'; type: EntryType; name: string; parent?: string; holds?: string; fields?: Record<string, unknown>; kind?: string; subtype?: string; files?: string[]; top?: boolean }
   | { tool: 'attach_files'; files: string[]; entry?: string }
+  | { tool: 'view_image'; entry?: string }
   | { tool: 'label_images'; entry?: string; facts?: string[] }
   | { tool: 'rewrite_texts'; field: 'title' | 'caption' | 'alt' | 'description'; instruction: string }
   | { tool: 'make_pictures'; parent?: string; group?: string; fields?: Record<string, unknown>; subtype?: string; facts?: string[] }
@@ -165,7 +167,7 @@ export interface Agent {
 }
 
 /** The version of the Worker's helper this app needs. */
-export const ASSIST_VERSION_NEEDED = 4
+export const ASSIST_VERSION_NEEDED = 5
 
 const say = (text: string): ToolCall => ({ tool: 'say', text })
 

@@ -43,7 +43,8 @@ export interface AppState {
 /** One round of looking things up: what the model called, and what the app answered. */
 export interface TrailStep {
   calls: { id: string; tool: string; input: Record<string, unknown> }[]
-  results: { id: string; text: string }[]
+  /** `image`: a picture the app shows the model with the answer (view_image): a small JPEG, base64. */
+  results: { id: string; text: string; image?: { mime: string; data: string } }[]
 }
 
 /** What the browser sends. */
@@ -85,6 +86,7 @@ export type ToolCall = { id?: string } & (
   | { tool: 'create_entry'; type: EntryType; name: string; parent?: string; holds?: string; fields?: Record<string, unknown>; kind?: string; subtype?: string; files?: string[] }
   | { tool: 'attach_files'; files: string[]; entry?: string }
   | { tool: 'label_images'; entry?: string; facts?: string[] }
+  | { tool: 'view_image'; entry?: string }
   | { tool: 'rewrite_texts'; field: 'title' | 'caption' | 'alt' | 'description'; instruction: string }
   | { tool: 'make_pictures'; parent?: string; fields?: Record<string, unknown>; subtype?: string; facts?: string[] }
   | { tool: 'refine_correction'; note: string; all?: boolean; group?: boolean }
@@ -109,6 +111,9 @@ const text = (x: unknown): string | undefined => (typeof x === 'string' && x.tri
 const names = (x: unknown): string[] | undefined => (Array.isArray(x) ? x.filter((n): n is string => typeof n === 'string' && n.trim() !== '').map((n) => n.trim()) : undefined)
 const integer = (x: unknown): number | undefined => (Number.isInteger(x) ? (x as number) : undefined)
 
+/** The base64 of a picture that the app shows the model (a small JPEG), and the room the request has for it. */
+const MAX_IMAGE = 320_000
+const MAX_CHAT_BODY = MAX_BODY + MAX_IMAGE * 2
 const MAX_INDEX = 1500
 const MAX_STEPS = 10
 
@@ -164,7 +169,8 @@ export function parseChatRequest(data: unknown): ChatRequest {
       })
       const results = step.results.map((r) => {
         if (!isRecord(r) || typeof r.id !== 'string' || typeof r.text !== 'string') throw new BadRequest('trail.results: {id, text} expected.')
-        return { id: r.id, text: r.text.slice(0, 12000) }
+        const image = isRecord(r.image) && r.image.mime === 'image/jpeg' && typeof r.image.data === 'string' && r.image.data.length <= MAX_IMAGE && /^[A-Za-z0-9+/=]+$/.test(r.image.data) ? { mime: 'image/jpeg', data: r.image.data } : undefined
+        return { id: r.id, text: r.text.slice(0, 12000), ...(image ? { image } : {}) }
       })
       return { calls, results }
     }),
@@ -279,7 +285,8 @@ Tools that change entries. What an answer changed is saved into the draft at onc
 - create_entry: make a new entry: type, name, parent (the id of the folder or place it lies in: a place in the place it lies in, any other entry in a folder of what it holds; its id is made once and never follows the name), holds (only for type folder: what the folder holds: content, object, person, organization, event or thing) and fields (the other fields, as far as the person said them). It becomes the open entry.
 - refine_correction: the person tells a fact about the entries (pictures or contents) that are being corrected ("Das war beim Stadtfest zur 650-Jahr-Feier", "Das ist der Chor von 1985"): note is the fact in the person's words (short, complete, German). The proposal selected in the review list is made again with it (when several entries are marked in the tree and have a proposal, each of those proposals is). all is true when the fact obviously holds for all pictures of the run ("alle", "die ganze Gruppe", "die Bilder hier"): then every proposal and the pictures still to come use it. Only when a proposal is selected or all is true. Do not use it for other changes of an entry. A message often holds facts of two kinds: what holds for the whole run (the place, the occasion, the year) and what holds for this picture only (the direction of the view, a detail, what stands in front). Then make two calls: one with all true and only the general fact, one without all and only the fact of this picture. A view, a direction, a position or a detail is never for all. A fact that tells what something shown is (who a group of people is, what a stand or a building is) holds for every picture that shows it: call with group true, worded as a rule that recognizes the motif by what can be seen, not as a remark about one picture. A correction of a word or a name that the pictures of this run share ("Das ist eine Fähre, keine Brücke", "Das ist der Marktplatz") is always all true, unless the person says it is about this picture only ("dieses Bild", "hier").
 - rewrite_texts: change one text field (title, caption, alt, description) of the marked entries (when the state lists several), else of the open one, as the person says: take words out ("die räumlichen Bezüge aus den Titeln entfernen"), replace a word, shorten, correct a spelling. instruction is what is to be done with each text, in the person's words, complete. It works on the texts as they are, never looks at the pictures, and is made at once (with Rückgängig). This is what every wish to change what the texts of existing entries say is, also for many entries.
-- label_images: it looks at the pictures and names them anew from what is seen; use it only when the person asks to have pictures looked at, named or described from the picture ("hübsche", "benenne sie", "beschreibe die Bilder"), or for new pictures that are made into objects. Never for a change of texts that exist: that is rewrite_texts. Have the pictures of a folder (an album such as "Website"), or one picture, named (only for pictures, never for a person, place or other entity): title, caption, alternative text and tags are proposed by the helper and shown to the person to look through before anything is entered. entry is the group or the picture (the open one without it). It runs in the background: do not wait for it, do not list the proposals.
+- view_image: shows you the picture of the open entry (or of the entry given, or the first of the marked ones; of a folder or a content the first picture) so that you can answer a question about what it shows ("Wer steht links?", "Ist das ein Chor?", "Was steht auf dem Schild?") or find out what a text is to say. Nothing is changed and nothing is proposed. Answer from what you see; say so when something cannot be made out. Never use it for a wish to change texts: that is rewrite_texts.
+- label_images: it looks at the pictures and names them anew from what is seen; use it only when the person asks to have pictures looked at, named or described from the picture ("hübsche", "benenne sie", "beschreibe die Bilder"), or for new pictures that are made into objects. Never for a change of texts that exist: that is rewrite_texts. An entry that carries the tag _huebsch was named from its picture and checked by the person already: never run label_images on it again unless the person explicitly asks to look at the picture anew; a wish about its texts is rewrite_texts, a question about what the picture shows is view_image. Have the pictures of a folder (an album such as "Website"), or one picture, named (only for pictures, never for a person, place or other entity): title, caption, alternative text and tags are proposed by the helper and shown to the person to look through before anything is entered. entry is the group or the picture (the open one without it). It runs in the background: do not wait for it, do not list the proposals.
 - attach_files: put files that were dropped into the chat into an object (the open one, or the entry given). Their names are the ones in the list of files; a file belongs to one object only.
 - rename_draft: give the person's draft another name.
 
@@ -385,7 +392,8 @@ export const TOOLS = [
     field: { type: 'string', enum: ['title', 'caption', 'alt', 'description'], description: 'Which text: title, caption, alt (alternative text) or description.' },
     instruction: { type: 'string', description: 'What is to be done with each of the texts, in the person\'s words, complete and in German ("Die räumlichen Bezüge entfernen, z. B. zwischen den Ständen, vor dem Zaun").' },
   }, ['field', 'instruction']),
-  tool('label_images', 'Only when pictures are to be looked at and named anew from what is seen (not for changing existing texts: that is rewrite_texts). Have the pictures of a folder, or one picture, named (title, caption, alternative text, tags); the person looks at the proposals before they are entered. Without entry: the marked entries (if the state lists several), else the open one.', {
+  tool('view_image', 'Look at the picture of an entry to answer a question about it. Changes nothing and proposes nothing. Without entry: the open entry (or the first of the marked ones).', { entry: OPEN_ENTRY }),
+  tool('label_images', 'Only when pictures are to be looked at and named anew from what is seen (not for changing existing texts: that is rewrite_texts; not for entries tagged _huebsch, which were named and checked already, unless the person explicitly asks for it). Have the pictures of a folder, or one picture, named (title, caption, alternative text, tags); the person looks at the proposals before they are entered. Without entry: the marked entries (if the state lists several), else the open one.', {
     entry: OPEN_ENTRY,
     facts: { type: 'array', items: { type: 'string' }, description: 'What the conversation says about these pictures that holds for all of them: the occasion, the series they belong to, the place, corrections of words. From this message and from the earlier ones of the conversation, one short German sentence each, in the person\'s words. The notes of their group are known to the naming already; give only what is not in them.' },
   }),
@@ -463,7 +471,14 @@ export function buildModelRequest(request: ChatRequest, model: string, now: Date
   // The rounds of this answer so far: what the model called, and what the app answered to each call.
   for (const step of request.trail) {
     messages.push({ role: 'assistant', content: step.calls.map((c) => ({ type: 'tool_use', id: c.id, name: c.tool, input: c.input })) })
-    messages.push({ role: 'user', content: step.results.map((r) => ({ type: 'tool_result', tool_use_id: r.id, content: r.text })) })
+    messages.push({
+      role: 'user',
+      content: step.results.map((r) => ({
+        type: 'tool_result',
+        tool_use_id: r.id,
+        content: r.image ? [{ type: 'image', source: { type: 'base64', media_type: r.image.mime, data: r.image.data } }, { type: 'text', text: r.text }] : r.text,
+      })),
+    })
   }
   return {
     model,
@@ -510,6 +525,7 @@ const PARSERS: Record<string, (input: Parsed) => ToolCall | undefined> = {
       : undefined,
   add_relation: (i) => ((typeof i.kind === 'string' && i.kind in MODEL.relationKinds) || (text(i.role) && !isPlaceholder(i.role)) ? { tool: 'add_relation', entry: text(i.entry), kind: typeof i.kind === 'string' && i.kind in MODEL.relationKinds ? i.kind : undefined, role: typeof i.kind === 'string' && i.kind in MODEL.relationKinds ? undefined : text(i.role), with: text(i.with), period: text(i.period), note: text(i.note) } : undefined),
   make_pictures: (i) => ({ tool: 'make_pictures', parent: text(i.parent), group: text(i.group), fields: isRecord(i.fields) ? Object.fromEntries(Object.entries(i.fields).filter(([, value]) => !isPlaceholder(value))) : undefined, subtype: text(i.subtype), facts: names(i.facts) }),
+  view_image: (i) => ({ tool: 'view_image', entry: text(i.entry) }),
   label_images: (i) => ({ tool: 'label_images', entry: text(i.entry), facts: names(i.facts) }),
   rewrite_texts: (i) => (['title', 'caption', 'alt', 'description'].includes(i.field as string) && text(i.instruction) ? { tool: 'rewrite_texts', field: i.field as 'title' | 'caption' | 'alt' | 'description', instruction: text(i.instruction)! } : undefined),
   refine_correction: (i) => (text(i.note) ? { tool: 'refine_correction', note: text(i.note)!, all: i.all === true, group: i.group === true } : undefined),
@@ -652,7 +668,7 @@ export async function handleChat(request: Request, route: string, env: ChatEnv, 
   let chat: ChatRequest
   try {
     const raw = await request.text()
-    if (raw.length > MAX_BODY) throw new BadRequest('Request too large.')
+    if (raw.length > MAX_CHAT_BODY) throw new BadRequest('Request too large.')
     chat = parseChatRequest(JSON.parse(raw))
   } catch (error) {
     return json({ error: error instanceof BadRequest ? error.message : 'Body must be valid JSON.' }, 400)

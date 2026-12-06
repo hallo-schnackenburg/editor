@@ -426,6 +426,19 @@ describe('having pictures named', () => {
     expect(ws.entries.find((e) => e.path === one.path)!.data?.title).toBe('Kinderchor zwischen zwei Ständen')
   })
 
+  it('shows the assistant the picture of an entry (view_image) and goes on with what it sees', async () => {
+    const A = '01m8rsew55x6a8vkshp3cy8kaa'
+    const picture = makeEntry(`objects/tg/${A}.yaml`, `id: ${A}\ntype: object\nkind: image\ntitle: Chor\n`)
+    const agent = new Rounds((_r, round) => (round === 0 ? [{ id: 'v', tool: 'view_image', entry: A }] : [{ tool: 'say', text: 'Ein Chor.' }]))
+    const ws = await started(agent)
+    ws.entries = [...ws.entries, picture]
+    ws.pictureOf = async () => ({ mime: 'image/jpeg', data: 'AAAA' })
+    await ws.send('Was ist auf dem Bild?')
+    expect(agent.asked).toHaveLength(2)
+    expect(agent.asked[1].trail[0].results[0].image).toEqual({ mime: 'image/jpeg', data: 'AAAA' })
+    expect(ws.entries.find((e) => e.path === picture.path)!.text).toBe(picture.text)
+  })
+
   it('says when there is nothing to name', async () => {
     const ws = await started(new Rounds(() => [{ tool: 'label_images', entry: ERIKA }]))
     await ws.send('Beschrifte')

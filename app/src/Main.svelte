@@ -5,6 +5,8 @@
   import Team from './Team.svelte'
   import Active from './Active.svelte'
   import Activity from './Activity.svelte'
+  import Lightbox from './Lightbox.svelte'
+  import { pictures, unlook } from './pictures.svelte.js'
 
   let { ws }: { ws: Workspace } = $props()
 
@@ -62,6 +64,10 @@
   {/if}
   <Browse {ws} />
 </div>
+
+{#if pictures.open}
+  <Lightbox files={pictures.open.files} start={pictures.open.start} base={pictures.open.base} onclose={unlook} />
+{/if}
 
 <style>
   .app { display: flex; flex-direction: column; height: 100vh; }

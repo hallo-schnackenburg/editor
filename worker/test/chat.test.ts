@@ -193,6 +193,21 @@ describe('the answer of the model', () => {
     ])
   })
 
+  it('takes view_image with or without an entry', () => {
+    expect(toToolCalls({ content: [use('view_image', {}), use('view_image', { entry: ' abc ' })] })).toEqual([{ tool: 'view_image', entry: undefined }, { tool: 'view_image', entry: 'abc' }])
+  })
+
+  it('shows the model the picture that came with the answer of a call, and drops one that is not a small JPEG', () => {
+    const step = (image: unknown) => ({ calls: [{ id: 'a', tool: 'view_image', input: {} }], results: [{ id: 'a', text: 'Das Bild.', image }] })
+    const good = parseChatRequest({ ...base(), trail: [step({ mime: 'image/jpeg', data: 'AAAA' })] })
+    expect(good.trail[0].results[0].image).toEqual({ mime: 'image/jpeg', data: 'AAAA' })
+    const content = buildModelRequest(good, 'm').messages.at(-1)!.content as unknown as { content: unknown }[]
+    expect(content[0].content).toEqual([{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'AAAA' } }, { type: 'text', text: 'Das Bild.' }])
+    for (const bad of [{ mime: 'image/png', data: 'AAAA' }, { mime: 'image/jpeg', data: '<script>' }, { mime: 'image/jpeg', data: 'A'.repeat(320_001) }]) {
+      expect(parseChatRequest({ ...base(), trail: [step(bad)] }).trail[0].results[0].image).toBeUndefined()
+    }
+  })
+
   it('takes rewrite_texts with a known field and an instruction only', () => {
     const calls = toToolCalls({ content: [use('rewrite_texts', { field: 'title', instruction: ' Räumliche Bezüge entfernen ' }), use('rewrite_texts', { field: 'tags', instruction: 'x' }), use('rewrite_texts', { field: 'alt' })] })
     expect(calls).toEqual([{ tool: 'rewrite_texts', field: 'title', instruction: 'Räumliche Bezüge entfernen' }])

@@ -6,6 +6,7 @@
   import type { Workspace } from './workspace.svelte.js'
   import { untrack } from 'svelte'
   import { arrowList } from './keys.js'
+  import { look, tilesOf } from './pictures.svelte.js'
 
   let { ws, onopen }: { ws: Workspace; onopen: (path: string) => void } = $props()
   const l = $derived(ws.labeling)
@@ -19,6 +20,12 @@
     } finally {
       applying = false
     }
+  }
+  /** The picture of a proposal, bigger (the pictures of the object; a picture that is not in the bucket yet is shown as it is). */
+  function lookAt(item: Proposal) {
+    const tiles = tilesOf(ws.entries.find((e) => e.path === item.path), ws.user?.files)
+    if (tiles.length > 0) look(tiles, 0, ws.user?.files)
+    else if (item.picture) look([{ sha256: item.path, name: item.path, entry: {}, preview: item.picture }], 0)
   }
   /** After a proposal is taken or dropped, the next one is shown in the middle (and selected for the chat). */
   const go = (item: Proposal) => {
@@ -94,7 +101,7 @@
       <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
       <section class="item" data-path={item.path} class:open={ws.selectedPath === item.path} class:marked={ws.marked.length > 1 && ws.marked.includes(item.path)} class:focus={l.focus === item.path} onfocusin={() => (l.focus = item.path)} onclick={() => (l.focus = item.path)}>
         <div class="top">
-          {#if item.type !== 'content'}<button class="pic" onclick={() => onopen(item.path)} title="Eintrag ansehen">{#if item.picture}<img src={item.picture} alt="" loading="lazy" />{/if}</button>{/if}
+          {#if item.type !== 'content'}<button class="pic" onclick={() => lookAt(item)} aria-label="Vergrößern">{#if item.picture}<img src={item.picture} alt="" loading="lazy" />{/if}</button>{/if}
           <div class="head">
             <div class="kind muted small">
               <span>{item.type === 'content' ? 'Inhalt' : `Objekt · ${kindOf(item)}`}</span>

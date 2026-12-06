@@ -1,6 +1,8 @@
 import { Activities, type Handle } from './activity.svelte.js'
 import type { Exif } from './exif.js'
 import { Labeling } from './labeling.svelte.js'
+import { shrink } from './labeling.js'
+import { bucketPreview } from './viewer.js'
 // The state of the editor: who is signed in, the entries as loaded and as changed, which one is open, and the submissions (a branch
 // and a pull request each). The work is done on the active submission, which anybody may change: with none (a new draft), the first
 // thing that is saved makes its branch and its draft pull request (named by the day until it is named), and everything finished
@@ -2084,7 +2086,8 @@ export class Workspace implements Host {
           index: this.#entityIndex(),
           app: this.#appState(),
           history,
-          trail: [...trail],
+          // Only the newest round keeps its picture (the request would grow with every round).
+          trail: trail.map((s, i) => (i === trail.length - 1 ? s : { ...s, results: s.results.map(({ id, text }) => ({ id, text })) })),
         })
         const outcome = await carryOut(calls, open?.path, this, seen)
         // "Erledigt." once for the whole answer (it can take several rounds), the words of all of them are kept for the conversation.
@@ -2105,7 +2108,7 @@ export class Workspace implements Host {
         const ids = calls.map((c, i) => c.id ?? `call_${step}_${i}`)
         trail.push({
           calls: calls.map((call, i) => (call.tool === 'lookup' ? { id: ids[i], tool: call.name, input: call.input } : { id: ids[i], tool: call.tool, input: (({ id: _id, tool: _tool, ...rest }) => rest)(call) })),
-          results: outcome.results.map((result, i) => ({ id: ids[i], text: result })),
+          results: outcome.results.map((result, i) => ({ id: ids[i], text: result, ...(outcome.images[i] ? { image: outcome.images[i] } : {}) })),
         })
       }
       this.chat.push({ role: 'status', text: 'Das war mir zu viel Hin und Her. Sag mir bitte genauer, was ich tun soll.' })
@@ -2180,6 +2183,15 @@ export class Workspace implements Host {
       const was = before.get(e.path)
       return was !== undefined && (was.unloaded || e.unloaded || was.text === e.text)
     })
+  }
+
+  /** A small copy of the picture of an object, to show the assistant (undefined: no picture, or it could not be loaded). */
+  async pictureOf(path: string): Promise<{ mime: string; data: string } | undefined> {
+    const base = this.user?.files
+    const entry = this.entries.find((e) => e.path === path)
+    const file = Array.isArray(entry?.data?.files) ? (entry!.data!.files as Record<string, unknown>[])[0] : undefined
+    const url = base && file ? bucketPreview(file as never, base) : undefined
+    return url ? shrink(url, 1024, this.#agent?.picture?.bind(this.#agent)).catch(() => undefined) : undefined
   }
 
   /** Whether the helper can change texts as asked (the Worker can). */

@@ -79,6 +79,8 @@ let last: HTMLElement | undefined
 function onKey(event: KeyboardEvent): void {
   const target = event.target
   if (!(target instanceof HTMLElement)) return
+  // Something modal is open (the lightbox): the keys belong to it.
+  if (document.querySelector('[aria-modal="true"]')) return
   const holding = [...lists.keys()].filter((c) => c.contains(target))
   // The innermost list wins (a list inside a list: the changes inside the versions).
   const container = holding.find((c) => !holding.some((o) => o !== c && c.contains(o))) ?? (target === document.body && last?.isConnected ? last : undefined)

@@ -14,7 +14,7 @@ import type { Auth } from './session.js'
 export class BadAssist extends Error {}
 
 /** What this Worker can do for the app; the app warns when it is older than it needs (`GET /assist`). */
-export const ASSIST_VERSION = 4
+export const ASSIST_VERSION = 5
 
 /** `fields`: the type and the fields from what the form holds. `location`: the coordinates of the place or organization, from a map search. */
 export type Stage = 'fields' | 'location' | 'kind'

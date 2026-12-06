@@ -64,6 +64,8 @@ export interface Outcome {
   /** What was done, in words, for the log (the chat only says "Erledigt."). */
   log: string[]
   results: string[]
+  /** The picture that goes with the answer to a call (view_image), by the number of the call. */
+  images: ({ mime: string; data: string } | undefined)[]
   show?: string
   /** The entries that were made (their paths when they were made). */
   created: string[]
@@ -75,7 +77,7 @@ export interface Outcome {
 /** The calls that only look or move (and the making of an entity, whose id the assistant needs next); if an answer holds nothing else, the assistant sees what came out and goes on. */
 /** The calls whose answer the assistant needs even if it asked for something else in the same answer. */
 const INFORMING = new Set(['search', 'read_entry', 'list_changes', 'read_submission'])
-const LOOKING = new Set(['search', 'read_entry', 'list_changes', 'read_submission', 'open_entry', 'open_submission', 'show_own_work'])
+const LOOKING = new Set(['view_image', 'search', 'read_entry', 'list_changes', 'read_submission', 'open_entry', 'open_submission', 'show_own_work'])
 /** The calls the person is asked about with a button (what others see); the question says it all, so words of the assistant beside them are not shown. */
 const ASKING = new Set(['submit_draft', 'accept_submission', 'close_submission', 'comment_submission'])
 const MAX_TEXT = 6000
@@ -224,6 +226,9 @@ function resolve(ref: string, pool: Entry[]): { entry: Entry } | { problem: stri
 export async function carryOut(calls: ToolCall[], openPath: string | undefined, ws: Workspace, seen?: ReadonlyMap<string, string>): Promise<Outcome> {
   const messages: ChatMessage[] = []
   const results: string[] = []
+  const images: Outcome['images'] = []
+  /** The picture the call being carried out wants to show the assistant. */
+  let seeing: { mime: string; data: string } | undefined
   let target = openPath
   let show: string | undefined
   let refused = false
@@ -745,6 +750,18 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
         logged(`Hübschen von ${paths.length} ${paths.length === 1 ? 'Bild' : 'Bildern'} gestartet. Die Vorschläge stehen zur Prüfung bereit.`)
         return undefined
       }
+      case 'view_image': {
+        // The picture of the entry given, the open one, or the first of the marked ones; of a folder or a content the first picture below it.
+        const first = call.entry === undefined && ws.marked.length > 1 ? ws.entries.find((e) => e.path === ws.marked[0]) : undefined
+        const found = first ? { entry: first } : which(call.entry)
+        if ('problem' in found) return found.problem
+        const entry = found.entry
+        const objects = typeOf(entry) === 'content' && Array.isArray(entry.data?.objects) ? ws.entries.filter((e) => (entry.data!.objects as unknown[]).includes(idOf(e))).map((e) => e.path) : []
+        const path = (typeOf(entry) === 'content' ? objects : imagePathsOf(entry, ws.entries)).find((p) => ws.entries.find((e) => e.path === p)?.data?.kind === 'image')
+        if (!path) return 'Da ist kein Bild.'
+        seeing = await ws.pictureOf(path)
+        return seeing ? `Das Bild von „${titleOf(ws.entries.find((e) => e.path === path)!)}“ ist angehängt.` : 'Das Bild konnte nicht geladen werden.'
+      }
       case 'rewrite_texts': {
         // The marked entries (when several), else the open one.
         const paths = ws.marked.length > 1 ? [...ws.marked] : target ? [target] : []
@@ -852,11 +869,13 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
       note(result)
     }
     results.push(result ?? (messages.slice(before).map((m) => m.text).join(' ') || 'ok'))
+    images.push(seeing)
+    seeing = undefined
   }
   // What was done is said once: "Erledigt." (with "Rückgängig" where that is possible), the words are in the log.
   if (log.length > 0 && !messages.some((m) => m.undo)) messages.push({ role: 'status', text: ['Erledigt.', ...new Set(scopes)].join(' '), did: log.join(' ') })
   // The assistant goes on when it only looked, or when a lookup in the answer has an answer it has not seen (it came with other calls).
   const looksOnly = calls.length > 0 && calls.every((c) => LOOKING.has(c.tool) || c.tool === 'create_entry' || c.tool === 'lookup')
   const unseen = calls.some((c) => INFORMING.has(c.tool) || (c.tool === 'lookup' && !c.seen))
-  return { messages, log, results, show, created, more: looksOnly || unseen || unfit, retry: messages.some((m) => m.problem) }
+  return { messages, log, results, images, show, created, more: looksOnly || unseen || unfit, retry: messages.some((m) => m.problem) }
 }
