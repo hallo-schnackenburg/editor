@@ -125,7 +125,7 @@
     }
   }
 
-  const subject = $derived(ws.labeling.focused ? `Hübschen: ${ws.labeling.focused.current.title}` : ws.marked.length > 1 ? `${ws.marked.length} Einträge` : ws.selected ? `Eintrag: ${titleOf(ws.selected)}` : '')
+  const subject = $derived(ws.marked.length > 1 ? `${ws.marked.length} Einträge` : ws.labeling.focused ? `Hübschen: ${ws.labeling.focused.current.title}` : ws.selected ? `Eintrag: ${titleOf(ws.selected)}` : '')
 </script>
 
 <svelte:window onkeydown={typing} />

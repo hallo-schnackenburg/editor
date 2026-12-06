@@ -693,7 +693,69 @@ describe('somebody else changes an entry on the branch while it is being typed i
     expect(ws.chat.at(-1)?.text).toContain('Erika Maria')
   })
 
+  it('keeps what was typed in another entry while the merge waits for the server', async () => {
+    const { api, ws, branch } = await setup()
+    const other = ws.entries.find((e) => e.path !== ERIKA && !e.unloaded)!
+    await ws.ensure([other.path])
+    ws.edit(`${ws.selected!.text.trimEnd()}\ndescription: von mir\n`)
+    await theirs(api, branch, (text) => text.replace('Erika M.', 'Erika Maria'))
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const read = api.read.bind(api)
+    let waiting = false
+    api.read = async (...args) => {
+      waiting = true
+      await gate
+      return read(...args)
+    }
+    const loading = ws.load({ quiet: true })
+    await vi.waitFor(() => expect(waiting).toBe(true))
+    ws.setTextOf(other.path, `${ws.entries.find((e) => e.path === other.path)!.text.trimEnd()}\n# von mir\n`)
+    release()
+    await loading
+    expect(ws.entries.find((e) => e.path === other.path)!.text).toContain('# von mir')
+    expect(ws.dirty.map((e) => e.path)).toContain(other.path)
+  })
+
   describe('reloading right after a save', () => {
+    it('writes what was saved, and what failed, into the log', async () => {
+      const api = new FakeApi()
+      const ws = await started(api)
+      await ws.select(ERIKA)
+      ws.edit(ws.selected!.text.replace('Erika Mustermann', 'Erika M.'))
+      expect(await ws.finish()).toBe(true)
+      expect(ws.journal.entries.some((e) => e.source === 'Speichern' && /gespeichert/.test(e.text))).toBe(true)
+      api.commit = async () => {
+        throw new ApiError('GitHub: zu viele Anfragen.', 403)
+      }
+      ws.edit(ws.selected!.text + '# x\n')
+      expect(await ws.finish()).toBe(false)
+      expect(ws.journal.entries.some((e) => e.level === 'critical' && /zu viele Anfragen.*ungespeichert/.test(e.text))).toBe(true)
+    })
+
+    it('keeps the text of a save that is still on its way when the list is read again', async () => {
+      const api = new FakeApi()
+      const ws = await started(api)
+      const older = await api.index(undefined)
+      await ws.select(ERIKA)
+      const text = ws.selected!.text.replace('Erika Mustermann', 'Erika M.')
+      ws.edit(text)
+      let release!: () => void
+      const gate = new Promise<void>((resolve) => (release = resolve))
+      const commit = api.commit.bind(api)
+      api.commit = async (...args) => {
+        await gate
+        return commit(...args)
+      }
+      const saving = ws.finish()
+      await vi.waitFor(() => expect(ws.saving).toBe(true))
+      api.index = async () => ({ ...older, branch: ws.branch ?? null, exists: true })
+      await ws.load({ quiet: true })
+      expect(ws.entries.find((e) => e.path === ERIKA)!.text).toBe(text)
+      release()
+      expect(await saving).toBe(true)
+    })
+
     it('keeps the saved text while the index still shows an older version, and says so in the log', async () => {
       const api = new FakeApi()
       const ws = await started(api)
@@ -707,5 +769,80 @@ describe('somebody else changes an entry on the branch while it is being typed i
       expect(ws.entries.find((e) => e.path === ERIKA)!.text).toBe(text)
       expect(ws.journal.entries.some((e) => /ältere Versionen/.test(e.text))).toBe(true)
     })
+  })
+})
+
+describe('saving in the background', () => {
+  async function two() {
+    const api = new FakeApi()
+    const ws = await started(api)
+    const paths = ws.entries.slice(0, 4).map((e) => e.path)
+    await ws.ensure(paths)
+    return { api, ws, paths }
+  }
+  const change = (ws: Workspace, path: string, note: string) => ws.setTextOf(path, `${ws.entries.find((e) => e.path === path)!.text.trimEnd()}\n# ${note}\n`)
+
+  it('puts what comes in while a save is on its way into one commit', async () => {
+    const { api, ws, paths } = await two()
+    const sizes: number[] = []
+    const commit = api.commit.bind(api)
+    api.commit = async (writes, ...rest) => {
+      sizes.push(writes.length)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      return commit(writes, ...rest)
+    }
+    for (const [i, path] of paths.entries()) {
+      change(ws, path, `n${i}`)
+      expect(await ws.sync({ wait: false })).toBe(true)
+    }
+    expect(await ws.sync()).toBe(true)
+    await vi.waitFor(() => expect(ws.saving).toBe(false))
+    expect(sizes.reduce((a, b) => a + b, 0)).toBe(paths.length)
+    expect(sizes.length).toBeLessThan(paths.length)
+    expect(ws.dirty).toHaveLength(0)
+  })
+
+  it('tries a failed save again with a pause, and takes what came in meanwhile with it', async () => {
+    vi.useFakeTimers()
+    try {
+      const { api, ws, paths } = await two()
+      const commit = api.commit.bind(api)
+      let fail = 2
+      const sizes: number[] = []
+      api.commit = async (writes, ...rest) => {
+        sizes.push(writes.length)
+        if (fail-- > 0) throw new ApiError('Server Error', 502)
+        return commit(writes, ...rest)
+      }
+      change(ws, paths[0], 'a')
+      await ws.sync({ wait: false })
+      await vi.advanceTimersByTimeAsync(10)
+      expect(ws.saveFailed).toBe(true)
+      expect(ws.dirty).toHaveLength(1)
+      change(ws, paths[1], 'b')
+      await ws.sync({ wait: false }) // waits for the retry, no extra save now
+      expect(sizes).toHaveLength(1)
+      await vi.advanceTimersByTimeAsync(2100) // first pause: fails again
+      expect(sizes).toEqual([1, 2])
+      await vi.advanceTimersByTimeAsync(6100) // second pause: goes through
+      expect(sizes).toEqual([1, 2, 2])
+      vi.useRealTimers() // the rest needs the real clock (hashing the saved text)
+      await vi.waitFor(() => expect(ws.saveFailed).toBe(false))
+      expect(ws.dirty).toHaveLength(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not try again what the server refused', async () => {
+    const { api, ws, paths } = await two()
+    api.commit = async () => {
+      throw new ApiError('Das ist nicht gültig.', 422)
+    }
+    change(ws, paths[0], 'a')
+    await ws.sync({ wait: false })
+    await vi.waitFor(() => expect(ws.saving).toBe(false))
+    expect(ws.saveFailed).toBe(true)
+    expect(ws.dirty).toHaveLength(1)
   })
 })

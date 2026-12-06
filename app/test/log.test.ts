@@ -15,6 +15,24 @@ describe('the log', () => {
     expect(log.entries).toEqual([])
   })
 
+  it('is kept in the browser, so that it is there after the page was loaded again', () => {
+    const data = new Map<string, string>()
+    const store = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) }
+    const first = new Log()
+    first.persist('k', store)
+    first.info('Speichern', 'a')
+    first.warn('Laden', 'b')
+    const again = new Log()
+    again.persist('k', store)
+    again.info('Start', 'c')
+    expect(again.entries.map((e) => e.text)).toEqual(['a', 'b', 'c'])
+    expect(new Set(again.entries.map((e) => e.id)).size).toBe(3)
+    again.clear()
+    const third = new Log()
+    third.persist('k', store)
+    expect(third.entries).toEqual([])
+  })
+
   it('keeps no more than 500 entries', () => {
     const log = new Log()
     for (let i = 0; i < 520; i++) log.info('x', String(i))
@@ -138,4 +156,15 @@ describe('the rank from the name', () => {
     await settle()
     expect(other.ws.selected.data).toMatchObject({ kind: 'locality', subtype: 'county' })
   })
+})
+
+it('numbers the entries anew when the saved copy is joined with what was written before, so that no number is used twice', () => {
+  const store = new Map<string, string>([['k', JSON.stringify([{ id: 1, at: 1, level: 'info', source: 'A', text: 'alt' }, { id: 2, at: 2, level: 'info', source: 'A', text: 'alt 2' }])]])
+  const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) }
+  const log = new Log()
+  log.info('B', 'neu')
+  log.persist('k', storage)
+  log.info('B', 'noch neuer')
+  expect(log.entries.map((e) => e.text)).toEqual(['alt', 'alt 2', 'neu', 'noch neuer'])
+  expect(new Set(log.entries.map((e) => e.id)).size).toBe(4)
 })

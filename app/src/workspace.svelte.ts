@@ -37,6 +37,8 @@ interface Job {
   /** What to take back if it fails, when it is not entries (a topic). */
   undo?: () => void
   message?: string
+  /** Made in the background (nobody waits for it): the lists are read again later, once nothing is being saved. */
+  quick?: boolean
 }
 
 /** One thing the person did: made an entry, changed one, or deleted one. */
@@ -118,8 +120,15 @@ interface Drop {
 const STAGED_BATCH = 50
 const STAGED_WAIT = 6000
 
+/** The pauses before a failed save is tried again; the last one repeats. */
+const RETRY_PAUSES = [2000, 6000, 20_000, 60_000]
+/** The lists are read again this long after the last save of a burst. */
+const REFRESH_QUIET = 2000
+
 /** How long a text that was committed here stays as it is while the index still shows an older version. */
 const HOLD_COMMITTED = 3 * 60_000
+/** A save that is not finished (it may wait for uploads) holds its texts this long. */
+const HOLD_PENDING = 20 * 60_000
 
 /** The changes to the list are sent together when nothing more comes for this long. */
 const STAGED_DELAY = 250
@@ -184,10 +193,17 @@ export class Workspace implements Host {
   #picked = false
   /** How many saves are on their way or wait for their turn. */
   #pending = 0
+  /** Changes came in while a save was on its way (or waits to be tried again): the next save takes all of them. */
+  #saveAgain = false
+  #failures = 0
+  #retryTimer: ReturnType<typeof setTimeout> | undefined
+  #refreshTimer: ReturnType<typeof setTimeout> | undefined
+  /** The last save failed and will be tried again by itself. */
+  saveFailed = $state(false)
   /** The commits this editor made itself (the newest ones): the news about them is nothing new. */
   #own: string[] = []
   /** Texts this editor committed, until the index shows them (an index that is read right after can still be older). */
-  readonly #committed = new Map<string, { sha: string; text: string; at: number; branch: string }>()
+  readonly #committed = new Map<string, { sha: string | undefined; text: string; at: number; branch: string }>()
   /** The conversation with the assistant; it lasts as long as the page. */
   chat = $state<ChatMessage[]>([])
   /** What the assistant did, in words, with the time: the chat only says "Erledigt.". */
@@ -343,10 +359,9 @@ export class Workspace implements Host {
   #report(drop: Drop): void {
     const parts: string[] = []
     const done = drop.uploaded + drop.failed.length + drop.duplicates.length
-    const names = (list: string[]) => `(${list.slice(0, 3).map((n) => `„${n}“`).join(', ')}${list.length > 3 ? ', …' : ''})`
     if (drop.uploaded) parts.push(`${drop.uploaded} hochgeladen`)
     if (drop.duplicates.length) parts.push(`${drop.duplicates.length} schon vorhanden`)
-    if (drop.failed.length) parts.push(`${drop.failed.length} fehlgeschlagen ${names(drop.failed)}`)
+    if (drop.failed.length) parts.push(`${drop.failed.length} fehlgeschlagen`)
     if (done < drop.total) parts.push(`${drop.total - done} in Arbeit`)
     drop.message.text = `${drop.total} ${drop.total === 1 ? 'Datei' : 'Dateien'} abgelegt: ${parts.join(', ')}`
   }
@@ -761,20 +776,34 @@ export class Workspace implements Host {
       // What the person typed (differs from what the branch had) stays, what they moved away or deleted but did not save stays gone, new entries stay.
       const typed = new Map(this.entries.filter((e) => before.get(e.path) !== e.text).map((e) => [e.path, e]))
       const gone = new Set([...before.keys()].filter((p) => !this.entries.some((e) => e.path === p)))
+      const typedBefore = new Map(typed)
       await this.#mergeRemote(typed, before, loaded, from)
       if (mine !== this.#loading) return
+      // The merge can wait for the server. What was typed, saved, moved away or deleted meanwhile counts as of now: nothing the person did
+      // in that time is taken back.
+      const savedNow = this.#saved
+      const typedNow = new Map<string, Entry>()
+      for (const e of this.entries) {
+        if (savedNow.get(e.path) === e.text) continue
+        // An entry that is still as it was typed before the merge takes the merged one.
+        typedNow.set(e.path, typedBefore.get(e.path)?.text === e.text && typed.has(e.path) ? typed.get(e.path)! : e)
+      }
+      typed.clear()
+      for (const [path, e] of typedNow) typed.set(path, e)
+      gone.clear()
+      for (const p of savedNow.keys()) if (!this.entries.some((e) => e.path === p)) gone.add(p)
       // A text that was committed here a moment ago stays, as long as the index still shows an older version of it.
       const keep = new Map<string, Entry>()
       const now = Date.now()
       let expired = 0
       for (const [path, c] of [...this.#committed]) {
         const line = loaded.find((r) => r.path === path)
-        if (c.branch !== from || line?.sha === c.sha) {
+        if (c.branch !== from || (c.sha !== undefined && line?.sha === c.sha)) {
           this.#committed.delete(path)
           continue
         }
         const own = this.entries.find((e) => e.path === path)
-        if (now - c.at > HOLD_COMMITTED) {
+        if (now - c.at > (c.sha === undefined ? HOLD_PENDING : HOLD_COMMITTED)) {
           this.#committed.delete(path)
           expired++
         } else if (own && !typed.has(path) && own.text === c.text) keep.set(path, own)
@@ -1190,24 +1219,82 @@ export class Workspace implements Host {
    * and if it fails, that is taken back (the entries are unsaved again, `error` says why).
    */
   async sync({ wait = true, only }: { wait?: boolean; only?: ReadonlySet<string> } = {}): Promise<boolean> {
-    if (wait) await this.#queue
+    // A save is on its way (or waits to be tried again): what comes in now goes out with the next one, all of it in one commit.
+    if (!wait && !only && (this.#pending > 0 || this.#retryTimer)) {
+      this.#saveAgain = true
+      return true
+    }
+    if (wait) {
+      this.#cancelRetry()
+      await this.#queue
+    }
     const job = this.#plan(only)
     if (job === 'refused') return false
-    if (job === 'none') return true
+    if (job === 'none') {
+      if (!only) this.saveFailed = false
+      return true
+    }
+    job.quick = !wait
     const run = this.#enqueue(job)
     return wait ? run : true
   }
 
-  /** Puts a save into the queue: they are sent one after the other. */
-  #enqueue(job: Job): Promise<boolean> {
+  #claim(): void {
     if (this.#pending++ === 0) this.#saveHandle = this.busy.start('Speichert')
     this.saving = true
+  }
+
+  /** Puts a save into the queue: they are sent one after the other. */
+  #enqueue(job: Job): Promise<boolean> {
+    this.#claim()
     const run = this.#queue.then(() => this.#commit(job))
     this.#queue = run.then(
-      () => undefined,
-      () => undefined,
+      () => this.#followUps(),
+      () => this.#followUps(),
     )
     return run
+  }
+
+  /** What came in while a save was on its way is saved next, all in one commit (again and again, as long as more comes in). */
+  async #followUps(): Promise<void> {
+    while (this.#saveAgain && !this.#retryTimer) {
+      this.#saveAgain = false
+      const job = this.#plan()
+      if (job === 'none' || job === 'refused') return
+      job.quick = true
+      this.#claim()
+      await this.#commit(job)
+    }
+  }
+
+  #cancelRetry(): void {
+    clearTimeout(this.#retryTimer)
+    this.#retryTimer = undefined
+  }
+
+  /** A save failed: what is retryable (network, server errors, limits) is tried again with growing pauses, together with what came in meanwhile. */
+  #failedSave(error: unknown): void {
+    this.saveFailed = true
+    const status = error instanceof ApiError ? error.status : undefined
+    const retryable = !(error instanceof SignedOut) && (status === undefined || status >= 500 || status === 403 || status === 429 || status === 408)
+    if (!retryable || this.#retryTimer) return
+    const pause = RETRY_PAUSES[Math.min(this.#failures, RETRY_PAUSES.length - 1)]
+    this.#failures++
+    this.journal.warn('Speichern', `Neuer Versuch in ${Math.round(pause / 1000)} s.`)
+    this.#retryTimer = setTimeout(() => {
+      this.#retryTimer = undefined
+      this.#saveAgain = false
+      void this.sync({ wait: false })
+    }, pause)
+  }
+
+  /** The lists are read again once nothing has been saved for a moment (not after each save of a burst). */
+  #refreshSoon(): void {
+    clearTimeout(this.#refreshTimer)
+    this.#refreshTimer = setTimeout(() => {
+      if (this.#pending > 0 || this.#retryTimer) return this.#refreshSoon()
+      void Promise.all([this.loadSubmissions(), this.review.news()]).catch(() => undefined)
+    }, REFRESH_QUIET)
   }
 
   /** The submission a save goes to: the active one, or the one that is made with the save (which then is the active one). */
@@ -1236,6 +1323,8 @@ export class Workspace implements Host {
     this.error = undefined
     this.refused = []
     this.branch = job.ref.branch
+    // From now on the texts count as written here: a reload while the save is on its way must not bring back older ones (no version known yet).
+    for (const w of job.writes) this.#committed.set(w.path, { sha: undefined, text: w.text, at: Date.now(), branch: job.ref.branch })
     if (job.made) this.#hold(job.ref)
     if (only) {
       // Only these are counted as saved; what else is unsaved stays so.
@@ -1286,9 +1375,18 @@ export class Workspace implements Host {
       pull = result.pull
       if (result.commit) this.#own = [...this.#own, result.commit].slice(-500)
       const at = Date.now()
-      for (const w of job.writes) this.#committed.set(w.path, { sha: await blobSha(w.text), text: w.text, at, branch: job.ref.branch })
+      for (const w of job.writes) {
+        const now = this.#committed.get(w.path)
+        if (now?.text === w.text) this.#committed.set(w.path, { sha: await blobSha(w.text).catch(() => undefined), text: w.text, at, branch: job.ref.branch })
+      }
       this.#known.forget(job.ref.branch)
+      this.journal.info('Speichern', `${job.writes.length + job.removals.length} ${job.writes.length + job.removals.length === 1 ? 'Eintrag' : 'Einträge'} gespeichert${result.commit ? ` (${result.commit.slice(0, 7)})` : ''}.`)
+      this.#failures = 0
+      this.saveFailed = false
     } catch (error) {
+      this.#failedSave(error)
+      this.journal.critical('Speichern', `Fehlgeschlagen: ${error instanceof Error ? error.message : String(error)} ${job.writes.length + job.removals.length} ${job.writes.length + job.removals.length === 1 ? 'Eintrag bleibt' : 'Einträge bleiben'} ungespeichert.`)
+      for (const w of job.writes) if (this.#committed.get(w.path)?.text === w.text) this.#committed.delete(w.path)
       if (job.made) this.#release()
       const before = job.before
       if (job.undo) job.undo()
@@ -1309,8 +1407,11 @@ export class Workspace implements Host {
     // the list and the details are read together.
     const own = job.made && pull !== undefined && this.branch === job.ref.branch
     // The details of the open submission are read again (a save that is not the first changes them, and what GitHub told before is old).
-    await Promise.all([this.loadSubmissions(), own ? this.review.select(pull) : this.review.news()])
-    if (job.made && !own && this.active) await this.review.select(this.active.number)
+    if (job.quick && !job.made) this.#refreshSoon()
+    else {
+      await Promise.all([this.loadSubmissions(), own ? this.review.select(pull) : this.review.news()])
+      if (job.made && !own && this.active) await this.review.select(this.active.number)
+    }
     await this.#closeIfEmpty()
     return true
   }
@@ -1681,6 +1782,8 @@ export class Workspace implements Host {
   }
 
   stopLive(): void {
+    this.#cancelRetry()
+    clearTimeout(this.#refreshTimer)
     this.#listener?.stop()
     this.#listener = undefined
     clearInterval(this.#poll)
@@ -1980,6 +2083,53 @@ export class Workspace implements Host {
       const was = before.get(e.path)
       return was !== undefined && (was.unloaded || e.unloaded || was.text === e.text)
     })
+  }
+
+  /** Whether the helper can change texts as asked (the Worker can). */
+  get canRewrite(): boolean {
+    return !!this.#agent?.rewrite
+  }
+
+  /**
+   * Changes one text field of entries as asked, without looking at the pictures: the texts go to the helper in blocks, what comes back is
+   * entered (and saved in the background). A text that was changed meanwhile is left as it is. Returns how many entries changed.
+   */
+  async rewriteTexts(field: 'title' | 'caption' | 'alt' | 'description', instruction: string, paths: string[]): Promise<{ changed: number; problem?: string }> {
+    const agent = this.#agent
+    if (!agent?.rewrite) return { changed: 0, problem: 'Das Umschreiben steht hier nicht zur Verfügung.' }
+    if (!this.editable) return { changed: 0, problem: 'Diese Fassung kann nicht geändert werden.' }
+    await this.ensure(paths)
+    const nameOf = (e: Entry) => (field === 'title' ? nameFieldOf(typeOf(e) ?? 'object') : field)
+    const textOf = (e: Entry) => (field === 'title' ? titleOf(e) : typeof e.data?.[field] === 'string' ? (e.data[field] as string) : '')
+    const items = paths.flatMap((path) => {
+      const entry = this.entries.find((e) => e.path === path)
+      const text = entry && !entry.unloaded && entry.data ? textOf(entry).trim() : ''
+      return text ? [{ id: path, text, was: textOf(entry!) }] : []
+    })
+    if (items.length === 0) return { changed: 0 }
+    const blocks: (typeof items)[] = []
+    for (let i = 0; i < items.length; i += 40) blocks.push(items.slice(i, i + 40))
+    let changes: { id: string; text: string }[]
+    try {
+      changes = (await Promise.all(blocks.map((block) => agent.rewrite!({ field, instruction, items: block.map(({ id, text }) => ({ id, text })) })))).flat()
+    } catch (error) {
+      if (error instanceof SignedOut) throw error
+      return { changed: 0, problem: error instanceof Error ? error.message : String(error) }
+    }
+    let changed = 0
+    for (const change of changes) {
+      const item = items.find((i) => i.id === change.id)
+      const entry = this.entries.find((e) => e.path === change.id)
+      if (!item || !entry || textOf(entry) !== item.was) continue
+      try {
+        this.setTextOf(entry.path, setValue(entry, nameOf(entry), 'string', change.text))
+        changed++
+      } catch {
+        // An entry that cannot take it stays as it is.
+      }
+    }
+    if (changed > 0) await this.sync({ wait: false })
+    return { changed }
   }
 
   /** Brings the entries back as the snapshot has them (and saves that): what was changed is as before, what was deleted is there again, what was made is gone. */

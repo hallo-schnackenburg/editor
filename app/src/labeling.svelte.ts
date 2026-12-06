@@ -1,5 +1,6 @@
 // The run that names pictures: for each picture of a group it asks the helper for a title, caption, alternative text and tags, and
-// collects what differs. Nothing is entered until the person has looked at the proposals (`LabelReview.svelte`) and takes them.
+// collects what differs. The proposals are entered at once; the person looks at them afterwards (`LabelReview.svelte`), corrects them,
+// marks them as checked or takes them back.
 
 import type { Agent, LabelAnswer } from './agent.js'
 import { imageContexts, topicNameOf, knownTags, roleText, shrink, textForModel, LABEL_FIELDS, type LabelField } from './labeling.js'
@@ -26,13 +27,24 @@ export interface Proposal {
   remarks: string[]
   /** The tags as they are typed (separated by commas); `answer.tags` follows it. */
   tagsText: string
+  /** Which fields are entered into the entry (so that they can be taken back to `current`). */
+  written?: Record<string, boolean>
+  /** Whether the person edited it in the review (the comparison of the titles leaves it alone). */
+  edited?: boolean
 }
 
-/** How many pictures are looked at before the run waits for the person. */
-export const BATCH = 5
+/**
+ * What a picture is told of the titles before it: the wording of every motif so far (a title up to its first comma, in the order in which
+ * they first appeared, so that the oldest wording of a motif comes first), then the latest titles as they are.
+ */
+export function seriesTitles(titles: string[]): string[] {
+  const bases = [...new Set(titles.map((t) => t.split(',')[0].trim()).filter(Boolean))].slice(0, 60)
+  return [...new Set([...bases, ...titles.slice(-8)])]
+}
+
+export const BATCH = 20
 
 /** While it plays, pictures are looked at ahead until this many proposals wait for the person. */
-export const AHEAD = 10
 
 /** The internal tag of a picture that was corrected: a new run leaves it out. */
 export const CORRECTED = '_huebsch'
@@ -161,8 +173,8 @@ export class Labeling {
     for (const { item, sha } of kept.items ?? []) {
       const entry = this.ws.entries.find((e) => e.path === item.path)
       if (!entry) continue
-      if (entry.sha !== sha) failed.push({ title: item.current.title, message: 'Der Eintrag hat sich geändert, der Vorschlag wurde verworfen.' })
-      else items.push(item)
+      void sha
+      items.push(item)
     }
     const queue = (kept.queue ?? []).filter(exists)
     if (items.length === 0 && queue.length === 0) return
@@ -197,6 +209,11 @@ export class Labeling {
     const corrected = (path: string) => tagsOf(this.ws.entries.find((e) => e.path === path)).includes(CORRECTED)
     this.skipped = paths.filter(corrected)
     paths = paths.filter((p) => !corrected(p))
+    // Only pictures that were corrected before: the person asked for exactly these, so they are looked at again.
+    if (paths.length === 0 && this.skipped.length > 0) {
+      paths = this.skipped
+      this.skipped = []
+    }
     this.total = paths.length
     // The pictures of the group that were named before set the cast of the titles of the new ones.
     const parent = this.ws.entries.find((e) => e.path === first)?.data?.parent
@@ -233,81 +250,90 @@ export class Labeling {
     if (!this.running) void this.more()
   }
 
-  /** Looks at the next pictures of the queue, all of the batch at once; the header shows how far it is. */
+  /**
+   * Looks at the pictures of the queue, BATCH of them at the same time: when one is finished the next one begins at once. A proposal is
+   * entered when it is ready; the titles are compared in the background for every BATCH proposals that are ready.
+   */
   async more(asked = true): Promise<void> {
     if (!this.agent?.label || this.running || this.queue.length === 0) return
+    // Paused while it works in the background: nothing begins.
+    if (!asked && !this.auto) return
     const agent = this.agent
-    const batch = this.queue.splice(0, BATCH)
-    // Paused while it works in the background: the batch goes back to the queue.
-    if (!asked && !this.auto) {
-      this.queue.unshift(...batch)
-      return
-    }
     this.running = true
     const controller = new AbortController()
     this.#abort = controller
+    const signal = controller.signal
     const known = knownTags(this.ws.entries)
-    const hintsBefore = this.hints.length
-    const made: Proposal[] = []
+    this.#timing = { image: [], model: [], unify: 0 }
+    const began = performance.now()
+    // Paused (and asked): one batch; playing: everything that is in the queue, also what is added meanwhile.
+    const planned = this.auto ? this.queue.length : Math.min(BATCH, this.queue.length)
+    const size = Math.min(BATCH, planned)
+    let taken = 0
+    let count = 0
+    const waiting: Proposal[] = []
+    let comparing: Promise<void> = Promise.resolve()
+    const flush = () => {
+      const group = waiting.splice(0)
+      if (group.length > 0) comparing = comparing.then(() => this.#unify(agent, group, signal))
+    }
     try {
-      await this.ws.busy.run(this.#label(batch), async (handle) => {
-        const results = await Promise.all(
-          batch.map(async (path) => {
+      await this.ws.busy.run(this.#label(this.queue.slice(0, planned)), async (handle) => {
+        const worker = async () => {
+          while (!signal.aborted) {
+            if (!this.auto && taken >= BATCH) return
+            const path = this.queue.shift()
+            if (path === undefined) return
+            taken++
+            count++
+            this.#order.set(path, ++this.#seq)
             const entry = this.ws.entries.find((e) => e.path === path)
-            if (!entry) return { path }
+            const hintsAt = this.hints.length
             try {
-              return { path, entry, proposal: await this.#one(agent, path, known, controller.signal) }
+              if (!entry) continue
+              let proposal = await this.#one(agent, path, known, signal)
+              if (signal.aborted) return
+              // What the person said for all while this picture was on its way: it is made again with it.
+              if (proposal && this.hints.length > hintsAt) proposal = (await this.#one(agent, path, known, signal)) ?? proposal
+              // A title that is taken (pictures that were looked at at the same time did not see each other): again, with the titles before it.
+              const title = proposal?.answer.title
+              if (proposal && title && [...this.#titles].some(([p, t]) => p !== path && t === title) && !signal.aborted) {
+                try {
+                  proposal = (await this.#one(agent, path, known, signal, proposal.remarks)) ?? proposal
+                } catch {
+                  // The first proposal stays.
+                }
+              }
+              if (signal.aborted) return
+              if (proposal) {
+                this.#insert(proposal)
+                const now = this.items.find((i) => i.path === path)
+                if (now) {
+                  if (now.answer.title) this.#titles.set(path, now.answer.title)
+                  this.#enter(now)
+                  this.#schedule()
+                  waiting.push(now)
+                  if (waiting.length >= BATCH) flush()
+                }
+              }
             } catch (error) {
-              return { path, entry, error }
+              if (entry) this.failed.push({ title: titleOf(entry), path, message: error instanceof Error ? error.message : String(error) })
+              this.#giveUp()
             } finally {
               handle.update({ done: ++this.done })
             }
-          }),
-        )
-        if (controller.signal.aborted) {
-          this.queue = []
-          return
-        }
-        // In the order of the queue, whichever was ready first. Pictures that were looked at at the same time did not see each other's titles:
-        // the ones that got a title that is taken are looked at again, one after the other, with the titles before them.
-        const used = new Set(this.#titles.values())
-        const same: Proposal[] = []
-        for (const result of results) {
-          if (!result.entry) continue
-          if ('error' in result) {
-            this.failed.push({ title: titleOf(result.entry), path: result.path, message: result.error instanceof Error ? result.error.message : String(result.error) })
-          } else if (result.proposal) {
-            this.items.push(result.proposal)
-            made.push(result.proposal)
-            const title = result.proposal.answer.title
-            if (title && used.has(title)) same.push(result.proposal)
-            else if (title) {
-              used.add(title)
-              this.#titles.set(result.path, title)
-            }
           }
         }
-        for (const old of same) {
-          if (controller.signal.aborted) break
-          try {
-            const fresh = await this.#one(agent, old.path, known, controller.signal, old.remarks)
-            const at = this.items.findIndex((i) => i.path === old.path)
-            if (fresh && at >= 0) this.items[at] = fresh
-            if (fresh?.answer.title) this.#titles.set(old.path, fresh.answer.title)
-          } catch {
-            // The first proposal stays.
-          }
-        }
-        // A signed-out or unreachable server will not get better with the next pictures.
-        if (this.failed.length >= 3 && this.failed.every((f) => f.message === this.failed[0].message)) {
-          // What was not looked at is kept as failed, so that it can be tried again.
-          for (const left of this.queue) this.failed.push({ title: titleOf(this.ws.entries.find((e) => e.path === left) ?? results[0].entry!), path: left, message: 'Nicht bearbeitet.' })
-          this.total -= this.queue.length
-          this.queue = []
-        }
-      }, { total: batch.length, cancel: () => controller.abort() })
-      // What the person said for all meanwhile did not reach the pictures that were already on their way: they are made again with it.
-      if (this.hints.length > hintsBefore && !controller.signal.aborted && made.length > 0) await this.#again(agent, made, known, controller.signal)
+        await Promise.all(Array.from({ length: size }, worker))
+        flush()
+        await comparing
+        if (signal.aborted) this.queue = []
+      }, { total: planned, cancel: () => controller.abort() })
+      clearTimeout(this.#touching)
+      this.#touching = undefined
+      await this.ws.sync({ wait: false })
+      const avg = (list: number[]) => (list.length === 0 ? 0 : Math.round(list.reduce((a, b) => a + b, 0) / list.length))
+      this.ws.journal.info('Hübschen', `${count} Einträge in ${Math.round((performance.now() - began) / 100) / 10} s (Bild ${avg(this.#timing.image)} ms, Modell ${avg(this.#timing.model)} ms, Abgleich ${Math.round(this.#timing.unify)} ms).`)
     } finally {
       this.running = false
       this.#abort = undefined
@@ -315,14 +341,50 @@ export class Labeling {
     this.#refill()
   }
 
-  /** Makes proposals again (all at once), each with what was said about it. */
-  async #again(agent: Agent, old: Proposal[], known: string[], signal: AbortSignal): Promise<void> {
-    const fresh = await Promise.all(old.map((o) => this.#one(agent, o.path, known, signal, o.remarks).catch(() => undefined)))
-    old.forEach((o, i) => {
-      const at = this.items.findIndex((x) => x.path === o.path)
-      const f = fresh[i]
-      if (f && at >= 0) this.items[at] = f
-    })
+  /** The sequence in which the pictures were taken from the queue: the list keeps it, whichever proposal is ready first. */
+  #order = new Map<string, number>()
+  #seq = 0
+
+  #insert(proposal: Proposal): void {
+    const seq = this.#order.get(proposal.path) ?? 0
+    const at = this.items.findIndex((i) => (this.#order.get(i.path) ?? 0) > seq)
+    if (at < 0) this.items.push(proposal)
+    else this.items.splice(at, 0, proposal)
+  }
+
+  /** A signed-out or unreachable server will not get better with the next pictures: what was not looked at is kept as failed, so that it can be tried again. */
+  #giveUp(): void {
+    if (this.failed.length < 3 || !this.failed.every((f) => f.message === this.failed[0].message)) return
+    for (const left of this.queue) this.failed.push({ title: titleOf(this.ws.entries.find((e) => e.path === left) ?? ({ path: left, data: {} } as unknown as Entry)), path: left, message: 'Nicht bearbeitet.' })
+    this.total -= this.queue.length
+    this.queue = []
+  }
+
+  /**
+   * The titles of a batch that name a motif of the series (or of another picture of the batch) in other words get the wording that was
+   * there first. The pictures of a batch were made at the same time and could not see each other; a failure leaves the titles as they are.
+   */
+  async #unify(agent: Agent, made: Proposal[], signal: AbortSignal): Promise<void> {
+    if (!agent.unify || signal.aborted) return
+    const batch = made.flatMap((p) => (p.answer.title ? [{ id: p.path, title: p.answer.title }] : []))
+    const earlier = seriesTitles([...this.#titles].filter(([path]) => !batch.some((b) => b.id === path)).map(([, t]) => t))
+    if (batch.length === 0 || (batch.length === 1 && earlier.length === 0)) return
+    const began = performance.now()
+    try {
+      for (const change of await agent.unify({ batch, earlier }, signal)) {
+        const item = this.items.find((i) => i.path === change.id)
+        // A title that the person edited, or whose proposal was checked or taken back meanwhile, is left as it is.
+        if (!item || !item.answer.title || item.edited || signal.aborted) continue
+        item.answer.title = change.title
+        this.#titles.set(change.id, change.title)
+        this.#enter(item)
+        this.#schedule()
+      }
+    } catch {
+      // The titles stay as they are.
+    } finally {
+      this.#timing.unify += performance.now() - began
+    }
   }
 
   /** What the run is called while it works: pictures, contents, or both. */
@@ -334,10 +396,13 @@ export class Labeling {
   /** The titles proposed in this run, by picture: the next ones are written in the same cast (see `series`). */
   #titles = new Map<string, string>()
 
-  async #one(agent: Agent, path: string, known: string[], signal: AbortSignal, extra: string[] = []): Promise<Proposal | undefined> {
+  /** How long the steps took in this batch (milliseconds), for the journal. */
+  #timing: { image: number[]; model: number[]; unify: number } = { image: [], model: [], unify: 0 }
+
+  async #one(agent: Agent, path: string, known: string[], signal: AbortSignal, extra: string[] = [], original?: Proposal['current']): Promise<Proposal | undefined> {
     await this.ws.ensure([path])
     const entry = this.ws.entries.find((e) => e.path === path)
-    if (entry && typeOf(entry) === 'content') return this.#content(agent, entry, known, signal, extra)
+    if (entry && typeOf(entry) === 'content') return this.#content(agent, entry, known, signal, extra, original)
     if (!entry || typeOf(entry) !== 'object') return undefined
     const id = idOf(entry)
     const users = this.ws.entries.filter((e) => typeOf(e) === 'content' && refsIn(e).includes(id))
@@ -347,13 +412,16 @@ export class Labeling {
     const base = this.ws.user?.files
     const preview = base && files[0] ? bucketPreview(files[0] as never, base) : undefined
     let image: { mime: string; data: string } | undefined
+    const started = performance.now()
     if (preview) image = await this.image(preview, 1024, agent.picture?.bind(agent)).catch(() => undefined)
+    this.#timing.image.push(performance.now() - started)
     // Without the picture the helper only guesses from the texts around it, which gives plausible nonsense.
     if (preview && !image) throw new Error('Das Bild konnte nicht geladen werden.')
     const text = (field: string) => (typeof entry.data?.[field] === 'string' ? (entry.data[field] as string) : '')
     const kind = text('kind')
     const subtypes = { ...((MODEL.types.object as unknown as { kinds: Record<string, { subtypes?: Record<string, string> }> }).kinds[kind]?.subtypes ?? {}) }
-    const current = {
+    // A picture that is made again after its proposal was entered is looked at as it was before.
+    const current = original ?? {
       title: titleOf(entry),
       subtype: text('subtype'),
       date: text('date'),
@@ -362,17 +430,19 @@ export class Labeling {
       alt: text('alt'),
       tags: Array.isArray(entry.data?.tags) ? (entry.data!.tags as unknown[]).filter((t): t is string => typeof t === 'string') : [],
     }
-    const series = this.total > 1 ? { total: this.total, titles: [...this.#titles].filter(([p]) => p !== path).map(([, t]) => t).slice(-8) } : undefined
+    const series = this.total > 1 ? { total: this.total, titles: seriesTitles([...this.#titles].filter(([p]) => p !== path).map(([, t]) => t)) } : undefined
     // What is known about the group the picture lies in (its description and notes) holds for each of its pictures.
     const folder = this.ws.entries.find((e) => isFolder(e) && idOf(e) === entry.data?.parent)
     const groupFacts = folder ? [folder.data?.description, folder.data?.note].filter((t): t is string => typeof t === 'string' && t.trim() !== '').map((t) => t.trim().slice(0, 600)) : []
+    const asked = performance.now()
     const answer = await agent.label!({ ...current, series, hint: [...new Set([...groupFacts, ...this.hints, ...extra])].join('\n') || undefined, notes: text('notes'), description: current.description || undefined, date: current.date || undefined, subtype: current.subtype || undefined, subtypes: Object.keys(subtypes).length > 0 ? subtypes : undefined, object: otherFields(entry), contexts, known, image }, signal)
+    this.#timing.model.push(performance.now() - asked)
     if (!LABEL_FIELDS.some((f) => answer[f] !== undefined)) return undefined
     return { path, picture: preview, current, kind, subtypes, answer, pick: { title: true, subtype: true, date: true, description: true, caption: true, alt: true, teaser: true, summary: true, tags: true }, tagsText: (answer.tags ?? []).join(', '), remarks: [...extra] }
   }
 
   /** A content: the helper writes the teaser and the summary where there are none and proposes tags, from its text and the pictures it shows. */
-  async #content(agent: Agent, entry: Entry, known: string[], signal: AbortSignal, extra: string[]): Promise<Proposal | undefined> {
+  async #content(agent: Agent, entry: Entry, known: string[], signal: AbortSignal, extra: string[], original?: Proposal['current']): Promise<Proposal | undefined> {
     const ids = Array.isArray(entry.data?.objects) ? (entry.data!.objects as unknown[]).filter((x): x is string => typeof x === 'string') : []
     const shown = this.ws.entries.filter((e) => typeOf(e) === 'object' && ids.includes(idOf(e))).slice(0, 12)
     await this.ws.ensure(shown.map((e) => e.path))
@@ -380,8 +450,8 @@ export class Labeling {
       const fresh = this.ws.entries.find((x) => x.path === e.path)
       return fresh ? [{ title: titleOf(fresh), description: typeof fresh.data?.description === 'string' ? fresh.data.description : undefined }] : []
     })
-    const current = { title: titleOf(entry), subtype: '', date: '', description: '', caption: '', alt: '', teaser: roleText(entry, 'teaser'), summary: roleText(entry, 'summary'), tags: tagsOf(entry) }
-    const content = { body: textForModel(entry), teaser: current.teaser, summary: current.summary, topic: topicNameOf(entry, this.ws.entries), objects }
+    const current = original ?? { title: titleOf(entry), subtype: '', date: '', description: '', caption: '', alt: '', teaser: roleText(entry, 'teaser'), summary: roleText(entry, 'summary'), tags: tagsOf(entry) }
+    const content = { body: textForModel(entry), teaser: current.teaser ?? '', summary: current.summary ?? '', topic: topicNameOf(entry, this.ws.entries), objects }
     if (!content.body) return undefined
     const answer = await agent.label!({ title: current.title, caption: '', alt: '', notes: '', tags: current.tags, contexts: [], known, hint: [...this.hints, ...extra].join('\n') || undefined, content }, signal)
     if (!LABEL_FIELDS.some((f) => answer[f] !== undefined)) return undefined
@@ -395,13 +465,15 @@ export class Labeling {
   async refine(note: string, all: boolean, group = false): Promise<string | undefined> {
     if (!this.agent?.label || !this.open) return 'Es ist nichts zum Hübschen offen.'
     const agent = this.agent
-    const targets = all ? [...this.items] : this.items.filter((i) => i.path === this.focus)
+    // Without `all`: the proposals of the entries that are marked in the tree (when it is several), else the selected one.
+    const marked = all ? [] : this.items.filter((i) => this.ws.marked.includes(i.path))
+    const targets = all ? [...this.items] : marked.length > 1 ? marked : this.items.filter((i) => i.path === this.focus)
     if (!all && targets.length === 0) return 'Es ist kein Vorschlag ausgewählt.'
     if (all) {
       this.hints.push(note)
       // What was proposed before is no model for the new titles when the person corrects it for all.
       this.#titles = new Map()
-    } else targets[0].remarks.push(note)
+    } else for (const target of targets) target.remarks.push(note)
     // A fact for the group stays with it (its notes): every later run for its pictures knows it.
     if (group) this.#keep(note)
     const controller = new AbortController()
@@ -412,9 +484,9 @@ export class Labeling {
         targets.map(async (old) => {
           const entry = this.ws.entries.find((e) => e.path === old.path)
           try {
-            const fresh = await this.#one(agent, old.path, known, controller.signal, old.remarks)
+            const fresh = await this.#one(agent, old.path, known, controller.signal, old.remarks, old.current)
             const at = this.items.findIndex((i) => i.path === old.path)
-            if (fresh && at >= 0) this.items[at] = fresh
+            if (fresh && at >= 0) this.#swap(at, fresh)
             if (fresh?.answer.title) this.#titles.set(old.path, fresh.answer.title)
           } catch (error) {
             this.failed.push({ title: entry ? titleOf(entry) : old.path, path: old.path, message: error instanceof Error ? error.message : String(error) })
@@ -423,6 +495,7 @@ export class Labeling {
         }),
       )
     }, { total: targets.length, cancel: () => controller.abort() })
+    await this.ws.sync({ wait: false })
     return undefined
   }
 
@@ -437,35 +510,79 @@ export class Labeling {
     this.ws.setTextOf(folder.path, setValue(folder, 'note', 'string', [...have, note.trim()].join('\n')))
   }
 
-  /** Enters what was picked into the pictures and saves it. */
+  /** Puts a proposal that was made again in the place of the old one, with what was entered of the old one, and enters it. */
+  #swap(at: number, fresh: Proposal): void {
+    fresh.written = { ...this.items[at].written }
+    this.items[at] = fresh
+    this.#enter(fresh)
+  }
+
+  /**
+   * Enters what is picked into the entry (not saved yet) and takes back what was entered before and is not picked now.
+   * With `undo` everything that was entered goes back to what the entry had.
+   */
+  #enter(item: Proposal, undo = false): void {
+    let entry: Entry | undefined = this.ws.entries.find((e) => e.path === item.path)
+    if (!entry) return
+    const written = (item.written ??= {})
+    try {
+      const set = (field: string, kind: 'string' | 'tags', value: unknown) => {
+        this.ws.setTextOf(item.path, setValue(entry!, field, kind, value))
+        entry = this.ws.entries.find((e) => e.path === item.path)
+      }
+      for (const field of ['teaser', 'summary', 'title', 'description', 'date', 'subtype', 'caption', 'alt'] as const) {
+        const value = item.answer[field]
+        const want = !undo && item.pick[field] && !!value
+        if (!want && !written[field]) continue
+        const target = want ? value! : (item.current[field] ?? '')
+        if (field === 'teaser' || field === 'summary') {
+          if (roleText(entry!, field) !== target) {
+            this.ws.setTextOf(item.path, setRole(entry!, field, target))
+            entry = this.ws.entries.find((e) => e.path === item.path)
+          }
+        } else {
+          const name = field === 'title' ? nameFieldOf('object') : field
+          const have = field === 'title' ? titleOf(entry!) : typeof entry!.data?.[name] === 'string' ? (entry!.data[name] as string) : ''
+          if (have !== target) set(name, 'string', target)
+        }
+        written[field] = want
+      }
+      const tagged = !undo && item.pick.tags && (item.answer.tags?.length ?? 0) > 0
+      if (tagged || written.tags) written.tags = tagged
+      // Marked as corrected as long as something is entered, so that the next run leaves it out.
+      const marked = Object.values(written).some(Boolean)
+      const base = tagged ? [...new Set([...item.current.tags, ...(item.answer.tags ?? [])])] : [...item.current.tags]
+      const wanted = marked ? [...new Set([...base, CORRECTED])] : base.filter((t) => t !== CORRECTED || item.current.tags.includes(CORRECTED))
+      const have = tagsOf(entry)
+      if (wanted.length !== have.length || wanted.some((t, i) => t !== have[i])) set('tags', 'tags', wanted)
+    } catch (error) {
+      this.failed.push({ title: item.current.title, message: error instanceof Error ? error.message : String(error) })
+    }
+  }
+
+  #touching: ReturnType<typeof setTimeout> | undefined
+
+  /** A proposal was edited in the review (a text, a pick): the entry follows at once, the save a moment later. */
+  touch(item: Proposal): void {
+    item.edited = true
+    this.#enter(item)
+    this.#schedule()
+  }
+
+  /** The save follows a moment after entering (not postponed again by the next one, so that a long run saves on the way). */
+  #schedule(): void {
+    if (this.#touching) return
+    this.#touching = setTimeout(() => {
+      this.#touching = undefined
+      void this.ws.sync({ wait: false })
+    }, 1500)
+  }
+
+  /** Marks the proposals as checked: they are entered as they are now, saved, and leave the list. */
   async apply(only?: Proposal[]): Promise<boolean> {
     const items = only ?? this.items
     await this.ws.ensure(items.map((i) => i.path))
-    for (const item of items) {
-      let entry: Entry | undefined = this.ws.entries.find((e) => e.path === item.path)
-      if (!entry) continue
-      const write = (field: string, kind: 'string' | 'tags', value: unknown) => {
-        const text = setValue(entry!, field, kind, value)
-        this.ws.setTextOf(item.path, text)
-        entry = this.ws.entries.find((e) => e.path === item.path)
-      }
-      const role = (name: 'teaser' | 'summary') => {
-        this.ws.setTextOf(item.path, setRole(entry!, name, item.answer[name]!))
-        entry = this.ws.entries.find((e) => e.path === item.path)
-      }
-      if (item.pick.teaser && item.answer.teaser) role('teaser')
-      if (item.pick.summary && item.answer.summary) role('summary')
-      if (item.pick.title && item.answer.title) write(nameFieldOf('object'), 'string', item.answer.title)
-      if (item.pick.description && item.answer.description) write('description', 'string', item.answer.description)
-      if (item.pick.date && item.answer.date) write('date', 'string', item.answer.date)
-      if (item.pick.subtype && item.answer.subtype) write('subtype', 'string', item.answer.subtype)
-      if (item.pick.caption && item.answer.caption) write('caption', 'string', item.answer.caption)
-      if (item.pick.alt && item.answer.alt) write('alt', 'string', item.answer.alt)
-      if (item.pick.tags && item.answer.tags) write('tags', 'tags', [...new Set([...item.current.tags, ...item.answer.tags])])
-      // Marked as corrected, so that the next run leaves it out.
-      const tags = tagsOf(entry)
-      if (!tags.includes(CORRECTED)) write('tags', 'tags', [...tags, CORRECTED])
-    }
+    for (const item of items) this.#enter(item)
     // The entries count at once; the save runs in the background (a failed one is taken back and reported by the workspace).
     if (!(await this.ws.sync({ wait: false }))) return false
     if (only) {
@@ -478,17 +595,24 @@ export class Labeling {
     return true
   }
 
-  /** Leaves this proposal out. */
+  /** Takes this proposal back: the entry has what it had before, and the proposal leaves the list. */
   discard(item: Proposal): void {
     this.items = this.items.filter((i) => i !== item)
     if (this.focus === item.path) this.focus = undefined
     if (this.items.length === 0 && !this.running && this.queue.length === 0) this.close()
     this.#refill()
+    void this.#revert(item)
   }
 
-  /** While it plays, the next pictures are looked at as long as fewer than `AHEAD` proposals wait. */
+  async #revert(item: Proposal): Promise<void> {
+    await this.ws.ensure([item.path])
+    this.#enter(item, true)
+    await this.ws.sync({ wait: false })
+  }
+
+  /** While it plays, the next pictures are looked at without limit; only pause (or the end of the queue) stops it. */
   #refill(): void {
-    if (this.open && this.auto && !this.running && this.queue.length > 0 && this.items.length < AHEAD) void this.more(false)
+    if (this.open && this.auto && !this.running && this.queue.length > 0) void this.more(false)
   }
 
   /** Play: the next pictures are looked at in the background. Pause: only when asked. */

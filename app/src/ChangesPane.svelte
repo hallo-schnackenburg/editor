@@ -2,6 +2,7 @@
   import { MODEL } from '@editor/core'
   import { shownTitle, titleOf, typeOf } from './logic.js'
   import type { Workspace } from './workspace.svelte.js'
+  import { arrowList } from './keys.js'
 
   // What the submission that is worked on changes in the database, one line each; a click marks the change in the details
   // in the middle (the details have the way to the entry).
@@ -21,7 +22,7 @@
   }
 </script>
 
-<div class="list">
+<div class="list" use:arrowList={{ selector: '.item .open', current: '.item.on' }}>
   {#each ws.changes as change (change.kind + change.entry.path)}
     {@const type = typeOf(change.entry)}
     {@const missing = ws.problems.get(change.entry.path)}

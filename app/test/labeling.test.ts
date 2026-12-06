@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Agent, LabelRequest } from '../src/agent.js'
 import { FakeApi } from '../src/fake.js'
 import { imageContexts, imagesBelow, knownTags } from '../src/labeling.js'
-import { AHEAD, BATCH, Labeling, otherFields } from '../src/labeling.svelte.js'
+import { BATCH, seriesTitles, Labeling, otherFields } from '../src/labeling.svelte.js'
 import { folderIndex, makeEntry, titleOf } from '../src/logic.js'
 import { Workspace } from '../src/workspace.svelte.js'
 
@@ -73,6 +73,90 @@ describe('the run', () => {
     expect(labeling.open).toBe(false)
   })
 
+  describe('entering at once', () => {
+    const entry = (ws: Workspace) => ws.entries.find((e) => e.path === image.path)!
+
+    it('puts a proposal into the entry as soon as it is made, and marks the entry as corrected', async () => {
+      const { ws, labeling } = await make(async () => ({ title: 'Chor auf der Bühne', caption: 'Der Chor singt.', tags: ['Chor'] }))
+      await labeling.run([image.path])
+      expect(titleOf(entry(ws))).toBe('Chor auf der Bühne')
+      expect(entry(ws).data?.caption).toBe('Der Chor singt.')
+      expect(entry(ws).data?.tags).toEqual(['_import', 'Chor', '_huebsch'])
+      expect(labeling.items).toHaveLength(1)
+      expect(labeling.open).toBe(true)
+    })
+
+    it('takes what was edited in the review into the entry, and takes a field back that is not picked any more', async () => {
+      const { ws, labeling } = await make(async () => ({ title: 'Chor auf der Bühne', caption: 'Der Chor singt.' }))
+      await labeling.run([image.path])
+      const item = labeling.items[0]
+      item.answer.title = 'Chor im Saal'
+      labeling.touch(item)
+      expect(titleOf(entry(ws))).toBe('Chor im Saal')
+      item.pick.caption = false
+      labeling.touch(item)
+      expect(entry(ws).data?.caption).toBe('Auftritt in den 1980er Jahren')
+    })
+
+    it('gives the entry back as it was when the proposal is taken back', async () => {
+      const { ws, labeling } = await make(async () => ({ title: 'Chor auf der Bühne', caption: 'Der Chor singt.', tags: ['Chor'] }))
+      await labeling.run([image.path])
+      labeling.discard(labeling.items[0])
+      await vi.waitFor(() => expect(titleOf(entry(ws))).toBe('1'))
+      expect(entry(ws).data?.caption).toBe('Auftritt in den 1980er Jahren')
+      expect(entry(ws).data?.tags).toEqual(['_import'])
+      expect(labeling.items).toHaveLength(0)
+    })
+
+    it('leaves what was entered when the proposal is marked as checked', async () => {
+      const { ws, labeling } = await make(async () => ({ title: 'Chor auf der Bühne' }))
+      await labeling.run([image.path])
+      await labeling.apply([labeling.items[0]])
+      expect(titleOf(entry(ws))).toBe('Chor auf der Bühne')
+      expect(labeling.items).toHaveLength(0)
+    })
+
+    it('begins the next picture as soon as one is ready, without waiting for the others of its batch', async () => {
+      const ids = Array.from({ length: BATCH + 2 }, (_, i) => `01m8rsew55x6a8vkshp3cy8k${String(i).padStart(2, '0')}`)
+      const pictures = ids.map((id) => makeEntry(`objects/t/g/${id}.yaml`, `id: ${id}\ntype: object\nkind: image\ntitle: '${id}'\n`))
+      const started: string[] = []
+      const gates = new Map<string, () => void>()
+      const { ws, labeling } = await make(async (request) => {
+        started.push(request.title)
+        if (request.title !== ids[0]) await new Promise<void>((resolve) => gates.set(request.title, resolve))
+        return { title: `Bild ${request.title.slice(-2)}` }
+      })
+      ws.entries = [...ws.entries, ...pictures]
+      labeling.auto = true
+      const run = labeling.run(pictures.map((p) => p.path))
+      await vi.waitFor(() => expect(started).toHaveLength(BATCH + 1))
+      // The first is ready while the others still wait: the eleventh has begun, the twelfth has not.
+      expect(started).toContain(ids[BATCH])
+      expect(started).not.toContain(ids[BATCH + 1])
+      for (const open of gates.values()) open()
+      await vi.waitFor(() => expect(started).toHaveLength(BATCH + 2))
+      for (const open of gates.values()) open()
+      await run
+      await vi.waitFor(() => expect(labeling.running).toBe(false))
+      // The list keeps the sequence of the queue.
+      expect(labeling.items.map((i) => i.path)).toEqual(pictures.map((p) => p.path))
+    })
+
+    it('looks again at pictures that were all corrected before, when they are what was asked for', async () => {
+      const { labeling } = await make(async () => ({ title: 'Neu' }))
+      await labeling.run([image.path])
+      labeling.close()
+      await labeling.run([image.path])
+      expect(labeling.skipped).toEqual([])
+      expect(labeling.total).toBe(1)
+      expect(labeling.items).toHaveLength(1)
+    })
+
+    it('looks at more pictures at once than before', () => {
+      expect(BATCH).toBe(20)
+    })
+  })
+
   it('tells the helper how many pictures there are and the titles proposed before, so that a series is of one cast', async () => {
     const seen: LabelRequest[] = []
     const { labeling, ws } = await make(async (request) => {
@@ -86,6 +170,32 @@ describe('the run', () => {
     expect(seen.slice(0, 3).map((r) => r.series)).toEqual([{ total: 3, titles: [] }, { total: 3, titles: [] }, { total: 3, titles: [] }])
     // Their titles are all different here, so the next ones would see them.
     expect(labeling.items.map((i) => i.answer.title)).toEqual(['Winter an der Elbe, Bild 1', 'Winter an der Elbe, Bild 2', 'Winter an der Elbe, Bild 3'])
+  })
+
+  it('unifies the titles of a batch that name one motif in different words, and keeps them when that fails', async () => {
+    const titles = ['Auftritt des Chors', 'Chor beim Auftritt']
+    let n = 0
+    const asked: { id: string; title: string }[][] = []
+    const make2 = async (unify: Agent['unify']) => {
+      const ws = new Workspace(new FakeApi())
+      await ws.start()
+      ws.stopLive()
+      ws.entries = [...ws.entries, image, topic, content]
+      n = 0
+      const labeling = new Labeling(ws, { respond: async () => [], label: async () => ({ title: titles[n++ % 2] }), unify }, async () => undefined)
+      labeling.auto = false
+      const paths = [0, 1].map((i) => `objects/a/u${i}.yaml`)
+      for (const [i, path] of paths.entries()) ws.entries = [...ws.entries, { ...image, path, text: image.text.replace(/id: \S+/, `id: u${i}`) }]
+      await labeling.run(paths)
+      return labeling
+    }
+    const unified = await make2(async (request) => (asked.push(request.batch), [{ id: request.batch[0].id, title: 'Chor beim Auftritt' }]))
+    expect(asked[0].map((b) => b.title)).toEqual(['Auftritt des Chors', 'Chor beim Auftritt'])
+    expect(unified.items.map((i) => i.answer.title)).toEqual(['Chor beim Auftritt', 'Chor beim Auftritt'])
+    const failed = await make2(async () => {
+      throw new Error('weg')
+    })
+    expect(failed.items.map((i) => i.answer.title)).toEqual(['Auftritt des Chors', 'Chor beim Auftritt'])
   })
 
   it('looks again, one after the other, at pictures that were given a title that is taken', async () => {
@@ -127,25 +237,30 @@ describe('the run', () => {
     expect(labeling.items).toHaveLength(BATCH + 2)
   })
 
-  it('plays: looks ahead in the background up to a limit, and stops when paused', async () => {
+  it('plays: goes through the whole queue in the background, and stops when paused', async () => {
     const { labeling } = await make(async () => ({ title: 'T' }))
-    const paths = Array.from({ length: AHEAD * 3 }, (_, i) => `objects/a/r${i}.yaml`)
+    const paths = Array.from({ length: BATCH * 4 }, (_, i) => `objects/a/r${i}.yaml`)
     for (const path of paths) labeling.ws.entries = [...labeling.ws.entries, makeEntry(path, `id: r${path.length}${path.slice(-7, -5)}\ntype: object\nkind: image\ntitle: x\n`)]
     labeling.auto = true
     await labeling.run(paths)
+    await vi.waitFor(() => expect(labeling.queue).toHaveLength(0))
+    expect(labeling.items).toHaveLength(paths.length)
+  })
+
+  it('pauses: nothing more is looked at until it plays again', async () => {
+    const { labeling } = await make(async () => ({ title: 'T' }))
+    const paths = Array.from({ length: BATCH * 3 }, (_, i) => `objects/a/p${i}.yaml`)
+    for (const path of paths) labeling.ws.entries = [...labeling.ws.entries, makeEntry(path, `id: p${path.length}${path.slice(-7, -5)}\ntype: object\nkind: image\ntitle: x\n`)]
+    labeling.auto = false
+    await labeling.run(paths)
     await vi.waitFor(() => expect(labeling.running).toBe(false))
-    // It went on by itself and stopped at the limit.
-    expect(labeling.items.length).toBeGreaterThanOrEqual(AHEAD)
-    expect(labeling.items.length).toBeLessThan(AHEAD + BATCH)
-    expect(labeling.queue.length).toBeGreaterThan(0)
-    labeling.toggle()
-    expect(labeling.auto).toBe(false)
     const before = labeling.items.length
+    expect(labeling.queue.length).toBeGreaterThan(0)
     labeling.discard(labeling.items[0])
     await new Promise((r) => setTimeout(r, 50))
     expect(labeling.items.length).toBe(before - 1)
     labeling.toggle()
-    await vi.waitFor(() => expect(labeling.items.length).toBeGreaterThanOrEqual(before))
+    await vi.waitFor(() => expect(labeling.queue).toHaveLength(0))
   })
 
   it('leaves out what was corrected before, and takes it in on request', async () => {
@@ -170,7 +285,7 @@ describe('the run', () => {
     const store = new Map<string, string>()
     const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) }
 
-    it('takes back the proposals, but not those whose entry has changed meanwhile', async () => {
+    it('takes back the proposals, also when their entry has changed meanwhile (they are entered already)', async () => {
       vi.stubGlobal('localStorage', storage)
       try {
         const { labeling, ws } = await make(async () => ({ title: 'Neu' }))
@@ -186,10 +301,9 @@ describe('the run', () => {
         const again = new Labeling(ws, undefined)
         again.restore()
         expect(again.open).toBe(true)
-        expect(again.items.map((i) => i.path)).toEqual([image.path])
+        expect(again.items.map((i) => i.path)).toEqual([image.path, other.path])
         expect(again.items[0].answer.title).toBe('Von Hand')
         expect(again.hints).toEqual(['Stadtfest'])
-        expect(again.failed).toHaveLength(1)
         labeling.close()
         labeling.save()
         expect(store.size).toBe(0)
@@ -220,6 +334,21 @@ describe('the run', () => {
     expect(await labeling.refine('Alles 2023.', true)).toBeUndefined()
     expect(hints[2]).toBe('Alles 2023.\nDas war das Stadtfest.')
     expect(labeling.hints).toEqual(['Alles 2023.'])
+  })
+
+  it('makes the proposals of several marked entries again, not only the selected one', async () => {
+    const hints: Record<string, string | undefined> = {}
+    const { labeling, ws } = await make(async (request) => {
+      hints[request.title] = request.hint
+      return { title: request.hint ? 'Neu' : 'Alt' }
+    })
+    const paths = [0, 1, 2].map((i) => `objects/a/m${i}.yaml`)
+    for (const [i, path] of paths.entries()) ws.entries = [...ws.entries, { ...image, path, text: image.text.replace(/id: \S+/, `id: m${i}`).replace(/title: .*/, `title: T${i}`), data: { ...image.data, id: `m${i}`, title: `T${i}` } }]
+    await labeling.run(paths)
+    labeling.focus = paths[0]
+    ws.marked = [paths[0], paths[1]]
+    expect(await labeling.refine('Das sind zwei Kinder.', false)).toBeUndefined()
+    expect(labeling.items.map((i) => i.answer.title)).toEqual(['Neu', 'Neu', 'Alt'])
   })
 
   it('keeps a fact for the group in the notes of the folder, and the next run for its pictures knows it', async () => {
@@ -306,5 +435,12 @@ describe('the run on a content', () => {
     expect((entry.data!.text as Record<string, string>).summary.trim()).toBe('Er singt seit Jahrzehnten.')
     expect(entry.data!.tags).toEqual(['Chor', '_huebsch'])
     expect((entry.data!.text as Record<string, string>).body).toContain('Proben sind donnerstags.')
+  })
+})
+
+describe('seriesTitles', () => {
+  it('gives the wording of every motif once, oldest first, and the latest titles as they are', () => {
+    const titles = ['Chor beim Auftritt', 'Stand mit Lichtern', 'Chor beim Auftritt, ganze Gruppe', 'Auftritt des Chors', 'Chor beim Auftritt, vier Kinder']
+    expect(seriesTitles(titles)).toEqual(['Chor beim Auftritt', 'Stand mit Lichtern', 'Auftritt des Chors', 'Chor beim Auftritt, ganze Gruppe', 'Chor beim Auftritt, vier Kinder'])
   })
 })

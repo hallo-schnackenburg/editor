@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte'
   import type { Workspace } from './workspace.svelte.js'
   import Browse from './Browse.svelte'
   import Team from './Team.svelte'
@@ -6,6 +7,12 @@
   import Activity from './Activity.svelte'
 
   let { ws }: { ws: Workspace } = $props()
+
+  // The log survives a reload of the page: what happened before it is still there.
+  onMount(() => {
+    ws.journal.persist('editor.journal')
+    ws.journal.info('Start', 'Seite geladen.')
+  })
 
   // Where the person is (the submission, the details or an entry) is kept for the next load of the page.
   $effect(() => {
@@ -36,6 +43,7 @@
     <strong>Datenbank</strong>
     <Active {ws} />
     <span class="spacer"></span>
+    {#if ws.saveFailed && ws.dirty.length > 0}<span class="unsaved">{ws.dirty.length} {ws.dirty.length === 1 ? 'Eintrag' : 'Einträge'} nicht gespeichert</span>{/if}
     <Team {ws} />
     <Activity {ws} />
     <span class="live" class:on={ws.liveOpen} title={ws.liveOpen ? 'Live verbunden' : 'Keine Live-Verbindung: es wird alle Minute nachgefragt.'}>●</span>
@@ -56,4 +64,5 @@
   .live { color: var(--line); font-size: 0.8rem; }
   .live.on { color: var(--ok); }
   .banner { margin: 8px 16px 0; }
+  .unsaved { color: #c92a2a; font-size: 0.85rem; }
 </style>

@@ -78,7 +78,7 @@ export function parseLabelRequest(data: unknown): LabelRequest {
     contexts: (Array.isArray(data.contexts) ? data.contexts : []).slice(0, 5).flatMap((c) => (isRecord(c) ? [{ title: text(c.title, 200), topic: text(c.topic, 100), summary: text(c.summary, 700) || undefined, text: text(c.text, 1500) }] : [])),
     known: list(data.known, 400, 60),
     hint: text(data.hint, 1200) || undefined,
-    series: isRecord(data.series) && Number.isInteger(data.series.total) && (data.series.total as number) > 1 ? { total: Math.min(data.series.total as number, 5000), titles: list(data.series.titles, 12, 150) } : undefined,
+    series: isRecord(data.series) && Number.isInteger(data.series.total) && (data.series.total as number) > 1 ? { total: Math.min(data.series.total as number, 5000), titles: list(data.series.titles, 80, 150) } : undefined,
     date: text(data.date, 40) || undefined,
     description: text(data.description, 1500) || undefined,
     subtype: text(data.subtype, 40) || undefined,
@@ -105,11 +105,11 @@ Rules (answer in German):
 - The picture comes first: look at it and say what it shows. The contents that show it only help to name the subject (the club, the place, the occasion) and only when they fit what you see. A picture is often used to illustrate a text about something else, so never take the topic of the article for the picture. When the picture and the texts disagree, trust the picture. Read what is legible in the picture (headings, signs, captions) and use it: a printed song, a letter, a poster, a newspaper clipping or a map is named as exactly that, with its own heading.
 - facts_from_the_person win over the titles of a series: when a fact tells what something shown is, the earlier titles that say otherwise are wrong, and their wording is not followed. Where a fact tells who or what the people or things in a picture are, use that name and not a general description of them ("the choir", not "children", when the fact says they are the choir).
 - Keep what the object already tells: the occasion, the year, the place and the source in its old title, caption and alternative text must not get lost. Put them into the new title as far as it fits (a year belongs into it) and into the caption.
-- series: when it is given, the picture is one of "total" pictures of a series, and "titles" are the titles of the ones before it. Titles of a series are all of one cast: the same kind of wording and length, each saying what is special about its picture (the motif, a view, a direction, a detail). They do not share a common beginning, and they do not repeat what holds for the whole series (the occasion, the year, the place): that belongs into the caption. Without titles you make the first one, with a form that the others can follow (a subject that holds for all of them, not a detail of this one). With titles you keep their form and wording and change only what differs in this picture, and no two pictures of the series get the same title. When the picture shows the same motif as an earlier title (the same subject doing the same thing), it takes the words of that title for the subject and for the activity exactly, never other words for the same thing (not a synonym, not another verb form, not another word order), and names the difference in an added detail (a view, a position, a part); only a picture with another motif gets a title with other main words. Caption and alternative text follow the same wording. A view, a direction, a position or a detail that is named in an earlier title or in facts_from_the_person only for another picture ("Blick Richtung Kirche") is not taken over: it stays out unless this picture shows it. A picture that shows something quite different from the titles gets a name of its own.
+- series: when it is given, the picture is one of "total" pictures of a series, and "titles" are the titles of the ones before it. Titles of a series are all of one cast: the same kind of wording and length, each saying what is special about its picture (the motif, a view, a direction, a detail). They do not share a common beginning, and they do not repeat what holds for the whole series (the occasion, the year, the place): that belongs into the caption. Without titles you make the first one, with a form that the others can follow (a subject that holds for all of them, not a detail of this one). With titles you keep their form and wording and change only what differs in this picture, and no two pictures of the series get the same title. When the picture shows the same motif as an earlier title (the same subject doing the same thing), it takes the words of that title for the subject and for the activity exactly, never other words for the same thing (not a synonym, not another verb form, not another word order). When several earlier titles name this motif in different words, it takes the one that stands first. It names the difference in an added detail (a view, a position, a part); only a picture with another motif gets a title with other main words. Caption and alternative text follow the same wording. A view, a direction, a position or a detail that is named in an earlier title or in facts_from_the_person only for another picture ("Blick Richtung Kirche") is not taken over: it stays out unless this picture shows it. A picture that shows something quite different from the titles gets a name of its own.
 - seeing: say only what you can clearly make out. Small, distant or low-contrast areas are easily misread (snow, roofs or shadows for water, a hedge for a wall): name a thing only when its typical signs are visible, and leave it out when you are not sure. Never name an object just to fill a sentence. When the picture is hard to read, write less and a plain title. Facts that tell what the picture does NOT show ("keine Autos", "kein Boot") are corrections: leave out what they deny and never write the negation into a field.
 - people: never describe a person: no gender, age, looks or clothing, in no field (not "eine Frau", "ein älterer Mann"). At most "Person", "Personen" or "Kinder", and only when it matters for what the picture shows.
 - fresh pictures: when the title the object has is only a working title ("Luftaufnahme", "Foto", either with a date and a time such as "Luftaufnahme 05.01.2026, 14:03:22", a number, a file name), the picture is new in the archive and has no old texts to keep. Then the title names only the motif, what is seen, in a few words: no date and no names of people (date and people are fields of the object, not part of its title); a place only when the person told it (facts_from_the_person), then by its name ("Hamburg"), never by a generic word like "Dorf" or "Stadt". In a series each title names its own motif ("Fachwerkhaus im Sonnenlicht", "Kirche von oben"); never the same title twice.
-- title: a short name that says what the picture shows, for a list of many pictures (up to about 50 characters). Only the motif: not the name of the group the picture lies in, not the occasion, the year or a place that holds for a whole series (they are in the caption, the description and the tags; the caption must be understandable alone, with occasion, place and date, because a picture is also shown without its title). No file names, no numbers alone, no "Bild" or "Foto". A picture with old texts keeps the occasion and the time that they tell in its caption, and in the title only when they are what makes it distinct. Write decades out ("1980er Jahre"), not "80er".
+- title: a short name that says what the picture shows, for a list of many pictures (up to about 50 characters). Only the motif: not the name of the group the picture lies in, not the occasion, the year or a place that holds for a whole series (they are in the caption, the description and the tags; the caption must be understandable alone, with occasion, place and date, because a picture is also shown without its title). Never where the motif stands in relation to its surroundings ("zwischen den Ständen", "vor dem Zaun", "neben dem Haus", "im Hintergrund"): that is no part of a title unless the surroundings are the motif itself; it belongs into the caption or the description. No file names, no numbers alone, no "Bild" or "Foto". A picture with old texts keeps the occasion and the time that they tell in its caption, and in the title only when they are what makes it distinct. Write decades out ("1980er Jahre"), not "80er".
 - date: the date of the picture as EDTF (1950, 1950-06, 1950-06-14, 195X for a decade, 1950? when it is not sure), only when the object has no date (see date) and the old title, caption, texts or file name tell it clearly: a year in the caption, a date in a file name such as 20230812_154131. Never guess it from how the picture looks.
 - description: two to four plain sentences for the archive: what the picture shows, and what the old texts and the contents tell about the occasion, the time and the place, so that somebody who knows nothing about it understands it. Only when the object has no description (see description); never make up facts, say less. Not the same as the caption or the alternative text.
 - subtype: only when the object has subtypes to offer (see the request) and the picture clearly is one of them, for example photo for a photograph; otherwise leave it out. Never change a subtype the object has already.
@@ -324,13 +324,135 @@ async function picture(request: Request, env: UploadEnv, fetchFn: typeof fetch):
   return new Response(bytes, { headers: { 'content-type': type, 'cache-control': 'private, max-age=3600' } })
 }
 
+/** What `POST /label/unify` is asked: the titles that were just made, and the wordings that were settled before. */
+export interface UnifyRequest {
+  model?: string
+  batch: { id: string; title: string }[]
+  earlier: string[]
+}
+
+export function parseUnifyRequest(data: unknown): UnifyRequest {
+  if (!isRecord(data)) throw new BadLabel('Body must be an object.')
+  const batch = (Array.isArray(data.batch) ? data.batch : []).flatMap((b) => (isRecord(b) && typeof b.id === 'string' && typeof b.title === 'string' && b.title.trim() ? [{ id: b.id.slice(0, 200), title: b.title.trim().slice(0, 200) }] : [])).slice(0, 12)
+  if (batch.length === 0) throw new BadLabel('No titles.')
+  const earlier = (Array.isArray(data.earlier) ? data.earlier : []).flatMap((t) => (typeof t === 'string' && t.trim() ? [t.trim().slice(0, 150)] : [])).slice(0, 100)
+  return { model: typeof data.model === 'string' ? data.model : undefined, batch, earlier }
+}
+
+export const UNIFY_PROMPT = `You make the titles of one series of pictures consistent. You get "batch": titles that were just made for pictures, each with an id, and "earlier": wordings of titles that were settled before, oldest first. A title is a motif, optionally followed by a comma and a detail that tells this picture from the others.
+For each title of the batch decide whether its motif (the main subject and what it does) is the same as the motif of an earlier wording or of another title of the batch, only said in other words (a synonym, another verb form, another word order, a word added or left out that does not change what is shown). If so, give it the wording that stands first (an earlier wording before one of the batch; among the batch, the one that stands first), and keep its detail after the comma unchanged. A title whose motif is different, or only possibly different, stays as it is. Never merge two motifs, never invent words that are not in the titles you got, never shorten or drop a detail.
+Answer only with a call of the tool unify, listing only the titles that you changed (an empty list if none).`
+
+const UNIFY_TOOL = {
+  name: 'unify',
+  description: 'The batch titles that change, each with its id and new title.',
+  input_schema: {
+    type: 'object',
+    properties: { titles: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, title: { type: 'string' } }, required: ['id', 'title'] } } },
+    required: ['titles'],
+  },
+}
+
+export function buildUnifyModelRequest(request: UnifyRequest, model: string): { model: string; max_tokens: number; system: string; tools: unknown[]; tool_choice: unknown; messages: unknown[] } {
+  return {
+    model,
+    max_tokens: 1000,
+    system: UNIFY_PROMPT,
+    tools: [UNIFY_TOOL],
+    tool_choice: toolChoice(model, 'unify'),
+    messages: [{ role: 'user', content: [{ type: 'text', text: JSON.stringify({ earlier: request.earlier, batch: request.batch }) }] }],
+  }
+}
+
+/** Only changes to titles of the batch are taken, cut to length; a title that did not change is left out. */
+export function sanitizeUnify(reply: unknown, request: UnifyRequest): { id: string; title: string }[] {
+  const content = isRecord(reply) && Array.isArray(reply.content) ? reply.content : []
+  const call = content.find((b) => isRecord(b) && b.type === 'tool_use' && b.name === 'unify')
+  const titles = isRecord(call) && isRecord(call.input) && Array.isArray(call.input.titles) ? call.input.titles : []
+  const out: { id: string; title: string }[] = []
+  for (const t of titles) {
+    if (!isRecord(t) || typeof t.id !== 'string') continue
+    const old = request.batch.find((b) => b.id === t.id)
+    const title = atWord(clean(text(t.title, 200)), 100)
+    if (old && title && title !== old.title && !out.some((o) => o.id === t.id)) out.push({ id: old.id, title })
+  }
+  return out
+}
+
+/** What `POST /label/rewrite` is asked: texts of one field of several entries, and what is to be done with them. */
+export const REWRITE_FIELDS = ['title', 'caption', 'alt', 'description'] as const
+export type RewriteField = (typeof REWRITE_FIELDS)[number]
+const REWRITE_MAX: Record<RewriteField, number> = { title: 100, caption: 400, alt: 400, description: 1200 }
+
+export interface RewriteRequest {
+  model?: string
+  field: RewriteField
+  instruction: string
+  items: { id: string; text: string }[]
+}
+
+export function parseRewriteRequest(data: unknown): RewriteRequest {
+  if (!isRecord(data)) throw new BadLabel('Body must be an object.')
+  const field = REWRITE_FIELDS.find((f) => f === data.field)
+  if (!field) throw new BadLabel('Unknown field.')
+  const instruction = text(data.instruction, 500)
+  if (!instruction) throw new BadLabel('No instruction.')
+  const items = (Array.isArray(data.items) ? data.items : []).flatMap((b) => (isRecord(b) && typeof b.id === 'string' && typeof b.text === 'string' && b.text.trim() ? [{ id: b.id.slice(0, 200), text: b.text.trim().slice(0, 2000) }] : [])).slice(0, 100)
+  if (items.length === 0) throw new BadLabel('No texts.')
+  return { model: typeof data.model === 'string' ? data.model : undefined, field, instruction, items }
+}
+
+export const REWRITE_PROMPT = `You change existing texts of entries of an archive as the person asks. You get "field" (which text it is: title, caption, alt for the alternative text of a picture, or description), "instruction" (what is to be done with every one of the texts, in the person's words) and "items": the texts, each with an id.
+Change each text only as far as the instruction asks, and keep everything else of it as it is: the wording, the order, the language, the spelling. Take words out, replace them or reword them only where the instruction applies; a text that the instruction does not apply to stays as it is. Never add facts, names or details that the text does not have, never guess what a picture shows, never make a text longer than it was unless the instruction asks for it. What is left must still be a complete, correct text of this kind (a title stays a short title without a final full stop). Texts of one run that said the same keep saying the same, in the same words, after the change.
+Answer in the language of the texts, only with a call of the tool rewrite, listing only the texts that you changed (an empty list if none).`
+
+const REWRITE_TOOL = {
+  name: 'rewrite',
+  description: 'The texts that change, each with its id and new text.',
+  input_schema: {
+    type: 'object',
+    properties: { texts: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, text: { type: 'string' } }, required: ['id', 'text'] } } },
+    required: ['texts'],
+  },
+}
+
+export function buildRewriteModelRequest(request: RewriteRequest, model: string): { model: string; max_tokens: number; system: string; tools: unknown[]; tool_choice: unknown; messages: unknown[] } {
+  return {
+    model,
+    max_tokens: 8000,
+    system: REWRITE_PROMPT,
+    tools: [REWRITE_TOOL],
+    tool_choice: toolChoice(model, 'rewrite'),
+    messages: [{ role: 'user', content: [{ type: 'text', text: JSON.stringify({ field: request.field, instruction: request.instruction, items: request.items }) }] }],
+  }
+}
+
+/** Only changes to texts that were given are taken, cut to length; a text that did not change is left out. */
+export function sanitizeRewrite(reply: unknown, request: RewriteRequest): { id: string; text: string }[] {
+  const content = isRecord(reply) && Array.isArray(reply.content) ? reply.content : []
+  const call = content.find((b) => isRecord(b) && b.type === 'tool_use' && b.name === 'rewrite')
+  const texts = isRecord(call) && isRecord(call.input) && Array.isArray(call.input.texts) ? call.input.texts : []
+  const out: { id: string; text: string }[] = []
+  for (const t of texts) {
+    if (!isRecord(t) || typeof t.id !== 'string') continue
+    const old = request.items.find((b) => b.id === t.id)
+    const max = REWRITE_MAX[request.field]
+    const changed = request.field === 'title' ? atWord(clean(text(t.text, 300)), max) : text(t.text, max)
+    if (old && changed && changed !== old.text && !out.some((o) => o.id === t.id)) out.push({ id: old.id, text: changed })
+  }
+  return out
+}
+
 export async function handleLabel(request: Request, route: string, session: Auth, env: ChatEnv & UploadEnv, fetchFn: typeof fetch, now: () => number = Date.now): Promise<Response | undefined> {
   if (route === '/label/image') return request.method === 'GET' ? picture(request, env, fetchFn) : json({ error: 'Not found.' }, 404)
-  if (route !== '/label') return undefined
+  if (route !== '/label' && route !== '/label/unify' && route !== '/label/rewrite') return undefined
   if (request.method !== 'POST') return json({ error: 'Not found.' }, 404)
   const recent = (lastCalls.get(session.login) ?? []).filter((t) => now() - t < WINDOW_MS)
   if (recent.length >= MAX_CALLS) return json({ error: 'Zu viele Anfragen.' }, 429)
   lastCalls.set(session.login, [...recent, now()])
+
+  if (route === '/label/unify') return unify(request, env, fetchFn)
+  if (route === '/label/rewrite') return rewrite(request, env, fetchFn)
 
   let label: LabelRequest
   try {
@@ -372,4 +494,64 @@ export async function handleLabel(request: Request, route: string, session: Auth
     return json({ ...sanitizeLabel(raw, label), ...(cost ? { cost } : {}) })
   }
   return json({ error: 'Das Modell hat keinen Vorschlag geliefert.' }, 502)
+}
+
+async function unify(request: Request, env: ChatEnv & UploadEnv, fetchFn: typeof fetch): Promise<Response> {
+  let wanted: UnifyRequest
+  try {
+    const raw = await request.text()
+    if (raw.length > MAX_BODY) throw new BadLabel('Request too large.')
+    wanted = parseUnifyRequest(JSON.parse(raw))
+  } catch (error) {
+    return json({ error: error instanceof BadLabel ? error.message : 'Body must be valid JSON.' }, 400)
+  }
+  if (!env.ANTHROPIC_API_KEY) return json({ error: 'Der Server hat keinen Anthropic-Schlüssel (worker/.secrets).' }, 500)
+  const model = modelOf(wanted.model, env)
+  let answer: Response
+  try {
+    answer = await fetchFn('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify(buildUnifyModelRequest(wanted, model)),
+    })
+  } catch {
+    return json({ error: 'Das Modell ist nicht erreichbar.' }, 502)
+  }
+  if (!answer.ok) {
+    console.error('Anthropic API error (unify)', answer.status, await answer.text().catch(() => ''))
+    return json({ error: `Das Modell hat mit einem Fehler geantwortet (${answer.status}).` }, 502)
+  }
+  const reply = await answer.json()
+  const cost = costOf(model, isRecord(reply) ? reply.usage : undefined)
+  return json({ titles: sanitizeUnify(reply, wanted), ...(cost ? { cost } : {}) })
+}
+
+async function rewrite(request: Request, env: ChatEnv & UploadEnv, fetchFn: typeof fetch): Promise<Response> {
+  let wanted: RewriteRequest
+  try {
+    const raw = await request.text()
+    if (raw.length > MAX_BODY) throw new BadLabel('Request too large.')
+    wanted = parseRewriteRequest(JSON.parse(raw))
+  } catch (error) {
+    return json({ error: error instanceof BadLabel ? error.message : 'Body must be valid JSON.' }, 400)
+  }
+  if (!env.ANTHROPIC_API_KEY) return json({ error: 'Der Server hat keinen Anthropic-Schlüssel (worker/.secrets).' }, 500)
+  const model = modelOf(wanted.model, env)
+  let answer: Response
+  try {
+    answer = await fetchFn('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify(buildRewriteModelRequest(wanted, model)),
+    })
+  } catch {
+    return json({ error: 'Das Modell ist nicht erreichbar.' }, 502)
+  }
+  if (!answer.ok) {
+    console.error('Anthropic API error (rewrite)', answer.status, await answer.text().catch(() => ''))
+    return json({ error: `Das Modell hat mit einem Fehler geantwortet (${answer.status}).` }, 502)
+  }
+  const reply = await answer.json()
+  const cost = costOf(model, isRecord(reply) ? reply.usage : undefined)
+  return json({ texts: sanitizeRewrite(reply, wanted), ...(cost ? { cost } : {}) })
 }

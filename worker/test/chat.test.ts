@@ -193,6 +193,11 @@ describe('the answer of the model', () => {
     ])
   })
 
+  it('takes rewrite_texts with a known field and an instruction only', () => {
+    const calls = toToolCalls({ content: [use('rewrite_texts', { field: 'title', instruction: ' Räumliche Bezüge entfernen ' }), use('rewrite_texts', { field: 'tags', instruction: 'x' }), use('rewrite_texts', { field: 'alt' })] })
+    expect(calls).toEqual([{ tool: 'rewrite_texts', field: 'title', instruction: 'Räumliche Bezüge entfernen' }])
+  })
+
   it('takes what the person tells about the corrections', () => {
     const calls = toToolCalls({ content: [use('refine_correction', { note: ' Stadtfest zur 650-Jahr-Feier ', all: true }), use('refine_correction', { note: 'Chor' }), use('refine_correction', { note: 'Das ist der Chor', group: true }), use('refine_correction', {})] })
     expect(calls).toEqual([{ tool: 'refine_correction', note: 'Stadtfest zur 650-Jahr-Feier', all: true, group: false }, { tool: 'refine_correction', note: 'Chor', all: false, group: false }, { tool: 'refine_correction', note: 'Das ist der Chor', all: false, group: true }])

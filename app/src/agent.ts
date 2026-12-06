@@ -75,6 +75,7 @@ export type ToolCall = { id?: string } & (
   | { tool: 'create_entry'; type: EntryType; name: string; parent?: string; holds?: string; fields?: Record<string, unknown>; kind?: string; subtype?: string; files?: string[]; top?: boolean }
   | { tool: 'attach_files'; files: string[]; entry?: string }
   | { tool: 'label_images'; entry?: string; facts?: string[] }
+  | { tool: 'rewrite_texts'; field: 'title' | 'caption' | 'alt' | 'description'; instruction: string }
   | { tool: 'make_pictures'; parent?: string; group?: string; fields?: Record<string, unknown>; subtype?: string; facts?: string[] }
   | { tool: 'refine_correction'; note: string; all?: boolean; group?: boolean }
   | { tool: 'add_relation'; entry?: string; kind?: string; role?: string; with?: string; period?: string; note?: string }
@@ -150,6 +151,10 @@ export interface LabelAnswer {
 export interface Agent {
   /** Suggests the title, caption, alternative text and tags of a picture; stops (rejects) when `signal` is aborted. */
   label?(request: LabelRequest, signal?: AbortSignal): Promise<LabelAnswer>
+  /** Makes the titles of a series that name one motif in different words say it the same way; returns only the ones that change. */
+  unify?(request: { batch: { id: string; title: string }[]; earlier: string[] }, signal?: AbortSignal): Promise<{ id: string; title: string }[]>
+  /** Changes one text field of several entries as asked (no pictures); returns only the texts that change. */
+  rewrite?(request: { field: 'title' | 'caption' | 'alt' | 'description'; instruction: string; items: { id: string; text: string }[] }, signal?: AbortSignal): Promise<{ id: string; text: string }[]>
   /** A picture of the file store, read by way of the server (the browser may not read it itself). */
   picture?(url: string): Promise<Blob | undefined>
   respond(request: AgentRequest): Promise<ToolCall[]>
@@ -160,7 +165,7 @@ export interface Agent {
 }
 
 /** The version of the Worker's helper this app needs. */
-export const ASSIST_VERSION_NEEDED = 3
+export const ASSIST_VERSION_NEEDED = 4
 
 const say = (text: string): ToolCall => ({ tool: 'say', text })
 

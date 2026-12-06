@@ -40,7 +40,8 @@ describe('saves that fail', () => {
     void ws.sync({ wait: false })
     ws.create('place', 'Neue Brücke')
     void ws.sync({ wait: false })
-    expect(ws.dirty).toEqual([])
+    // The first counts as saved at once; the second waits for the save that is on its way and goes out with the next one.
+    expect(ws.dirty).toHaveLength(1)
     expect(ws.saving).toBe(true)
     release()
     await vi.waitFor(() => expect(ws.saving).toBe(false))

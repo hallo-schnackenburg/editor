@@ -43,6 +43,34 @@ export class WorkerAgent implements Agent {
     return { teaser: data.teaser, summary: data.summary, description: data.description, date: data.date, subtype: data.subtype, title: data.title, caption: data.caption, alt: data.alt, tags: data.tags }
   }
 
+  async unify(request: { batch: { id: string; title: string }[]; earlier: string[] }, signal?: AbortSignal): Promise<{ id: string; title: string }[]> {
+    const send = () => fetch(`${this.base}/label/unify`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...request, model: 'haiku' }), signal })
+    let response = await send()
+    for (let tries = 0; response.status === 429 && tries < 4; tries++) {
+      await new Promise((resolve) => setTimeout(resolve, 700))
+      response = await send()
+    }
+    if (response.status === 401) throw new SignedOut()
+    const data = (await response.json().catch(() => ({}))) as { titles?: { id: string; title: string }[]; error?: string; cost?: { usd?: number } }
+    spend.add(data.cost?.usd)
+    if (!response.ok) throw new Error(data.error ?? `Der Server antwortete mit ${response.status}.`)
+    return Array.isArray(data.titles) ? data.titles : []
+  }
+
+  async rewrite(request: { field: 'title' | 'caption' | 'alt' | 'description'; instruction: string; items: { id: string; text: string }[] }, signal?: AbortSignal): Promise<{ id: string; text: string }[]> {
+    const send = () => fetch(`${this.base}/label/rewrite`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...request, model: 'haiku' }), signal })
+    let response = await send()
+    for (let tries = 0; response.status === 429 && tries < 4; tries++) {
+      await new Promise((resolve) => setTimeout(resolve, 700))
+      response = await send()
+    }
+    if (response.status === 401) throw new SignedOut()
+    const data = (await response.json().catch(() => ({}))) as { texts?: { id: string; text: string }[]; error?: string; cost?: { usd?: number } }
+    spend.add(data.cost?.usd)
+    if (!response.ok) throw new Error(data.error ?? `Der Server antwortete mit ${response.status}.`)
+    return Array.isArray(data.texts) ? data.texts : []
+  }
+
   async assistVersion(): Promise<number | undefined> {
     try {
       const response = await fetch(`${this.base}/assist`)

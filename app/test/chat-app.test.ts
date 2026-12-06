@@ -398,6 +398,34 @@ describe('having pictures named', () => {
     expect(notes(ws)).toContain('Erledigt.')
   })
 
+  it('changes the titles of the marked entries as asked, without looking at pictures, and takes them back', async () => {
+    const A = '01m8rsew55x6a8vkshp3cy8kaa'
+    const B = '01m8rsew55x6a8vkshp3cy8kbb'
+    const one = makeEntry(`objects/tg/${A}.yaml`, `id: ${A}\ntype: object\nkind: image\ntitle: Kinderchor zwischen zwei Ständen\n`)
+    const two = makeEntry(`objects/tg/${B}.yaml`, `id: ${B}\ntype: object\nkind: image\ntitle: Kinderchor beim Auftritt\n`)
+    const asked: { field: string; instruction: string; items: { id: string; text: string }[] }[] = []
+    const agent: Agent = {
+      respond: async () => [{ tool: 'rewrite_texts', field: 'title', instruction: 'Räumliche Bezüge entfernen' }],
+      rewrite: async (request) => {
+        asked.push(request)
+        return request.items.filter((i) => i.text.includes('zwischen')).map((i) => ({ id: i.id, text: 'Kinderchor' }))
+      },
+    }
+    const ws = await started(agent)
+    ws.entries = [...ws.entries, one, two]
+    ws.marked = [one.path, two.path]
+    await ws.send('Entferne die räumlichen Bezüge aus den Titeln')
+    expect(asked).toHaveLength(1)
+    expect(asked[0].items.map((i) => i.text)).toEqual(['Kinderchor zwischen zwei Ständen', 'Kinderchor beim Auftritt'])
+    expect(ws.entries.find((e) => e.path === one.path)!.data?.title).toBe('Kinderchor')
+    expect(ws.entries.find((e) => e.path === two.path)!.data?.title).toBe('Kinderchor beim Auftritt')
+    expect(ws.labeling.open).toBe(false)
+    const undo = ws.chat.find((m) => m.undo)
+    expect(undo?.text).toBe('Erledigt.')
+    await undo!.undo!.run()
+    expect(ws.entries.find((e) => e.path === one.path)!.data?.title).toBe('Kinderchor zwischen zwei Ständen')
+  })
+
   it('says when there is nothing to name', async () => {
     const ws = await started(new Rounds(() => [{ tool: 'label_images', entry: ERIKA }]))
     await ws.send('Beschrifte')

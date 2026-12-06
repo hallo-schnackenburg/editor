@@ -42,7 +42,7 @@
     const path = review.focus
     void review.detail
     if (!path) return
-    void tick().then(() => [...document.querySelectorAll<HTMLElement>('[data-path]')].find((el) => el.dataset.path === path)?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
+    void tick().then(() => [...document.querySelectorAll<HTMLElement>('.detail section.item[data-path]')].find((el) => el.dataset.path === path)?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
   })
 
   /** Whether an entry can be opened from here: not one that is removed. */

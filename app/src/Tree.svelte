@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
+  import { arrowList } from './keys.js'
+  import { tick, untrack } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
   import { FOLDER_KINDS, FOLDER_TITLES, filedAs, folderIndex, holds, idOf, isDirty, isFolder, newContextBelow, newContextFor, newContextIn, namesOf, moveOf, parentIdOf, shortName, siblingTarget, titleOf, typeOf, type DropTarget, type Entry, type FolderKind, type GroupIndex, type NewContext, type ParentMove } from './logic.js'
 
@@ -415,6 +416,28 @@
     if (moves.length > 0) onmove?.(moves)
   }
 
+  /** The cursor keys select a folder that has an entry of its own without opening or closing it (a click does that). */
+  function selectOnly(row: HTMLElement): boolean {
+    const path = row.closest<HTMLElement>('.row')?.dataset.path
+    if (!path || !row.matches('button.entry[aria-expanded]')) return false
+    onselect(path)
+    return true
+  }
+
+  /** Left on an entry: the folder it lies in is selected and closed, and has the focus. */
+  function closeParent(row: HTMLElement): boolean {
+    const path = row.closest<HTMLElement>('.row')?.dataset.path
+    const entry = path ? byPath.get(path) : undefined
+    const parentId = entry ? parentIdOf(entry) : undefined
+    const parent = parentId ? entries.find((x) => idOf(x) === parentId) : undefined
+    if (!parent) return false
+    if (typeOf(parent) === 'place') opened[parent.path] = false
+    else openGroups[idOf(parent)] = false
+    onselect(parent.path)
+    void tick().then(() => treeEl?.querySelector<HTMLElement>(`.row[data-path="${CSS.escape(parent.path)}"] > button.entry`)?.focus())
+    return true
+  }
+
   function pick(node: Node) {
     if (!node.entry) return toggle(node.path)
     opened[node.path] = selected === node.entry.path ? !opened[node.path] : true
@@ -522,7 +545,7 @@
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && picked.size > 0 && picked.clear()} />
 
-<div class="tree" bind:this={treeEl}>
+<div class="tree" bind:this={treeEl} use:arrowList={{ selector: '.row > button.entry, .row > button.folder', current: '.row.active', passive: 'button.folder', select: selectOnly, back: closeParent }}>
   <div class="row">
     <button class="folder" style:padding-left="4px" onclick={() => toggle('entities')} aria-expanded={isOpen('entities')}>
       <span class="what"><span class="t">Entitäten</span></span>
@@ -555,6 +578,12 @@
   .row { display: flex; align-items: center; border-radius: 6px; }
   .row.made { background: rgba(236, 214, 70, 0.16); }
   .row.active, .row.picked { background: var(--accent-wash); color: var(--accent); }
+  /* The cursor keys on a folder row: it looks selected like an entry, and the entry that is open gives way to it. The row shows the focus, not a ring. */
+  .row > button.entry:focus-visible, .row > button.folder:focus-visible { outline: none; }
+  .row:has(> button.folder:focus-visible) { background: var(--accent-wash); color: var(--accent); }
+  .row:has(> button.folder:focus-visible) > .num { color: inherit; }
+  .tree:has(button.folder:focus-visible) .row.active:not(:has(> button.folder:focus-visible)) { background: none; color: inherit; }
+  .tree:has(button.folder:focus-visible) .row.active:not(:has(> button.folder:focus-visible)) > .num { color: var(--muted); }
   .row:global(.drop) { background: var(--accent-wash); outline: 2px solid var(--accent); outline-offset: -2px; }
   /* Dropped beside a place: a line with a small circle at its start, at the edge of the row (as in a list in the Finder). */
   /* Rows outside the window are not styled or laid out (the list has hundreds of them). */

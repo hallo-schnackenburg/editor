@@ -93,7 +93,7 @@ describe('staged files', () => {
     await settled(ws, 2)
     expect(ws.staged.find((s) => s.name === 'ohne-endung')!.error).toMatch(/Dateiendung/)
     expect(ws.staged.find((s) => s.name === 'a.tif')!.registered).toBe(true)
-    expect(ws.chat.at(-1)!.text).toBe('2 Dateien abgelegt: 1 hochgeladen, 1 fehlgeschlagen („ohne-endung“)')
+    expect(ws.chat.at(-1)!.text).toBe('2 Dateien abgelegt: 1 hochgeladen, 1 fehlgeschlagen')
   })
 
   it('do not count as done when the list could not be saved', async () => {
@@ -175,7 +175,7 @@ describe('staged files', () => {
     await vi.waitFor(() => expect(ws.chat.at(-1)!.text).toMatch(/2 fehlgeschlagen/))
     fail = false
     ws.retryStaged(ws.staged[0].id)
-    await vi.waitFor(() => expect(ws.chat.at(-1)!.text).toBe('2 Dateien abgelegt: 1 hochgeladen, 1 fehlgeschlagen („b.tif“)'))
+    await vi.waitFor(() => expect(ws.chat.at(-1)!.text).toBe('2 Dateien abgelegt: 1 hochgeladen, 1 fehlgeschlagen'))
     expect(ws.staged[0].error).toBeUndefined()
     expect(ws.staged[0].registered).toBe(true)
   })

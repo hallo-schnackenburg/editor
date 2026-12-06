@@ -5,12 +5,10 @@
   import { MODEL } from '@editor/core'
   import type { Workspace } from './workspace.svelte.js'
   import { untrack } from 'svelte'
+  import { arrowList } from './keys.js'
 
   let { ws, onopen }: { ws: Workspace; onopen: (path: string) => void } = $props()
   const l = $derived(ws.labeling)
-  const filled = (item: Proposal, field: LabelField) => (field === 'tags' ? (item.answer.tags?.length ?? 0) > 0 : !!item.answer[field])
-  const takes = (item: Proposal, field: LabelField) => item.pick[field] && filled(item, field)
-  const count = (item: Proposal) => LABEL_FIELDS.filter((f) => takes(item, f)).length
   const was = (item: Proposal, field: LabelField) => (field === 'tags' ? item.current.tags.filter((t) => !t.startsWith('_')).join(', ') : field === 'subtype' ? (item.subtypes[item.current.subtype] ?? item.current.subtype) : item.current[field])
   const kindOf = (item: Proposal) => item.type === 'content' ? 'Inhalt' : ((MODEL.types.object as unknown as { kinds: Record<string, { label: string }> }).kinds[item.kind]?.label ?? 'Objekt')
   let applying = $state(false)
@@ -31,6 +29,18 @@
     const at = l.items.indexOf(item)
     return l.items[at + 1] ?? l.items[at - 1]
   }
+  // What is selected in the tree selects its proposal (the chat's "das" means it), and the list shows it.
+  $effect(() => {
+    const path = ws.selectedPath
+    untrack(() => {
+      if (path && l.focus !== path && l.items.some((i) => i.path === path)) l.focus = path
+    })
+  })
+  $effect(() => {
+    const path = l.focus
+    if (!path) return
+    untrack(() => document.querySelector(`section.item[data-path="${CSS.escape(path)}"]`)?.scrollIntoView({ block: 'nearest' }))
+  })
   // A list of proposals that is shown anew (a run, the next ones, a new try) starts with its first one selected and open in the middle.
   $effect(() => {
     const first = l.items[0]
@@ -50,25 +60,25 @@
   const enter = (e: KeyboardEvent, item: Proposal) => {
     if (e.key !== 'Enter' || e.isComposing) return
     e.preventDefault()
-    if (!applying && count(item) > 0) void take(item)
+    if (!applying) void take(item)
   }
   const text = (item: Proposal, field: Exclude<LabelField, 'tags'>, value: string) => {
     item.answer[field] = value
     item.pick[field] = true
+    l.touch(item)
   }
   const tags = (item: Proposal, value: string) => {
     item.tagsText = value
     item.answer.tags = value.split(',').map((t) => t.trim()).filter(Boolean)
     item.pick.tags = true
+    l.touch(item)
   }
 </script>
 
 <aside>
   <header>
-    <div>
-      <h2>Hübschen</h2>
-      <div class="muted small">{l.done} / {l.total}{#if l.items.length > 0}{` · ${l.items.length} mit Vorschlag`}{/if}</div>
-    </div>
+    <h2>Hübschen</h2>
+    <div class="bar" role="progressbar" aria-label="Fortschritt" aria-valuemin="0" aria-valuemax={l.total} aria-valuenow={l.done}><div class="fill" style:width="{l.total > 0 ? Math.min(100, (l.done / l.total) * 100) : 0}%"></div></div>
     <div class="actions">
       {#if l.skipped.length > 0}<button onclick={() => l.includeSkipped()}>{l.skipped.length} schon gehübscht · trotzdem prüfen</button>{/if}
       <select class="model" aria-label="Modell" value={spend.labelModel} onchange={(event) => spend.chooseLabel(event.currentTarget.value as ModelChoice)}>
@@ -79,10 +89,10 @@
     </div>
   </header>
 
-  <div class="list">
+  <div class="list" use:arrowList={{ selector: 'section.item .was', current: 'section.item.focus' }}>
     {#each l.items as item (item.path)}
       <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-      <section class="item" class:open={ws.selectedPath === item.path} class:focus={l.focus === item.path} onfocusin={() => (l.focus = item.path)} onclick={() => (l.focus = item.path)}>
+      <section class="item" data-path={item.path} class:open={ws.selectedPath === item.path} class:marked={ws.marked.length > 1 && ws.marked.includes(item.path)} class:focus={l.focus === item.path} onfocusin={() => (l.focus = item.path)} onclick={() => (l.focus = item.path)}>
         <div class="top">
           {#if item.type !== 'content'}<button class="pic" onclick={() => onopen(item.path)} title="Eintrag ansehen">{#if item.picture}<img src={item.picture} alt="" loading="lazy" />{/if}</button>{/if}
           <div class="head">
@@ -96,8 +106,8 @@
                 </select>
               {:else if item.current.subtype}<span>· {item.subtypes[item.current.subtype] ?? item.current.subtype}</span>{/if}
               <span class="each">
-                <button onclick={() => drop(item)} disabled={applying}>Verwerfen</button>
-                <button class="primary" onclick={() => take(item)} disabled={applying || count(item) === 0}>Übernehmen ({count(item)})</button>
+                <button onclick={() => drop(item)} disabled={applying}>Rückgängig</button>
+                <button class="primary" onclick={() => take(item)} disabled={applying}>Geprüft</button>
               </span>
             </div>
             <button class="was" onclick={() => onopen(item.path)} title="Eintrag ansehen">{item.current.title}</button>
@@ -107,7 +117,7 @@
         {#each LABEL_FIELDS.filter((f) => f !== 'subtype') as field}
           {#if item.answer[field] !== undefined}
             <div class="field">
-              <label class="name"><input type="checkbox" bind:checked={item.pick[field]} />{labelOfField(field)}</label>
+              <label class="name"><input type="checkbox" bind:checked={item.pick[field]} onchange={() => l.touch(item)} />{labelOfField(field)}</label>
               {#if field === 'tags'}
                 <textarea class="wrap" rows="1" autocomplete="off" data-1p-ignore data-lpignore="true" value={item.tagsText} onkeydown={(e) => enter(e, item)} oninput={(e) => tags(item, e.currentTarget.value)}></textarea>
               {:else if field === 'date'}
@@ -137,13 +147,16 @@
   .model { flex: none; width: auto; min-width: 0; margin: 0; padding: 2px 4px; font: inherit; font-size: 0.78rem; color: #666; border: 0; border-radius: 4px; background: transparent; box-shadow: none; appearance: none; cursor: pointer; }
   .model:hover { background: var(--wash); }
   aside { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; min-height: 0; flex: 1; }
-  header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  header { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .bar { flex: 1; min-width: 40px; height: 6px; border-radius: 999px; background: var(--wash); overflow: hidden; }
+  .fill { height: 100%; border-radius: 999px; background: var(--accent); transition: width 0.3s; }
   h2 { margin: 0; font-size: 1rem; }
   .actions, .each { display: flex; gap: 6px; }
-  .actions { flex-wrap: wrap; justify-content: flex-end; }
+  .actions { flex: none; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
   .list { overflow: auto; padding: 6px; display: grid; gap: 8px; align-content: start; min-height: 0; }
   .item { display: grid; gap: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
   .item.open { border-color: var(--accent); }
+  .item.marked { background: var(--accent-wash); border-color: var(--accent); }
   .item.focus { box-shadow: 0 0 0 2px var(--accent-wash); border-color: var(--accent); }
   .top { display: flex; gap: 10px; align-items: center; min-width: 0; }
   .pic { flex: none; border: 0; background: none; padding: 0; cursor: pointer; }

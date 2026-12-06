@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BadLabel, buildLabelModelRequest, handleLabel, labelOf, parseLabelRequest, sanitizeLabel, type LabelRequest } from '../src/label.js'
+import { BadLabel, buildLabelModelRequest, handleLabel, labelOf, parseLabelRequest, sanitizeLabel, parseUnifyRequest, sanitizeUnify, parseRewriteRequest, sanitizeRewrite, type LabelRequest } from '../src/label.js'
 
 const request = (over: Partial<LabelRequest> = {}): LabelRequest => ({
   title: '1',
@@ -194,5 +194,57 @@ describe('a content', () => {
     expect(answer.summary).toBe('Der Chor singt.')
     expect(answer.tags).toEqual(['Musik'])
     expect(sanitizeLabel({ teaser: 'Neu', summary: 'Neu 2' }, request({ content: { ...content, teaser: 'alt', summary: 'alt' } }))).toEqual({})
+  })
+})
+
+describe('POST /label/unify', () => {
+  const session = { login: 'u' } as never
+  const post = (body: unknown) => new Request('https://x/label/unify', { method: 'POST', body: JSON.stringify(body) })
+  const model = (titles: unknown) => (async () => new Response(JSON.stringify({ content: [{ type: 'tool_use', name: 'unify', input: { titles } }] }), { status: 200 })) as unknown as typeof fetch
+  const body = { batch: [{ id: 'a', title: 'Auftritt des Chors' }, { id: 'b', title: 'Chor beim Auftritt, vier Kinder' }], earlier: ['Chor beim Auftritt'] }
+
+  it('parses the batch and the earlier wordings, and needs at least one title', () => {
+    expect(parseUnifyRequest({ ...body, earlier: ['x', 3, ''] }).earlier).toEqual(['x'])
+    expect(() => parseUnifyRequest({ batch: [] })).toThrow(BadLabel)
+  })
+  it('takes only changes to titles of the batch, and only real changes', () => {
+    const wanted = parseUnifyRequest(body)
+    const reply = { content: [{ type: 'tool_use', name: 'unify', input: { titles: [{ id: 'a', title: 'Chor beim Auftritt' }, { id: 'b', title: 'Chor beim Auftritt, vier Kinder' }, { id: 'zzz', title: 'Anderes' }] } }] }
+    expect(sanitizeUnify(reply, wanted)).toEqual([{ id: 'a', title: 'Chor beim Auftritt' }])
+    expect(sanitizeUnify({ content: [{ type: 'text', text: 'ok' }] }, wanted)).toEqual([])
+  })
+  it('answers with the changed titles', async () => {
+    const response = await handleLabel(post(body), '/label/unify', session, { ANTHROPIC_API_KEY: 'k' }, model([{ id: 'a', title: 'Chor beim Auftritt' }]), () => 10_000)
+    expect(await response!.json()).toEqual({ titles: [{ id: 'a', title: 'Chor beim Auftritt' }] })
+  })
+  it('needs the key', async () => {
+    expect((await handleLabel(post(body), '/label/unify', { login: 'k' } as never, {}, model([]), () => 10_000))!.status).toBe(500)
+  })
+})
+
+describe('POST /label/rewrite', () => {
+  const session = { login: 'u' } as never
+  const post = (body: unknown) => new Request('https://x/label/rewrite', { method: 'POST', body: JSON.stringify(body) })
+  const model = (texts: unknown) => (async () => new Response(JSON.stringify({ content: [{ type: 'tool_use', name: 'rewrite', input: { texts } }] }), { status: 200 })) as unknown as typeof fetch
+  const body = { field: 'title', instruction: 'Räumliche Bezüge entfernen', items: [{ id: 'a', text: 'Kinderchor zwischen zwei Ständen' }, { id: 'b', text: 'Kinderchor beim Auftritt' }] }
+
+  it('needs a known field, an instruction and at least one text', () => {
+    expect(parseRewriteRequest(body).items).toHaveLength(2)
+    expect(() => parseRewriteRequest({ ...body, field: 'tags' })).toThrow(BadLabel)
+    expect(() => parseRewriteRequest({ ...body, instruction: ' ' })).toThrow(BadLabel)
+    expect(() => parseRewriteRequest({ ...body, items: [{ id: 'a', text: ' ' }] })).toThrow(BadLabel)
+  })
+  it('takes only real changes of the texts that were given', () => {
+    const wanted = parseRewriteRequest(body)
+    const reply = { content: [{ type: 'tool_use', name: 'rewrite', input: { texts: [{ id: 'a', text: 'Kinderchor' }, { id: 'b', text: 'Kinderchor beim Auftritt' }, { id: 'zzz', text: 'Anderes' }] } }] }
+    expect(sanitizeRewrite(reply, wanted)).toEqual([{ id: 'a', text: 'Kinderchor' }])
+    expect(sanitizeRewrite({ content: [{ type: 'text', text: 'ok' }] }, wanted)).toEqual([])
+  })
+  it('answers with the changed texts', async () => {
+    const response = await handleLabel(post(body), '/label/rewrite', session, { ANTHROPIC_API_KEY: 'k' }, model([{ id: 'a', text: 'Kinderchor' }]), () => 10_000)
+    expect(await response!.json()).toEqual({ texts: [{ id: 'a', text: 'Kinderchor' }] })
+  })
+  it('needs the key', async () => {
+    expect((await handleLabel(post(body), '/label/rewrite', { login: 'k' } as never, {}, model([]), () => 10_000))!.status).toBe(500)
   })
 })

@@ -7,6 +7,8 @@
 //   POST /upload                 which files are not in the bucket yet, with signed URLs to put them there (upload.ts); the files go from the browser straight to the bucket.
 //   GET  /label/image?url=       a picture of the bucket, passed on for shrinking (label.ts).
 //   POST /label                  titles, captions, alternative texts and tags for pictures, one per call (label.ts).
+//   POST /label/unify            makes the titles of a series that name one motif in different words say it the same way (label.ts).
+//   POST /label/rewrite          changes texts (titles, captions, ...) of several entries as asked, without looking at the pictures (label.ts).
 //   POST /chat                   passes a chat message to the model and returns tool calls; the Anthropic key stays here (chat.ts).
 //   GET /live                    a WebSocket on which the browser hears that something changed (hub.ts).
 //
