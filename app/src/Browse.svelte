@@ -1,6 +1,7 @@
 <script lang="ts">
   import LabelReview from './LabelReview.svelte'
   import { imagePathsOf } from './labeling.js'
+  import { CORRECTED } from './labeling.svelte.js'
   import { fieldChanges } from './diff.js'
   import { untrack } from 'svelte'
   import { MODEL, TEXT_ROLES, derivedRelations, periodText, relationLabel, type EntryType } from '@editor/core'
@@ -284,8 +285,11 @@
   // The tab of the log in the row of tabs shows whether something is wrong.
   const worstLog = $derived(ws.journal.entries.some((e) => e.level === 'critical') ? 'critical' : ws.journal.entries.some((e) => e.level === 'warn') ? 'warn' : undefined)
   const logW = $derived(logOpen ? LOG_W + 8 : 0)
-  // The block of changes in an entry: open or closed for all entries alike.
+  // The block of changes in an entry: open or closed for all entries alike; a click on a change in the list opens it.
   let changesOpen = $state(stored.changes_open !== false)
+  $effect(() => {
+    if (ws.review.diffNow > 0) changesOpen = true
+  })
   let width = $state(window.innerWidth)
   let height = $state(window.innerHeight)
   // The middle keeps at least what a form needs; the panes at the sides keep at least what a list needs.
@@ -340,9 +344,14 @@
 
   let searchInput: HTMLInputElement | undefined = $state()
   const selected = $derived(ws.selected)
-  /** The pictures that "Hübschen" works on: the picture that is open, or the pictures of the folder that is open and of the folders below it. */
+  /** The pictures that "Hübschen" works on: the picture that is open, or the pictures of the folder that is open and of the folders below it, as far as it has not named them yet (those are corrected in the chat). */
   const labelPaths = $derived.by(() => {
-    return selected ? imagePathsOf(selected, ws.entries) : []
+    if (!selected) return []
+    const named = (path: string) => {
+      const tags = ws.entries.find((e) => e.path === path)?.data?.tags
+      return Array.isArray(tags) && tags.includes(CORRECTED)
+    }
+    return imagePathsOf(selected, ws.entries).filter((path) => !named(path))
   })
   /** The name of the entry an id leads to (the changes are told by names). */
   const nameOfId = (id: string) => {
@@ -354,6 +363,8 @@
     const item = selected && ws.active && ws.review.selected === ws.active.number ? ws.review.detail?.items.find((i) => i.path === selected.path) : undefined
     return item?.before !== undefined && item.kind === 'modified' ? fieldChanges(item.before, selected!.text, nameOfId) : []
   })
+  /** The open entry was made in the open Fassung (it has nothing to compare with). */
+  const addedHere = $derived(Boolean(selected && ws.active && ws.review.selected === ws.active.number && ws.review.detail?.items.find((i) => i.path === selected.path)?.kind === 'added'))
   const type = $derived(selected ? typeOf(selected) : undefined)
   const model = $derived(type ? MODEL.types[type] : undefined)
   // The label of the kind of the selected entry (Straße, Gebäude): it is told in the header, not as a row.
@@ -444,18 +455,15 @@
         <header>
           <div>
                         <div class="muted small">{model.label}{#if kindLabelOf && kindLabelOf !== model.label}{' · '}{kindLabelOf}{/if}{#if selected.data?.subtype}{' · '}{model.subtypes[selected.data.subtype as keyof typeof model.subtypes] ?? selected.data.subtype}{/if}</div>
-            <h1>{titleOf(selected)}{#if selected.data?.recurring === true}<span class="recurring" title="Wiederkehrend" role="img" aria-label="Wiederkehrend">↻</span>{/if}</h1>
+            <h1>{titleOf(selected)}{#if addedHere}<span class="new">Neu</span>{/if}{#if selected.data?.recurring === true}<span class="recurring" title="Wiederkehrend" role="img" aria-label="Wiederkehrend">↻</span>{/if}</h1>
             <div class="muted mono small">{selected.path}</div>
           </div>
           <div class="head-side">
           <div class="actions">
-            <button class:on={yamlPath === selected.path} onclick={() => (yamlPath = yamlPath === selected.path ? undefined : selected.path)}>YAML</button>
             {#if ws.editable && ws.labeling.available && labelPaths.length > 0}<button onclick={() => void ws.labeling.run(labelPaths)} disabled={ws.labeling.running}>Hübschen</button>{/if}
+            {#if changedHere.length > 0}<button class:on={changesOpen} aria-pressed={changesOpen} onclick={() => (changesOpen = !changesOpen)}>Diff</button>{/if}
             {#if ws.editable}<button class="primary" onclick={() => edit(selected.path)}>Bearbeiten</button>{/if}
           </div>
-            {#if changedHere.length > 0}
-              <label class="changes" title="Änderungen in dieser Fassung zeigen"><span class="lbl">Diff</span><input type="checkbox" role="switch" bind:checked={changesOpen} /><span class="track"></span></label>
-            {/if}
           </div>
         </header>
 
@@ -470,6 +478,8 @@
                 <div class="cl">{field.label}</div>
                 {#if field.list}
                   {#each field.list as line}<div class="cr {line.kind}">{line.text}</div>{/each}
+                {:else if field.parts}
+                  <div class="cr">{#each field.parts as part}{#if part.kind === 'same'}{part.text}{:else}<span class={part.kind}>{part.text}</span>{/if}{/each}</div>
                 {:else}
                   {#if field.before !== undefined}<div class="cr del">{field.before}</div>{/if}
                   {#if field.after !== undefined}<div class="cr add">{field.after}</div>{/if}
@@ -639,7 +649,7 @@
     {:else if sideTab === 'files'}
       <StagedPane {ws} />
     {:else}
-      <SubmissionsPane {ws} onopen={() => (creating = undefined)} />
+      <SubmissionsPane {ws} onopen={() => (creating = undefined)} onlook={look} />
     {/if}
     {#if chatOpen}
       <Splitter direction="horizontal" value={chatHeight} min={CHAT_MIN} max={chatMax} invert label="Höhe des Chats ändern" onchange={(v) => (chatHeight = v)} />
@@ -711,18 +721,12 @@
   article { padding: 18px 22px 28px; max-width: 54rem; }
   .panes.busy, .panes.busy :global(*) { cursor: progress !important; }
   .head-side { display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; align-self: stretch; flex: none; }
-  .changes { display: inline-flex; align-items: center; gap: 8px; font-size: 0.8667rem; color: var(--muted); cursor: pointer; user-select: none; }
-  .changes input { position: absolute; opacity: 0; width: 0; height: 0; }
-  .changes .track { position: relative; width: 26px; height: 15px; border-radius: 999px; background: var(--line); transition: background 0.15s; }
-  .changes .track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: var(--paper); transition: transform 0.15s; }
-  .changes input:checked + .track { background: var(--accent); }
-  .changes input:checked + .track::after { transform: translateX(11px); }
-  .changes input:focus-visible + .track { outline: 2px solid var(--accent-wash); outline-offset: 2px; }
   .actions { display: flex; gap: 6px; flex: none; }
   .actions .on { background: var(--accent-wash); border-color: var(--accent); }
   .yaml { margin: 0; padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8667rem; background: var(--wash); border-radius: 6px; }
   article > header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; margin-bottom: 14px; }
   h1 { margin: 2px 0 4px; font-size: 1.5rem; }
+  .new { margin-left: 10px; padding: 0 8px; border-radius: 999px; background: var(--wash); color: var(--muted); font-size: 0.75rem; font-weight: 400; line-height: 1.5; vertical-align: 0.25em; }
   .recurring { margin-left: 10px; color: var(--muted); font-size: 1.2rem; font-weight: 400; vertical-align: 0.1em; }
   h2 { font-size: 0.8667rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 24px 0 6px; }
   h3 { font-size: 0.8667rem; margin: 10px 0 4px; }
@@ -771,6 +775,8 @@
   .cr { white-space: pre-wrap; overflow-wrap: anywhere; padding: 2px 8px; border-radius: 4px; }
   .cr.del { background: var(--bad-wash); text-decoration: line-through; color: var(--bad); }
   .cr.add { background: #e9f5ec; margin-top: 2px; }
+  .cr span.del { background: var(--bad-wash); text-decoration: line-through; color: var(--bad); border-radius: 2px; }
+  .cr span.add { background: #cfeed7; border-radius: 2px; }
   .search { position: relative; flex: 1; min-width: 0; }
   .search input { padding-right: 30px; }
   .clear { position: absolute; right: 7px; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; padding: 0; border: 0; border-radius: 50%; background: #c5cbd6; color: #fff; font-size: 12px; line-height: 15px; text-align: center; }

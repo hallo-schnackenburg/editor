@@ -6,7 +6,7 @@
 
   // The submissions that can still be changed, in one list, and the database (the main branch) above them. A click makes one the one
   // that is worked on (its details show in the middle, and it opens here: what it changes, and what can be done with it); another click on it folds what is below it away, the next unfolds it.
-  let { ws, onopen }: { ws: Workspace; onopen?: () => void } = $props()
+  let { ws, onopen, onlook }: { ws: Workspace; onopen?: () => void; onlook?: (path: string) => void } = $props()
   const review = $derived(ws.review)
 
   let asking = $state<'merge' | 'close'>()
@@ -150,7 +150,7 @@
           <span class="meta muted"><span>{submission.author} · {when(submission.updated)}</span>{#if submission.state === 'draft'}<span>Entwurf</span>{/if}</span>
         </button>
         {#if current && !folded}
-          <ChangesPane {ws} />
+          <ChangesPane {ws} {onlook} />
           <div class="actions">
             {#if renaming}
               <form onsubmit={rename}>

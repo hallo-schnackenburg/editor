@@ -11,6 +11,66 @@ export interface FieldChange {
   after?: string
   /** A list of plain values (ids, names) as lines: what stayed, what was taken out, what was put in. */
   list?: Line[]
+  /** A text that was changed in parts, as one text with what was taken out and put in (not when little of it is left). */
+  parts?: Part[]
+}
+
+export interface Part {
+  kind: 'same' | 'add' | 'del'
+  text: string
+}
+
+/** The part of the words a changed text must keep, to be shown as one text with marks (else both versions are shown as they are). */
+const KEPT = 0.3
+/** The most pairs of words that are compared (the table of the comparison); longer texts are shown as both versions. */
+const MAX_PAIRS = 4_000_000
+
+/** Two versions of a text as one: the words (and the spaces between them) that stay, are taken out and are put in. Undefined when little is left of the text. */
+export function wordDiff(before: string, after: string): Part[] | undefined {
+  const a = before.split(/(\s+)/).filter(Boolean)
+  const b = after.split(/(\s+)/).filter(Boolean)
+  if (a.length * b.length > MAX_PAIRS) return undefined
+  const table: number[][] = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0))
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) table[i][j] = a[i] === b[j] ? table[i + 1][j + 1] + 1 : Math.max(table[i + 1][j], table[i][j + 1])
+  const raw: Part[] = []
+  let i = 0
+  let j = 0
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) raw.push({ kind: 'same', text: a[i++] }) && j++
+    else if (table[i + 1][j] >= table[i][j + 1]) raw.push({ kind: 'del', text: a[i++] })
+    else raw.push({ kind: 'add', text: b[j++] })
+  }
+  while (i < a.length) raw.push({ kind: 'del', text: a[i++] })
+  while (j < b.length) raw.push({ kind: 'add', text: b[j++] })
+  const words = (parts: Part[], kind: Part['kind']) => parts.filter((p) => p.kind === kind && p.text.trim() !== '').length
+  const kept = words(raw, 'same')
+  const most = Math.max(words(raw, 'same') + words(raw, 'del'), words(raw, 'same') + words(raw, 'add'))
+  if (most === 0 || kept / most < KEPT) return undefined
+  // A space between two changes belongs to the change; what is taken out comes before what is put in.
+  const parts: Part[] = []
+  let out = ''
+  let into = ''
+  const flush = () => {
+    if (out) parts.push({ kind: 'del', text: out })
+    if (into) parts.push({ kind: 'add', text: into })
+    out = into = ''
+  }
+  raw.forEach((part, at) => {
+    const between = part.kind === 'same' && part.text.trim() === '' && at > 0 && at < raw.length - 1 && raw[at - 1].kind !== 'same' && raw[at + 1].kind !== 'same'
+    if (between) {
+      out += part.text
+      into += part.text
+    } else if (part.kind === 'del') out += part.text
+    else if (part.kind === 'add') into += part.text
+    else {
+      flush()
+      const last = parts.at(-1)
+      if (last?.kind === 'same') last.text += part.text
+      else parts.push({ ...part })
+    }
+  })
+  flush()
+  return parts
 }
 
 const scalar = (value: unknown): string => (typeof value === 'string' ? value.trimEnd() : typeof value === 'object' && value !== null ? show(value) : String(value))
@@ -72,7 +132,8 @@ export function fieldChanges(before: string | undefined, after: string | undefin
   for (const field of new Set([...b.keys(), ...a.keys()])) {
     if (a.get(field) === b.get(field)) continue
     const list = listDiff(was?.[field], is?.[field])
-    changes.push({ field, label: labelOf(type, field), ...(list ? { list } : { ...(a.has(field) ? { before: a.get(field) } : {}), ...(b.has(field) ? { after: b.get(field) } : {}) }) })
+    const parts = !list && a.has(field) && b.has(field) ? wordDiff(a.get(field)!, b.get(field)!) : undefined
+    changes.push({ field, label: labelOf(type, field), ...(list ? { list } : { ...(a.has(field) ? { before: a.get(field) } : {}), ...(b.has(field) ? { after: b.get(field) } : {}), ...(parts ? { parts } : {}) }) })
   }
   return changes
 }

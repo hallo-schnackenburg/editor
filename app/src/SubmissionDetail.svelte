@@ -115,6 +115,8 @@
                 <div class="label">{field.label}</div>
                 {#if field.list}
                   {#each field.list as line}<div class="row {line.kind}">{line.text}</div>{/each}
+                {:else if field.parts}
+                  <div class="row">{#each field.parts as part}{#if part.kind === 'same'}{part.text}{:else}<span class={part.kind}>{part.text}</span>{/if}{/each}</div>
                 {:else}
                   {#if field.before !== undefined}<div class="row del">{field.before}</div>{/if}
                   {#if field.after !== undefined}<div class="row add">{field.after}</div>{/if}
@@ -194,6 +196,8 @@
   .row { white-space: pre-wrap; padding: 2px 8px; border-radius: 4px; }
   .row.del { background: var(--bad-wash); text-decoration: line-through; color: var(--bad); }
   .row.add { background: #e9f5ec; margin-top: 2px; }
+  .row span.del { background: var(--bad-wash); text-decoration: line-through; color: var(--bad); border-radius: 2px; }
+  .row span.add { background: #cfeed7; border-radius: 2px; }
   pre { margin: 0; overflow: auto; background: var(--wash); border-radius: 6px; padding: 8px 0; }
   .line { display: block; padding: 0 10px; white-space: pre; }
   .line.add { background: #e9f5ec; }

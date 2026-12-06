@@ -28,6 +28,8 @@ export class Review {
   selected = $state<number>()
   /** Its details are shown in the middle (instead of an entry). */
   detailOpen = $state(false)
+  /** Counts the clicks on a change in the list: the entry that is opened by it shows what changed in it. */
+  diffNow = $state(0)
   /** The path of the change that is marked in the details (a click on it in the list on the right). */
   focus = $state<string>()
   /** What GitHub said of the submission: the checks, and the entries as long as the workspace does not have them. */

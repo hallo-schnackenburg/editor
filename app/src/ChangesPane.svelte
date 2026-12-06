@@ -6,12 +6,18 @@
 
   // What the submission that is worked on changes in the database, one line each; a click marks the change in the details
   // in the middle (the details have the way to the entry).
-  let { ws }: { ws: Workspace } = $props()
+  let { ws, onlook }: { ws: Workspace; onlook?: (path: string) => void } = $props()
   const review = $derived(ws.review)
 
-  function mark(path: string) {
-    review.detailOpen = true
+  function mark(path: string, kind: string) {
     review.focus = path
+    // An entry that is there opens as its details, with what changed in it; one that was taken out has only the details of the submission.
+    if (kind === 'removed' || !onlook) {
+      review.detailOpen = true
+      return
+    }
+    review.diffNow++
+    onlook(path)
   }
 
   /** Left on a change: the cursor goes back to the version it belongs to, whose changes fold away. */
@@ -36,7 +42,7 @@
     {@const type = typeOf(change.entry)}
     {@const missing = ws.problems.get(change.entry.path)}
     <div class="item" class:on={review.focus === change.entry.path}>
-      <button class="open" onclick={() => mark(change.entry.path)}>
+      <button class="open" onclick={() => mark(change.entry.path, change.kind)}>
         <span class="what">
           <span class="t" class:gone={change.kind === 'removed'}>{shownTitle(change.entry)}</span>
           <span class="muted h">{type ? MODEL.types[type].label : ''}{#if missing} · {missing.join(', ')}{/if}</span>
