@@ -14,6 +14,15 @@
     review.focus = path
   }
 
+  /** Left on a change: the cursor goes back to the version it belongs to, whose changes fold away. */
+  function back(row: HTMLElement): boolean {
+    const card = row.closest('li')?.querySelector<HTMLElement>(':scope > button.card')
+    if (!card) return false
+    card.focus()
+    if (card.getAttribute('aria-expanded') === 'true') card.click()
+    return true
+  }
+
   /** The id of an entry as it shows in a list: its path without the type folder and the ending. */
   const idPart = (path = '') => path.split('/').slice(2).join('/').replace(/\.yaml$/, '')
 
@@ -22,7 +31,7 @@
   }
 </script>
 
-<div class="list" use:arrowList={{ selector: '.item .open', current: '.item.on' }}>
+<div class="list" use:arrowList={{ selector: '.item .open', current: '.item.on', back }}>
   {#each ws.changes as change (change.kind + change.entry.path)}
     {@const type = typeOf(change.entry)}
     {@const missing = ws.problems.get(change.entry.path)}
@@ -42,12 +51,13 @@
   .list { padding: 4px 6px; border-top: 1px solid var(--line); }
   .list:empty { display: none; }
   .item { display: flex; align-items: center; border-radius: 6px; }
-  .item:hover { background: var(--wash); }
+  :global(html:not(.keys)) .item:hover { background: var(--wash); }
   .item.on { background: var(--accent-wash); }
   .item > button:not(.x) { border: 0; background: none; padding: 5px 6px; }
+  .open:focus, .open:focus-visible { outline: none; box-shadow: none; }
   .open { display: flex; gap: 8px; align-items: center; flex: 1; min-width: 0; text-align: left; }
   .x { flex: none; margin-right: 6px; padding: 2px 10px; font-size: 0.8rem; opacity: 0; }
-  .item:hover .x, .x:focus-visible { opacity: 1; }
+  :global(html:not(.keys)) .item:hover .x, .x:focus-visible { opacity: 1; }
   .what { display: flex; flex-direction: column; min-width: 0; flex: 1; }
   .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .t.gone { text-decoration: line-through; color: var(--muted); }

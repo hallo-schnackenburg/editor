@@ -601,7 +601,7 @@
   .row.active > .num { color: inherit; }
   /* The plus shows when the mouse is over the row (or the keyboard is on it). */
   .row > .plus { flex: none; width: 24px; height: 24px; padding: 0; justify-content: center; border-radius: 6px; color: var(--accent); opacity: 0; line-height: 1; font-size: 1.0667rem; }
-  .row:hover > .plus, .row > .plus:focus-visible { opacity: 1; }
+  :global(html:not(.keys)) .row:hover > .plus, .row > .plus:focus-visible { opacity: 1; }
   .what { display: flex; flex-direction: column; min-width: 0; flex: 1; }
   .line { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .pill { flex: none; margin-left: auto; font-size: 0.75rem; line-height: 1.4; padding: 0 8px; border-radius: 999px; background: var(--wash); color: var(--muted); }

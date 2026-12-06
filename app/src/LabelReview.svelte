@@ -107,7 +107,7 @@
               {:else if item.current.subtype}<span>· {item.subtypes[item.current.subtype] ?? item.current.subtype}</span>{/if}
               <span class="each">
                 <button onclick={() => drop(item)} disabled={applying}>Rückgängig</button>
-                <button class="primary" onclick={() => take(item)} disabled={applying}>Geprüft</button>
+                <button class="primary" onclick={() => take(item)} disabled={applying}>Ok</button>
               </span>
             </div>
             <button class="was" onclick={() => onopen(item.path)} title="Eintrag ansehen">{item.current.title}</button>

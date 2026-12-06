@@ -4,7 +4,7 @@
   import { fieldChanges } from './diff.js'
   import { untrack } from 'svelte'
   import { MODEL, TEXT_ROLES, derivedRelations, periodText, relationLabel, type EntryType } from '@editor/core'
-  import { idOf, nextDates, refsIn, shownTitle, titleOf, typeOf, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
+  import { idOf, isFolder, nextDates, refsIn, shownTitle, titleOf, typeOf, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
   import { ruleText } from './ruletext.js'
   import { renderMarkdown } from './markdown.js'
   import { bucketPreview } from './viewer.js'
@@ -588,7 +588,7 @@
           </div>
         {/if}
 
-        {#if incoming.length > 0}
+        {#if incoming.length > 0 && !isFolder(selected)}
           <div class="incoming">
             <h2>Verweise hierher</h2>
             {#each incoming as g}

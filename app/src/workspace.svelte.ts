@@ -69,6 +69,16 @@ const texts = (entries: { path: string; text: string }[]): Map<string, string> =
 const READ_BATCH = 100
 
 const VIEW_KEY = 'contents-editor:view'
+/** The texts that are typed and not on the server yet (also what is on its way), kept in the browser: a reload does not lose them. */
+const UNSAVED_KEY = 'contents-editor:unsaved'
+
+interface Kept {
+  login: string
+  branch: string | null
+  /** `from` is the text the server had when it was changed here (none: the entry is new). */
+  writes: { path: string; text: string; from?: string }[]
+  removals: string[]
+}
 
 /** Where the person was last (kept at once, in the browser's storage), if it is theirs. */
 function lastView(login: string): View | undefined {
@@ -202,6 +212,11 @@ export class Workspace implements Host {
   saveFailed = $state(false)
   /** The commits this editor made itself (the newest ones): the news about them is nothing new. */
   #own: string[] = []
+  /** What is on its way to the server and not confirmed yet: the text, and the one the server had. */
+  readonly #inFlight = new Map<string, { text: string; from?: string }>()
+  readonly #inFlightGone = new Set<string>()
+  /** The newest commit this editor made on a branch: the next save says which commit it saw (the server then asks nothing before it). Forgotten when the lists are read again. */
+  readonly #heads = new Map<string, string>()
   /** Texts this editor committed, until the index shows them (an index that is read right after can still be older). */
   readonly #committed = new Map<string, { sha: string | undefined; text: string; at: number; branch: string }>()
   /** The conversation with the assistant; it lasts as long as the page. */
@@ -698,10 +713,79 @@ export class Workspace implements Host {
     await this.load({ quiet: shown !== null && shown === this.branch })
     if (view?.path && this.entries.some((e) => e.path === view!.path)) this.select(view.path)
     if (this.route?.focus && this.branch !== undefined) this.review.focus = this.route.focus
+    await this.#recallUnsaved()
     this.#viewReady = true
     this.started = true
     this.startLive()
     void this.#warm()
+  }
+
+  /** Keeps what is typed and not saved (and what is on its way) in the browser; gone when there is nothing like it. */
+  rememberUnsaved(): void {
+    if (!this.user || !this.#viewReady || this.loading) return
+    const writes = new Map<string, Kept['writes'][number]>()
+    const known = (text: string | undefined) => (text === undefined || isMarker(text) ? undefined : text)
+    const paths = new Set<string>()
+    for (const e of this.entries) {
+      paths.add(e.path)
+      if (e.unloaded) continue
+      const was = this.#saved.get(e.path)
+      if (was !== e.text) writes.set(e.path, { path: e.path, text: e.text, from: known(was) })
+    }
+    for (const [path, sent] of this.#inFlight) if (!writes.has(path)) writes.set(path, { path, text: sent.text, from: known(sent.from) })
+    const removals = new Set(this.#inFlightGone)
+    for (const p of this.#saved.keys()) if (!paths.has(p)) removals.add(p)
+    for (const p of writes.keys()) removals.delete(p)
+    try {
+      if (writes.size === 0 && removals.size === 0) localStorage.removeItem(UNSAVED_KEY)
+      else localStorage.setItem(UNSAVED_KEY, JSON.stringify({ login: this.user.login, branch: this.branch ?? null, writes: [...writes.values()], removals: [...removals] } satisfies Kept))
+    } catch {
+      // no storage, or it is full: the texts are only here then
+    }
+  }
+
+  /** After loading the page: what was typed and not saved comes back (an entry that somebody else changed meanwhile is left as it is) and is saved. */
+  async #recallUnsaved(): Promise<void> {
+    let kept: Kept | undefined
+    try {
+      kept = JSON.parse(localStorage.getItem(UNSAVED_KEY) ?? 'null') ?? undefined
+    } catch {
+      return
+    }
+    if (!kept || kept.login !== this.user?.login || !Array.isArray(kept.writes) || !Array.isArray(kept.removals)) return
+    const total = kept.writes.length + kept.removals.length
+    if ((kept.branch ?? undefined) !== this.branch || !this.editable) {
+      if (total > 0) this.journal.warn('Laden', `${total} ungespeicherte ${total === 1 ? 'Eintrag' : 'Einträge'} einer anderen Fassung wurden nicht wiederhergestellt.`)
+      return
+    }
+    try {
+      const unread = kept.writes.filter((w) => this.entries.some((e) => e.path === w.path && e.unloaded)).map((w) => w.path)
+      if (unread.length > 0) await this.ensure(unread)
+      const now = new Map(this.entries.map((e) => [e.path, e]))
+      const changed = new Map<string, Entry>()
+      const added: Entry[] = []
+      let skipped = 0
+      for (const w of kept.writes) {
+        const current = now.get(w.path)
+        if (!current) {
+          if (w.from === undefined) added.push(makeEntry(w.path, w.text, undefined, ''))
+          else skipped++
+        } else if (current.unloaded || (w.from !== undefined && current.text !== w.from && current.text !== w.text)) skipped++
+        else if (current.text !== w.text) changed.set(w.path, withText(current, w.text))
+      }
+      const removed = new Set(kept.removals.filter((p) => now.has(p)))
+      if (changed.size + added.length + removed.size > 0) {
+        this.entries = [...this.entries.filter((e) => !removed.has(e.path)).map((e) => changed.get(e.path) ?? e), ...added]
+        const count = changed.size + added.length + removed.size
+        this.journal.info('Laden', `${count} ungespeicherte ${count === 1 ? 'Eintrag' : 'Einträge'} wiederhergestellt.`)
+      }
+      if (skipped > 0) this.journal.warn('Laden', `${skipped} ungespeicherte ${skipped === 1 ? 'Eintrag wurde' : 'Einträge wurden'} nicht wiederhergestellt: ${skipped === 1 ? 'er ist' : 'sie sind'} auf dem Server inzwischen anders.`)
+    } catch {
+      this.journal.warn('Laden', 'Ungespeicherte Einträge konnten nicht wiederhergestellt werden.')
+    }
+    this.#viewReady = true
+    this.rememberUnsaved()
+    if (this.dirty.length > 0) void this.sync({ wait: false })
   }
 
   /** What an address says, as the place the person was at. */
@@ -737,6 +821,7 @@ export class Workspace implements Host {
       const fetched = await this.#api.submissions()
       const held = this.#held === undefined ? undefined : this.submissions.find((c) => c.number === PENDING)
       this.#known.submissions = fetched
+      this.#heads.clear()
       // A submission that is on its way stays in the list until the server has it.
       this.submissions = held && !fetched.some((c) => c.branch === held.branch) ? [...fetched, held] : fetched
       this.#persist()
@@ -1320,6 +1405,8 @@ export class Workspace implements Host {
       return 'refused'
     }
     const job: Job = { writes: writes.map((e) => ({ path: e.path, text: e.text })), removals, ref: this.#submissionRef(), made: this.branch === undefined, before: this.#saved }
+    for (const w of job.writes) this.#inFlight.set(w.path, { text: w.text, from: this.#saved.get(w.path) })
+    for (const p of removals) this.#inFlightGone.add(p)
     this.error = undefined
     this.refused = []
     this.branch = job.ref.branch
@@ -1371,9 +1458,15 @@ export class Workspace implements Host {
     try {
       const texts = job.writes.map((w) => w.text)
       if (this.staged.some((s) => s.sha256 && !s.registered && texts.some((t) => t.includes(s.sha256!)))) await this.#filesReady(texts)
-      const result = await this.#api.commit(job.writes, job.removals, job.ref, job.message)
+      // A submission the server has and that is open: its head commit and number are known, so the server needs no look-up before the commit.
+      const seen = this.submissions.find((c) => c.branch === job.ref.branch && isOpen(c) && c.number !== PENDING)
+      const head = seen && (this.#heads.get(job.ref.branch) ?? seen.head)
+      const result = await this.#api.commit(job.writes, job.removals, job.ref, job.message, seen && head ? { head, pull: seen.number } : undefined)
       pull = result.pull
-      if (result.commit) this.#own = [...this.#own, result.commit].slice(-500)
+      if (result.commit) {
+        this.#own = [...this.#own, result.commit].slice(-500)
+        this.#heads.set(job.ref.branch, result.commit)
+      }
       const at = Date.now()
       for (const w of job.writes) {
         const now = this.#committed.get(w.path)
@@ -1395,6 +1488,10 @@ export class Workspace implements Host {
       this.#fail(error)
       return false
     } finally {
+      // Confirmed, or unsaved again (then it is typed text again): either way it is not "on its way" any more.
+      for (const w of job.writes) if (this.#inFlight.get(w.path)?.text === w.text) this.#inFlight.delete(w.path)
+      for (const p of job.removals) this.#inFlightGone.delete(p)
+      this.rememberUnsaved()
       this.#savesDone++
       if (--this.#pending === 0) {
         this.saving = false

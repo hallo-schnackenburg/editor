@@ -283,6 +283,8 @@ describe('the run', () => {
 
   describe('after a reload', () => {
     const store = new Map<string, string>()
+    // What the workspace keeps of unsaved texts is not the concern here.
+    const kept = () => [...store.keys()].filter((k) => k !== 'contents-editor:unsaved').length
     const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) }
 
     it('takes back the proposals, also when their entry has changed meanwhile (they are entered already)', async () => {
@@ -296,7 +298,7 @@ describe('the run', () => {
         labeling.hints.push('Stadtfest')
         labeling.items[0].answer.title = 'Von Hand'
         labeling.save()
-        expect(store.size).toBe(1)
+        expect(kept()).toBe(1)
         ws.entries = ws.entries.map((e) => (e.path === other.path ? { ...e, sha: 'changed' } : e))
         const again = new Labeling(ws, undefined)
         again.restore()
@@ -306,7 +308,7 @@ describe('the run', () => {
         expect(again.hints).toEqual(['Stadtfest'])
         labeling.close()
         labeling.save()
-        expect(store.size).toBe(0)
+        expect(kept()).toBe(0)
       } finally {
         vi.unstubAllGlobals()
       }

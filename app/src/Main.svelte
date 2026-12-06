@@ -20,6 +20,12 @@
     ws.rememberView()
   })
 
+  // What is typed and not saved yet is kept in the browser until it is on the server.
+  $effect(() => {
+    void [ws.dirty, ws.entries.length, ws.loading]
+    ws.rememberUnsaved()
+  })
+
   // What the person works on is told to the others (the hub only passes it on when it changes), and now and then again so that nobody counts as away.
   $effect(() => {
     void [ws.branch, ws.selectedPath]

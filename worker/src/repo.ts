@@ -7,7 +7,8 @@
 //   GET    /repo/entry?path=…[&branch=…]     the text and sha of one entry (of the submission's branch if it has it, else of the base branch)
 //   PUT    /repo/entry                       saves one entry as a commit on a submission's branch
 //   DELETE /repo/entry                       removes one entry the same way
-//   POST   /repo/commit                      {branch, name, message, writes: [{path, text}], removals: [path]}: several entries in ONE commit
+//   POST   /repo/commit                      {branch, name, message, writes: [{path, text}], removals: [path], head?, pull?}: several entries in ONE commit
+//                                            (with the head commit and the pull request the app knows, the branch and the pull request are not looked up first)
 //                                            (a renaming rewrites the entries that mention the name: the branch must never be half renamed)
 //
 // A submission is a branch `submission/<login>/<slug>` with a pull request (submissions.ts). The first save makes the branch from the
@@ -62,6 +63,11 @@ const contentsUrl = (repo: string, path: string) => `/repos/${repo}/contents/${p
  */
 async function prepare(data: Record<string, unknown>, session: Auth, repo: string, base: string, fetchFn: typeof fetch, makeBranch = true) {
   const branch = branchOf(data.branch)
+  // The app says which commit of the branch it saw and which pull request it belongs to: nothing is asked for before the commit. If the
+  // branch moved since, the commit notices (the branch is read again then); a closed pull request is known to the app from its own list.
+  if (!makeBranch && typeof data.head === 'string' && /^[\w./-]{7,200}$/.test(data.head) && !data.head.includes('..') && typeof data.pull === 'number' && Number.isInteger(data.pull) && data.pull > 0) {
+    return { branch, name: typeof data.name === 'string' ? data.name.trim().slice(0, 200) : '', pull: data.pull, head: data.head as string | undefined, fresh: false }
+  }
   const head = await headOf(session.access, repo, branch, fetchFn)
   const exists = !!head
   const latest = exists ? await pullFor(session.access, repo, branch, fetchFn) : undefined

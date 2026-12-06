@@ -141,7 +141,7 @@ export interface Api {
   save(path: string, text: string, sha: string | undefined, submission: SubmissionRef): Promise<{ sha: string; pull?: number }>
   remove(path: string, sha: string, submission: SubmissionRef): Promise<void>
   /** Several entries in ONE commit (a renaming: files move, references are rewritten). Returns the pull request if there is one now. */
-  commit(writes: { path: string; text: string }[], removals: string[], submission: SubmissionRef, message?: string): Promise<{ pull?: number; commit?: string }>
+  commit(writes: { path: string; text: string }[], removals: string[], submission: SubmissionRef, message?: string, known?: { head: string; pull: number }): Promise<{ pull?: number; commit?: string }>
   submissions(): Promise<Submission[]>
   submission(number: number): Promise<SubmissionDetail>
   /** The draft is ready for review. */
@@ -255,8 +255,8 @@ export class HttpApi implements Api {
     await this.send('DELETE', '/repo/entry', { path, sha, branch: submission.branch, name: submission.name })
   }
 
-  commit(writes: { path: string; text: string }[], removals: string[], submission: SubmissionRef, message?: string): Promise<{ pull?: number; commit?: string }> {
-    return this.send('POST', '/repo/commit', { writes, removals, message, branch: submission.branch, name: submission.name })
+  commit(writes: { path: string; text: string }[], removals: string[], submission: SubmissionRef, message?: string, known?: { head: string; pull: number }): Promise<{ pull?: number; commit?: string }> {
+    return this.send('POST', '/repo/commit', { writes, removals, message, branch: submission.branch, name: submission.name, ...(known ? { head: known.head, pull: known.pull } : {}) })
   }
 
   async submissions(): Promise<Submission[]> {

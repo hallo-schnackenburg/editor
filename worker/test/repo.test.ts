@@ -234,6 +234,18 @@ describe('committing several entries at once', () => {
     expect(gh.pulls).toHaveLength(1)
   })
 
+  it('looks up neither the branch nor the pull request when the app says which commit and pull request it knows', async () => {
+    const { gh, cookie } = await setup()
+    const first = await (await handle(commit(cookie, { writes: [{ path: 'entities/a/a/01m8yr78b83bqy7jxhfs8fgfaa.yaml', text: NEW }] }), env, gh.fn)).json() as any
+    const before = gh.calls.length
+    const response = await handle(commit(cookie, { head: `head-${BRANCH}`, pull: first.pull, writes: [{ path: 'entities/a/a/01m8yr78b83bqy7jxhfs8fgfaa.yaml', text: `${NEW}note: x\n` }] }), env, gh.fn)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ pull: first.pull })
+    expect(gh.branches.get(BRANCH)!.get('entities/a/a/01m8yr78b83bqy7jxhfs8fgfaa.yaml')).toBe(`${NEW}note: x\n`)
+    const since = gh.calls.slice(before)
+    expect(since.filter((c) => c.method === 'GET' && (c.url.includes(`/git/ref/heads/${BRANCH}`) || c.url.includes('/pulls')))).toHaveLength(0)
+  })
+
   it('writes nothing if one of the entries is not valid', async () => {
     const { gh, cookie } = await setup()
     const response = await handle(commit(cookie, { writes: [{ path: 'entities/a/a/01m8yr78b83bqy7jxhfs8fgfaa.yaml', text: NEW }, { path: 'entities/a/h/01m8yr78b83bqy7jxhfs8fgfah.yaml', text: 'type: [place\n' }] }), env, gh.fn)

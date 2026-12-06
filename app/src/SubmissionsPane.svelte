@@ -2,6 +2,7 @@
   import ChangesPane from './ChangesPane.svelte'
   import type { Workspace } from './workspace.svelte.js'
   import { PENDING, type Submission } from './api.js'
+  import { arrowList } from './keys.js'
 
   // The submissions that can still be changed, in one list, and the database (the main branch) above them. A click makes one the one
   // that is worked on (its details show in the middle, and it opens here: what it changes, and what can be done with it); another click on it folds what is below it away, the next unfolds it.
@@ -50,6 +51,20 @@
     await ws.work(submission)
   }
 
+  /** Right on a version: its changes are open, and the cursor is on the first one (they may still be on their way). */
+  function enter(row: HTMLElement) {
+    const holder = row.closest('li')
+    const until = Date.now() + 4000
+    const look = () => {
+      const first = holder?.querySelector<HTMLElement>('.item .open')
+      if (first) {
+        first.focus()
+        first.click()
+      } else if (Date.now() < until && row.isConnected) requestAnimationFrame(look)
+    }
+    requestAnimationFrame(look)
+  }
+
   async function pickMain() {
     starting = false
     onopen?.()
@@ -94,7 +109,7 @@
 <svelte:window onkeydown={modifier} onkeyup={modifier} onblur={() => (shortcut = false)} />
 
 <aside>
-  <ul>
+  <ul use:arrowList={{ selector: 'li > button.card', current: 'li.open > button.card', enter }}>
     <li class:open={ws.branch === undefined && !starting} class:plain={true}>
       <button class="card" onclick={() => void pickMain()}>
         <span class="name">Hauptfassung</span>
@@ -112,7 +127,7 @@
       {@const current = ws.active?.number === submission.number}
       {@const made = submission.number !== PENDING}
       <li class:open={current} class:expanded={current && !folded}>
-        <button class="card" onclick={() => void pick(submission)}>
+        <button class="card" aria-expanded={current && !folded} onclick={() => void pick(submission)}>
           <span class="name">{submission.name}</span>
           <span class="meta muted"><span>{submission.author} · {when(submission.updated)}</span>{#if submission.state === 'draft'}<span>Entwurf</span>{/if}</span>
         </button>
@@ -173,7 +188,8 @@
   form.card input { width: 100%; box-sizing: border-box; }
   li.open { border-color: var(--accent); }
   .card { display: grid; gap: 2px; width: 100%; text-align: left; border: 0; padding: 7px 8px; border-radius: 6px; background: none; }
-  .card:hover { background: var(--wash); }
+  :global(html:not(.keys)) .card:hover { background: var(--wash); }
+  .card:focus, .card:focus-visible { outline: none; box-shadow: none; }
   li.open .card { background: var(--accent-wash); }
   li.expanded .card { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
   .name { font-weight: 600; }

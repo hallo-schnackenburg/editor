@@ -108,4 +108,36 @@ describe('cursor keys in a list', () => {
     press('a', 'ArrowDown')
     expect(clicked).toEqual([])
   })
+
+  it('right on a row opens it and calls enter; on one that is open already it only calls enter', () => {
+    const { box, clicked, press } = list()
+    const entered: string[] = []
+    const action = arrowList(box, { ...SPEC, enter: (row) => entered.push(row.id) })
+    press('g', 'ArrowRight')
+    expect(clicked).toEqual(['g'])
+    expect(entered).toEqual(['g'])
+    box.querySelector('#g')!.setAttribute('aria-expanded', 'true')
+    press('g', 'ArrowRight')
+    expect(clicked).toEqual(['g'])
+    expect(entered).toEqual(['g', 'g'])
+    action.destroy()
+  })
+
+  it('lets the innermost of two lists handle a click that marks the list for the keys', () => {
+    const outer = document.createElement('div')
+    outer.innerHTML = '<button class="card" id="o1">1</button><div class="inner"><button class="item" id="i1">a</button><button class="item" id="i2">b</button></div>'
+    document.body.append(outer)
+    const inner = outer.querySelector<HTMLElement>('.inner')!
+    const clicked: string[] = []
+    outer.addEventListener('click', (e) => clicked.push((e.target as HTMLElement).id))
+    const a = arrowList(inner, { selector: '.item', current: '.none' })
+    const b = arrowList(outer, { selector: 'button.card', current: '.none', passive: 'button.card' })
+    inner.querySelector('#i1')!.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    document.body.focus()
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
+    // Nothing had the focus: the list that was clicked last (the inner one) goes on from its first item... which has no selected row, so from the start.
+    expect(clicked).toEqual(['i1'])
+    a.destroy()
+    b.destroy()
+  })
 })
