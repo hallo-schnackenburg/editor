@@ -494,6 +494,34 @@ describe('objects made from files dropped into the chat', () => {
     expect(order.some((o) => o.includes('DJI_b'))).toBe(true)
   })
 
+  it('make_pictures: makes the group itself, named by the occasion, else by the day, at the top level', async () => {
+    for (const [group, name] of [['Lichterfest 2026', 'Lichterfest 2026'], [undefined, 'Fotos 05.01.2026']] as const) {
+      const agent: Agent = { respond: async (request) => (request.trail.length === 0 ? ([{ tool: 'make_pictures', group, subtype: 'photo' }] as ToolCall[]) : []) }
+      const ws = await started(agent)
+      staged(ws, 'a.jpg', 'b.jpg')
+      for (const s of ws.staged) s.exif = { taken: '2026-01-05', at: '2026-01-05T14:00:00' }
+      await ws.send('Das sind Fotos')
+      await vi.waitFor(() => expect(ws.entries.filter((e) => String(e.data?.title).startsWith('Foto ')).length).toBe(2))
+      const folder = ws.entries.find((e) => e.data?.type === 'folder' && String(e.data?.title ?? e.data?.name) === name)
+      expect(folder).toBeDefined()
+      expect(folder?.data?.parent).toBeUndefined()
+      expect(ws.entries.filter((e) => String(e.data?.title).startsWith('Foto ')).every((e) => e.data?.parent === folder?.data?.id)).toBe(true)
+    }
+  })
+
+  it('make_pictures: what the person said about the pictures stays in the notes of the group', async () => {
+    const agent: Agent = { respond: async (request) => (request.trail.length === 0 ? ([{ tool: 'make_pictures', group: 'Lichterfest 2026', facts: ['Das ist der Marktplatz'] }] as ToolCall[]) : []) }
+    const ws = await started(agent)
+    staged(ws, 'a.jpg')
+    for (const s of ws.staged) s.exif = { taken: '2026-01-05', at: '2026-01-05T14:00:00' }
+    await ws.send('Das sind Fotos vom Lichterfest 2026. Das ist der Marktplatz.')
+    await vi.waitFor(() => expect(ws.entries.find((e) => e.data?.type === 'folder' && e.data?.title === 'Lichterfest 2026' || e.data?.name === 'Lichterfest 2026')).toBeDefined())
+    await vi.waitFor(() => {
+      const folder = ws.entries.find((e) => e.data?.type === 'folder' && (e.data?.name === 'Lichterfest 2026' || e.data?.title === 'Lichterfest 2026'))
+      expect(folder?.data?.note).toBe('Das ist der Marktplatz')
+    })
+  })
+
   it('waits for files that are still on their way, then asks the assistant with them', async () => {
     const agent = new Scripted([{ tool: 'say', text: 'ok' }])
     const ws = await started(agent)

@@ -125,7 +125,7 @@
     }
   }
 
-  const subject = $derived(ws.labeling.focused ? `Hübschen: ${ws.labeling.focused.current.title}` : ws.selected ? `Eintrag: ${titleOf(ws.selected)}` : '')
+  const subject = $derived(ws.labeling.focused ? `Hübschen: ${ws.labeling.focused.current.title}` : ws.marked.length > 1 ? `${ws.marked.length} Einträge` : ws.selected ? `Eintrag: ${titleOf(ws.selected)}` : '')
 </script>
 
 <svelte:window onkeydown={typing} />
@@ -147,14 +147,14 @@
     {#if subject}<span class="subject" title={subject}>{subject}</span>{/if}
     {#if ws.thinking}<span class="spinner" role="status" aria-label="Der Assistent arbeitet"></span>{/if}
     <span class="spacer"></span>
+    {#if open}<button class="link" onclick={() => (showLog = !showLog)} aria-pressed={showLog}>Protokoll</button>{/if}
+    {#if open && ws.chat.length > 0}<button class="link" onclick={() => ws.clearChat()} disabled={ws.thinking}>Neu beginnen</button>{/if}
     {#if open}
       <span class="spend">{dollars(spend.session)} · Monat {dollars(spend.month)}</span>
       <select class="model" aria-label="Modell" value={spend.model} onchange={(event) => spend.choose(event.currentTarget.value as ModelChoice)}>
         {#each MODEL_CHOICES as choice (choice.key)}<option value={choice.key}>{choice.label}</option>{/each}
       </select>
     {/if}
-    {#if open}<button class="link" onclick={() => (showLog = !showLog)} aria-pressed={showLog}>Protokoll</button>{/if}
-    {#if open && ws.chat.length > 0}<button class="link" onclick={() => ws.clearChat()} disabled={ws.thinking}>Neu beginnen</button>{/if}
   </header>
 
   {#if open}
@@ -254,7 +254,8 @@
   .subject { font-size: 0.8rem; color: var(--accent); background: var(--accent-wash); padding: 1px 8px; border-radius: 999px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .spacer { flex: 1; }
   .spend { flex: none; white-space: nowrap; font-size: 0.78rem; color: #888; }
-  .model { flex: none; font: inherit; font-size: 0.78rem; color: #666; border: 0; background: transparent; cursor: pointer; }
+  .model { flex: none; width: auto; min-width: 0; margin: 0; padding: 2px 4px; font: inherit; font-size: 0.78rem; color: #666; border: 0; border-radius: 4px; background: transparent; box-shadow: none; appearance: none; cursor: pointer; }
+  .model:hover { background: var(--wash); }
   header .link { flex: none; white-space: nowrap; }
   .log { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 4px 12px 8px; }
   p { margin: 0; padding: 6px 10px; border-radius: 8px; max-width: 88%; white-space: pre-line; font-size: 0.9333rem; }

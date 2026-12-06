@@ -36,6 +36,8 @@ export interface AppState {
   files: { name: string; mime: string; bytes: number; width?: number; height?: number; taken?: string; camera?: string; gps?: string }[]
   /** The proposal of the review list ("Hübschen") the person has selected, if any: it stands in for the open entry. */
   correction?: { path: string; title: string } | null
+  /** Several entries the person marked in the tree. */
+  marked?: { path: string; title: string }[]
 }
 
 /** One round of looking things up: what the model called, and what the app answered. */
@@ -82,7 +84,7 @@ export type ToolCall = { id?: string } & (
   | { tool: 'set_text'; role: string; value: string }
   | { tool: 'create_entry'; type: EntryType; name: string; parent?: string; holds?: string; fields?: Record<string, unknown>; kind?: string; subtype?: string; files?: string[] }
   | { tool: 'attach_files'; files: string[]; entry?: string }
-  | { tool: 'label_images'; entry?: string }
+  | { tool: 'label_images'; entry?: string; facts?: string[] }
   | { tool: 'make_pictures'; parent?: string; fields?: Record<string, unknown>; subtype?: string; facts?: string[] }
   | { tool: 'refine_correction'; note: string; all?: boolean }
   | { tool: 'add_relation'; entry?: string; kind?: string; role?: string; with?: string; period?: string; note?: string }
@@ -139,6 +141,7 @@ export function parseChatRequest(data: unknown): ChatRequest {
       draft: isRecord(app.draft) && typeof app.draft.name === 'string' && typeof app.draft.state === 'string' ? { name: app.draft.name.slice(0, 120), state: app.draft.state.slice(0, 20) } : null,
       unsaved: app.unsaved.filter((p): p is string => typeof p === 'string').map((p) => p.slice(0, 300)),
       changes: app.changes,
+      marked: Array.isArray(app.marked) ? app.marked.flatMap((m: unknown) => (isRecord(m) && typeof m.path === 'string' && typeof m.title === 'string' ? [{ path: m.path.slice(0, 300), title: m.title.slice(0, 200) }] : [])).slice(0, 200) : undefined,
       correction: isRecord(app.correction) && typeof app.correction.path === 'string' && typeof app.correction.title === 'string' ? { path: app.correction.path.slice(0, 300), title: app.correction.title.slice(0, 200) } : null,
       files: (Array.isArray(app.files) ? app.files : []).flatMap((f: unknown) => (isRecord(f) && typeof f.name === 'string' ? [{ name: f.name.slice(0, 200), mime: typeof f.mime === 'string' ? f.mime.slice(0, 80) : '', bytes: typeof f.bytes === 'number' ? f.bytes : 0, width: typeof f.width === 'number' ? f.width : undefined, height: typeof f.height === 'number' ? f.height : undefined, taken: typeof f.taken === 'string' ? f.taken.slice(0, 30) : undefined, camera: typeof f.camera === 'string' ? f.camera.slice(0, 80) : undefined, gps: typeof f.gps === 'string' ? f.gps.slice(0, 40) : undefined }] : [])),
       submissions: app.submissions.map((s) => {
@@ -288,7 +291,7 @@ Do not ask questions the person did not need to be asked: what is missing and ca
 
 A request of the conversation that was answered with a change is done: the conversation has a line "Erledigt: …" for it, which tells what was made. Never come back to such a request, never make its entries again, never say that it is still open or that you will do it afterwards. While a correction is selected (the state says so), every message that tells something about the picture(s) (who or what is shown, where, when, "Das ist der Marktplatz", "Man sieht die Gartenstraße") or that corrects what was proposed is a call of refine_correction with that in note: it is no instruction to change objects, places, folders or files, and you do not answer about them. Besides that call only the calls are made that put these facts into the object itself (see below). Only a clear other request ("lege an", "benenne um", "übernimm", "verwirf") is not a fact. What the person says about the picture also belongs in the object itself: when it names a place, a person or an organization, make the ones that are missing (create_entry, from the name only; a street is a place, in the place the person names) and add them to the references of that object (patch with entry = the selected correction, field about, add true, value the ids; the photographer or the place of the picture is origin, only when the person says so). Do this without asking: refine_correction and the create_entry calls go in one answer, and in the next step (the answers tell you the ids) the patch calls. A fact that tells what the picture does not show ("keine Autos", "kein Boot") is never written into a field of the object as a negation (not into the description, caption or notes): put the positive fact there ("Dächer von Häusern, von oben"), or nothing. Into the note of refine_correction goes only what the person says in this message about the selected picture, never what was said earlier about other pictures (unless all is true). After that say nothing more than what changed.
 
-When the state lists files, they are there and uploaded: use them, never ask the person to drop them again or say that files are missing. Single photos are one object each, pages of a document are one object. For one picture file call create_entry with that file in files. For two or more picture files that are single pictures (photos, a series) never make the objects one by one: make the folder first if one is wanted (create_entry type folder, holds object), then call make_pictures once (parent: the folder, fields: what holds for all of them, as far as the person said it; facts: what the person said about what the pictures show, such as "Das ist eine Fähre, keine Brücke", the place, the occasion, in the person's words: the naming uses it and would otherwise not know it). The app matches files and objects itself, orders them by the time they were taken, gives each its date and subtype and starts the naming; you never list file names for them and never call label_images for them.
+When the state lists files, they are there and uploaded: use them, never ask the person to drop them again or say that files are missing. Single photos are one object each, pages of a document are one object. For one picture file call create_entry with that file in files. For two or more picture files that are single pictures (photos, a series) never make the objects one by one: call make_pictures once, without making a folder yourself (group: the name of the group these pictures form when the person names an occasion or subject, such as "Lichterfest 2026", without it the app names the group by the day; parent: only when the person names an existing folder; fields: what holds for all of them, as far as the person said it; facts: what the person said about what the pictures show, such as "Das ist eine Fähre, keine Brücke", the place, the occasion, in the person's words: the naming uses it and would otherwise not know it). The app matches files and objects itself, orders them by the time they were taken, gives each its date and subtype and starts the naming; you never list file names for them and never call label_images for them. Put no structure (kind, holds, parent, subtype) into fields. What the person says about what the pictures show is not lost by going into facts: it is used for the naming, so do not report it as not written.
 
 If an entity is missing for the objects (the photographer, a place), make it first with create_entry; the answer tells you its id, and in the next step you make the objects with that id in origin or about. Make all the objects that were asked for (one create_entry each), never only the entity. Pictures that come from a camera (the state shows the time they were taken, the camera or GPS): after making their objects, call label_images once for the folder (without entry: it takes the folder the objects were made in) without waiting for a wish, unless the person says otherwise (no titles, only the objects, a title of their own). The working title of such an object is what it is and when it was taken: "Luftaufnahme 05.01.2026, 14:03:22" for a drone picture, "Foto 28.11.2026, 17:36:10" for another one (the EXIF time); never only a number, never the file name or a part of it, no brackets; the helper replaces it from the picture. For other pictures, if the person wants titles, captions or descriptions made from the pictures ("hübsche sie", "benenne sie", "mit Titeln und Beschreibungen"), give each object a short plain working title (the theme, no number alone, never the file name) and then call label_images once for the folder. Without such a wish, the title is the one the person gave, never only a number and never the file name.
 
@@ -370,12 +373,16 @@ export const TOOLS = [
   }, ['type', 'name']),
   tool('refine_correction', 'Tell a fact about the pictures being corrected; the selected proposal (or all of them) is made again with it. Only while the state says a proposal is selected; never for an open entry.', { note: { type: 'string' }, all: { type: 'boolean' } }, ['note']),
   tool('make_pictures', 'Make one picture object of EACH dropped picture file (the pictures the message is about), in the order they were taken, and have them named from the pictures. The app does the work: it matches files and objects itself, takes the time from the EXIF data and starts the naming. Give only what is the same for all of them.', {
-    parent: { type: 'string', description: 'The id of the folder (objects) they lie in. Without it: the open entry if it is such a folder, else the folder made last in this answer.' },
+    group: { type: 'string', description: 'The name of the new group (folder) the pictures form, from the occasion or subject the person named, as the person says it. Without it, and without parent, the pictures go into the open object folder, else into a new group named by the day.' },
+    parent: { type: 'string', description: 'The id of an existing folder (objects) they lie in, only when the person names it.' },
     fields: { type: 'object', additionalProperties: true, description: 'Fields that hold for all the pictures, as far as the person said them (origin, about, place, ...).' },
     subtype: { type: 'string', description: 'Their subtype, usually photo.' },
     facts: { type: 'array', items: { type: 'string' }, description: 'What the person said in this message about what the pictures show, for the naming: corrections of words ("Das ist eine Fähre, keine Brücke"), the place, the occasion, the year. One short German sentence each, in the person\'s words.' },
   }),
-  tool('label_images', 'Have the pictures of a folder, or one picture, named (title, caption, alternative text, tags); the person looks at the proposals before they are entered.', { entry: OPEN_ENTRY }),
+  tool('label_images', 'Have the pictures of a folder, or one picture, named (title, caption, alternative text, tags); the person looks at the proposals before they are entered. Without entry: the marked entries (if the state lists several), else the open one.', {
+    entry: OPEN_ENTRY,
+    facts: { type: 'array', items: { type: 'string' }, description: 'What the conversation says about these pictures that holds for all of them: the occasion, the series they belong to, the place, corrections of words. From this message and from the earlier ones of the conversation, one short German sentence each, in the person\'s words. The notes of their group are known to the naming already; give only what is not in them.' },
+  }),
   tool('attach_files', 'Put files dropped into the chat into an object.', { files: { type: 'array', items: { type: 'string' }, description: 'Their names, as in the list of files.' }, entry: OPEN_ENTRY }, ['files']),
   tool('add_relation', 'Add a relation to an entry, to the ones it has: its kind, with whom (with, if the kind takes a counterpart) and when (period). Made at once; the person can take it back.', {
     entry: { type: 'string', description: 'The id or the path of the entry that has the role (the person, the event, the bar). Without it: the open entry.' },
@@ -426,13 +433,14 @@ function describeApp(app: AppState): string {
     app.viewing === null ? 'Working in: the own draft.' : `Working in: the submission "${app.viewing}", which somebody else started.`,
     app.draft ? `Submission worked on: "${app.draft.name}" (${app.draft.state}); ${app.changes} entries differ from the database in it.` : 'Submission worked on: none yet (it is made with the first save).',
     app.correction ? `Selected in the review list of the corrections (this is what the person means with "das", "dieses Bild"; the open entry is only for looking things up). Facts the person tells now are about this proposal: refine_correction: "${app.correction.title}" (${app.correction.path}).` : 'Selected in the review list of the corrections: nothing. So there is no refine_correction now: what the person tells about the open picture or entry goes into that entry itself (patch, create_entry for what is missing).',
+    app.marked && app.marked.length > 1 ? `Marked in the tree (this is what the person means with "diese", "die markierten", also when a proposal is selected in the review list; the open entry is only one of them): ${app.marked.length} entries: ${app.marked.slice(0, 40).map((m) => `"${m.title}" (${m.path})`).join(', ')}${app.marked.length > 40 ? ', ...' : ''}. label_images without an entry names all marked pictures; for any other tool call it once for each of them with entry.` : '',
     app.unsaved.length > 0 ? `Unsaved: ${app.unsaved.join(', ')}.` : 'Unsaved: nothing.',
     app.files.length > 0 ? `Files dropped into the chat, uploaded, in no object yet:\n${app.files.map((f) => `  - ${f.name} (${f.mime || 'unknown type'}, ${Math.max(1, Math.round(f.bytes / 1024))} kB${f.width && f.height ? `, ${f.width}×${f.height} px` : ''}${f.taken ? `, taken ${f.taken}` : ''}${f.camera ? `, ${f.camera}` : ''}${f.gps ? `, GPS ${f.gps}` : ''})`).join('\n')}` : 'Files dropped into the chat: none that wait (files that were dropped are in objects already, or were taken out).',
     app.submissions.length > 0
       ? `Submissions of others:\n${app.submissions.map((s) => `  #${s.number} "${s.name}" by ${s.author}, ${s.state}`).join('\n')}`
       : 'Submissions of others: none.',
   ]
-  return lines.join('\n')
+  return lines.filter(Boolean).join('\n')
 }
 
 function describeContext(request: ChatRequest, now: Date): string {
@@ -495,8 +503,8 @@ const PARSERS: Record<string, (input: Parsed) => ToolCall | undefined> = {
         }
       : undefined,
   add_relation: (i) => ((typeof i.kind === 'string' && i.kind in MODEL.relationKinds) || (text(i.role) && !isPlaceholder(i.role)) ? { tool: 'add_relation', entry: text(i.entry), kind: typeof i.kind === 'string' && i.kind in MODEL.relationKinds ? i.kind : undefined, role: typeof i.kind === 'string' && i.kind in MODEL.relationKinds ? undefined : text(i.role), with: text(i.with), period: text(i.period), note: text(i.note) } : undefined),
-  make_pictures: (i) => ({ tool: 'make_pictures', parent: text(i.parent), fields: isRecord(i.fields) ? Object.fromEntries(Object.entries(i.fields).filter(([, value]) => !isPlaceholder(value))) : undefined, subtype: text(i.subtype), facts: names(i.facts) }),
-  label_images: (i) => ({ tool: 'label_images', entry: text(i.entry) }),
+  make_pictures: (i) => ({ tool: 'make_pictures', parent: text(i.parent), group: text(i.group), fields: isRecord(i.fields) ? Object.fromEntries(Object.entries(i.fields).filter(([, value]) => !isPlaceholder(value))) : undefined, subtype: text(i.subtype), facts: names(i.facts) }),
+  label_images: (i) => ({ tool: 'label_images', entry: text(i.entry), facts: names(i.facts) }),
   refine_correction: (i) => (text(i.note) ? { tool: 'refine_correction', note: text(i.note)!, all: i.all === true } : undefined),
   attach_files: (i) => (names(i.files)?.length ? { tool: 'attach_files', files: names(i.files)!, entry: text(i.entry) } : undefined),
   rename_draft: (i) => (text(i.name) ? { tool: 'rename_draft', name: text(i.name)! } : undefined),

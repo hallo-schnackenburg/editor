@@ -264,6 +264,8 @@ export class Workspace implements Host {
   get free(): StagedFile[] {
     return this.listed.filter((s) => s.entry && !s.error)
   }
+  /** The entries marked in the tree (several of them): what a message in the chat is about, instead of the open one. */
+  marked = $state<string[]>([])
   /** The ones that are picked in the pane (what a message in the chat is about). */
   picked = $state<number[]>([])
   /** Counts the drops: the screen shows the pane when it changes. */
@@ -1769,6 +1771,7 @@ export class Workspace implements Host {
       draft: this.active ? { name: this.active.name, state: this.active.state } : null,
       unsaved: this.dirty.map((e) => e.path),
       changes: this.changes.length,
+      marked: this.marked.length > 1 ? this.marked.flatMap((p) => { const e = this.entries.find((x) => x.path === p); return e ? [{ path: p, title: titleOf(e) }] : [] }).slice(0, 200) : undefined,
       correction: this.labeling.focused ? { path: this.labeling.focused.path, title: this.labeling.focused.current.title } : null,
       files: this.stagedTarget.flatMap((s) => (s.entry ? [{ name: s.name, mime: String(s.entry.mime ?? ''), bytes: Number(s.entry.bytes ?? 0), width: Number(s.entry.width) || undefined, height: Number(s.entry.height) || undefined, ...s.exif }] : [])),
       submissions: this.submissions

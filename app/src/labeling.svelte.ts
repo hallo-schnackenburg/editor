@@ -3,7 +3,7 @@
 
 import type { Agent, LabelAnswer } from './agent.js'
 import { imageContexts, topicNameOf, knownTags, roleText, shrink, textForModel, LABEL_FIELDS, type LabelField } from './labeling.js'
-import { idOf, refsIn, setRole, setValue, titleOf, typeOf, nameFieldOf, type Entry } from './logic.js'
+import { idOf, isFolder, refsIn, setRole, setValue, titleOf, typeOf, nameFieldOf, type Entry } from './logic.js'
 import { MODEL } from '@editor/core'
 import { untrack } from 'svelte'
 import { bucketPreview } from './viewer.js'
@@ -56,7 +56,7 @@ export class Labeling {
   running = $state(false)
   items = $state<Proposal[]>([])
   /** The pictures that could not be looked at, with the reason. */
-  failed = $state<{ title: string; message: string }[]>([])
+  failed = $state<{ title: string; message: string; path?: string }[]>([])
   /** How many pictures were looked at (also those with nothing to propose). */
   done = $state(0)
   total = $state(0)
@@ -152,7 +152,7 @@ export class Labeling {
     }
     const exists = (path: string) => this.ws.entries.some((e) => e.path === path)
     const items: Proposal[] = []
-    const failed: { title: string; message: string }[] = []
+    const failed: { title: string; message: string; path?: string }[] = []
     for (const { item, sha } of kept.items ?? []) {
       const entry = this.ws.entries.find((e) => e.path === item.path)
       if (!entry) continue
@@ -187,16 +187,36 @@ export class Labeling {
     this.items = []
     this.failed = []
     this.done = 0
+    const first = paths[0]
     // What was corrected before is left out (it can be added: `includeSkipped`).
     const corrected = (path: string) => tagsOf(this.ws.entries.find((e) => e.path === path)).includes(CORRECTED)
     this.skipped = paths.filter(corrected)
     paths = paths.filter((p) => !corrected(p))
     this.total = paths.length
-    this.#titles = new Map()
+    // The pictures of the group that were named before set the cast of the titles of the new ones.
+    const parent = this.ws.entries.find((e) => e.path === first)?.data?.parent
+    this.#titles = new Map(
+      parent
+        ? this.ws.entries
+            .filter((e) => e.data?.parent === parent && !paths.includes(e.path) && tagsOf(e).includes(CORRECTED))
+            .slice(-8)
+            .map((e) => [e.path, titleOf(e)] as [string, string])
+        : [],
+    )
     this.queue = [...paths]
     this.hints = [...hints]
     this.focus = undefined
     await this.more()
+  }
+
+  /** Puts the pictures that could not be looked at back into the queue and goes on. */
+  retry(): void {
+    const again = this.failed.flatMap((f) => (f.path ? [f.path] : []))
+    if (again.length === 0) return
+    this.failed = this.failed.filter((f) => !f.path)
+    this.queue.push(...again)
+    this.total += again.length
+    if (!this.running) void this.more()
   }
 
   /** Adds the pictures that were left out because they were corrected before. */
@@ -241,9 +261,14 @@ export class Labeling {
               this.queue = []
               break
             }
-            this.failed.push({ title: titleOf(entry), message: error instanceof Error ? error.message : String(error) })
+            this.failed.push({ title: titleOf(entry), path, message: error instanceof Error ? error.message : String(error) })
             // A signed-out or unreachable server will not get better with the next picture.
             if (this.failed.length >= 3 && this.failed.every((f) => f.message === this.failed[0].message)) {
+              // What was not looked at is kept as failed, so that it can be tried again.
+              const rest = [...batch.slice(batch.indexOf(path) + 1), ...this.queue]
+              for (const left of rest) this.failed.push({ title: titleOf(this.ws.entries.find((e) => e.path === left) ?? entry), path: left, message: 'Nicht bearbeitet.' })
+              this.total -= rest.length
+              this.done++
               this.queue = []
               break
             }
@@ -296,7 +321,10 @@ export class Labeling {
       tags: Array.isArray(entry.data?.tags) ? (entry.data!.tags as unknown[]).filter((t): t is string => typeof t === 'string') : [],
     }
     const series = this.total > 1 ? { total: this.total, titles: [...this.#titles].filter(([p]) => p !== path).map(([, t]) => t).slice(-8) } : undefined
-    const answer = await agent.label!({ ...current, series, hint: [...this.hints, ...extra].join('\n') || undefined, notes: text('notes'), description: current.description || undefined, date: current.date || undefined, subtype: current.subtype || undefined, subtypes: Object.keys(subtypes).length > 0 ? subtypes : undefined, object: otherFields(entry), contexts, known, image }, signal)
+    // What is known about the group the picture lies in (its description and notes) holds for each of its pictures.
+    const folder = this.ws.entries.find((e) => isFolder(e) && idOf(e) === entry.data?.parent)
+    const groupFacts = folder ? [folder.data?.description, folder.data?.note].filter((t): t is string => typeof t === 'string' && t.trim() !== '').map((t) => t.trim().slice(0, 600)) : []
+    const answer = await agent.label!({ ...current, series, hint: [...new Set([...groupFacts, ...this.hints, ...extra])].join('\n') || undefined, notes: text('notes'), description: current.description || undefined, date: current.date || undefined, subtype: current.subtype || undefined, subtypes: Object.keys(subtypes).length > 0 ? subtypes : undefined, object: otherFields(entry), contexts, known, image }, signal)
     if (!LABEL_FIELDS.some((f) => answer[f] !== undefined)) return undefined
     return { path, picture: preview, current, kind, subtypes, answer, pick: { title: true, subtype: true, date: true, description: true, caption: true, alt: true, teaser: true, summary: true, tags: true }, tagsText: (answer.tags ?? []).join(', '), remarks: [...extra] }
   }

@@ -4,7 +4,7 @@
 // it says is cut to length and the tags are matched to the ones that exist, then the person looks at it before anything is entered.
 
 import { MAX_BODY, json } from './common.js'
-import { costOf, modelOf, toolChoice } from './usage.js'
+import { costOf, modelOf, toolChoice, sumCosts, type Cost } from './usage.js'
 import type { ChatEnv } from './chat.js'
 import type { Auth } from './session.js'
 import { objectUrl } from './s3.js'
@@ -104,11 +104,11 @@ Rules (answer in German):
 - shown_in_contents has for each content its summary (when it has one, otherwise the beginning of its text) and the lines around the picture.
 - The picture comes first: look at it and say what it shows. The contents that show it only help to name the subject (the club, the place, the occasion) and only when they fit what you see. A picture is often used to illustrate a text about something else, so never take the topic of the article for the picture. When the picture and the texts disagree, trust the picture. Read what is legible in the picture (headings, signs, captions) and use it: a printed song, a letter, a poster, a newspaper clipping or a map is named as exactly that, with its own heading.
 - Keep what the object already tells: the occasion, the year, the place and the source in its old title, caption and alternative text must not get lost. Put them into the new title as far as it fits (a year belongs into it) and into the caption.
-- series: when it is given, the picture is one of "total" pictures of a series, and "titles" are the titles of the ones before it. Titles of a series are all of one cast: the common subject and place (and the year, when it is known), then after a comma what is special about this picture (a view, a direction, a detail). Without titles you make the first one, with a form that the others can follow (a subject that holds for all of them, not a detail of this one). With titles you keep their form and wording and change only what differs in this picture, and no two pictures of the series get the same title. Caption and alternative text follow the same wording. A view, a direction, a position or a detail that is named in an earlier title or in facts_from_the_person only for another picture ("Blick Richtung Kirche") is not taken over: it stays out unless this picture shows it. A picture that shows something quite different from the titles gets a name of its own.
+- series: when it is given, the picture is one of "total" pictures of a series, and "titles" are the titles of the ones before it. Titles of a series are all of one cast: the same kind of wording and length, each saying what is special about its picture (the motif, a view, a direction, a detail). They do not share a common beginning, and they do not repeat what holds for the whole series (the occasion, the year, the place): that belongs into the caption. Without titles you make the first one, with a form that the others can follow (a subject that holds for all of them, not a detail of this one). With titles you keep their form and wording and change only what differs in this picture, and no two pictures of the series get the same title. Caption and alternative text follow the same wording. A view, a direction, a position or a detail that is named in an earlier title or in facts_from_the_person only for another picture ("Blick Richtung Kirche") is not taken over: it stays out unless this picture shows it. A picture that shows something quite different from the titles gets a name of its own.
 - seeing: say only what you can clearly make out. Small, distant or low-contrast areas are easily misread (snow, roofs or shadows for water, a hedge for a wall): name a thing only when its typical signs are visible, and leave it out when you are not sure. Never name an object just to fill a sentence. When the picture is hard to read, write less and a plain title. Facts that tell what the picture does NOT show ("keine Autos", "kein Boot") are corrections: leave out what they deny and never write the negation into a field.
 - people: never describe a person: no gender, age, looks or clothing, in no field (not "eine Frau", "ein älterer Mann"). At most "Person", "Personen" or "Kinder", and only when it matters for what the picture shows.
-- fresh pictures: when the title the object has is only a working title ("Luftaufnahme", "Foto", either with a date and a time such as "Luftaufnahme 05.01.2026, 14:03:22", a number, a file name), the picture is new in the archive and has no old texts to keep. Then the title names only the motif, what is seen, in a few words: no date and no names of people (date and people are fields of the object, not part of its title); a place only when the person told it (facts_from_the_person), then by its name ("Hamburg"), never by a generic word like "Dorf" or "Stadt". In a series the motif is the common core of a scene ("Fachwerkhaus im Sonnenlicht", "Kirche von oben"), with what is special after a comma; never the same title twice.
-- title: a short name that says what the picture shows, for a list of many pictures (up to about 60 characters). No file names, no numbers alone, no "Bild" or "Foto". Add the occasion and the time when the picture or the old texts tell it. Write decades out ("1980er Jahre"), not "80er".
+- fresh pictures: when the title the object has is only a working title ("Luftaufnahme", "Foto", either with a date and a time such as "Luftaufnahme 05.01.2026, 14:03:22", a number, a file name), the picture is new in the archive and has no old texts to keep. Then the title names only the motif, what is seen, in a few words: no date and no names of people (date and people are fields of the object, not part of its title); a place only when the person told it (facts_from_the_person), then by its name ("Hamburg"), never by a generic word like "Dorf" or "Stadt". In a series each title names its own motif ("Fachwerkhaus im Sonnenlicht", "Kirche von oben"); never the same title twice.
+- title: a short name that says what the picture shows, for a list of many pictures (up to about 50 characters). Only the motif: not the name of the group the picture lies in, not the occasion, the year or a place that holds for a whole series (they are in the caption, the description and the tags; the caption must be understandable alone, with occasion, place and date, because a picture is also shown without its title). No file names, no numbers alone, no "Bild" or "Foto". A picture with old texts keeps the occasion and the time that they tell in its caption, and in the title only when they are what makes it distinct. Write decades out ("1980er Jahre"), not "80er".
 - date: the date of the picture as EDTF (1950, 1950-06, 1950-06-14, 195X for a decade, 1950? when it is not sure), only when the object has no date (see date) and the old title, caption, texts or file name tell it clearly: a year in the caption, a date in a file name such as 20230812_154131. Never guess it from how the picture looks.
 - description: two to four plain sentences for the archive: what the picture shows, and what the old texts and the contents tell about the occasion, the time and the place, so that somebody who knows nothing about it understands it. Only when the object has no description (see description); never make up facts, say less. Not the same as the caption or the alternative text.
 - subtype: only when the object has subtypes to offer (see the request) and the picture clearly is one of them, for example photo for a photograph; otherwise leave it out. Never change a subtype the object has already.
@@ -174,7 +174,7 @@ export function buildLabelModelRequest(request: LabelRequest, model: string) {
     }
     return {
       model,
-      max_tokens: 800,
+      max_tokens: 1500,
       system: CONTENT_PROMPT,
       tools: [CONTENT_TOOL],
       tool_choice: toolChoice(model, 'suggest'),
@@ -202,7 +202,7 @@ export function buildLabelModelRequest(request: LabelRequest, model: string) {
   content.push({ type: 'text', text: JSON.stringify(state) })
   return {
     model,
-    max_tokens: 1200,
+    max_tokens: 2000,
     system: LABEL_PROMPT,
     tools: [TOOL],
     tool_choice: toolChoice(model, 'suggest'),
@@ -224,6 +224,14 @@ const fold = (s: string): string =>
 /** What of the model's answer is taken: cut to length, only what differs from what the object has, tags matched to the existing ones. */
 /** An EDTF date or interval (the same form as the schema checks). */
 const EDTF = /^(?:\d{4}|\d{3}X|\d{2}XX)(?:-(?:\d{2}|XX)(?:-(?:\d{2}|XX))?)?[?~%]?(?:\/(?:\d{4}|\d{3}X|\d{2}XX)(?:-(?:\d{2}|XX)(?:-(?:\d{2}|XX))?)?[?~%]?)?$/
+
+/** Cut to at most `max` characters, at a word and not in the middle of one. */
+const atWord = (s: string, max: number): string => {
+  if (s.length <= max) return s
+  const cut = s.slice(0, max + 1)
+  const space = cut.lastIndexOf(' ')
+  return (space > max / 2 ? cut.slice(0, space) : cut.slice(0, max)).replace(/[\s,;:–-]+$/, '')
+}
 
 /** Sometimes the model writes the markup of its own call into a text ("… zu sehen.</alt><parameter name=…"): what follows is cut off. */
 const clean = (s: string): string => {
@@ -260,7 +268,7 @@ export function sanitizeLabel(raw: unknown, request: LabelRequest): LabelAnswer 
     if (tags.length > 0) answer.tags = tags
     return answer
   }
-  const title = clean(text(raw.title, 200)).slice(0, 80)
+  const title = atWord(clean(text(raw.title, 200)), 100)
   const caption = clean(text(raw.caption, 600)).slice(0, 240)
   const alt = clean(text(raw.alt, 1000)).slice(0, 300)
   if (title && !same(title, request.title)) answer.title = title
@@ -331,21 +339,35 @@ export async function handleLabel(request: Request, route: string, session: Auth
     return json({ error: error instanceof BadLabel ? error.message : 'Body must be valid JSON.' }, 400)
   }
   if (!env.ANTHROPIC_API_KEY) return json({ error: 'Der Server hat keinen Anthropic-Schlüssel (worker/.secrets).' }, 500)
-  let answer: Response
-  try {
-    answer = await fetchFn('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify(buildLabelModelRequest(label, modelOf(label.model, env))),
-    })
-  } catch {
-    return json({ error: 'Das Modell ist nicht erreichbar.' }, 502)
+  const model = modelOf(label.model, env)
+  const costs: (Cost | undefined)[] = []
+  // A model that is not forced to use the tool sometimes answers with text only: then it is asked once more.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const body = buildLabelModelRequest(label, model)
+    if (attempt > 0) {
+      const last = body.messages[0].content as { type: string; text?: string }[]
+      last.push({ type: 'text', text: 'Answer only with a call of the tool suggest.' })
+    }
+    let answer: Response
+    try {
+      answer = await fetchFn('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+        body: JSON.stringify(body),
+      })
+    } catch {
+      return json({ error: 'Das Modell ist nicht erreichbar.' }, 502)
+    }
+    if (!answer.ok) {
+      console.error('Anthropic API error (label)', answer.status, await answer.text().catch(() => ''))
+      return json({ error: `Das Modell hat mit einem Fehler geantwortet (${answer.status}).` }, 502)
+    }
+    const reply = await answer.json()
+    costs.push(costOf(model, isRecord(reply) ? reply.usage : undefined))
+    const raw = labelOf(reply)
+    if (raw === undefined) continue
+    const cost = sumCosts(costs)
+    return json({ ...sanitizeLabel(raw, label), ...(cost ? { cost } : {}) })
   }
-  if (!answer.ok) {
-    console.error('Anthropic API error (label)', answer.status, await answer.text().catch(() => ''))
-    return json({ error: `Das Modell hat mit einem Fehler geantwortet (${answer.status}).` }, 502)
-  }
-  const reply = await answer.json()
-  const cost = costOf(modelOf(label.model, env), isRecord(reply) ? reply.usage : undefined)
-  return json({ ...sanitizeLabel(labelOf(reply), label), ...(cost ? { cost } : {}) })
+  return json({ error: 'Das Modell hat keinen Vorschlag geliefert.' }, 502)
 }

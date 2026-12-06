@@ -1,8 +1,9 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
   import { FOLDER_KINDS, FOLDER_TITLES, filedAs, folderIndex, holds, idOf, isDirty, isFolder, newContextBelow, newContextFor, newContextIn, namesOf, moveOf, parentIdOf, shortName, siblingTarget, titleOf, typeOf, type DropTarget, type Entry, type FolderKind, type GroupIndex, type NewContext, type ParentMove } from './logic.js'
 
-  let { entries, selected, filter = '', hint, repeating, made, canMove = false, onselect, oncreate, onmove, onfiles, pills }: { entries: Entry[]; selected?: string; filter?: string; hint?: (entry: Entry) => string; repeating?: (entry: Entry) => boolean; made?: (entry: Entry) => boolean; canMove?: boolean; onselect: (path: string) => void; oncreate?: (context: NewContext) => void; onmove?: (moves: { path: string; move: ParentMove }[]) => void; onfiles?: (path: string, ids: number[]) => void; pills?: (entry: Entry) => { text: string; type?: boolean }[] } = $props()
+  let { entries, selected, filter = '', hint, repeating, made, canMove = false, onselect, oncreate, onmove, onfiles, onpicked, pills }: { entries: Entry[]; selected?: string; filter?: string; hint?: (entry: Entry) => string; repeating?: (entry: Entry) => boolean; made?: (entry: Entry) => boolean; canMove?: boolean; onselect: (path: string) => void; oncreate?: (context: NewContext) => void; onmove?: (moves: { path: string; move: ParentMove }[]) => void; onfiles?: (path: string, ids: number[]) => void; onpicked?: (paths: string[]) => void; pills?: (entry: Entry) => { text: string; type?: boolean }[] } = $props()
 
   /** A node of the tree of places: a place that holds others (named after it, opens on its click), or "Orte" itself. */
   interface Node { name: string; path: string; count: number; folders: Node[]; entries: Entry[]; entry?: Entry }
@@ -145,6 +146,11 @@
 
   // --- several entries: cmd/ctrl-click adds or takes one away, shift-click takes the rows between the last one and this one ---
   const picked = new SvelteSet<string>()
+  // What is picked is told on: the chat is about it.
+  $effect(() => {
+    const paths = [...picked]
+    untrack(() => onpicked?.(paths))
+  })
   let anchor: string | undefined
   let treeEl: HTMLElement | undefined = $state()
   /** Handles a click with a modifier key (true: nothing else is to be done); a click without one makes that entry the only one. */

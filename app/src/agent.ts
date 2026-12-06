@@ -28,6 +28,8 @@ export interface AppState {
   files: { name: string; mime: string; bytes: number }[]
   /** The proposal of the review list that is selected: the person's "das" means it. */
   correction?: { path: string; title: string } | null
+  /** Several entries marked in the tree: a message that says "diese" is about all of them. */
+  marked?: { path: string; title: string }[]
 }
 
 /** One round: what the assistant called, and what the app answered to each call. */
@@ -70,10 +72,10 @@ export type ToolCall = { id?: string } & (
   // changes that stay unsaved until "Fertig"; `patch` and `set_text` concern the open entry, `create_entry` opens the new one
   | { tool: 'patch'; field: string; value: unknown; old?: unknown; entry?: string; add?: boolean }
   | { tool: 'set_text'; role: string; value: string }
-  | { tool: 'create_entry'; type: EntryType; name: string; parent?: string; holds?: string; fields?: Record<string, unknown>; kind?: string; subtype?: string; files?: string[] }
+  | { tool: 'create_entry'; type: EntryType; name: string; parent?: string; holds?: string; fields?: Record<string, unknown>; kind?: string; subtype?: string; files?: string[]; top?: boolean }
   | { tool: 'attach_files'; files: string[]; entry?: string }
-  | { tool: 'label_images'; entry?: string }
-  | { tool: 'make_pictures'; parent?: string; fields?: Record<string, unknown>; subtype?: string; facts?: string[] }
+  | { tool: 'label_images'; entry?: string; facts?: string[] }
+  | { tool: 'make_pictures'; parent?: string; group?: string; fields?: Record<string, unknown>; subtype?: string; facts?: string[] }
   | { tool: 'refine_correction'; note: string; all?: boolean }
   | { tool: 'add_relation'; entry?: string; kind?: string; role?: string; with?: string; period?: string; note?: string }
   | { tool: 'rename_draft'; name: string }

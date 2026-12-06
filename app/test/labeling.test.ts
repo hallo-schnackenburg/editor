@@ -207,7 +207,12 @@ describe('the run', () => {
       throw new Error('kaputt')
     })
     await failing.labeling.run([image.path])
-    expect(failing.labeling.failed).toEqual([{ title: '1', message: 'kaputt' }])
+    expect(failing.labeling.failed).toEqual([{ title: '1', path: image.path, message: 'kaputt' }])
+    // It can be tried again: the picture goes back into the queue.
+    expect(failing.labeling.failed.length).toBe(1)
+    failing.labeling.retry()
+    await vi.waitFor(() => expect(failing.labeling.running).toBe(false))
+    expect(failing.labeling.failed.map((f) => f.path)).toEqual([image.path])
   })
 
   it('shows the work in the header while it runs, and ends it', async () => {

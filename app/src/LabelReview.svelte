@@ -45,8 +45,11 @@
     l.discard(item)
     if (next) go(next)
   }
-  const noNewline = (e: KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.isComposing) e.preventDefault()
+  /** Return in a text field of a proposal takes it (no new line in these fields). */
+  const enter = (e: KeyboardEvent, item: Proposal) => {
+    if (e.key !== 'Enter' || e.isComposing) return
+    e.preventDefault()
+    if (!applying && count(item) > 0) void take(item)
   }
   const text = (item: Proposal, field: Exclude<LabelField, 'tags'>, value: string) => {
     item.answer[field] = value
@@ -103,13 +106,13 @@
             <div class="field">
               <label class="name"><input type="checkbox" bind:checked={item.pick[field]} />{labelOfField(field)}</label>
               {#if field === 'tags'}
-                <textarea class="wrap" rows="1" autocomplete="off" data-1p-ignore data-lpignore="true" value={item.tagsText} onkeydown={noNewline} oninput={(e) => tags(item, e.currentTarget.value)}></textarea>
+                <textarea class="wrap" rows="1" autocomplete="off" data-1p-ignore data-lpignore="true" value={item.tagsText} onkeydown={(e) => enter(e, item)} oninput={(e) => tags(item, e.currentTarget.value)}></textarea>
               {:else if field === 'date'}
                 <input type="text" autocomplete="off" data-1p-ignore data-lpignore="true" value={item.answer.date ?? ''} oninput={(e) => text(item, 'date', e.currentTarget.value)} />
               {:else if field === 'description' || field === 'teaser' || field === 'summary'}
                 <textarea class="wrap" rows="2" value={item.answer[field] ?? ''} oninput={(e) => text(item, field, e.currentTarget.value)}></textarea>
               {:else}
-                <textarea class="wrap" rows="1" autocomplete="off" data-1p-ignore data-lpignore="true" value={item.answer[field] ?? ''} onkeydown={noNewline} oninput={(e) => text(item, field, e.currentTarget.value)}></textarea>
+                <textarea class="wrap" rows="1" autocomplete="off" data-1p-ignore data-lpignore="true" value={item.answer[field] ?? ''} onkeydown={(e) => enter(e, item)} oninput={(e) => text(item, field, e.currentTarget.value)}></textarea>
               {/if}
               <span class="old">{was(item, field)}</span>
             </div>
@@ -121,6 +124,7 @@
     {#if l.failed.length > 0}
       <div class="error-box">
         {#each l.failed as f}<div>{f.title}: {f.message}</div>{/each}
+        {#if l.failed.some((f) => f.path)}<button onclick={() => l.retry()} disabled={l.running}>Nochmal</button>{/if}
       </div>
     {/if}
   </div>

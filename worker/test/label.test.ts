@@ -76,6 +76,17 @@ describe('POST /label', () => {
     const response = await handleLabel(post(request()), '/label', session as never, { ANTHROPIC_API_KEY: 'k' }, model({ title: 'Gemischter Chor', tags: ['chor'] }), () => 10_000)
     expect(await response!.json()).toEqual({ title: 'Gemischter Chor', tags: ['Chor'] })
   })
+  it('asks once more when the model answered without the tool, and fails when it does again', async () => {
+    let calls = 0
+    const text = (async () => (calls++, new Response(JSON.stringify({ content: [{ type: 'text', text: 'Ein Bild.' }] }), { status: 200 }))) as unknown as typeof fetch
+    const failed = await handleLabel(post(request()), '/label', session as never, { ANTHROPIC_API_KEY: 'k' }, text, () => 50_000)
+    expect(failed!.status).toBe(502)
+    expect(calls).toBe(2)
+    let n = 0
+    const later = (async () => new Response(JSON.stringify({ content: n++ === 0 ? [{ type: 'text', text: 'Ein Bild.' }] : [{ type: 'tool_use', name: 'suggest', input: { title: 'Gemischter Chor' } }] }), { status: 200 })) as unknown as typeof fetch
+    const answer = await handleLabel(post(request()), '/label', session as never, { ANTHROPIC_API_KEY: 'k' }, later, () => 90_000)
+    expect(await answer!.json()).toEqual({ title: 'Gemischter Chor' })
+  })
   it('needs the key, and is not for other routes', async () => {
     expect((await handleLabel(post(request()), '/label', { ...session, login: 'a' } as never, {}, model({}), () => 10_000))!.status).toBe(500)
     expect(await handleLabel(post({}), '/other', session as never, {}, model({}))).toBeUndefined()

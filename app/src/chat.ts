@@ -13,6 +13,19 @@ import type { FileEntry } from './prepare.js'
 import type { Workspace } from './workspace.svelte.js'
 
 /** An action that waits for the person's "yes". `run` returns what to tell afterwards. */
+/** The working name of a group of pictures without a name from the person: the day (or days) they were taken. */
+function groupName(pictures: { exif?: { at?: string } }[]): string {
+  const days = [...new Set(pictures.map((p) => /^(\d{4})-(\d{2})-(\d{2})/.exec(p.exif?.at ?? '')).filter((m): m is RegExpExecArray => m !== null).map((m) => `${m[1]}-${m[2]}-${m[3]}`))].sort()
+  if (days.length === 0) return 'Fotos'
+  const text = (day: string): string => day.split('-').reverse().join('.')
+  const [first, last] = [days[0], days[days.length - 1]]
+  if (first === last) return `Fotos ${text(first)}`
+  return first.slice(0, 7) === last.slice(0, 7) ? `Fotos ${text(first).slice(0, 2)}.–${text(last)}` : `Fotos ${text(first)}–${text(last)}`
+}
+
+/** What is given by a parameter of its own, never as a field of `fields`. */
+const STRUCTURAL = new Set(['id', 'type', 'kind', 'subtype', 'parent', 'of', 'holds'])
+
 export interface Pending {
   label: string
   run(): Promise<string>
@@ -230,6 +243,13 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
   const logged = (text: string): void => {
     log.push(text)
   }
+  /** What the person said about pictures stays with their group (its notes): every later run for them knows it. */
+  const keepFacts = (holder: Entry | undefined, facts: string[] | undefined): void => {
+    if (!holder || !isFolder(holder) || !facts?.length) return
+    const have = typeof holder.data?.note === 'string' ? holder.data.note.split('\n').map((l) => l.trim()).filter(Boolean) : []
+    const added = [...new Set(facts.map((f) => f.trim()).filter((f) => f && !have.includes(f)))]
+    if (added.length > 0) ws.setTextOf(holder.path, setValue(holder, 'note', 'string', [...have, ...added].join('\n')))
+  }
   const ids = () => new Set(ws.entries.map(idOf))
   /** The entry a call means: the one it names, or the open one. */
   const which = (ref: string | undefined, pool: Entry[] = ws.entries): { entry: Entry } | { problem: string } => {
@@ -277,6 +297,8 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
       }
     }
     const fields = MODEL.types[type].fields as unknown as Record<string, FieldDef>
+    // A new entry cannot have been changed by the person meanwhile: what it already has (set when it was made) is the old value, and the same value is nothing to do.
+    if (making) old = entry.data[field]
     // The name is changed with the renaming (the addresses below a place follow); the id and the type are never changed.
     if (field === nameFieldOf(type) || field === 'id' || field === 'type') {
       // Beside a renaming of the same answer the hint is noise.
@@ -301,7 +323,11 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
       return
     }
     const def = fields[field]
-    if (!def || def.kind === 'files' || def.kind === 'text') return note(`Das Feld „${field}“ gibt es bei ${MODEL.types[type].label} nicht.`)
+    if (!def || def.kind === 'files' || def.kind === 'text') {
+      const unknown = `Das Feld „${field}“ gibt es bei ${MODEL.types[type].label} nicht.`
+      // What the assistant adds to a new entry that does not fit is of no use to the person: it goes to the log only.
+      return making ? logged(unknown) : note(unknown)
+    }
     // The date of an object is an EDTF date: no time of day ("2026-01-05T14:03:22" is "2026-01-05"), and nothing that is none.
     if (type === 'object' && field === 'date' && typeof value === 'string' && value !== '') {
       const day = value.trim().replace(/^(\d{4}-\d{2}-\d{2})T.*$/, '$1')
@@ -585,7 +611,7 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
             const holder = named(call.parent)
             if (!holder || !canHold(holder)) throw new Error(`„${call.parent}“ passt hier nicht als Oberbegriff.`)
             parent = idOf(holder)
-          } else if (call.type !== 'place') {
+          } else if (call.type !== 'place' && !call.top) {
             const holder = open && canHold(open) ? open : candidates.find((e) => idOf(e) === lastGroup)
             if (holder) parent = idOf(holder)
           }
@@ -605,8 +631,8 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
         logged(`${MODEL.types[call.type].label} „${call.name}“ angelegt.`)
         // The rank belongs to a locality, the use to a building: the kind follows from the subtype.
         if (call.type === 'place' && call.subtype) patch(path, 'kind', call.fields?.kind ?? (call.subtype in placeSubtypes('building') ? 'building' : 'locality'), undefined, true)
-        if (call.subtype) patch(path, 'subtype', call.subtype, undefined, true)
-        for (const [field, value] of Object.entries(call.fields ?? {})) patch(path, field, value, undefined, true)
+        if (call.subtype && (call.type === 'object' || call.type === 'place')) patch(path, 'subtype', call.subtype, undefined, true)
+        for (const [field, value] of Object.entries(call.fields ?? {})) if (!STRUCTURAL.has(field) || (field === 'kind' && call.type === 'place')) patch(path, field, value, undefined, true)
         if (call.type === 'object' && call.files?.length) attach(path, call.files)
         // A house that lies in no place yet goes where its name or address says (the parent and the kind).
         const homeless = ws.entries.find((e) => e.path === path)
@@ -666,16 +692,32 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
           .filter((s) => String(s.entry?.mime ?? '').startsWith('image/'))
           .sort((a, b) => (a.exif?.at ?? '￿').localeCompare(b.exif?.at ?? '￿') || a.name.localeCompare(b.name, 'de', { numeric: true }))
         if (pictures.length === 0) return note('Es sind keine Bilder ausgewählt.'), 'Keine Bilder.'
+        // The pictures lie in a group: the one named (parent), a new one at the top level when the message names an occasion (group)
+        // or when there is none to put them in, else the object folder that is open or was made in this answer.
+        let parent = call.parent
+        if (!parent) {
+          const open = ws.entries.find((e) => e.path === ws.selectedPath)
+          const folder = (e: Entry | undefined): Entry | undefined => (e && isFolder(e) && e.data?.of === 'object' ? e : undefined)
+          const usable = call.group?.trim() ? undefined : (folder(open) ?? folder(lastGroup ? ws.entries.find((e) => idOf(e) === lastGroup) : undefined))
+          if (usable) parent = idOf(usable)
+          else {
+            const made = await one({ tool: 'create_entry', type: 'folder', name: call.group?.trim() || groupName(pictures), holds: 'object', top: true })
+            if (made?.startsWith('Angelegt') === false) return made
+            parent = lastGroup
+          }
+        }
         for (const picture of pictures) {
           const exif = picture.exif
           // A working title says what it is and when it was taken, so that the pictures can be told apart until the naming replaces it.
           const kind = exif?.yaw !== undefined || exif?.height !== undefined ? 'Luftaufnahme' : 'Foto'
           const when = exif?.at ? /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2}:\d{2})/.exec(exif.at) : null
           const name = when ? `${kind} ${when[3]}.${when[2]}.${when[1]}, ${when[4]}` : kind
-          const fields: Record<string, unknown> = { ...(exif?.taken && !('date' in (call.fields ?? {})) ? { date: exif.taken } : {}), ...call.fields }
-          const made = await one({ tool: 'create_entry', type: 'object', name, kind: 'image', subtype: call.subtype ?? 'photo', parent: call.parent, fields, files: [picture.name] })
+          const given = Object.fromEntries(Object.entries(call.fields ?? {}).filter(([key]) => !STRUCTURAL.has(key)))
+          const fields: Record<string, unknown> = { ...(exif?.taken && !('date' in given) ? { date: exif.taken } : {}), ...given }
+          const made = await one({ tool: 'create_entry', type: 'object', name, kind: 'image', subtype: call.subtype ?? 'photo', parent, fields, files: [picture.name] })
           if (made?.startsWith('Angelegt') === false) return made
         }
+        keepFacts(lastGroup ? ws.entries.find((e) => idOf(e) === lastGroup) : undefined, call.facts)
         const group = lastGroup ? resolve(lastGroup, ws.entries) : undefined
         if (group && 'entry' in group && ws.labeling.available && !ws.labeling.running) {
           const paths = imagePathsOf(group.entry, ws.entries)
@@ -688,13 +730,18 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
       }
       case 'label_images': {
         // Without an entry: the group the objects of this answer were made in, else the open entry.
-        const found = call.entry === undefined && lastGroup ? resolve(lastGroup, ws.entries) : which(call.entry)
+        // Several entries are marked and none is named: all the marked ones.
+        const several = call.entry === undefined && !lastGroup && ws.marked.length > 1
+        const found = several ? { entry: undefined } : call.entry === undefined && lastGroup ? resolve(lastGroup, ws.entries) : which(call.entry)
         if ('problem' in found) return note(found.problem), found.problem
-        const paths = imagePathsOf(found.entry, ws.entries)
+        const paths = several ? [...new Set(ws.marked.flatMap((p) => { const e = ws.entries.find((x) => x.path === p); return e ? imagePathsOf(e, ws.entries) : [] }))] : imagePathsOf(found.entry!, ws.entries)
         if (paths.length === 0) return note('Da sind keine Bilder.'), 'Keine Bilder.'
         if (!ws.labeling.available) return note('Das Hübschen steht hier nicht zur Verfügung.'), 'Nicht verfügbar.'
-        if (ws.labeling.running) return note('Es läuft schon ein Lauf.'), 'Läuft schon.'
-        void ws.labeling.run(paths)
+        if (ws.labeling.running) return 'Läuft schon.'
+        // The group the pictures lie in keeps what was said about them.
+        const first = ws.entries.find((e) => e.path === paths[0])
+        keepFacts(ws.entries.find((e) => isFolder(e) && idOf(e) === first?.data?.parent), call.facts)
+        void ws.labeling.run(paths, call.facts ?? [])
         logged(`Hübschen von ${paths.length} ${paths.length === 1 ? 'Bild' : 'Bildern'} gestartet. Die Vorschläge stehen zur Prüfung bereit.`)
         return undefined
       }
