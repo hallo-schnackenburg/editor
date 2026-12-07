@@ -705,6 +705,24 @@ defs:
       height: { type: integer, minimum: 1 }
       duration_seconds: { type: number, exclusiveMinimum: 0 }
       captured_at: { type: [string, 'null'], format: date-time }
+      exif:
+        description: 'What the camera wrote into the file (only what was read; a missing tag is missing). The time of the shot is captured_at.'
+        type: object
+        minProperties: 1
+        properties:
+          gps:
+            type: object
+            required: [lat, lon]
+            properties:
+              lat: { type: number, minimum: -90, maximum: 90 }
+              lon: { type: number, minimum: -180, maximum: 180 }
+            additionalProperties: false
+          camera: { type: string, minLength: 1 }
+          serial: { type: string, minLength: 1 }
+          pitch: { type: number, description: 'Drones: tilt of the camera in degrees (0 level, -90 straight down).' }
+          yaw: { type: number, description: 'Drones: where the camera looks, compass degrees (0 north).' }
+          height: { type: number, description: 'Drones: height above the start in metres.' }
+        additionalProperties: false
       variants:
         description: 'Derived files: previews, other sizes, OCR text, transcripts, key frames.'
         type: array

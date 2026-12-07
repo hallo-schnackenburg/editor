@@ -170,7 +170,7 @@
     ondone()
   }
 
-  /** Saves and closes the form; if nothing was changed it only closes (that is "Verwerfen"). */
+  /** Saves and closes the form; if nothing was changed it only closes (that is "Abbrechen"). */
   async function done() {
     if (!dirty || !editable) return discard()
     if (await ws.finish(undefined, { wait: false })) ondone()
@@ -195,7 +195,7 @@
     </div>
     <div class="head-side">
     <div class="actions">
-      <button onclick={discard}>Verwerfen</button>
+      <button onclick={discard}>{dirty ? 'Verwerfen' : 'Abbrechen'}</button>
       <button class="danger" onclick={() => (deleting = true)} disabled={!editable}>Löschen</button>
       <button class="primary" onclick={done} disabled={!dirty || !editable}>Speichern</button>
     </div>
@@ -342,7 +342,7 @@
 {/if}
 
 <style>
-  article { padding: 16px 20px 40px; max-width: 54rem; }
+  article { padding: 16px 20px 40px; }
   header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
   h1 { margin: 2px 0 4px; font-size: 1.5rem; }
   .small { font-size: 0.8rem; }

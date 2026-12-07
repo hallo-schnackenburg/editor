@@ -5,7 +5,7 @@
   import { fieldChanges } from './diff.js'
   import { untrack } from 'svelte'
   import { MODEL, TEXT_ROLES, derivedRelations, periodText, relationLabel, type EntryType } from '@editor/core'
-  import { idOf, isFolder, nextDates, refsIn, shownTitle, titleOf, typeOf, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
+  import { idOf, isFolder, nextDates, refsIn, shownTitle, sortedTags, titleOf, typeOf, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
   import { ruleText } from './ruletext.js'
   import { renderMarkdown } from './markdown.js'
   import { bucketPreview } from './viewer.js'
@@ -460,6 +460,7 @@
           </div>
           <div class="head-side">
           <div class="actions">
+            <button class:on={yamlPath === selected.path} onclick={() => (yamlPath = yamlPath === selected.path ? undefined : selected.path)}>YAML</button>
             {#if ws.editable && ws.labeling.available && labelPaths.length > 0}<button onclick={() => void ws.labeling.run(labelPaths)} disabled={ws.labeling.running}>Hübschen</button>{/if}
             {#if changedHere.length > 0}<button class:on={changesOpen} aria-pressed={changesOpen} onclick={() => (changesOpen = !changesOpen)}>Diff</button>{/if}
             {#if ws.editable}<button class="primary" onclick={() => edit(selected.path)}>Bearbeiten</button>{/if}
@@ -526,7 +527,7 @@
                     {/each}
                   </span>
                 {:else if field.kind === 'tags' && Array.isArray(value)}
-                  <span class="refs">{#each value as tag}<button class="ref tag" class:internal={String(tag).startsWith('_')} title="Nach diesem Tag suchen" onclick={() => (filter = `#${tag}`)}>{tag}</button>{/each}</span>
+                  <span class="refs">{#each sortedTags(value.map(String)) as tag}<button class="ref tag" class:internal={String(tag).startsWith('_')} title="Nach diesem Tag suchen" onclick={() => (filter = `#${tag}`)}>{tag}</button>{/each}</span>
                 {:else if field.kind === 'links' && Array.isArray(value)}
                   {#each value as l}<div><a href={l.url} title={l.url} target="_blank" rel="noreferrer">{l.label}</a></div>{/each}
                 {:else if field.kind === 'former' && Array.isArray(value)}
@@ -718,7 +719,7 @@
   .history button { width: 1.7rem; height: 1.9rem; padding: 0; font-size: 1.2rem; line-height: 1; }
   .history button:disabled { opacity: 0.35; }
   .detail { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; overflow: auto; }
-  article { padding: 18px 22px 28px; max-width: 54rem; }
+  article { padding: 18px 22px 28px; }
   .panes.busy, .panes.busy :global(*) { cursor: progress !important; }
   .head-side { display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; align-self: stretch; flex: none; }
   .actions { display: flex; gap: 6px; flex: none; }

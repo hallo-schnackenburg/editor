@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readExif } from '../src/exif.js'
+import { exifFields, readExif } from '../src/exif.js'
 
 // A small JPEG head with the tags a camera writes (made here, so no real picture is needed).
 type Tag = { tag: number; type: 2 | 3 | 4 | 5; data: number[]; count: number } | { tag: number; pointer: 'exif' | 'gps' }
@@ -67,5 +67,31 @@ describe('readExif', () => {
     expect(await readExif(jpeg(exifSegment(tiff([ascii(0x010f, 'Canon')], [ascii(0x9003, '0000:00:00 00:00:00')], []))))).toEqual({ camera: 'Canon' })
     expect(await readExif(new File([new Uint8Array([1, 2, 3])], 'a.jpg', { type: 'image/jpeg' }))).toBeUndefined()
     expect(await readExif(new File(['x'], 'a.png', { type: 'image/png' }))).toBeUndefined()
+  })
+})
+
+describe('exifFields', () => {
+  it('gives nothing without data', () => {
+    expect(exifFields(undefined)).toEqual({})
+    expect(exifFields({})).toEqual({})
+  })
+
+  it('writes the time of the shot with the offset of Berlin on that date', () => {
+    expect(exifFields({ at: '2026-01-05T13:34:25' }).captured_at).toBe('2026-01-05T13:34:25+01:00')
+    expect(exifFields({ at: '2026-07-05T13:34:25' }).captured_at).toBe('2026-07-05T13:34:25+02:00')
+    // around the change to summer time (2026-03-29, 02:00 -> 03:00) and back (2026-10-25, 03:00 -> 02:00)
+    expect(exifFields({ at: '2026-03-29T01:59:59' }).captured_at).toBe('2026-03-29T01:59:59+01:00')
+    expect(exifFields({ at: '2026-03-29T03:00:00' }).captured_at).toBe('2026-03-29T03:00:00+02:00')
+    expect(exifFields({ at: '2026-10-25T01:59:59' }).captured_at).toBe('2026-10-25T01:59:59+02:00')
+    expect(exifFields({ at: '2026-10-25T03:00:00' }).captured_at).toBe('2026-10-25T03:00:00+01:00')
+  })
+
+  it('groups what else the camera wrote and leaves out what is missing', () => {
+    expect(exifFields({ taken: '2026-01-05', at: '2026-01-05T13:34:25', camera: 'DJI Mini 3', serial: 'X1', gps: '53.04812, 11.55123', pitch: -90, yaw: 12.5, height: 80.2 })).toEqual({
+      captured_at: '2026-01-05T13:34:25+01:00',
+      exif: { gps: { lat: 53.04812, lon: 11.55123 }, camera: 'DJI Mini 3', serial: 'X1', pitch: -90, yaw: 12.5, height: 80.2 },
+    })
+    expect(exifFields({ gps: '-12.5, -3.25' })).toEqual({ exif: { gps: { lat: -12.5, lon: -3.25 } } })
+    expect(exifFields({ at: '2026-01-05T13:34:25' })).toEqual({ captured_at: '2026-01-05T13:34:25+01:00' })
   })
 })

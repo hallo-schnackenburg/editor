@@ -32,11 +32,11 @@ describe('POST /upload', () => {
         const { files } = (await response.json()) as { files: { path: string; exists: boolean; url?: string; headers?: Record<string, string> }[] }
     expect(files).toHaveLength(1)
     expect(files[0].exists).toBe(false)
-    expect(files[0].headers).toEqual({ 'content-type': 'image/tiff' })
+    expect(files[0].headers).toEqual({ 'content-type': 'image/tiff', 'cache-control': 'public, max-age=31536000, immutable' })
     const url = new URL(files[0].url!)
     expect(url.origin).toBe('https://archive.nbg1.your-objectstorage.com')
     expect(url.pathname).toBe('/' + original)
-    expect(url.searchParams.get('X-Amz-SignedHeaders')).toBe('content-type;host')
+    expect(url.searchParams.get('X-Amz-SignedHeaders')).toBe('cache-control;content-type;host')
     expect(url.searchParams.get('X-Amz-Credential')).toContain('KEY/')
     expect(JSON.stringify(files)).not.toContain('SECRET')
   })

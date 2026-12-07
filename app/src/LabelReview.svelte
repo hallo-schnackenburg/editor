@@ -48,10 +48,21 @@
     if (!path) return
     untrack(() => document.querySelector(`section.item[data-path="${CSS.escape(path)}"]`)?.scrollIntoView({ block: 'nearest' }))
   })
-  // A list of proposals that is shown anew (a run, the next ones, a new try) starts with its first one selected and open in the middle.
+  // A list of proposals that is shown anew (a run, the next ones, a new try) starts with its first one selected and open in the middle. The
+  // proposals come in as they are ready, so the first one of the list changes while the run goes on: as long as the person has not chosen
+  // another one, the selection follows it.
+  let automatic: string | undefined
   $effect(() => {
     const first = l.items[0]
-    if (first && !l.items.some((i) => i.path === l.focus)) untrack(() => go(first))
+    const focus = l.focus
+    if (!first) {
+      automatic = undefined
+      return
+    }
+    if (!l.items.some((i) => i.path === focus) || (focus === automatic && focus !== first.path)) {
+      automatic = first.path
+      untrack(() => go(first))
+    }
   })
   async function take(item: Proposal) {
     const next = neighbour(item)
@@ -66,6 +77,15 @@
   /** Return in a text field of a proposal takes it (no new line in these fields). */
   const enter = (e: KeyboardEvent, item: Proposal) => {
     if (e.key !== 'Enter' || e.isComposing) return
+    e.preventDefault()
+    if (!applying) void take(item)
+  }
+  /** Return while the cursor is on a proposal (its title, where the arrow keys put it) takes it, as it does in a text field of it. */
+  const enterOn = (e: KeyboardEvent) => {
+    if (e.key !== 'Enter' || e.isComposing || e.defaultPrevented || !(e.target instanceof HTMLElement) || !e.target.matches('.was')) return
+    const path = e.target.closest<HTMLElement>('section.item')?.dataset.path
+    const item = l.items.find((i) => i.path === path)
+    if (!item) return
     e.preventDefault()
     if (!applying) void take(item)
   }
@@ -96,7 +116,8 @@
     </div>
   </header>
 
-  <div class="list" use:arrowList={{ selector: 'section.item .was', current: 'section.item.focus' }}>
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="list" onkeydown={enterOn} use:arrowList={{ selector: 'section.item .was', current: 'section.item.focus' }}>
     {#each l.items as item (item.path)}
       <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
       <section class="item" data-path={item.path} class:open={ws.selectedPath === item.path} class:marked={ws.marked.length > 1 && ws.marked.includes(item.path)} class:focus={l.focus === item.path} onfocusin={() => (l.focus = item.path)} onclick={() => (l.focus = item.path)}>

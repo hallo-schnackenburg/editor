@@ -2,7 +2,7 @@
 // the SHA-256 (the file's identity), size, image dimensions and a small preview.
 // Nothing is uploaded here.
 
-import { readExif, type Exif } from './exif.js'
+import { exifFields, readExif, type Exif } from './exif.js'
 import { blobChunks, hashBlob, hashChunks, originalPath, variantPath } from '@editor/core'
 
 /** An entry of `files` in the YAML of an object. */
@@ -95,6 +95,7 @@ export async function prepareFile(file: File, onProgress: (fraction: number) => 
   }
 
   const exif = await readExif(file)
+  Object.assign(entry, exifFields(exif))
   const decoded = await decode(file)
   if (!decoded) return { entry, exif }
 

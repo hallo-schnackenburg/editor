@@ -4,7 +4,7 @@
 
 import { parseFilePath } from '@editor/core/paths'
 import { Refused, failure, json, readBody } from './common.js'
-import { presign, type S3Config } from './s3.js'
+import { IMMUTABLE_CACHE, presign, type S3Config } from './s3.js'
 
 export interface UploadEnv {
   S3_ENDPOINT?: string
@@ -85,8 +85,8 @@ export async function planUpload(items: UploadItem[], config: S3Config, fetchFn:
       const there = await isThere(config, item, fetchFn)
       if (there === 'same') return { path: item.path, exists: true }
       if (there === 'other') return { path: item.path, exists: true, conflict: true }
-      // The content type is signed: the browser has to send exactly this one.
-      const headers = { 'content-type': item.mime }
+      // The content type and the cache control are signed: the browser has to send exactly these (it sends what it is given here).
+      const headers = { 'content-type': item.mime, 'cache-control': IMMUTABLE_CACHE }
       const url = await presign(config, { method: 'PUT', key: item.path, expires: URL_LIFETIME, headers })
       return { path: item.path, exists: false, url, headers }
     }),

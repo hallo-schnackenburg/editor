@@ -132,3 +132,38 @@ function parse(view: DataView, start: number): Exif | undefined {
   }
   return Object.keys(result).length > 0 ? result : undefined
 }
+
+/** The offset of Europe/Berlin (the archive's place) at a local time, as "+01:00". */
+function berlinOffset(local: string): string | undefined {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})$/.exec(local)
+  if (!m) return undefined
+  const [y, mo, d, h, mi, se] = m.slice(1).map(Number) as [number, number, number, number, number, number]
+  const format = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Berlin', timeZoneName: 'longOffset' })
+  const offsetAt = (ms: number): number => {
+    const name = format.formatToParts(new Date(ms)).find((p) => p.type === 'timeZoneName')?.value ?? ''
+    const o = /^GMT(?:([+-])(\d{2}):(\d{2}))?$/.exec(name)
+    return o && o[1] ? (o[1] === '-' ? -1 : 1) * (Number(o[2]) * 60 + Number(o[3])) * 60_000 : 0
+  }
+  const wall = Date.UTC(y, mo - 1, d, h, mi, se)
+  const offset = offsetAt(wall - offsetAt(wall))
+  const minutes = Math.abs(offset) / 60_000
+  return `${offset < 0 ? '-' : '+'}${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
+}
+
+/** What goes into the `files` entry of an object: the time of the shot (local time of the archive's place) and the rest of what the camera wrote. */
+export function exifFields(exif: Exif | undefined): { captured_at?: string; exif?: Record<string, unknown> } {
+  if (!exif) return {}
+  const result: { captured_at?: string; exif?: Record<string, unknown> } = {}
+  const offset = exif.at ? berlinOffset(exif.at) : undefined
+  if (exif.at && offset) result.captured_at = `${exif.at}${offset}`
+  const group: Record<string, unknown> = {}
+  const gps = exif.gps ? /^(-?[0-9.]+), (-?[0-9.]+)$/.exec(exif.gps) : null
+  if (gps) group.gps = { lat: Number(gps[1]), lon: Number(gps[2]) }
+  if (exif.camera) group.camera = exif.camera
+  if (exif.serial) group.serial = exif.serial
+  if (exif.pitch !== undefined) group.pitch = exif.pitch
+  if (exif.yaw !== undefined) group.yaw = exif.yaw
+  if (exif.height !== undefined) group.height = exif.height
+  if (Object.keys(group).length > 0) result.exif = group
+  return result
+}

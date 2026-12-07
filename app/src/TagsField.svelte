@@ -3,6 +3,8 @@
   // with the tags that are used elsewhere as suggestions.
   let { value, suggestions, onchange }: { value: string[]; suggestions: string[]; onchange: (tags: string[]) => void } = $props()
 
+  import { sortedTags } from './logic.js'
+
   let draft = $state('')
   let focused = $state(false)
   let active = $state(0)
@@ -58,7 +60,7 @@
 </script>
 
 <div class="tags">
-  {#each value as tag (tag)}
+  {#each sortedTags(value) as tag (tag)}
     <span class="tag" class:internal={tag.startsWith('_')}>{tag}<button type="button" aria-label={`${tag} entfernen`} onclick={() => onchange(value.filter((t) => t !== tag))}>×</button></span>
   {/each}
   <div class="field">

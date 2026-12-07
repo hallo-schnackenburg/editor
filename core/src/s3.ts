@@ -14,6 +14,9 @@ export interface S3Config {
   region?: string
 }
 
+/** For files of the bucket: their path holds the hash of what they contain, so a file never changes and may be kept for good. */
+export const IMMUTABLE_CACHE = 'public, max-age=31536000, immutable'
+
 export interface PresignOptions {
   method: 'GET' | 'PUT' | 'DELETE' | 'HEAD'
   key: string

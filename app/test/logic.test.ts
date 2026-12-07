@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ID, uid } from './ids.js'
 import { entryPath } from '@editor/core'
-import { autoAddress, inheritedPostalCode, kindFromName, similarEntries, findHolder, fullName, holderOf, parseAddress, streetKey, describeIssue, issueText, nextDates, whenText, fieldOfIssue, groups, idOf, namesOf, isDirty, issuesOf, makeEntry, newEntry, setRole, setValue, titleOf, typeOf, withText, shortName, newContextFor, newContextIn, newContextBelow, excludedTargets, movedFile, renumbered, folderIndex, isFolder, type Entry } from '../src/logic.js'
+import { sortedTags, autoAddress, inheritedPostalCode, kindFromName, similarEntries, findHolder, fullName, holderOf, parseAddress, streetKey, describeIssue, issueText, nextDates, whenText, fieldOfIssue, groups, idOf, namesOf, isDirty, issuesOf, makeEntry, newEntry, setRole, setValue, titleOf, typeOf, withText, shortName, newContextFor, newContextIn, newContextBelow, excludedTargets, movedFile, renumbered, folderIndex, isFolder, type Entry } from '../src/logic.js'
 
 const ROOT = new URL('../../core/test/fixtures/examples/', import.meta.url).pathname
 const walk = (dir: string): string[] => readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? walk(join(dir, n)) : [join(dir, n)]))
@@ -475,5 +475,11 @@ describe('the postal code from above', () => {
 describe('the kind of a place from its name', () => {
   it('is read from how the name ends, and only where that is clear', () => {
     expect(['Elbstraße', 'Am Markt', 'Marktplatz', 'Hermann-Ahrens-Brücke', 'Elbfähre', 'Elbe', 'Dorfbach', 'Elberadweg', 'Elbstraße 9'].map(kindFromName)).toEqual(['street', undefined, 'square', 'crossing', 'crossing', 'water', 'water', undefined, undefined])
+  })
+})
+
+describe('sortedTags', () => {
+  it('sorts alphabetically, without regard to case, with the internal tags at the end', () => {
+    expect(sortedTags(['_import', 'Schnackenburg', 'elbe', 'Natur', '_huebsch', 'Äcker', 'Leben im Grünen'])).toEqual(['Äcker', 'elbe', 'Leben im Grünen', 'Natur', 'Schnackenburg', '_huebsch', '_import'])
   })
 })

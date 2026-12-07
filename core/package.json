@@ -21,6 +21,7 @@
     "import-wordpress": "node scripts/import-wordpress.mjs",
     "extract-entities": "tsx scripts/extract-entities.ts",
     "import-images": "tsx scripts/import-images.ts",
+    "import-futurehistory": "tsx scripts/import-futurehistory.ts",
     "migrate-layout": "tsx scripts/migrate-layout.ts"
   },
   "dependencies": {

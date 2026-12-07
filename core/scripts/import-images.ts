@@ -18,7 +18,7 @@ import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import YAML from 'yaml'
 import { entryPath, newId } from '../src/index.js'
-import { presign, type S3Config } from '../src/s3.js'
+import { IMMUTABLE_CACHE, presign, type S3Config } from '../src/s3.js'
 
 const GROUP_TITLE = 'Bilder der alten Website'
 const NOTE = 'Importiert von '
@@ -40,7 +40,7 @@ export const bucketUploader = (config: S3Config, fetchFn: typeof fetch = fetch):
     return 'there'
   }
   if (head.status !== 404) throw new Error(`${path}: der Bucket antwortet ${head.status}.`)
-  const headers = { 'content-type': mime }
+  const headers = { 'content-type': mime, 'cache-control': IMMUTABLE_CACHE }
   const put = await fetchFn(await presign(config, { method: 'PUT', key: path, expires: 3600, headers }), { method: 'PUT', headers, body: bytes as unknown as BodyInit })
   if (!put.ok) throw new Error(`${path}: der Upload scheitert (${put.status}).`)
   return 'uploaded'
