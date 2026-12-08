@@ -18,6 +18,7 @@
     "typecheck": "tsc --noEmit",
     "validate-repo": "tsx scripts/validate-repo.ts",
     "build-index": "tsx scripts/build-index.ts",
+    "build-calendar": "tsx scripts/build-calendar.ts",
     "import-wordpress": "node scripts/import-wordpress.mjs",
     "extract-entities": "tsx scripts/extract-entities.ts",
     "import-images": "tsx scripts/import-images.ts",

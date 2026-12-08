@@ -113,6 +113,19 @@ describe('folders', () => {
     expect(checkParents({ id: 'x', type: 'object', parent: 'foto' }, find)).toEqual([{ path: '/parent', message: '"foto" is not a folder' }])
   })
 
+  it('let an event lie in an event, once', () => {
+    const events: Record<string, { type: string; data: Record<string, unknown> }> = {
+      fest: { type: 'event', data: { id: 'fest', type: 'event', parent: 'termine' } },
+      teil: { type: 'event', data: { id: 'teil', type: 'event', parent: 'fest' } },
+      termine: { type: 'folder', data: { id: 'termine', type: 'folder', of: 'event' } },
+    }
+    const look = (id: string) => events[id]
+    expect(checkParents({ id: 'x', type: 'event', parent: 'fest', within: { day: 1, start: '16:00' } }, look)).toEqual([])
+    expect(checkParents({ id: 'x', type: 'event', parent: 'termine' }, look)).toEqual([])
+    expect(checkParents({ id: 'x', type: 'event', parent: 'teil' }, look)).toEqual([{ path: '/parent', message: 'a part of an event has no parts of its own' }])
+    expect(checkParents({ id: 'x', type: 'event', parent: 'termine', within: { day: 1, start: '16:00' } }, look).map((i) => i.path)).toEqual(['/within'])
+  })
+
   it('lie in a folder of the same kind', () => {
     expect(checkParents({ id: 'x', type: 'folder', of: 'object', parent: 'sammlung' }, find)).toEqual([])
     expect(checkParents({ id: 'x', type: 'folder', of: 'object', parent: 'texte' }, find)[0].message).toMatch(/holds Inhalte, not Objekte/)

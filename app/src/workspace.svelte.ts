@@ -18,7 +18,7 @@ import { Assistant } from './assistant.svelte.js'
 const MAX_STEPS = 8
 import { carryOut, type ChatMessage } from './chat.js'
 import { ApiError, PENDING, SignedOut, type Api, type StagedChange, type RemoteEntry, type Submission, type SubmissionItem, type SubmissionRef, type Comment, type Listener, type News, type User } from './api.js'
-import { autoAddress, planAddresses, idOf, setValue, withFile, describeIssue, isMarker, issuesOf, makeEntry, makeStub, marker, nameFieldOf, newEntry, parentIdOf, planRemoval, refsIn, shownTitle, titleOf, typeOf, withText, type Entry, type ParentMove } from './logic.js'
+import { autoAddress, planAddresses, idOf, migrated, setValue, withFile, describeIssue, isMarker, issuesOf, makeEntry, makeStub, marker, nameFieldOf, newEntry, parentIdOf, planRemoval, refsIn, shownTitle, titleOf, typeOf, withText, type Entry, type ParentMove } from './logic.js'
 import { blobSha } from './blob-sha.js'
 import { prepareFile, type FileEntry } from './prepare.js'
 import { MemoryTextStore, type TextStore } from './texts.js'
@@ -682,7 +682,7 @@ export class Workspace implements Host {
           this.#show(seen)
           shown = this.branch
         }
-        this.#showDetails(view?.detailOpen ?? true)
+        this.#showDetails(view?.detailOpen ?? false)
         // The entry that was open is open again at once, not after the answers of GitHub.
         if (view?.path && this.entries.some((e) => e.path === view!.path)) this.select(view.path)
       }
@@ -711,7 +711,7 @@ export class Workspace implements Host {
     if (this.branch !== undefined && !this.active) this.branch = undefined
     // Without a place to go back to, the person comes back to the draft they worked on.
     if (!this.#picked && this.branch === undefined && this.ownDraft) this.branch = this.ownDraft.branch
-    this.#showDetails(view?.detailOpen ?? true)
+    this.#showDetails(view?.detailOpen ?? false)
     await this.load({ quiet: shown !== null && shown === this.branch })
     if (view?.path && this.entries.some((e) => e.path === view!.path)) this.select(view.path)
     if (this.route?.focus && this.branch !== undefined) this.review.focus = this.route.focus
@@ -903,6 +903,7 @@ export class Workspace implements Host {
       for (const [path, e] of keep) versions.set(path, e.text)
       this.#saved = versions
       this.entries = entries.map((e) => (typed.has(e.path) ? e : { ...e, saved: e.text }))
+      void this.#migrate()
     } catch (error) {
       if (mine === this.#loading) this.#fail(error)
     } finally {
@@ -950,6 +951,23 @@ export class Workspace implements Host {
   }
 
   /** The entry of a line of the index: read if its text is known (it was opened before), else as far as the index tells. */
+  /** The parts of events in the older shape (`part_of`) in the submission that is worked on are brought into the shape of now (`parent`), and saved. */
+  async #migrate(): Promise<void> {
+    const from = this.branch
+    if (from === undefined || !this.editable) return
+    await this.ensure(this.entries.filter((e) => e.unloaded && typeOf(e) === 'event').map((e) => e.path))
+    if (this.branch !== from) return
+    const fixed = new Map<string, Entry>()
+    for (const e of this.entries) {
+      const text = e.unloaded ? undefined : migrated(e.text)
+      if (text !== undefined) fixed.set(e.path, withText(e, text))
+    }
+    if (fixed.size === 0) return
+    this.entries = this.entries.map((e) => fixed.get(e.path) ?? e)
+    this.journal.info('Laden', `${fixed.size} Teile von Ereignissen: „part_of“ ist jetzt „parent“.`)
+    await this.sync({ wait: false, only: new Set(fixed.keys()) })
+  }
+
   #entryOf(line: Line): Entry {
     const text = this.#known.text(line.sha)
     return text === undefined ? makeStub(line) : makeEntry(line.path, text, line.sha)
@@ -1002,9 +1020,12 @@ export class Workspace implements Host {
     const fresh = branch === undefined ? this.#baseKnown : this.#known.valid(branch, this.active?.head)
     // The details of the submission are shown at once (the main branch has none), with what is known; what GitHub says follows.
     const selecting = this.review.select(this.active?.number)
-    this.review.detailOpen = branch !== undefined
+    // The entry that is open stays open (to compare it with the other version); the details of the submission open only with "Diffs".
+    this.review.detailOpen = false
     if (!seen || !fresh || !this.#baseKnown) await this.load({ quiet: seen !== undefined, withBase: !this.#baseKnown, withBranch: !seen || !fresh })
-    if (this.selectedPath && !this.entries.some((e) => e.path === this.selectedPath)) this.selectedPath = undefined
+    if (this.selectedPath && !this.entries.some((e) => e.path === this.selectedPath)) {
+      this.selectedPath = undefined
+    }
     await selecting
     return true
   }
@@ -1716,6 +1737,8 @@ export class Workspace implements Host {
   #movedTo(entry: Entry, move: ParentMove): Entry {
     const change = (e: Entry, field: string, value: unknown): Entry => withText(e, setValue(e, field, 'ref', value))
     let moved = change(entry, 'parent', move.parent)
+    // The time inside an event goes with the event: a part that is let go of it has none any more.
+    if (typeOf(entry) === 'event' && moved.data?.within !== undefined && this.entries.find((e) => idOf(e) === move.parent)?.data?.type !== 'event') moved = withText(moved, setValue(moved, 'within', 'within', { day: null, start: '' }))
     if (typeOf(entry) === 'place' && entry.data) {
       const before = this.entries.find((e) => idOf(e) === parentIdOf(entry))
       const holder = this.entries.find((e) => idOf(e) === move.parent)

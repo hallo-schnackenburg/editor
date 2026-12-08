@@ -3,7 +3,7 @@
   import { REF_CREATE } from './refcreate.js'
   import { ENTER_DONE, noNewline } from './text.js'
   import { MODEL, placeSubtypes, setField, type EntryType, type TextRole } from '@editor/core'
-  import { FOLDER_TITLES, autoAddress, similarEntries, fullName, holderOf, idOf, excludedTargets, fieldOfIssue, issueText, nameFieldOf, setRole, setValue, titleOf, typeOf, type FieldKind, type FolderKind } from './logic.js'
+  import { FOLDER_TITLES, autoAddress, similarEntries, fullName, holderOf, hostOf, idOf, excludedTargets, fieldOfIssue, issueText, nameFieldOf, setRole, setValue, titleOf, typeOf, weekdayOfDay, type FieldKind, type FolderKind } from './logic.js'
   import type { Workspace } from './workspace.svelte.js'
   import RefField from './RefField.svelte'
   import LinksField from './LinksField.svelte'
@@ -15,6 +15,7 @@
   import FormerField from './FormerField.svelte'
   import RelationsField from './RelationsField.svelte'
   import RuleField from './RuleField.svelte'
+  import WithinField from './WithinField.svelte'
   import FilesField from './FilesField.svelte'
   import TextRoles from './TextRoles.svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'
@@ -134,6 +135,15 @@
   }
 
   const labelField = $derived(type ? nameFieldOf(type) : undefined)
+  /** The event this one is a part of (its parent, if that is an event). */
+  const host = $derived(hostOf(entry, (id) => ws.entries.find((e) => idOf(e) === id)))
+  /** The fields as they are shown: of a part of an event, the event and the time inside it come first. */
+  const fieldsInOrder = $derived.by(() => {
+    const all = Object.entries(model?.fields ?? {})
+    if (!host) return all
+    const first = ['parent', 'within']
+    return [...first.flatMap((n) => all.filter(([k]) => k === n)), ...all.filter(([k]) => !first.includes(k))]
+  })
 
   /** The fields of one paragraph that may be longer than the line. */
 
@@ -224,9 +234,9 @@
     <!-- Return in a field finishes the form (as "Speichern"); in a text with several lines Cmd/Ctrl+Return does. -->
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <fieldset class="fields" disabled={!editable} use:finishing>
-      {#each Object.entries(model.fields) as [name, field] (name)}
+      {#each fieldsInOrder as [name, field] (name)}
         {@const kind = field.kind as FieldKind}
-        {#if !(type === 'folder' && name === 'of') && !(type === 'event' && (name === 'schedule' || name === 'rule') && data('recurring') !== true) && applies(field) && !(name === 'files' && noFiles)}
+        {#if !(type === 'folder' && name === 'of') && !(type === 'event' && (name === 'schedule' || name === 'rule') && data('recurring') !== true) && !(type === 'event' && name === 'within' && !host) && !(name === 'parent' && !data(name) && type !== 'folder') && !(type === 'event' && ['recurring', 'schedule', 'rule', 'dates'].includes(name) && host) && applies(field) && !(name === 'files' && noFiles)}
         {#if name === 'kind' && Object.keys(subtypes).length > 0}
           <div class="pair">{@render box(name, field, kind)}{@render subtype()}</div>
         {:else}
@@ -270,7 +280,7 @@
     {:else if kind === 'ref'}
       {#if (field as { single?: boolean }).single}
         <!-- One id, a string: the same chooser, with room for one. -->
-        <RefField value={data(name) ? [data(name)] : []} targets={(field as { ref: readonly string[] }).ref} max={1} locked={type === 'folder' && name === 'parent'} top={type === 'folder' && name === 'parent' ? FOLDER_TITLES[String(data('of')) as FolderKind] : undefined} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} onchange={(ids) => set(name, 'string', ids[0] ?? '')} />
+        <RefField value={data(name) ? [data(name)] : []} targets={(field as { ref: readonly string[] }).ref} max={1} locked={name === 'parent'} top={type === 'folder' && name === 'parent' ? FOLDER_TITLES[String(data('of')) as FolderKind] : undefined} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} onchange={(ids) => set(name, 'string', ids[0] ?? '')} />
       {:else}
         <RefField value={data(name) ?? []} targets={(field as { ref: readonly string[] }).ref} max={(field as { max?: number }).max} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} onchange={(ids) => set(name, kind, ids)} />
       {/if}
@@ -289,6 +299,8 @@
       <DatesField value={data(name) ?? []} onchange={(dates) => set(name, kind, dates)} />
     {:else if kind === 'rule'}
       <RuleField value={data(name)} onchange={(rule) => set(name, kind, rule)} />
+    {:else if kind === 'within'}
+      <WithinField value={data(name)} weekday={(day) => weekdayOfDay(entry, ws.entries, day)} onchange={(within) => set(name, kind, within)} />
     {:else if kind === 'text'}
       <TextRoles value={data(name) ?? {}} onchange={(role: TextRole, text: string) => ws.edit(setRole(entry, role, text))} />
     {:else if kind === 'group'}

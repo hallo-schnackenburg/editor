@@ -5,7 +5,7 @@
   import { fieldChanges } from './diff.js'
   import { untrack } from 'svelte'
   import { MODEL, TEXT_ROLES, derivedRelations, periodText, relationLabel, type EntryType } from '@editor/core'
-  import { idOf, isFolder, nextDates, refsIn, shownTitle, sortedTags, titleOf, typeOf, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
+  import { hostOf, idOf, isFolder, nextDates, nextOf, occurrenceText, parentIdOf, refsIn, shownTitle, sortedTags, titleOf, typeOf, weekdayOfDay, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
   import { ruleText } from './ruletext.js'
   import { renderMarkdown } from './markdown.js'
   import { bucketPreview } from './viewer.js'
@@ -176,7 +176,6 @@
       ws.error = message
       creating = undefined
       editingPath = undefined
-      ws.review.detailOpen = ws.branch !== undefined
     }
     if (route.view === 'new' && route.context) {
       editingPath = undefined
@@ -389,7 +388,17 @@
         )
       : [],
   )
-  const incoming = $derived(types.map((t) => ({ type: t, entries: links.filter((e) => typeOf(e) === t) })).filter((g) => g.entries.length > 0))
+  const byIdOf = (id: string) => ws.entries.find((e) => idOf(e) === id)
+  /** The parts of an event (its programme), by day and time. They are listed here and not with the entries that point to it. */
+  const parts = $derived(
+    selected && typeOf(selected) === 'event'
+      ? ws.entries
+          .filter((e) => typeOf(e) === 'event' && parentIdOf(e) === idOf(selected))
+          .sort((a, b) => dayOf(a) - dayOf(b) || String((a.data?.within as { start?: string } | undefined)?.start ?? '').localeCompare(String((b.data?.within as { start?: string } | undefined)?.start ?? '')) || titleOf(a).localeCompare(titleOf(b), 'de'))
+      : [],
+  )
+  const dayOf = (e: Entry) => Number((e.data?.within as { day?: number } | undefined)?.day) || Infinity
+  const incoming = $derived(types.map((t) => ({ type: t, entries: links.filter((e) => typeOf(e) === t && !parts.includes(e)) })).filter((g) => g.entries.length > 0))
 
   const roleLabel = (role: string) => MODEL.textRoles[role as keyof typeof MODEL.textRoles]?.label ?? role
   const fmtBytes = (n: number) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} kB`)
@@ -512,7 +521,7 @@
                   </dd>
                 {/if}
               {/each}
-            {:else if value !== undefined && field.kind !== 'text' && field.kind !== 'relations' && !(name === 'kind' && (field as { options?: unknown }).options) && name !== 'title' && name !== 'name' && !(name === 'recurring' && value === true)}
+            {:else if value !== undefined && field.kind !== 'text' && field.kind !== 'relations' && !(name === 'kind' && (field as { options?: unknown }).options) && name !== 'title' && name !== 'name' && !(name === 'recurring' && value === true) && !(hostOf(selected, byIdOf) && ['recurring', 'schedule', 'rule', 'dates'].includes(name))}
               <dt>{field.kind === 'former' ? '' : field.label}</dt>
               <dd>
                 {#if field.kind === 'ref' && (Array.isArray(value) || typeof value === 'string')}
@@ -546,8 +555,13 @@
                   {@const rule = value as { rrule: string; start: string }}
                   {@const sentence = typeof rule.rrule === 'string' ? ruleText(rule.rrule) : undefined}
                   {#if sentence}<div>{sentence}</div>{:else}<div class="mono">{typeof rule.rrule === 'string' ? rule.rrule : ''}</div>{/if}
-                  <div class="muted small">ab {whenText(rule.start)}</div>
-                  {#each nextDates(rule) as when}<div>{whenText(when)}</div>{/each}
+                  <div class="muted small">ab {whenText(rule.start)}{#if (rule as { days?: number }).days}{' · '}{(rule as { days?: number }).days} Tage{/if}</div>
+                  {#each nextDates(rule) as o}<div>{occurrenceText(o)}</div>{/each}
+                {:else if field.kind === 'within' && typeof value === 'object' && value}
+                  {@const within = value as { day: number; start: string; end?: string }}
+                  {@const weekday = weekdayOfDay(selected, ws.entries, within.day)}
+                  <div>Tag {within.day}{#if weekday}{' · '}{weekday}{/if}, {within.start}{#if within.end}–{within.end}{/if} Uhr</div>
+                  {#each nextOf(selected, ws.entries) as o}<div class="muted small">{occurrenceText(o)}</div>{/each}
                 {:else if field.kind === 'location'}
                   <span>{(value as { lat: number; lon: number }).lat}, {(value as { lat: number; lon: number }).lon}</span>
                 {:else if field.kind === 'choice'}
@@ -565,7 +579,7 @@
                     <div class="file">
                       {#if picture}<button type="button" class="thumb" onclick={() => showPictures(tiles, tiles.findIndex((t) => t.sha256 === f.sha256), ws.user?.files)} aria-label="Vergrößern"><img src={picture} alt={String(value.length > 1 ? f.original_name ?? '' : shownTitle(selected))} loading="lazy" /></button>{/if}
                       <span class="mono small path">{f.sha256}</span>
-                      <span class="muted small">{f.mime} · {fmtBytes(f.bytes)}{#if f.width} · {f.width}×{f.height}{/if}{#if f.variants?.length} · {f.variants.length} Variante{f.variants.length > 1 ? 'n' : ''}{/if}</span>
+                      <span class="muted small">{f.mime} · {fmtBytes(f.bytes)}{#if f.width}{' · '}{f.width}×{f.height}{/if}{#if f.variants?.length}{' · '}{f.variants.length} Variante{f.variants.length > 1 ? 'n' : ''}{/if}</span>
                     </div>
                   {/each}
                 {:else}
@@ -610,6 +624,26 @@
             </div>
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
             <div class="body markdown" onclick={lookAtText}>{@html renderMarkdown((selected.data!.text as Record<string, string>)[activeRole!] ?? '', pictureAddress)}</div>
+          </div>
+        {/if}
+
+        {#if parts.length > 0}
+          <div class="incoming">
+            <h2>Teile</h2>
+            <table class="parts">
+              <tbody>
+                {#each parts as e, i (e.path)}
+                  {@const within = e.data?.within as { day?: number; start?: string; end?: string } | undefined}
+                  {@const first = i === 0 || dayOf(parts[i - 1]) !== dayOf(e)}
+                  {@const weekday = within?.day ? weekdayOfDay(e, ws.entries, within.day) : undefined}
+                  <tr class:first>
+                    <td class="day">{#if first && within?.day}{weekday ?? `Tag ${within.day}`}{/if}</td>
+                    <td class="time">{#if within?.start}{within.start}{#if within.end}–{within.end}{/if}{/if}</td>
+                    <td><button class="link" onclick={() => ws.select(e.path)}>{titleOf(e)}</button></td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
           </div>
         {/if}
 
@@ -727,7 +761,7 @@
   .yaml { margin: 0; padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8667rem; background: var(--wash); border-radius: 6px; }
   article > header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; margin-bottom: 14px; }
   h1 { margin: 2px 0 4px; font-size: 1.5rem; }
-  .new { margin-left: 10px; padding: 0 8px; border-radius: 999px; background: var(--wash); color: var(--muted); font-size: 0.75rem; font-weight: 400; line-height: 1.5; vertical-align: 0.25em; }
+  .new { margin-left: 12px; padding: 1px 12px; border-radius: 999px; background: #cfeed7; color: #1d5a2e; font-size: 0.9333rem; font-weight: 500; line-height: 1.5; vertical-align: 0.15em; }
   .recurring { margin-left: 10px; color: var(--muted); font-size: 1.2rem; font-weight: 400; vertical-align: 0.1em; }
   h2 { font-size: 0.8667rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 24px 0 6px; }
   h3 { font-size: 0.8667rem; margin: 10px 0 4px; }
@@ -740,6 +774,13 @@
   dd a:hover { text-decoration: underline; }
   .rel { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 6px; }
   .refs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .parts { border-collapse: collapse; font-size: 0.9333rem; }
+  .parts td { padding: 4px 18px 4px 0; vertical-align: baseline; }
+  .parts tr.first:not(:first-child) td { padding-top: 12px; }
+  .parts .day { color: var(--muted); white-space: nowrap; }
+  .parts .time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .parts .link { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+  .parts .link:hover { text-decoration: underline; }
   .ref { display: inline-flex; gap: 6px; align-items: center; border-radius: 999px; padding: 2px 10px; font-size: 0.8667rem; background: var(--wash); }
   .ref.tag { background: none; border: 1px solid var(--line); }
   .ref.tag.internal { color: var(--muted); border-style: dashed; }

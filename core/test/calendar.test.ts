@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest'
+import { buildCalendar, spanFor } from '../src/calendar.js'
+
+const file = (id: string, body: string) => ({ path: `entities/x/${id}.yaml`, text: `id: ${id}\n${body}` })
+const fest = file('fest', 'type: event\nname: Schützenfest\nrecurring: true\nplaces:\n  - platz\nrule:\n  rrule: FREQ=YEARLY;BYMONTH=7;BYDAY=3FR\n  start: "2020-01-01"\n  days: 3\n')
+const antreten = file('antreten', 'type: event\nname: Antreten\nparent: fest\nwithin:\n  day: 1\n  start: "16:00"\n')
+const tanz = file('tanz', 'type: event\nname: Tanz\nparent: fest\nwithin:\n  day: 2\n  start: "20:00"\n  end: "23:30"\n')
+const platz = file('platz', 'type: place\nname: Schützenplatz\nkind: square\n')
+const kranz = file('kranz', 'type: event\nname: Kranzniederlegung\ndates:\n  - start: "2027-11-14T11:00"\n  - start: "2020-11-15T11:00"\n')
+
+describe('spanFor', () => {
+  it('runs from the first of January to twelve months after the day', () => {
+    expect(spanFor('2026-12-08')).toEqual({ from: '2026-01-01', to: '2027-12-08' })
+    expect(spanFor('2024-02-29')).toEqual({ from: '2024-01-01', to: '2025-02-28' })
+  })
+})
+
+describe('buildCalendar', () => {
+  const calendar = buildCalendar([fest, antreten, tanz, platz, kranz], '2026-12-08', '2026-12-08T03:00:00Z')
+
+  it('has the dates of the rule in the span, a feast as one date with its days', () => {
+    const feasts = calendar.events.filter((e) => e.id === 'fest')
+    expect(feasts.map((e) => [e.start, e.end])).toEqual([['2026-07-17', '2026-07-19'], ['2027-07-16', '2027-07-18']])
+    expect(feasts[0].places).toEqual([{ id: 'platz', name: 'Schützenplatz' }])
+  })
+
+  it('puts the parts under the occurrence they fall into, with the date of their day', () => {
+    const feast = calendar.events.find((e) => e.id === 'fest' && e.start === '2027-07-16')!
+    expect(feast.parts).toEqual([
+      { id: 'antreten', title: 'Antreten', start: '2027-07-16T16:00' },
+      { id: 'tanz', title: 'Tanz', start: '2027-07-17T20:00', end: '2027-07-17T23:30' },
+    ])
+  })
+
+  it('lists no part by itself, and only listed dates inside the span', () => {
+    expect(calendar.events.some((e) => e.id === 'antreten')).toBe(false)
+    expect(calendar.events.filter((e) => e.id === 'kranz').map((e) => e.start)).toEqual(['2027-11-14T11:00'])
+  })
+
+  it('is sorted by the start', () => {
+    const starts = calendar.events.map((e) => e.start)
+    expect(starts).toEqual([...starts].sort())
+  })
+})

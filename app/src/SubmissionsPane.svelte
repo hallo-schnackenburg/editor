@@ -11,8 +11,6 @@
 
   let asking = $state<'merge' | 'close'>()
   let renaming = $state(false)
-  /** Whether the changes of the active submission are folded away. */
-  let folded = $state(false)
   let name = $state('')
   /** A new submission is being started: nothing exists on GitHub before the first save, so the card only holds its name until then. */
   let starting = $state(false)
@@ -35,19 +33,21 @@
 
   // Whatever was asked for belongs to the submission that was active.
   $effect(() => {
-    void ws.active?.number
+    const number = ws.active?.number
     asking = undefined
     renaming = false
-    // (`folded` is only written here: reading it would make this run again as soon as it is set.)
-    const landing = landed !== undefined && landed === ws.active?.number
+    // The list comes back with the same version (a change of the tab): it stays as it was left. (`folded` is only written here: reading it would make this run again as soon as it is set.)
+    if (number === ws.review.foldedFor) return
+    ws.review.foldedFor = number
+    const landing = landed !== undefined && landed === number
     if (landing) landed = undefined
-    folded = landing
+    ws.review.folded = landing
   })
 
   async function pick(submission: Submission) {
     // The active one is a switch for what is shown below its card (the changes and what can be done): the details in the middle stay.
     if (ws.active?.number === submission.number) {
-      folded = !folded
+      ws.review.folded = !ws.review.folded
       return
     }
     onopen?.()
@@ -60,7 +60,7 @@
   function land(row: HTMLElement): boolean {
     const submission = review.shown.find((c) => String(c.number) === row.dataset.number)
     if (!submission) return false
-    if (ws.active?.number === submission.number) folded = true
+    if (ws.active?.number === submission.number) ws.review.folded = true
     else {
       onopen?.()
       landed = submission.number
@@ -144,12 +144,13 @@
     {#each review.shown as submission (submission.number)}
       {@const current = ws.active?.number === submission.number}
       {@const made = submission.number !== PENDING}
-      <li class:open={current} class:expanded={current && !folded}>
-        <button class="card" data-number={submission.number} aria-expanded={current && !folded} onclick={() => void pick(submission)}>
+      <li class:open={current} class:expanded={current && !ws.review.folded}>
+        <button class="card" data-number={submission.number} aria-expanded={current && !ws.review.folded} onclick={() => void pick(submission)}>
           <span class="name">{submission.name}</span>
-          <span class="meta muted"><span>{submission.author} · {when(submission.updated)}</span>{#if submission.state === 'draft'}<span>Entwurf</span>{/if}</span>
+          <span class="meta muted"><span>{submission.author} · {when(submission.updated)}</span>{#if submission.state === 'draft'}<span class="draft">Entwurf</span>{/if}</span>
         </button>
-        {#if current && !folded}
+        {#if current}<button class="diffs" class:on={review.detailOpen} aria-pressed={review.detailOpen} onclick={() => (review.detailOpen = !review.detailOpen)}>Diffs</button>{/if}
+        {#if current && !ws.review.folded}
           <ChangesPane {ws} {onlook} />
           <div class="actions">
             {#if renaming}
@@ -202,6 +203,10 @@
   ul { list-style: none; margin: 0; padding: 6px; overflow: auto; display: grid; gap: 6px; align-content: start; }
   li { border: 1px solid transparent; border-radius: 6px; position: relative; }
   .new { position: absolute; top: 6px; right: 8px; padding: 0 8px; line-height: 1.4; }
+  .diffs { position: absolute; top: 6px; right: 8px; padding: 0 8px; line-height: 1.5; font-size: 0.8667rem; background: transparent; border-color: transparent; color: var(--muted); opacity: 0; }
+  li:hover > .diffs, .diffs:focus-visible, .diffs.on { opacity: 1; }
+  .diffs:hover { background: var(--paper); border-color: var(--line); color: inherit; }
+  .diffs.on { background: var(--paper); border-color: var(--line); }
   form.card { display: block; }
   form.card input { width: 100%; box-sizing: border-box; }
   li.open { border-color: var(--accent); }
@@ -211,6 +216,7 @@
   li.open .card { background: var(--accent-wash); }
   li.expanded .card { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
   .name { font-weight: 600; }
+  .draft { padding: 0 9px; border-radius: 999px; background: #fbefb0; color: #6b5a05; font-size: 0.8rem; line-height: 1.5; }
   .meta { display: flex; justify-content: space-between; gap: 8px; font-size: 0.8667rem; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px; border-top: 1px solid var(--line); }
   .actions form { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }

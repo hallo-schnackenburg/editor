@@ -28,6 +28,10 @@ export class Review {
   selected = $state<number>()
   /** Its details are shown in the middle (instead of an entry). */
   detailOpen = $state(false)
+  /** The changes of the active submission are folded away in the list (kept here, so they stay folded when the list is left and come back to). */
+  folded = $state(false)
+  /** The submission `folded` was set for. */
+  foldedFor: number | undefined
   /** Counts the clicks on a change in the list: the entry that is opened by it shows what changed in it. */
   diffNow = $state(0)
   /** The path of the change that is marked in the details (a click on it in the list on the right). */

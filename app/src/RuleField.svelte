@@ -1,10 +1,11 @@
 <script lang="ts">
+  import TimeInput from './TimeInput.svelte'
   import { untrack } from 'svelte'
   import { occurrences, ruleProblem } from '@editor/core'
-  import { issueText } from './logic.js'
+  import { issueText, occurrenceText } from './logic.js'
   import { ruleText } from './ruletext.js'
 
-  type Rule = { rrule: string; start: string }
+  type Rule = { rrule: string; start: string; days?: number }
   let { value, onchange }: { value?: Rule; onchange: (rule: Rule) => void } = $props()
 
   const today = () => new Date().toISOString().slice(0, 10)
@@ -16,18 +17,22 @@
   let rrule = $state(value?.rrule ?? '')
   // svelte-ignore state_referenced_locally
   let [startDate, startTime] = $state(split(value?.start))
+  // svelte-ignore state_referenced_locally
+  let days = $state<number | null>(value?.days ?? null)
+  const daysOf = () => (typeof days === 'number' && Number.isInteger(days) && days > 1 ? days : undefined)
   const emit = () => {
     if (rrule.trim() && !startDate) startDate = today()
-    onchange({ rrule, start: join(startDate, startTime) })
+    onchange({ rrule, start: join(startDate, startTime), ...(daysOf() ? { days: daysOf() } : {}) })
   }
 
   // Changed from outside (the assistant filled it in): what the entry has is shown.
   $effect(() => {
     const rule = value
     untrack(() => {
-      if (rule && (rule.rrule !== rrule.trim() || rule.start !== join(startDate, startTime))) {
+      if (rule && (rule.rrule !== rrule.trim() || rule.start !== join(startDate, startTime) || (rule.days ?? undefined) !== daysOf())) {
         rrule = rule.rrule
         ;[startDate, startTime] = split(rule.start)
+        days = rule.days ?? null
       }
     })
   })
@@ -72,22 +77,22 @@
   }
 
   // --- what comes out ---
-  const rule = $derived({ rrule, start: join(startDate, startTime) })
-  const problem = $derived(rrule.trim() && rule.start ? ruleProblem({ rrule: rrule.trim(), start: rule.start }) : undefined)
+  const rule = $derived({ rrule, start: join(startDate, startTime), ...(daysOf() ? { days: daysOf() } : {}) })
+  const problem = $derived(rrule.trim() && rule.start ? ruleProblem({ rrule: rrule.trim(), start: rule.start, ...(daysOf() ? { days: daysOf() } : {}) }) : undefined)
   const sentence = $derived(rrule.trim() && !problem ? ruleText(rrule) : undefined)
   const next = $derived.by(() => {
     if (!rrule.trim() || !rule.start || problem) return []
     const from = today()
     const to = `${Number(from.slice(0, 4)) + 15}-12-31`
-    return occurrences({ rule: { rrule: rrule.trim(), start: rule.start } }, from, to).slice(0, 5)
+    return occurrences({ rule: { ...rule, rrule: rrule.trim() } }, from, to).slice(0, 5)
   })
-  const show = (start: string) => new Date(start.slice(0, 10) + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }) + (start.length > 10 ? `, ${start.slice(11)} Uhr` : '')
 </script>
 
 <div class="rule">
   <div class="line">
     <input type="date" aria-label="Erster Termin" bind:value={startDate} oninput={emit} />
-    <input type="time" aria-label="Uhrzeit" bind:value={startTime} oninput={emit} />
+    <TimeInput label="Uhrzeit" bind:value={startTime} oninput={emit} />
+    <input type="number" class="days" min="1" max="99" placeholder="Tage" aria-label="Tage" bind:value={days} oninput={emit} />
   </div>
   <input type="text" class="mono" aria-label="Regel" placeholder="FREQ=YEARLY;BYEASTER=-1" bind:value={rrule} oninput={emit} />
 
@@ -153,7 +158,7 @@
   {#if sentence}<div class="sentence">{sentence}</div>{/if}
   {#if next.length > 0}
     <ul class="next">
-      {#each next as o}<li>{show(o.start)}</li>{/each}
+      {#each next as o}<li>{occurrenceText(o)}</li>{/each}
     </ul>
   {/if}
 </div>
@@ -161,6 +166,8 @@
 <style>
   .rule { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
   .rule > input[type='text'] { width: 100%; }
+  .days { width: 5rem; }
+  .line input[type='date'] { width: 10.5rem; }
   .line { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .kit { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
   .inline { display: flex; gap: 4px; align-items: center; font-weight: normal; margin: 0; }

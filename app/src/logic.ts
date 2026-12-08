@@ -2,7 +2,7 @@
 // making a new one. The texts stay YAML texts all along, so that comments and the author's formatting survive.
 
 import type { FileEntry } from './prepare.js'
-import { MODEL, canLieIn, parseAddress, streetKey, relationLabel, relationProblems, checkEvent, checkParents, occurrences, checkParent, checkSubtype, checkPath, checkRefs, periodStart, refsOf, entryPath, newId, readObject, setField, setText, validateEntryYaml, type EntryType, type IndexEntry as Line, type Issue, type Lookup } from '@editor/core'
+import { MODEL, canLieIn, parseAddress, streetKey, relationLabel, relationProblems, checkEvent, checkParents, occurrences, scheduleOf as coreScheduleOf, checkParent, checkSubtype, checkPath, checkRefs, periodStart, refsOf, entryPath, newId, readObject, setField, setText, validateEntryYaml, type EntryType, type IndexEntry as Line, type Issue, type Lookup, type Occurrence, type Schedule } from '@editor/core'
 
 export type Data = Record<string, unknown>
 
@@ -55,6 +55,20 @@ export const idOf = (entry: Entry): string => (typeof entry.data?.id === 'string
 
 /** The id of the place or folder an entry lies in (`parent`). */
 export const parentIdOf = (entry: Entry | undefined): string | undefined => (typeof entry?.data?.parent === 'string' && entry.data.parent ? entry.data.parent : undefined)
+
+/** A part of an event in the older shape (the event in `part_of`, the folder in `parent`): its text in the shape of now (the event is its `parent`). */
+export function migrated(text: string): string | undefined {
+  if (!/^type: event\s*$/m.test(text) || !/^part_of:/m.test(text)) return undefined
+  return text.replace(/^parent:.*\n/m, '').replace(/^part_of:/m, 'parent:')
+}
+
+/** The event an event is a part of: the one it lies in, if that is an event. */
+export function hostOf(entry: Entry | undefined, find: (id: string) => Entry | undefined): Entry | undefined {
+  if (!entry || typeOf(entry) !== 'event') return undefined
+  const id = parentIdOf(entry)
+  const host = id ? find(id) : undefined
+  return host && typeOf(host) === 'event' ? host : undefined
+}
 export const typeOf = (entry: Entry): EntryType | undefined => (typeof entry.data?.type === 'string' && entry.data.type in MODEL.types ? (entry.data.type as EntryType) : undefined)
 
 /** What a person calls it: the name, the title, or at last the id. */
@@ -164,7 +178,7 @@ export function groups(entries: Entry[], filter = ''): { type: EntryType; label:
     .filter((g) => g.entries.length > 0)
 }
 
-export type FieldKind = 'string' | 'choice' | 'boolean' | 'date' | 'ref' | 'links' | 'tags' | 'location' | 'dates' | 'rule' | 'text' | 'files' | 'group' | 'relations' | 'names' | 'former' | 'other'
+export type FieldKind = 'string' | 'choice' | 'boolean' | 'date' | 'ref' | 'links' | 'tags' | 'location' | 'dates' | 'rule' | 'within' | 'text' | 'files' | 'group' | 'relations' | 'names' | 'former' | 'other'
 
 /** One relation of an entry, read as a sentence: its kind (`kind`, of the catalog; or `role`, free text), the counterpart (`with`, none for "Kneipe"), when, from where. */
 export interface Relation {
@@ -238,8 +252,12 @@ export function setValue(entry: Entry, field: string, kind: FieldKind, value: un
   if (kind === 'tags') v = [...new Set((value as string[]).map((t) => t.trim()).filter(Boolean))]
   if (kind === 'dates') v = (value as { start: string }[]).filter((d) => d.start)
   if (kind === 'rule') {
-    const { rrule, start } = value as { rrule: string; start: string }
-    v = rrule.trim() && start ? { rrule: rrule.trim(), start } : undefined
+    const { rrule, start, days } = value as { rrule: string; start: string; days?: number | null }
+    v = rrule.trim() && start ? { rrule: rrule.trim(), start, ...(typeof days === 'number' && Number.isInteger(days) && days > 1 ? { days } : {}) } : undefined
+  }
+  if (kind === 'within') {
+    const { day, start, end } = value as { day: number | null; start: string; end?: string }
+    v = typeof day === 'number' && Number.isInteger(day) && day >= 1 && start ? { day, start, ...(end ? { end } : {}) } : undefined
   }
   if (kind === 'location') {
     const { lat, lon } = value as { lat: number | null; lon: number | null }
@@ -366,13 +384,20 @@ export function folderIndex(entries: Entry[], kind: FolderKind): GroupIndex {
   for (const e of mine) {
     const id = parentIdOf(e)
     const holder = id !== undefined && id !== idOf(e) ? byId.get(id) : undefined
-    const folder = holder && isFolder(holder) ? id : undefined
-    up.set(idOf(e), folder)
-    if (folder === undefined) roots.push(e)
-    else members.set(folder, [...(members.get(folder) ?? []), e])
+    // What it lies in: a folder, or for an event the event it is a part of (an event that is a part has no parts).
+    const above = holder && (isFolder(holder) || (kind === 'event' && typeOf(holder) === 'event' && !hostOf(holder, (x) => byId.get(x)))) ? id : undefined
+    up.set(idOf(e), above)
+    if (above === undefined) roots.push(e)
+    else members.set(above, [...(members.get(above) ?? []), e])
   }
-  const order = (a: Entry, b: Entry) => Number(isFolder(b)) - Number(isFolder(a)) || titleOf(a).localeCompare(titleOf(b), 'de', { numeric: true })
-  for (const list of members.values()) list.sort(order)
+  // Sorted by the name without what comes before its first letter or digit (a space or a quotation mark must not put it on top).
+  const key = (e: Entry) => titleOf(e).replace(/^[^\p{L}\p{N}]+/u, '')
+  const order = (a: Entry, b: Entry) => Number(isFolder(b)) - Number(isFolder(a)) || key(a).localeCompare(key(b), 'de', { numeric: true, sensitivity: 'base' }) || titleOf(a).localeCompare(titleOf(b), 'de')
+  // The parts of an event in the order of the programme.
+  const day = (e: Entry) => Number((e.data?.within as { day?: number } | undefined)?.day) || Infinity
+  const time = (e: Entry) => String((e.data?.within as { start?: string } | undefined)?.start ?? '')
+  const programme = (a: Entry, b: Entry) => day(a) - day(b) || time(a).localeCompare(time(b)) || order(a, b)
+  for (const [id, list] of members) list.sort(byId.get(id) && !isFolder(byId.get(id)!) ? programme : order)
   roots.sort(order)
   return { byId, roots, members, up }
 }
@@ -387,8 +412,8 @@ const kindIn = (parent: Entry | undefined) => (['street', 'square'].includes(Str
  * What a new entry at the node `path` of the tree is like. `own`: the entry the node stands for. A new place gets that place as its
  * parent; directly under "Orte" it is a locality. (The other nodes are folders and the tops of the trees of folders: newContextIn.)
  */
-export function newContextFor(path: string, own?: Entry): NewContext | undefined {
-  if (own) return newContextBelow(own)
+export function newContextFor(path: string, own?: Entry, find?: (id: string) => Entry | undefined): NewContext | undefined {
+  if (own) return newContextBelow(own, find)
   return path === 'entities/places' ? { type: 'place', kind: 'locality' } : undefined
 }
 
@@ -398,7 +423,9 @@ export function newContextIn(kind: FolderKind, folder?: Entry, asFolder = false)
 }
 
 /** What a new entry below this one is: in a place that holds others a place, in a folder an entry of what it holds. */
-export function newContextBelow(e: Entry): NewContext | undefined {
+export function newContextBelow(e: Entry, find: (id: string) => Entry | undefined = () => undefined): NewContext | undefined {
+  // A new event below an event is a part of it; a part has no parts.
+  if (typeOf(e) === 'event') return hostOf(e, find) ? undefined : { type: 'event', parent: idOf(e) }
   if (holds(e)) return { type: 'place', parent: idOf(e), kind: kindIn(e) }
   const kind = isFolder(e) ? filedAs(e) : undefined
   return kind ? newContextIn(kind, e) : undefined
@@ -412,6 +439,8 @@ export interface DropTarget {
   places?: true
   /** The top of the tree of this kind (Inhalte, Objekte, Personen, ...): what is dropped there is in no folder. */
   root?: FolderKind
+  /** An event that is no part of another: an event dropped on it becomes a part of it. */
+  event?: Entry
 }
 
 /** What a place or a folder or an entry is as a target when something is dropped beside it, as its sibling: what it lies in, or the top of its tree if it lies in none. */
@@ -426,6 +455,8 @@ export function siblingTarget(entry: Entry | undefined, entries: readonly Entry[
   }
   const kind = filedAs(entry)
   if (!kind) return undefined
+  // Beside a part of an event is another part of it.
+  if (type === 'event' && parent && typeOf(parent) === 'event') return { event: parent }
   return parent && isFolder(parent) ? { folder: parent } : { root: kind }
 }
 
@@ -455,6 +486,14 @@ export function moveOf(dragged: Entry, target: DropTarget, entries: readonly Ent
     }
   } else {
     const kind = filedAs(dragged)
+    if (target.event) {
+      // An event becomes a part of another one: in its folder, one level only (no parts of parts, none for an event that has parts).
+      const host = target.event
+      const byId = new Map(entries.map((e) => [idOf(e), e]))
+      if (type !== 'event' || idOf(host) === id || hostOf(host, (x) => byId.get(x))) return undefined
+      if (entries.some((e) => typeOf(e) === 'event' && parentIdOf(e) === id)) return undefined
+      return idOf(host) === parentIdOf(dragged) ? undefined : { parent: idOf(host) }
+    }
     if (!kind || target.parent || target.places) return undefined
     if (target.root) {
       if (target.root !== kind) return undefined
@@ -716,13 +755,45 @@ export function whenText(when: unknown): string {
   return when.length > 10 ? `${day}, ${when.slice(11, 16)} Uhr` : day
 }
 
+const today = () => new Date().toISOString().slice(0, 10)
+const until = () => `${Number(today().slice(0, 4)) + 15}-12-31`
+
 /** The upcoming dates of a rule (from today on); none if the rule is not right. */
-export function nextDates(rule: { rrule: string; start: string }, count = 3): string[] {
+export function nextDates(rule: { rrule: string; start: string; days?: number }, count = 3): Occurrence[] {
   try {
-    const from = new Date().toISOString().slice(0, 10)
-    return occurrences({ rule }, from, `${Number(from.slice(0, 4)) + 15}-12-31`).slice(0, count).map((o) => o.start)
+    return occurrences({ rule }, today(), until()).slice(0, count)
   } catch {
     return []
+  }
+}
+
+/** What gives the dates of an event: its own rule and dates, or the dates of the event it is part of (with its time in that). */
+export function scheduleOf(entry: Entry, entries: Entry[]): Schedule {
+  const parent = hostOf(entry, (id) => entries.find((e) => idOf(e) === id))
+  return coreScheduleOf(entry.data ?? {}, parent?.data)
+}
+
+/** The upcoming dates of an event (from today on), for what an event of its own or a part of another has. */
+export function nextOf(entry: Entry, entries: Entry[], count = 3): Occurrence[] {
+  try {
+    return occurrences(scheduleOf(entry, entries), today(), until()).slice(0, count)
+  } catch {
+    return []
+  }
+}
+
+/** A date as a day or a span ("Fr., 17.07.2026 – So., 19.07.2026"). */
+export const occurrenceText = (o: Occurrence): string => (o.end ? `${whenText(o.start)} – ${whenText(o.end)}` : whenText(o.start))
+
+/** The weekday of day `day` of the upcoming dates of the event a part belongs to; none when they fall on different weekdays or there are none. */
+export function weekdayOfDay(entry: Entry, entries: Entry[], day: number): string | undefined {
+  const schedule = scheduleOf(entry, entries)
+  if (!schedule.parent || !Number.isInteger(day) || day < 1) return undefined
+  try {
+    const names = new Set(occurrences(schedule.parent, today(), until()).slice(0, 8).map((o) => new Date(new Date(`${o.start.slice(0, 10)}T12:00:00Z`).getTime() + (day - 1) * 86_400_000).toLocaleDateString('de-DE', { weekday: 'long', timeZone: 'UTC' })))
+    return names.size === 1 ? [...names][0] : undefined
+  } catch {
+    return undefined
   }
 }
 

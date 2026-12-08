@@ -164,6 +164,7 @@ export function kindOf(spec) {
   if (s.$ref === '#/$defs/former_places' || s.$ref === '#/$defs/former_owners') return 'former'
   if (s.$ref === '#/$defs/dates') return 'dates'
   if (s.$ref === '#/$defs/recurrence') return 'rule'
+  if (s.$ref === '#/$defs/within') return 'within'
   if (s.$ref === '#/$defs/text') return 'text'
   if (s.$ref === '#/$defs/edtf' || s.$ref === '#/$defs/period') return 'string'
   if (s.$ref === '#/$defs/relations') return 'relations'

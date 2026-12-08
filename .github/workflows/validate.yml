@@ -1,5 +1,6 @@
 # The automatic check of the data repositories (contents, contents-staging, contents-dev, the archive repositories): every entry for itself,
-# the entries among each other (references, ids), and on pushes to the base branch the index and the bundle for the editor.
+# the entries among each other (references, ids), and on pushes to the base branch (and every night) the artifacts made from them: the index and
+# the bundle for the editor, the calendar for the website.
 # A reusable workflow: the data repositories call it with templates/validate.yml and need no change when this one changes.
 #
 # The check itself lives in core/scripts/validate-repo.ts. Adjust EDITOR_REPO if this repository is called differently. If it is private,
@@ -33,16 +34,18 @@ jobs:
         run: npm run validate-repo --workspace @editor/core -- "$GITHUB_WORKSPACE"
         working-directory: .editor
 
-  # The index of the entries (a line per file, core/src/index-build.ts) and a bundle of all their texts: the editor loads the index instead of every file, and the bundle once. It is made
-  # from the valid state of the base branch only and kept as the single commit of the branch `index` (replaced every time, no history).
-  index:
+  # What is made from the valid state of the base branch: the index of the entries (a line per file, core/src/index-build.ts) and a bundle of all
+  # their texts (the editor loads the index instead of every file, and the bundle once), and the calendar of the events (core/src/calendar.ts,
+  # for the website). Kept as the single commit of the branch `artifacts` (replaced every time, no history). It runs after every push to the
+  # base branch and every night, because the span of the calendar moves with the day.
+  artifacts:
     needs: validate
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || github.event_name == 'schedule'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     concurrency:
-      group: index
+      group: artifacts
       cancel-in-progress: true
     steps:
       - uses: actions/checkout@v4
@@ -54,20 +57,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Install the tool
+      - name: Install the tools
         run: npm install --workspace @editor/core --include-workspace-root
         working-directory: .editor
-      - name: Build the index
+      - name: Make the artifacts
         run: |
-          mkdir "$RUNNER_TEMP/index"
-          npm run build-index --workspace @editor/core -- "$GITHUB_WORKSPACE" "$GITHUB_SHA" "$RUNNER_TEMP/index"
+          mkdir "$RUNNER_TEMP/artifacts"
+          npm run build-index --workspace @editor/core -- "$GITHUB_WORKSPACE" "$GITHUB_SHA" "$RUNNER_TEMP/artifacts"
+          npm run build-calendar --workspace @editor/core -- "$GITHUB_WORKSPACE" "$RUNNER_TEMP/artifacts"
         working-directory: .editor
-      - name: Publish the index
-        working-directory: ${{ runner.temp }}/index
+      - name: Publish the artifacts
+        working-directory: ${{ runner.temp }}/artifacts
         run: |
-          git init --quiet --initial-branch=index
+          git init --quiet --initial-branch=artifacts
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add index.json entries.ndjson.gz
-          git commit --quiet --message "Index of $GITHUB_SHA"
-          git push --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" index
+          git add index.json entries.ndjson.gz calendar.json
+          git commit --quiet --message "Artifacts of $GITHUB_SHA"
+          git push --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" artifacts

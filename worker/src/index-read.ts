@@ -1,4 +1,4 @@
-// The index of the data repository for the editor (see core/src/index-build.ts): CI keeps one on the branch `index`; what is newer
+// The index of the data repository for the editor (see core/src/index-build.ts): CI keeps one on the branch `artifacts`; what is newer
 // than it is added here, so the answer is never behind the base branch. A submission is the index of the base branch plus what its
 // branch changes. Without an index (CI has not run yet) or with too many changes, everything is read and indexed once.
 
@@ -7,7 +7,7 @@ import { Refused, headOf, readBlobs, readEntries } from './common.js'
 import { call, raw } from './github.js'
 import { Repo, type ChangedFile } from './repository.js'
 
-export const INDEX_BRANCH = 'index'
+export const ARTIFACTS_BRANCH = 'artifacts'
 const INDEX_FILE = 'index.json'
 const BUNDLE_FILE = 'entries.ndjson.gz'
 
@@ -19,10 +19,10 @@ export interface IndexAnswer {
   entries: IndexEntry[]
 }
 
-/** The sha of a file on the branch `index`, or null if there is none. */
+/** The sha of a file on the branch `artifacts`, or null if there is none. */
 async function indexFile(token: string, repo: string, name: string, fetchFn: typeof fetch): Promise<string | null> {
-  if (!(await headOf(token, repo, INDEX_BRANCH, fetchFn))) return null
-  const tree = await call<{ tree: { path: string; type: string; sha: string }[] }>(fetchFn, token, 'GET', `/repos/${repo}/git/trees/${INDEX_BRANCH}`)
+  if (!(await headOf(token, repo, ARTIFACTS_BRANCH, fetchFn))) return null
+  const tree = await call<{ tree: { path: string; type: string; sha: string }[] }>(fetchFn, token, 'GET', `/repos/${repo}/git/trees/${ARTIFACTS_BRANCH}`)
   return tree.tree.find((node) => node.type === 'blob' && node.path === name)?.sha ?? null
 }
 

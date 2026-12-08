@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ID, uid } from './ids.js'
 import { entryPath } from '@editor/core'
-import { sortedTags, autoAddress, inheritedPostalCode, kindFromName, similarEntries, findHolder, fullName, holderOf, parseAddress, streetKey, describeIssue, issueText, nextDates, whenText, fieldOfIssue, groups, idOf, namesOf, isDirty, issuesOf, makeEntry, newEntry, setRole, setValue, titleOf, typeOf, withText, shortName, newContextFor, newContextIn, newContextBelow, excludedTargets, movedFile, renumbered, folderIndex, isFolder, type Entry } from '../src/logic.js'
+import { sortedTags, autoAddress, inheritedPostalCode, kindFromName, similarEntries, findHolder, fullName, holderOf, parseAddress, streetKey, describeIssue, issueText, nextDates, nextOf, occurrenceText, weekdayOfDay, scheduleOf, whenText, fieldOfIssue, groups, idOf, namesOf, isDirty, issuesOf, makeEntry, newEntry, setRole, setValue, titleOf, typeOf, withText, shortName, newContextFor, newContextIn, newContextBelow, excludedTargets, migrated, moveOf, movedFile, renumbered, folderIndex, isFolder, type Entry } from '../src/logic.js'
 
 const ROOT = new URL('../../core/test/fixtures/examples/', import.meta.url).pathname
 const walk = (dir: string): string[] => readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? walk(join(dir, n)) : [join(dir, n)]))
@@ -241,6 +241,34 @@ describe('showing dates', () => {
     expect(nextDates({ rrule: undefined, start: '2020-01-01' } as never)).toEqual([])
     expect(nextDates({ rrule: 'FREQ=YEARLY', start: undefined } as never)).toEqual([])
     expect(nextDates({} as never)).toEqual([])
+  })
+
+  it('gives the span of a rule with days', () => {
+    const [first] = nextDates({ rrule: 'FREQ=YEARLY;BYMONTH=7;BYDAY=3FR', start: '2020-01-01', days: 3 })
+    expect(first.end).toBeDefined()
+    expect(occurrenceText({ start: '2026-07-17', end: '2026-07-19', source: 'rule' })).toMatch(/17\.07\.2026 – .*19\.07\.2026/)
+  })
+
+  it('keeps days of a rule only from two on, and a time inside an event only when it is complete', () => {
+    const event = makeEntry('entities/e/p/01m9az1veqdq45az92kk4rd68p.yaml', 'id: 01m9az1veqdq45az92kk4rd68p\ntype: event\nname: Fest\n')
+    expect(setValue(event, 'rule', 'rule', { rrule: 'FREQ=YEARLY', start: '2026-07-17', days: 3 })).toContain('days: 3')
+    expect(setValue(event, 'rule', 'rule', { rrule: 'FREQ=YEARLY', start: '2026-07-17', days: 1 })).not.toContain('days')
+    expect(setValue(event, 'rule', 'rule', { rrule: 'FREQ=YEARLY', start: '2026-07-17', days: null })).not.toContain('days')
+    expect(setValue(event, 'within', 'within', { day: 2, start: '20:00', end: '23:00' })).toContain('day: 2')
+    expect(setValue(event, 'within', 'within', { day: null, start: '20:00' })).not.toContain('within')
+    expect(setValue(event, 'within', 'within', { day: 2, start: '' })).not.toContain('within')
+  })
+
+  it('takes the dates of a part from the event it is part of', () => {
+    const fest = makeEntry('entities/e/p/01m9az1veqdq45az92kk4rd68p.yaml', 'id: 01m9az1veqdq45az92kk4rd68p\ntype: event\nname: Schützenfest\nrecurring: true\nrule:\n  rrule: FREQ=YEARLY;BYMONTH=7;BYDAY=3FR\n  start: "2020-01-01"\n  days: 3\n')
+    const tanz = makeEntry('entities/e/q/01m9az1veqdq45az92kk4rd68q.yaml', 'id: 01m9az1veqdq45az92kk4rd68q\ntype: event\nname: Tanzabend\nparent: 01m9az1veqdq45az92kk4rd68p\nwithin:\n  day: 2\n  start: "20:00"\n')
+    expect(scheduleOf(tanz, [fest, tanz]).parent?.rule?.days).toBe(3)
+    const next = nextOf(tanz, [fest, tanz])
+    expect(next).toHaveLength(3)
+    expect(next.every((o) => o.source === 'parent' && o.start.endsWith('T20:00'))).toBe(true)
+    expect(weekdayOfDay(tanz, [fest, tanz], 2)).toBe('Samstag')
+    expect(weekdayOfDay(tanz, [fest, tanz], 1)).toBe('Freitag')
+    expect(nextOf(tanz, [tanz])).toEqual([])
   })
 })
 
@@ -481,5 +509,81 @@ describe('the kind of a place from its name', () => {
 describe('sortedTags', () => {
   it('sorts alphabetically, without regard to case, with the internal tags at the end', () => {
     expect(sortedTags(['_import', 'Schnackenburg', 'elbe', 'Natur', '_huebsch', 'Äcker', 'Leben im Grünen'])).toEqual(['Äcker', 'elbe', 'Leben im Grünen', 'Natur', 'Schnackenburg', '_huebsch', '_import'])
+  })
+})
+
+describe('a new event below an event', () => {
+  it('is a part of it (it lies in it); a part has no parts', () => {
+    const fest = makeEntry('entities/e/p/01m9az1veqdq45az92kk4rd68p.yaml', 'id: 01m9az1veqdq45az92kk4rd68p\ntype: event\nname: Fest\nparent: 01m9az1veqdq45az92kk4rd68r\n')
+    const part = makeEntry('entities/e/q/01m9az1veqdq45az92kk4rd68q.yaml', 'id: 01m9az1veqdq45az92kk4rd68q\ntype: event\nname: Tanz\nparent: 01m9az1veqdq45az92kk4rd68p\n')
+    const find = (id: string) => [fest, part].find((e) => idOf(e) === id)
+    expect(newContextBelow(fest, find)).toEqual({ type: 'event', parent: '01m9az1veqdq45az92kk4rd68p' })
+    expect(newContextBelow(part, find)).toBeUndefined()
+    const made = newEntry('event', 'Neu', { parent: '01m9az1veqdq45az92kk4rd68p' })
+    expect(made.data).toMatchObject({ parent: '01m9az1veqdq45az92kk4rd68p' })
+  })
+})
+
+describe('the tree of events with parts', () => {
+  const ev = (id: string, extra = '') => makeEntry(`entities/e/${id}.yaml`, `id: ${id}\ntype: event\nname: ${id}\n${extra}`)
+  const fest = ev('01m9az1veqdq45az92kk4rd68p')
+  const late = ev('01m9az1veqdq45az92kk4rd68q', 'parent: 01m9az1veqdq45az92kk4rd68p\nwithin:\n  day: 2\n  start: "20:00"\n')
+  const early = ev('01m9az1veqdq45az92kk4rd68r', 'parent: 01m9az1veqdq45az92kk4rd68p\nwithin:\n  day: 1\n  start: "15:00"\n')
+  const other = ev('01m9az1veqdq45az92kk4rd68s')
+
+  it('puts a part under the event it is part of, in the order of the programme, and not at the top', () => {
+    const tree = folderIndex([late, other, early, fest], 'event')
+    expect(tree.roots.map(idOf)).toEqual([idOf(fest), idOf(other)].sort())
+    expect(tree.members.get(idOf(fest))?.map(idOf)).toEqual([idOf(early), idOf(late)])
+    expect(tree.up.get(idOf(late))).toBe(idOf(fest))
+  })
+
+  it('leaves a part at the top when its event is missing, and takes no part of a part', () => {
+    expect(folderIndex([late], 'event').roots.map(idOf)).toEqual([idOf(late)])
+    const grand = ev('01m9az1veqdq45az92kk4rd68t', `parent: ${idOf(late)}\n`)
+    const tree = folderIndex([fest, late, grand], 'event')
+    expect(tree.roots.map(idOf)).toContain(idOf(grand))
+  })
+})
+
+describe('moveOf for parts of events', () => {
+  const ev = (id: string, extra = '') => mk('event', `id: ${id}\ntype: event\nname: ${id}\n${extra}`)
+  const fest = ev('fest', 'parent: f1\n')
+  const part = ev('part', 'parent: fest\n')
+  const other = ev('other', 'parent: f2\n')
+  const folder = mk('folder', 'id: f1\ntype: folder\nof: event\nname: A\n')
+  const all = [fest, part, other, folder]
+  it('makes an event a part of another: it lies in it', () => {
+    expect(moveOf(other, { event: fest }, all)).toEqual({ parent: 'fest' })
+  })
+  it('refuses parts of parts, events with parts, itself and the same event again', () => {
+    expect(moveOf(other, { event: part }, all)).toBeUndefined()
+    expect(moveOf(fest, { event: other }, all)).toBeUndefined()
+    expect(moveOf(fest, { event: fest }, all)).toBeUndefined()
+    expect(moveOf(part, { event: fest }, all)).toBeUndefined()
+  })
+  it('lets a part go to a folder or the top as an event of its own', () => {
+    expect(moveOf(part, { folder }, all)).toEqual({ parent: 'f1' })
+    expect(moveOf(part, { root: 'event' }, all)).toEqual({ parent: undefined })
+  })
+  it('moves an event that is no part as before', () => {
+    expect(moveOf(other, { folder }, all)).toEqual({ parent: 'f1' })
+  })
+})
+
+describe('folderIndex order', () => {
+  it('sorts by the name, whatever comes before its first letter', () => {
+    const org = (id: string, name: string) => mk('organization', `id: ${id}\ntype: organization\nname: ${JSON.stringify(name)}\n`)
+    const list = [org('a', 'Posaunenchor'), org('b', ' Schützengilde'), org('c', 'Förderverein'), org('d', '„Stadt“')]
+    expect(folderIndex(list, 'organization').roots.map(titleOf)).toEqual(['Förderverein', 'Posaunenchor', ' Schützengilde', '„Stadt“'])
+  })
+})
+
+describe('migrated', () => {
+  it('turns part_of into the parent of the event and drops its folder', () => {
+    const text = 'id: a\ntype: event\nname: Tanz\nparent: folder1\npart_of: fest1\nwithin:\n  day: 1\n  start: "16:00"\n'
+    expect(migrated(text)).toBe('id: a\ntype: event\nname: Tanz\nparent: fest1\nwithin:\n  day: 1\n  start: "16:00"\n')
+    expect(migrated('id: a\ntype: event\nname: Fest\nparent: folder1\n')).toBeUndefined()
+    expect(migrated('id: a\ntype: place\nname: Ort\npart_of: x\n')).toBeUndefined()
   })
 })

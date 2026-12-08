@@ -45,7 +45,7 @@
       <button class="open" onclick={() => mark(change.entry.path, change.kind)}>
         <span class="what">
           <span class="t" class:gone={change.kind === 'removed'}>{shownTitle(change.entry)}</span>
-          <span class="muted h">{type ? MODEL.types[type].label : ''}{#if missing} · {missing.join(', ')}{/if}</span>
+          <span class="muted h">{type ? MODEL.types[type].label : ''}{#if missing}{' · '}{missing.join(', ')}{/if}</span>
         </span>
       </button>
       <button class="x" title={change.kind === 'removed' ? 'Wieder herstellen' : 'Änderung verwerfen'} onclick={() => discard(change.entry.path, change.kind, titleOf(change.entry))}>{change.kind === 'removed' ? 'Wiederherstellen' : 'Verwerfen'}</button>

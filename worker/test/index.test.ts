@@ -18,8 +18,8 @@ const get = async (gh: ReturnType<typeof fakeGitHub>, cookie: string, url: strin
   const response = await handle(request(cookie, url), env, gh.fn)
   return { status: response.status, data: (await response.json()) as any }
 }
-/** What CI would have put on the branch `index`. */
-const stored = (gh: ReturnType<typeof fakeGitHub>, commit: string, entries: unknown[]) => gh.branches.set('index', new Map([['index.json', JSON.stringify({ version: 4, commit, entries })]]))
+/** What CI would have put on the branch `artifacts`. */
+const stored = (gh: ReturnType<typeof fakeGitHub>, commit: string, entries: unknown[]) => gh.branches.set('artifacts', new Map([['index.json', JSON.stringify({ version: 4, commit, entries })]]))
 
 describe('the index', () => {
   it('is made from everything when CI has not made one yet', async () => {

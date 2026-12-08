@@ -10,8 +10,11 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Every night: the calendar moves with the day (the job `artifacts` makes it again).
+  schedule:
+    - cron: '17 2 * * *'
 
-# The called workflow may only have the permissions given here: the job `index` writes the branch `index`.
+# The called workflow may only have the permissions given here: the job `artifacts` writes the branch `artifacts`.
 permissions:
   contents: write
 

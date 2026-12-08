@@ -231,6 +231,10 @@ types:
         label: Regel
         description: "Only for a recurring event: the dates it takes place on, as a rule. rrule is an RRULE as in RFC 5545 (FREQ=YEARLY;BYMONTH=4;BYMONTHDAY=30), start is the first date (2026-04-30 or 2026-04-30T19:00). Besides the standard, BYEASTER=-1 (days before or after Easter Sunday, e.g. FREQ=YEARLY;BYEASTER=-1 is the Saturday before Easter) and BYADVENT=-1 (days before or after the first Advent) can be used, each alone with FREQ=YEARLY and INTERVAL, COUNT or UNTIL."
         schema: { $ref: '#/$defs/recurrence' }
+      within:
+        label: Im Fest
+        description: "Only for a part of an event: its time inside each occurrence of that event: day (1 is the first day) and start and end as times (15:00). The dates of the event follow from the dates of the event it lies in (its parent); dates listed here replace them for their day."
+        schema: { $ref: '#/$defs/within' }
       dates:
         label: Termine
         description: "The dates it takes place on (past ones too): a list of start (2026-04-04 or 2026-04-04T19:00), end (optional, for several days), note (optional) and cancelled (true: it did not take place; takes that date out of the rule). A one-off event needs at least one; for a recurring one they add to the rule."
@@ -268,8 +272,9 @@ types:
         multiline: true
         schema: { type: string }
       parent:
-        label: Ordner
-        ref: [folder]
+        label: In
+        description: "The folder it lies in, or the event it is a part of (a programme item of a feast). A part has no parts of its own."
+        ref: [folder, event]
         single: true
 
   thing:
@@ -630,6 +635,16 @@ defs:
     properties:
       rrule: { type: string, minLength: 1 }
       start: { $ref: '#/$defs/when' }
+      days: { type: integer, minimum: 1, description: 'How many days an occurrence lasts, the first included (a feast from Friday to Sunday: 3). Without it an occurrence lasts one day.' }
+    additionalProperties: false
+  within:
+    description: "The time of an event inside the occurrences of the event it is part of: day (1 is the first day of the occurrence), start and end as times (15:00)."
+    type: object
+    required: [day, start]
+    properties:
+      day: { type: integer, minimum: 1 }
+      start: { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$' }
+      end: { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$' }
     additionalProperties: false
   tags:
     type: array

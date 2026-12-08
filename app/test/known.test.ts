@@ -164,7 +164,7 @@ describe('nothing to wait for', () => {
     expect(await store.load()).toBeUndefined()
   })
 
-  it('shows the details of the own draft when the page is loaded again', async () => {
+  it('loads the details of the own draft (closed) when the page is loaded again', async () => {
     const api = new Counting()
     const first = await started(api)
     await first.select(PATH.erika)
@@ -173,7 +173,7 @@ describe('nothing to wait for', () => {
     const ws = await started(api)
     expect(ws.branch).toBe(first.branch)
     expect(ws.review.selected).toBe(ws.active!.number)
-    expect(ws.review.detailOpen).toBe(true)
+    expect(ws.review.detailOpen).toBe(false)
   })
 
   it('brings the person back to where they were when the page is loaded again', async () => {

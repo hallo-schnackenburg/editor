@@ -1,5 +1,5 @@
 // The hierarchy is the field `parent` of the child: the id of the one entry it lies in. Places lie in places, everything else is filed in
-// folders: a folder holds entries of one kind (`of`) and lies in a folder of that kind. Only the child writes the relation. Nothing can lie
+// folders: a folder holds entries of one kind (`of`) and lies in a folder of that kind. A part of an event lies in that event. Only the child writes the relation. Nothing can lie
 // in itself, not through others.
 
 import { MODEL } from './model.generated.js'
@@ -37,9 +37,14 @@ export function checkParents(entry: unknown, find: GroupLookup): Issue[] {
   const issues: Issue[] = []
   const parent = parentOf(own)
   if (parent === undefined) return issues
-  if (own.type !== 'place') {
+  if (own.type === 'event' && find(parent)?.type === 'event') {
+    // A part of an event: its parent is an event that is no part itself.
+    const host = find(parent)!
+    if (find(parentOf(host.data ?? {}) ?? '')?.type === 'event') issues.push({ path: '/parent', message: 'a part of an event has no parts of its own' })
+  } else if (own.type !== 'place') {
     const found = find(parent)
     const wanted = filedAs(own)
+    if (own.type === 'event' && (own as { within?: unknown }).within !== undefined && found) issues.push({ path: '/within', message: 'a time inside an event needs the event it lies in as its parent' })
     if (found && found.type !== 'folder') issues.push({ path: '/parent', message: `"${parent}" is not a folder` })
     else if (found && wanted && found.data?.of !== wanted) issues.push({ path: '/parent', message: `"${parent}" holds ${OF[String(found.data?.of)] ?? 'something else'}, not ${OF[wanted] ?? wanted}` })
   }

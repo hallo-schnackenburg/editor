@@ -72,7 +72,7 @@
     <header>
       <div>
         <h1>{submission.name}</h1>
-        <div class="muted">{submission.author} · {when(submission.updated)}{#if submission.state === 'draft'} · Entwurf{/if}</div>
+        <div class="muted">{submission.author} · {when(submission.updated)}{#if submission.state === 'draft'}{' · '}Entwurf{/if}</div>
       </div>
       <div class="actions">
         <button class:on={!yaml} onclick={() => (yaml = false)}>Felder</button>

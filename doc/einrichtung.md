@@ -36,13 +36,13 @@ Ohne Webhook funktioniert alles, die Oberfläche fragt dann nur einmal pro Minut
 `contents-dev` (nur einmal: die Vorlage ruft den Workflow aus dem Editor-Repo auf, `.github/workflows/validate.yml`
 dort; was geprüft und gebaut wird, ändert sich also an einer Stelle). Die Prüfung läuft bei jedem Pull Request und prüft
 jeden Eintrag und die Verweise der Einträge untereinander (`npm run validate-repo -- <Ordner>` im Editor-Repo macht
-dasselbe lokal). Bei jedem Push auf `main` baut sie zusätzlich den Index (siehe unten).
+dasselbe lokal). Bei jedem Push auf `main` erzeugt sie zusätzlich den Index und den Kalender (siehe unten).
 
 Die Prüfung kennt zwei Stufen. Fehler (ungültiges YAML, doppelte IDs, Verweise ins Leere, falscher Pfad) lassen die Prüfung
-scheitern und verhindern den Index. Was nur unvollständig ist (Seite ohne Nummer, externer Speicher
-ohne Ort), erscheint als Warnung am Eintrag; die Prüfung bleibt grün, der Index wird gebaut, gespeichert wird immer.
+scheitern und verhindern die Artifacts. Was nur unvollständig ist (Seite ohne Nummer, externer Speicher
+ohne Ort), erscheint als Warnung am Eintrag; die Prüfung bleibt grün, die Artifacts werden erzeugt, gespeichert wird immer.
 
-Der Job der Vorlage heißt `validate`, die Prüfungen daher `validate / validate / validate` und `validate / validate / index`.
+Der Job der Vorlage heißt `validate`, die Prüfungen daher `validate / validate / validate` und `validate / validate / artifacts`.
 
 In der Vorlage und im Workflow steht `hallo-schnackenburg/editor` als Repo des Editors; anpassen, falls es anders heißt.
 Ist das Editor-Repo privat, muss es unter Settings → Actions → General → Access Zugriff aus anderen Repos erlauben.
@@ -86,6 +86,8 @@ npm run dev:fake     # ohne GitHub: Beispieldaten im Speicher, bernd hat eine ei
 
 Der alte Branch `edit/<login>` aus der ersten Version wird nicht mehr benutzt und kann gelöscht werden.
 
-## Index
+## Artifacts
 
-Der Workflow hat einen zweiten Job `index`. Er läuft nach jedem Push auf `main`, nachdem die Prüfung grün war, baut aus den Einträgen eine `index.json` (eine Zeile pro Datei) und eine `entries.ndjson.gz` (die Texte aller Einträge, gepackt; der Editor lädt sie einmal beim ersten Start) und legt beide als einzigen Commit auf den Branch `index` des Datenrepos (wird jedes Mal ersetzt). Der Job braucht nur das mitgelieferte Token (`contents: write`). Ist `main` durch Branch-Schutz gesperrt, gilt das nicht für den Branch `index`; ein Schutz darauf wäre zu lassen.
+Der Workflow hat einen zweiten Job `artifacts`. Er läuft nach jedem Push auf `main`, nachdem die Prüfung grün war, und jede Nacht. Er macht aus den Einträgen drei Dateien: `index.json` (eine Zeile pro Datei), `entries.ndjson.gz` (die Texte aller Einträge, gepackt; der Editor lädt sie einmal beim ersten Start) und `calendar.json` (alle Termine der Ereignisse vom 1. Januar des laufenden Jahres bis zwölf Monate nach heute, für die Website). Sie liegen als einziger Commit auf dem Branch `artifacts` des Datenrepos (wird jedes Mal ersetzt). Der Job braucht nur das mitgelieferte Token (`contents: write`). Ist `main` durch Branch-Schutz gesperrt, gilt das nicht für den Branch `artifacts`; ein Schutz darauf wäre zu lassen.
+
+Der nächtliche Lauf steht in `validate.yml` des Datenrepos (`schedule`, siehe `templates/validate.yml`), weil Zeitpläne nur im aufrufenden Workflow gelten. Den alten Branch `index` kann man löschen, sobald `artifacts` einmal erzeugt wurde.

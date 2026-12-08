@@ -2,7 +2,7 @@
   import { arrowList } from './keys.js'
   import { tick, untrack } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
-  import { FOLDER_KINDS, FOLDER_TITLES, filedAs, folderIndex, holds, idOf, isDirty, isFolder, newContextBelow, newContextFor, newContextIn, namesOf, moveOf, parentIdOf, shortName, siblingTarget, titleOf, typeOf, type DropTarget, type Entry, type FolderKind, type GroupIndex, type NewContext, type ParentMove } from './logic.js'
+  import { FOLDER_KINDS, FOLDER_TITLES, filedAs, folderIndex, holds, hostOf, idOf, isDirty, isFolder, newContextBelow, newContextFor, newContextIn, namesOf, moveOf, parentIdOf, shortName, siblingTarget, titleOf, typeOf, type DropTarget, type Entry, type FolderKind, type GroupIndex, type NewContext, type ParentMove } from './logic.js'
 
   let { entries, selected, filter = '', hint, repeating, made, canMove = false, onselect, onclose, oncreate, onmove, onfiles, onpicked, pills }: { entries: Entry[]; selected?: string; filter?: string; hint?: (entry: Entry) => string; repeating?: (entry: Entry) => boolean; made?: (entry: Entry) => boolean; canMove?: boolean; onselect: (path: string) => void; onclose?: () => void; oncreate?: (context: NewContext) => void; onmove?: (moves: { path: string; move: ParentMove }[]) => void; onfiles?: (path: string, ids: number[]) => void; onpicked?: (paths: string[]) => void; pills?: (entry: Entry) => { text: string; type?: boolean }[] } = $props()
 
@@ -36,6 +36,8 @@
     return namesOf(e).some((n) => n.toLowerCase().includes(needle)) || idOf(e).includes(needle) || tagsOf(e).some((t) => t.toLowerCase().includes(needle))
   }
   const byPath = $derived(new Map(entries.map((e) => [e.path, e])))
+  const byIdAll = $derived(new Map(entries.map((e) => [idOf(e), e])))
+  const findId = (id: string) => byIdAll.get(id)
 
   /** The places that match, with the places they lie in, as nodes: a place with others in it is a node (its entry), the others are entries. */
   function placeTree(): { folders: Node[]; entries: Entry[]; count: number } {
@@ -143,6 +145,8 @@
     walk(idOf(e))
     return [...seen].filter((id) => !isFolder(tree.byId.get(id)!) && (!visible[kind] || visible[kind]!.has(id))).length
   }
+  /** What is shown as a group that opens: a folder, or an event with parts. */
+  const isGroup = (kind: FolderKind, e: Entry) => isFolder(e) || trees[kind].members.has(idOf(e))
   const rootsOf = (kind: FolderKind) => trees[kind].roots.filter(shown(kind))
   const totalOf = (kind: FolderKind) => [...trees[kind].byId.values()].filter((e) => !isFolder(e) && shown(kind)(e)).length
   const entitiesCount = $derived(placesNode.count + (['thing', 'event', 'organization', 'person'] as const).reduce((n, kind) => n + totalOf(kind), 0))
@@ -186,7 +190,7 @@
     const a = above(e)
     untrack(() => {
       const place = typeOf(e) === 'place'
-      const self = place ? !!opened[e.path] : isFolder(e) && !!openGroups[idOf(e)]
+      const self = place ? !!opened[e.path] : !!openGroups[idOf(e)]
       showOnly(self && place ? [...a.nodes, e.path] : a.nodes, self && !place ? [...a.groups, idOf(e)] : a.groups)
     })
   })
@@ -264,7 +268,7 @@
     const snapshot = before
     dropped = undefined
     before = undefined
-    const folder = target?.parent ?? target?.folder
+    const folder = target?.parent ?? target?.folder ?? target?.event
     if (folder) {
       openOnly(folder)
       onselect(folder.path)
@@ -286,6 +290,8 @@
     if (node.path === PLACES) return { places: true }
     return undefined
   }
+  /** An event that is no part of another takes events as its parts. */
+  const eventTarget = (e: Entry): DropTarget | undefined => (typeOf(e) === 'event' && !hostOf(e, findId) ? { event: e } : undefined)
   const movableOf = (e?: Entry) => canMove && !!e && typeOf(e) !== undefined
   /**
    * What a row is as a target at the place of the pointer: in the middle of an entry that holds others, the entry itself (the dragged one
@@ -506,7 +512,7 @@
   function closeParent(row: HTMLElement): boolean {
     const path = row.closest<HTMLElement>('.row')?.dataset.path
     const entry = path ? byPath.get(path) : undefined
-    const parentId = entry ? parentIdOf(entry) : undefined
+    const parentId = parentIdOf(entry)
     const parent = parentId ? entries.find((x) => idOf(x) === parentId) : undefined
     if (!parent) return false
     if (typeOf(parent) === 'place') opened[parent.path] = false
@@ -545,19 +551,19 @@
 <!-- A folder, with what is in it. -->
 {#snippet group(kind: FolderKind, e: Entry, depth: number, above: string[])}
   {@const id = idOf(e)}
-  {@const aimed = { folder: e }}
+  {@const aimed = isFolder(e) ? { folder: e } : eventTarget(e)}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="row folder" class:made={made?.(e)} class:active={selected === e.path} style:--indent="{depth * 14 + 4}px" class:picked={picked.has(e.path)} class:dragging={faded.includes(e.path)} data-path={e.path} onpointerdown={(ev) => movableOf(e) && press(ev, e.path)} ondragover={(ev) => hover(ev, e.path, aimed, e, undefined, () => (openGroups[id] = true))} ondragenter={(ev) => dragging && ev.preventDefault()} ondragleave={() => over === e.path && setOver(null)} ondrop={(ev) => drop(ev, aimed, e)}>
+  <div class="row" class:folder={isFolder(e)} class:made={made?.(e)} class:active={selected === e.path} style:--indent="{depth * 14 + 4}px" class:picked={picked.has(e.path)} class:dragging={faded.includes(e.path)} data-path={e.path} onpointerdown={(ev) => movableOf(e) && press(ev, e.path)} ondragover={(ev) => hover(ev, e.path, aimed, e, undefined, () => (openGroups[id] = true))} ondragenter={(ev) => dragging && ev.preventDefault()} ondragleave={() => over === e.path && setOver(null)} ondrop={(ev) => drop(ev, aimed, e)}>
     <button class="entry" style:padding-left="{depth * 14 + 4}px" onclick={(ev) => modified(ev, e.path) || pickGroup(e)} aria-expanded={groupOpen(id)}>
-      <span class="what"><span class="t">{titleOf(e)}</span></span>
+      <span class="what"><span class="line"><span class="t">{titleOf(e)}</span>{#if repeating?.(e)}<svg class="clock" viewBox="0 0 16 16" width="10" height="10" role="img" aria-label="Wiederkehrend"><title>Wiederkehrend</title><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="M8 4.5V8l2.5 1.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>{/if}</span></span>
       
     </button>
-    {@render makers(kind, e, titleOf(e))}
+    {#if isFolder(e)}{@render makers(kind, e, titleOf(e))}{:else}{@render plus(newContextBelow(e, findId), titleOf(e))}{/if}
     <button class="num" tabindex="-1" aria-hidden="true" onclick={() => pickGroup(e)}>{sizeOf(kind, e)}</button>
   </div>
   {#if groupOpen(id) && !above.includes(id)}
     {#each childrenOf(kind, e) as child (idOf(child))}
-      {#if isFolder(child)}{@render group(kind, child, depth + 1, [...above, id])}{:else}{@render entry(child, depth + 1)}{/if}
+      {#if isGroup(kind, child)}{@render group(kind, child, depth + 1, [...above, id])}{:else}{@render entry(child, depth + 1)}{/if}
     {/each}
   {/if}
 {/snippet}
@@ -573,7 +579,7 @@
       
     </button>
     <!-- The plus sits left of the number, so that the numbers stand in one column whether a row has a plus or not. -->
-    {@render plus(newContextFor(node.path, node.entry), labelOf(node))}
+    {@render plus(newContextFor(node.path, node.entry, findId), labelOf(node))}
     <button class="num" tabindex="-1" aria-hidden="true" onclick={() => pick(node)}>{node.count}</button>
   </div>
   {#if isOpen(node.path)}
@@ -584,7 +590,7 @@
 {/snippet}
 
 {#snippet entry(e: Entry, depth: number, parentLabel?: string)}
-  {@const target = holds(e) ? { parent: e } : undefined}
+  {@const target = holds(e) ? { parent: e } : eventTarget(e)}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="row" class:made={made?.(e)} class:active={selected === e.path} style:--indent="{depth * 14 + 4}px" class:picked={picked.has(e.path)} class:dragging={faded.includes(e.path)} data-path={e.path} onpointerdown={(ev) => movableOf(e) && press(ev, e.path)} ondragover={(ev) => hover(ev, e.path, target, e)} ondragenter={(ev) => dragging && ev.preventDefault()} ondragleave={() => over === e.path && setOver(null)} ondrop={(ev) => drop(ev, target, e)}>
     <button class="entry" style:padding-left="{depth * 14 + 4}px" onclick={(ev) => modified(ev, e.path) || onselect(e.path)}>
@@ -598,7 +604,7 @@
       </span>
       
     </button>
-    {@render plus(newContextBelow(e), titleOf(e))}
+    {@render plus(newContextBelow(e, findId), titleOf(e))}
   </div>
 {/snippet}
 
@@ -617,7 +623,7 @@
       <button class="num" tabindex="-1" aria-hidden="true" onclick={() => head(info.path)}>{total}</button>
     </div>
     {#if isOpen(info.path)}
-      {#each rootsOf(kind) as e (idOf(e))}{#if isFolder(e)}{@render group(kind, e, info.depth + 1, [])}{:else}{@render entry(e, info.depth + 1)}{/if}{/each}
+      {#each rootsOf(kind) as e (idOf(e))}{#if isGroup(kind, e)}{@render group(kind, e, info.depth + 1, [])}{:else}{@render entry(e, info.depth + 1)}{/if}{/each}
     {/if}
   {/if}
 {/snippet}
