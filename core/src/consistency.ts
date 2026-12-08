@@ -117,25 +117,31 @@ export function checkRefs(entry: unknown, lookup: Lookup): Issue[] {
   return issues
 }
 
-/** The ids an entry refers to, through the fields that are references (each once, in order of appearance). */
-export function refsOf(entry: unknown): string[] {
+/** The references of an entry with the field they are in (`about`, `relations.with`): each pair once, in order of appearance. */
+export function refFieldsOf(entry: unknown): { field: string; id: string }[] {
   if (!isObj(entry) || typeof entry.type !== 'string' || !(entry.type in MODEL.types)) return []
   type Spec = { ref?: readonly string[]; kind?: string; parts?: Record<string, Spec> }
-  const found = new Set<string>()
-  const walk = (specs: Record<string, Spec>, data: Obj) => {
+  const found = new Map<string, { field: string; id: string }>()
+  const walk = (specs: Record<string, Spec>, data: Obj, prefix: string) => {
     for (const [name, spec] of Object.entries(specs)) {
       const value = data[name]
+      const field = prefix ? `${prefix}.${name}` : name
       if (spec.parts) {
-        if (spec.kind === 'relations' || spec.kind === 'former') (Array.isArray(value) ? value : []).forEach((item) => isObj(item) && walk(spec.parts!, item))
-        else if (isObj(value)) walk(spec.parts, value)
+        if (spec.kind === 'relations' || spec.kind === 'former') (Array.isArray(value) ? value : []).forEach((item) => isObj(item) && walk(spec.parts!, item, field))
+        else if (isObj(value)) walk(spec.parts, value, field)
         continue
       }
       if (!spec.ref) continue
-      for (const id of Array.isArray(value) ? value : [value]) if (typeof id === 'string') found.add(id)
+      for (const id of Array.isArray(value) ? value : [value]) if (typeof id === 'string' && !found.has(`${field}\0${id}`)) found.set(`${field}\0${id}`, { field, id })
     }
   }
-  walk(MODEL.types[entry.type as EntryType].fields as Record<string, Spec>, entry)
-  return [...found]
+  walk(MODEL.types[entry.type as EntryType].fields as Record<string, Spec>, entry, '')
+  return [...found.values()]
+}
+
+/** The ids an entry refers to, through the fields that are references (each once, in order of appearance). */
+export function refsOf(entry: unknown): string[] {
+  return [...new Set(refFieldsOf(entry).map((r) => r.id))]
 }
 
 /** The relations of an entry: what its kind needs (see relationProblems), a period that ends before it begins, a relation of an entry with itself. */

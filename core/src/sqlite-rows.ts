@@ -1,0 +1,114 @@
+// The rows of the SQLite database of a data repository (scripts/build-sqlite.ts writes them): what a client that asks questions of the whole
+// archive needs (search, filters, trees, the files of a picture). Made from the entries, never the source of anything. This is the part that
+// needs no SQLite; scripts/sqlite-write.ts puts the rows into the file. Internal fields (notes, the context for the AI, tags that start with an
+// underscore) are not in it: the file is published.
+
+import { refFieldsOf } from './consistency.js'
+import { isStoredPath } from './paths.js'
+import { parsePeriod } from './period.js'
+import { readObject } from './yaml/read.js'
+import type { RepoFile } from './repo.js'
+
+type Data = Record<string, unknown>
+
+export interface EntryRow {
+  id: string
+  path: string
+  type: string
+  title: string
+  kind: string | null
+  subtype: string | null
+  parent: string | null
+  of: string | null
+  date: string | null
+  /** The years the date spans (196X is 1960 to 1969), to sort and filter by. */
+  year_from: number | null
+  year_to: number | null
+  lat: number | null
+  lon: number | null
+  /** The entry as JSON, without its internal fields. */
+  data: string
+}
+
+export interface SqliteRows {
+  entries: EntryRow[]
+  refs: { from_id: string; field: string; to_id: string; position: number }[]
+  tags: { entry: string; tag: string }[]
+  texts: { entry: string; role: string; markdown: string }[]
+  /** The files of an object: where they are in the store, and the small preview of a picture. */
+  files: { entry: string; role: string; num: number | null; path: string; preview: string | null; sha256: string }[]
+  /** What the full-text search looks into. */
+  search: { id: string; title: string; names: string; tags: string; body: string }[]
+}
+
+/** Fields that are for the people who work on the archive. */
+const INTERNAL = ['notes', 'ai_context']
+
+const str = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : typeof value === 'number' ? String(value) : undefined)
+const isObj = (x: unknown): x is Data => typeof x === 'object' && x !== null && !Array.isArray(x)
+
+/** The years of an EDTF date or interval: 196X is 1960 to 1969, 1960/1969 the two ends. */
+export function yearsOf(date: string | undefined): { from: number | null; to: number | null } {
+  const period = date ? parsePeriod(date) : undefined
+  const year = (y: string | undefined, fill: string) => (y ? Number(y.replace(/X/g, fill)) : null)
+  return { from: year(period?.from?.year, '0'), to: year(period?.to?.year, '9') }
+}
+
+export function sqliteRows(files: readonly RepoFile[]): SqliteRows {
+  const rows: SqliteRows = { entries: [], refs: [], tags: [], texts: [], files: [], search: [] }
+  const seen = new Set<string>()
+  for (const file of [...files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))) {
+    if (!isStoredPath(file.path)) continue
+    const data = readObject(file.text)
+    if (!data) continue
+    const id = str(data.id) ?? file.path.slice(file.path.lastIndexOf('/') + 1).replace(/\.yaml$/, '')
+    if (seen.has(id)) continue
+    seen.add(id)
+
+    const title = str(data.name) ?? str(data.title) ?? id
+    const date = str(data.date) ?? str(data.published)
+    const years = yearsOf(date)
+    const location = isObj(data.location) ? data.location : undefined
+    const open = Object.fromEntries(Object.entries(data).filter(([key]) => !INTERNAL.includes(key)))
+    const tags = (Array.isArray(data.tags) ? data.tags : []).filter((t): t is string => typeof t === 'string' && !t.startsWith('_'))
+    if (Array.isArray(open.tags)) open.tags = tags
+    rows.entries.push({
+      id,
+      path: file.path,
+      type: str(data.type) ?? '',
+      title,
+      kind: str(data.kind) ?? null,
+      subtype: str(data.subtype) ?? null,
+      parent: str(data.parent) ?? null,
+      of: str(data.of) ?? null,
+      date: date ?? null,
+      year_from: years.from,
+      year_to: years.to,
+      lat: typeof location?.lat === 'number' ? location.lat : null,
+      lon: typeof location?.lon === 'number' ? location.lon : null,
+      data: JSON.stringify(open),
+    })
+
+    refFieldsOf(data).forEach((ref, position) => rows.refs.push({ from_id: id, field: ref.field, to_id: ref.id, position }))
+    for (const tag of new Set(tags)) rows.tags.push({ entry: id, tag })
+
+    // The texts: the roles of a content, and the free texts of the other entries.
+    const texts: [string, string][] = []
+    if (isObj(data.text)) for (const [role, value] of Object.entries(data.text)) if (typeof value === 'string' && value !== '') texts.push([role, value])
+    for (const role of ['description', 'caption'] as const) {
+      const value = str(data[role])
+      if (value) texts.push([role, value])
+    }
+    for (const [role, markdown] of texts) rows.texts.push({ entry: id, role, markdown })
+
+    for (const f of Array.isArray(data.files) ? data.files : []) {
+      if (!isObj(f) || typeof f.path !== 'string' || typeof f.sha256 !== 'string') continue
+      const preview = (Array.isArray(f.variants) ? f.variants : []).find((v: unknown) => isObj(v) && v.kind === 'preview' && typeof v.path === 'string') as Data | undefined
+      rows.files.push({ entry: id, role: str(f.role) ?? 'main', num: typeof f.num === 'number' ? f.num : null, path: f.path, preview: (preview?.path as string | undefined) ?? null, sha256: f.sha256 })
+    }
+
+    const names = (Array.isArray(data.other_names) ? data.other_names : []).flatMap((n: unknown) => (isObj(n) && typeof n.name === 'string' ? [n.name] : []))
+    rows.search.push({ id, title, names: names.join(' '), tags: tags.join(' '), body: texts.map(([, markdown]) => markdown).join('\n\n') })
+  }
+  return rows
+}

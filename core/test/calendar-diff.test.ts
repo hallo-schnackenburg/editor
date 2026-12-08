@@ -41,11 +41,11 @@ describe('renderCalendarPage', () => {
     expect(html).not.toMatch(/Änderungen|Neu|Geändert|Entfällt|vorher/)
   })
 
-  it('folds the programme of a date away', () => {
+  it('folds the details of a date away', () => {
     const fest = file('fest', 'type: event\nname: Fest\ndates:\n  - start: "2026-12-12"\n')
     const teil = file('teil', 'type: event\nname: Tanz\nparent: fest\nwithin:\n  day: 1\n  start: "20:00"\n')
     const html = renderCalendarPage(make(fest, teil), today, { title: 'Kalender' })
-    expect(html).toContain('<details><summary>Programm</summary><table class="parts">')
+    expect(html).toContain('<details><summary>Details</summary><table class="parts">')
   })
 
   it('escapes the texts', () => {

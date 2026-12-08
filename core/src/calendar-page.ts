@@ -40,7 +40,7 @@ function parts(list: CalendarPart[]): string {
     previous = day
     return `<tr><th scope="row">${weekday}</th><td>${esc(timeText(p.start, p.end) ?? '')}</td><td>${esc(p.title)}</td></tr>`
   })
-  return `<details><summary>Programm</summary><table class="parts">${rows.join('')}</table></details>`
+  return `<details><summary>Details</summary><table class="parts">${rows.join('')}</table></details>`
 }
 
 function entry(event: CalendarEvent): string {

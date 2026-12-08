@@ -88,7 +88,7 @@ Der alte Branch `edit/<login>` aus der ersten Version wird nicht mehr benutzt un
 
 ## Artifacts
 
-Der Workflow hat einen zweiten Job `artifacts`. Er läuft nach jedem Push auf `main`, nachdem die Prüfung grün war, und jede Nacht. Er macht aus den Einträgen drei Dateien: `index.json` (eine Zeile pro Datei), `entries.ndjson.gz` (die Texte aller Einträge, gepackt; der Editor lädt sie einmal beim ersten Start) und `calendar.json` (alle Termine der Ereignisse vom 1. Januar des laufenden Jahres bis zum Ende des Jahres danach, für die Website). Sie liegen als einziger Commit auf dem Branch `artifacts` des Datenrepos (wird jedes Mal ersetzt). Der Job braucht nur das mitgelieferte Token (`contents: write`). Ist `main` durch Branch-Schutz gesperrt, gilt das nicht für den Branch `artifacts`; ein Schutz darauf wäre zu lassen.
+Der Workflow hat einen zweiten Job `artifacts`. Er läuft nach jedem Push auf `main`, nachdem die Prüfung grün war, und jede Nacht. Er macht aus den Einträgen vier Dateien: `index.json` (eine Zeile pro Datei), `entries.ndjson.gz` (die Texte aller Einträge, gepackt; der Editor lädt sie einmal beim ersten Start) und `calendar.json` (alle Termine der Ereignisse vom 1. Januar des laufenden Jahres bis zum Ende des Jahres danach, für die Website) und `entries.sqlite` (SQLite-Datenbank mit Einträgen, Verweisen, Schlagwörtern, Texten, Dateien und Volltextsuche, für Clients, die das ganze Archiv befragen, etwa den Archivbrowser; ohne interne Felder). Sie liegen als einziger Commit auf dem Branch `artifacts` des Datenrepos (wird jedes Mal ersetzt). Der Job braucht nur das mitgelieferte Token (`contents: write`). Ist `main` durch Branch-Schutz gesperrt, gilt das nicht für den Branch `artifacts`; ein Schutz darauf wäre zu lassen.
 
 Der nächtliche Lauf steht in `validate.yml` des Datenrepos (`schedule`, siehe `templates/validate.yml`), weil Zeitpläne nur im aufrufenden Workflow gelten. Den alten Branch `index` kann man löschen, sobald `artifacts` einmal erzeugt wurde.
 
@@ -99,3 +99,10 @@ Bei jedem Pull Request, der Termine ändert (Zeit, Ort, Name, Programm, neue ode
 Einmalig: ein Pages-Projekt `schnackenburg-preview` (`npx wrangler pages project create schnackenburg-preview --production-branch main`), ein Token mit *Account · Cloudflare Pages · Edit* und beide Werte als Secrets im Datenrepo (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`). Die Vorlage reicht sie mit `secrets: inherit` weiter. Die Adresse ist pro PR immer dieselbe (`cal-<Nummer>-<Repo>.schnackenburg-preview.pages.dev`, von Cloudflare auf 28 Zeichen gekürzt); die Seite ist für Suchmaschinen gesperrt, geheim ist sie nicht. Vorschauen bleiben im Projekt liegen; alte lassen sich im Dashboard unter *Workers & Pages → schnackenburg-preview → Deployments* löschen. Schlägt das Veröffentlichen fehl, ist meist das Token abgelaufen oder widerrufen.
 
 
+
+## Archivbrowser
+
+`browser/` ist eine reine Leseanwendung (Svelte 5, `@sqlite.org/sqlite-wasm`): Suche, Filter (Sammlung, Zeit, Ort, Person), Trefferliste mit Vorschaubildern, Detailansicht mit Lightbox. Der Zustand steht in der Adresse. Sie lädt `entries.sqlite` einmal ganz (der Browser behält die Datei im Cache) und fragt sie lokal ab.
+
+- Entwicklung: `DB_FILE=<Pfad zu entries.sqlite> npm run dev:browser` (die Datei erzeugt `npm run build-sqlite --workspace @editor/core -- <Datenrepo> <Ausgabe>`); Bilder kommen von `VITE_FILES_BASE` (Standard `/files/`, davor wird der Pfad aus `files` gehängt).
+- Bauen: `npm run build:browser`; `entries.sqlite` (Branch `artifacts` des Datenrepos) wird neben `index.html` ausgeliefert, App und Datenbank liegen so unter derselben Adresse (Cloudflare Pages).

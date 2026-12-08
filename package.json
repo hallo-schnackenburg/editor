@@ -5,7 +5,8 @@
   "workspaces": [
     "core",
     "worker",
-    "app"
+    "app",
+    "browser"
   ],
   "scripts": {
     "test": "npm test --workspaces --if-present",
@@ -16,6 +17,8 @@
     "deploy:production": "npm run deploy:production --workspace worker",
     "dev": "npm run dev --workspace app",
     "dev:fake": "npm run dev:fake --workspace app",
-    "build": "npm run build --workspace app"
+    "build": "npm run build --workspace app",
+    "dev:browser": "npm run dev --workspace browser",
+    "build:browser": "npm run build --workspace browser"
   }
 }

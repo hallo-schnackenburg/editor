@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Copies templates/validate.yml into the data repositories: bin/sync-workflow <repo directory>... (default: ../../data/contents-dev, -staging, contents)
+set -euo pipefail
+here="$(cd "$(dirname "$0")/.." && pwd)"
+repos=("$@")
+[ ${#repos[@]} -eq 0 ] && repos=("$here/../../data/contents-dev" "$here/../../data/contents-staging" "$here/../../data/contents")
+for repo in "${repos[@]}"; do
+  mkdir -p "$repo/.github/workflows"
+  cp "$here/templates/validate.yml" "$repo/.github/workflows/validate.yml"
+  echo "$repo"
+  git -C "$repo" status --short .github
+done
