@@ -123,20 +123,26 @@ jobs:
           # The part of the address that is not guessable.
           suffix=$(printf '%s' "$GITHUB_REPOSITORY#$NUMBER$CLOUDFLARE_ACCOUNT_ID" | sha256sum | cut -c1-6)
           branch="kalender-${GITHUB_REPOSITORY#*/}-pr-$NUMBER-$suffix"
-          npx --yes wrangler@4 pages deploy "$RUNNER_TEMP/preview" --project-name schnackenburg-preview --branch "$branch" --commit-dirty=true \
+          npx --yes wrangler@4 pages deploy "$RUNNER_TEMP/preview" --project-name schnackenburg-preview --branch "$branch" --commit-dirty=true | tee "$RUNNER_TEMP/deploy.log" \
             || { echo "::error::The preview could not be published: check the Cloudflare token (CLOUDFLARE_API_TOKEN, Cloudflare Pages: Edit)."; exit 1; }
-          echo "url=https://$branch.schnackenburg-preview.pages.dev" >> "$GITHUB_OUTPUT"
+          # The addresses Cloudflare gave: the one of this deployment, and the alias of the branch (the same for every push).
+          urls=$(grep -o 'https://[A-Za-z0-9.-]*\.pages\.dev' "$RUNNER_TEMP/deploy.log" | sort -u)
+          alias=$(grep -i 'alias' "$RUNNER_TEMP/deploy.log" | grep -o 'https://[A-Za-z0-9.-]*\.pages\.dev' | head -n 1)
+          [ -n "$alias" ] || alias=$(printf '%s\n' "$urls" | head -n 1)
+          echo "url=$alias" >> "$GITHUB_OUTPUT"
+          echo "deployment=$(printf '%s\n' "$urls" | grep -v -x "$alias" | head -n 1)" >> "$GITHUB_OUTPUT"
       - name: Comment on the pull request
         env:
           GH_TOKEN: ${{ github.token }}
           NUMBER: ${{ github.event.pull_request.number }}
           CHANGED: ${{ steps.page.outputs.changed }}
           URL: ${{ steps.deploy.outputs.url }}
+          DEPLOYMENT: ${{ steps.deploy.outputs.deployment }}
           COUNT: ${{ steps.page.outputs.summary }}
         run: |
           marker='<!-- calendar-preview -->'
           id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" --paginate --jq ".[] | select(.body | startswith(\"$marker\")) | .id" | head -n 1)
-          if [ "$CHANGED" = true ]; then body="$marker"$'\n'"Kalender-Vorschau: $URL ($COUNT Termine betroffen)"
+          if [ "$CHANGED" = true ]; then body="$marker"$'\n'"Kalender-Vorschau: $URL ($COUNT Termine betroffen)"; [ -z "$DEPLOYMENT" ] || body="$body"$'\n'"Dieser Stand: $DEPLOYMENT"
           elif [ -n "$id" ]; then body="$marker"$'\n'"Keine Änderungen an den Terminen."
           else exit 0; fi
           if [ -n "$id" ]; then gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" > /dev/null

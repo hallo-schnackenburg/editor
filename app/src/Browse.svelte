@@ -397,6 +397,8 @@
           .sort((a, b) => dayOf(a) - dayOf(b) || String((a.data?.within as { start?: string } | undefined)?.start ?? '').localeCompare(String((b.data?.within as { start?: string } | undefined)?.start ?? '')) || titleOf(a).localeCompare(titleOf(b), 'de'))
       : [],
   )
+  /** Where the entry lies ("In") comes first among the fields, then (a part of an event) the time inside it. */
+  const rank = (name: string) => (name === 'parent' ? 0 : name === 'within' ? 1 : 2)
   const dayOf = (e: Entry) => Number((e.data?.within as { day?: number } | undefined)?.day) || Infinity
   const incoming = $derived(types.map((t) => ({ type: t, entries: links.filter((e) => typeOf(e) === t && !parts.includes(e)) })).filter((g) => g.entries.length > 0))
 
@@ -499,7 +501,7 @@
           </section>
         {/if}
         <dl>
-          {#each Object.entries(model.fields) as [name, field]}
+          {#each Object.entries(model.fields).sort(([a], [b]) => rank(a) - rank(b)) as [name, field]}
             {@const value = selected.data?.[name]}
             {#if field.kind === 'group' && value && typeof value === 'object' && !Array.isArray(value)}
               <!-- A field made of parts: every part is a row of its own, the part's label in front (Von, Ort). -->
@@ -521,7 +523,7 @@
                   </dd>
                 {/if}
               {/each}
-            {:else if value !== undefined && field.kind !== 'text' && field.kind !== 'relations' && !(name === 'kind' && (field as { options?: unknown }).options) && name !== 'title' && name !== 'name' && !(name === 'recurring' && value === true) && !(hostOf(selected, byIdOf) && ['recurring', 'schedule', 'rule', 'dates'].includes(name))}
+            {:else if value !== undefined && field.kind !== 'text' && field.kind !== 'relations' && !(name === 'kind' && (field as { options?: unknown }).options) && name !== 'title' && name !== 'name' && !(name === 'recurring' && value === true) && !(hostOf(selected, byIdOf) && ['recurring', 'schedule', 'rule', 'dates'].includes(name)) && !(name === 'within' && !hostOf(selected, byIdOf))}
               <dt>{field.kind === 'former' ? '' : field.label}</dt>
               <dd>
                 {#if field.kind === 'ref' && (Array.isArray(value) || typeof value === 'string')}

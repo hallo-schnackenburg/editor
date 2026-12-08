@@ -352,6 +352,11 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
       const reason = `${def.label}: Ein Teil eines Ereignisses hat keinen eigenen Zeitplan.`
       return making ? logged(reason) : note(reason)
     }
+    // The time inside a feast is only for a part of an event (its parent is the event); the start of an event that is not a part is its rule or its dates.
+    if (field === 'within' && type === 'event' && !isEmpty(value) && !hostOf(entry, (id) => ws.entries.find((e) => idOf(e) === id))) {
+      const reason = `${def.label}: Nur ein Teil eines Ereignisses hat eine Zeit im Fest; Beginn und Wiederholung stehen in Zeitplan, Regel oder Terminen.`
+      return making ? logged(reason) : note(reason)
+    }
     if (typeof value === 'string' && /^(<[^>]*>|unbekannt|unknown|n\/a|\?)$/i.test(value.trim())) {
       const reason = `${def.label}: „${value.trim()}“ ist kein Wert.`
       return making ? logged(reason) : note(reason)

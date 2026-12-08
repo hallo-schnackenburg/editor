@@ -137,11 +137,10 @@
   const labelField = $derived(type ? nameFieldOf(type) : undefined)
   /** The event this one is a part of (its parent, if that is an event). */
   const host = $derived(hostOf(entry, (id) => ws.entries.find((e) => idOf(e) === id)))
-  /** The fields as they are shown: of a part of an event, the event and the time inside it come first. */
+  /** The fields as they are shown: where the entry lies comes first, of a part of an event then the time inside it. */
   const fieldsInOrder = $derived.by(() => {
     const all = Object.entries(model?.fields ?? {})
-    if (!host) return all
-    const first = ['parent', 'within']
+    const first = host ? ['parent', 'within'] : ['parent']
     return [...first.flatMap((n) => all.filter(([k]) => k === n)), ...all.filter(([k]) => !first.includes(k))]
   })
 
