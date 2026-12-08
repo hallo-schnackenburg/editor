@@ -40,7 +40,7 @@ function parts(list: CalendarPart[]): string {
     previous = day
     return `<tr><th scope="row">${weekday}</th><td>${esc(timeText(p.start, p.end) ?? '')}</td><td>${esc(p.title)}</td></tr>`
   })
-  return `<table class="parts">${rows.join('')}</table>`
+  return `<details><summary>Programm</summary><table class="parts">${rows.join('')}</table></details>`
 }
 
 function entry(event: CalendarEvent): string {
@@ -87,14 +87,16 @@ const CSS = `
 body{margin:0;padding:0 1rem 3rem;font:1rem/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--text);background:var(--bg);max-width:42rem;margin-inline:auto}
 header{padding-top:1rem}
 h1{font-size:1.5rem;margin:0 0 .25rem}
-h2{font-size:1.2rem;margin:2rem 0 .25rem;position:sticky;top:0;background:var(--bg);padding:.4rem 0;border-bottom:1px solid var(--line)}
+h2{font-size:1.2rem;margin:2rem 0 .25rem;position:sticky;top:0;background:var(--bg);padding:.4rem 0}
 h3{font-size:1.05rem;margin:.1rem 0 .15rem}
 p{margin:0}
 .meta,.days{color:var(--muted);font-size:.9rem}
 nav{display:flex;gap:.5rem;overflow-x:auto;margin-top:1.5rem;padding-bottom:.25rem}
 nav a{white-space:nowrap;padding:.45rem .8rem;border:1px solid var(--line);border-radius:2rem;color:inherit;text-decoration:none;font-size:.9rem}
 .list{list-style:none;margin:0;padding:0}
-.entry{padding:.9rem 0;border-bottom:1px solid var(--line)}
+.entry{padding:.7rem 0}
+details{margin-top:.4rem}
+summary{cursor:pointer;color:var(--muted);font-size:.9rem;padding:.25rem 0}
 .parts{border-collapse:collapse;margin-top:.5rem;width:100%;font-size:.95rem}
 .parts th,.parts td{text-align:left;font-weight:normal;padding:.2rem .75rem .2rem 0;vertical-align:top}
 .parts th{color:var(--muted);white-space:nowrap}

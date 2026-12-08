@@ -9,9 +9,9 @@ const platz = file('platz', 'type: place\nname: Schützenplatz\nkind: square\n')
 const kranz = file('kranz', 'type: event\nname: Kranzniederlegung\ndates:\n  - start: "2027-11-14T11:00"\n  - start: "2020-11-15T11:00"\n')
 
 describe('spanFor', () => {
-  it('runs from the first of January to twelve months after the day', () => {
-    expect(spanFor('2026-12-08')).toEqual({ from: '2026-01-01', to: '2027-12-08' })
-    expect(spanFor('2024-02-29')).toEqual({ from: '2024-01-01', to: '2025-02-28' })
+  it('runs from the first of January to the end of the next year', () => {
+    expect(spanFor('2026-12-08')).toEqual({ from: '2026-01-01', to: '2027-12-31' })
+    expect(spanFor('2024-02-29')).toEqual({ from: '2024-01-01', to: '2025-12-31' })
   })
 })
 
@@ -30,6 +30,12 @@ describe('buildCalendar', () => {
       { id: 'antreten', title: 'Antreten', start: '2027-07-16T16:00' },
       { id: 'tanz', title: 'Tanz', start: '2027-07-17T20:00', end: '2027-07-17T23:30' },
     ])
+  })
+
+  it('has the dates of a yearly rule for the rest of the year and the year after', () => {
+    const silvester = file('silvester', 'type: event\nname: Silvesterfeier\nrecurring: true\nrule:\n  rrule: FREQ=YEARLY;BYMONTH=12;BYMONTHDAY=31\n  start: "2025-12-31T19:00"\n')
+    const dates = buildCalendar([silvester], '2026-12-08', '2026-12-08T03:00:00Z').events.map((e) => e.start)
+    expect(dates).toEqual(['2026-12-31T19:00', '2027-12-31T19:00'])
   })
 
   it('lists no part by itself, and only listed dates inside the span', () => {

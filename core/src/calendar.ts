@@ -54,12 +54,10 @@ const day = (when: string) => when.slice(0, 10)
 const pad = (n: number) => String(n).padStart(2, '0')
 const ymd = (d: Date) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`
 
-/** The span of the calendar for a day: from the first of January of its year to the same day twelve months later. */
+/** The span of the calendar for a day: from the first of January of its year to the end of the year after (the rest of the year and twelve months more). */
 export function spanFor(today: string): { from: string; to: string } {
-  const [y, m, d] = today.split('-').map(Number)
-  // The day after twelve months can be missing (29 February): the last day of that month then.
-  const last = new Date(Date.UTC(y + 1, m, 0)).getUTCDate()
-  return { from: `${y}-01-01`, to: ymd(new Date(Date.UTC(y + 1, m - 1, Math.min(d, last)))) }
+  const year = Number(today.slice(0, 4))
+  return { from: `${year}-01-01`, to: `${year + 1}-12-31` }
 }
 
 /** The calendar of the events among the files of a repository (the files of `entities/`, as text). */
