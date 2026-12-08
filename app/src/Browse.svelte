@@ -438,7 +438,7 @@
       </div>
     </div>
     <!-- The new entry that is being made is not in the tree yet: until "Speichern" it only has its form. -->
-    <Tree entries={ws.entries.filter((e) => !(ws.isNew(e.path) && e.path === ws.selectedPath && !ws.wasMadeHere(e.path)))} selected={ws.selectedPath} {filter} {hint} {pills} repeating={(e) => typeOf(e) === 'event' && e.data?.recurring === true} made={(e) => !!ws.assistant.made[e.path]} canMove={ws.editable} onselect={pick} oncreate={create} onmove={moveEntries} onfiles={attachFiles} onpicked={(paths) => (ws.marked = paths)} />
+    <Tree entries={ws.entries.filter((e) => !(ws.isNew(e.path) && e.path === ws.selectedPath && !ws.wasMadeHere(e.path)))} selected={ws.selectedPath} {filter} {hint} {pills} repeating={(e) => typeOf(e) === 'event' && e.data?.recurring === true} made={(e) => !!ws.assistant.made[e.path]} canMove={ws.editable} onselect={pick} onclose={() => pick(undefined)} oncreate={create} onmove={moveEntries} onfiles={attachFiles} onpicked={(paths) => (ws.marked = paths)} />
   </aside>
 
   <Splitter direction="vertical" value={left} min={SIDE_MIN} max={leftMax} label="Breite der Liste ändern" onchange={(v) => (left = v)} />

@@ -4,7 +4,7 @@
   import { SvelteSet } from 'svelte/reactivity'
   import { FOLDER_KINDS, FOLDER_TITLES, filedAs, folderIndex, holds, idOf, isDirty, isFolder, newContextBelow, newContextFor, newContextIn, namesOf, moveOf, parentIdOf, shortName, siblingTarget, titleOf, typeOf, type DropTarget, type Entry, type FolderKind, type GroupIndex, type NewContext, type ParentMove } from './logic.js'
 
-  let { entries, selected, filter = '', hint, repeating, made, canMove = false, onselect, oncreate, onmove, onfiles, onpicked, pills }: { entries: Entry[]; selected?: string; filter?: string; hint?: (entry: Entry) => string; repeating?: (entry: Entry) => boolean; made?: (entry: Entry) => boolean; canMove?: boolean; onselect: (path: string) => void; oncreate?: (context: NewContext) => void; onmove?: (moves: { path: string; move: ParentMove }[]) => void; onfiles?: (path: string, ids: number[]) => void; onpicked?: (paths: string[]) => void; pills?: (entry: Entry) => { text: string; type?: boolean }[] } = $props()
+  let { entries, selected, filter = '', hint, repeating, made, canMove = false, onselect, onclose, oncreate, onmove, onfiles, onpicked, pills }: { entries: Entry[]; selected?: string; filter?: string; hint?: (entry: Entry) => string; repeating?: (entry: Entry) => boolean; made?: (entry: Entry) => boolean; canMove?: boolean; onselect: (path: string) => void; onclose?: () => void; oncreate?: (context: NewContext) => void; onmove?: (moves: { path: string; move: ParentMove }[]) => void; onfiles?: (path: string, ids: number[]) => void; onpicked?: (paths: string[]) => void; pills?: (entry: Entry) => { text: string; type?: boolean }[] } = $props()
 
   /** A node of the tree of places: a place that holds others (named after it, opens on its click), or "Orte" itself. */
   interface Node { name: string; path: string; count: number; folders: Node[]; entries: Entry[]; entry?: Entry }
@@ -91,7 +91,32 @@
   // Everything starts closed. A search opens what it finds.
   let opened = $state<Record<string, boolean>>({})
   const isOpen = (path: string) => (needle ? true : !!opened[path])
-  const toggle = (path: string) => (opened[path] = !opened[path])
+  /** The node (Objekte, a group of places, ...) that is the active one: a click on it makes it that, and what was open is closed. */
+  let heading = $state<string>()
+  $effect(() => {
+    if (selected) untrack(() => (heading = undefined))
+  })
+  /**
+   * A click on a node without an entry of its own: it becomes the active one and opens or closes.
+   * Cursor keys (`step`) only make it the active one.
+   */
+  function head(path: string, step = false) {
+    if (!step) {
+      opened[path] = !opened[path]
+      if (opened[path]) {
+        const kind = FOLDER_KINDS.find((k) => SECTIONS[k].path === path)
+        showOnly(path === 'entities' ? [path] : path === PLACES || (kind && SECTIONS[kind].depth > 0) ? ['entities', path] : [path], [])
+      }
+    }
+    if (!selected) {
+      heading = path
+      return
+    }
+    onclose?.()
+    void tick().then(() => {
+      if (!selected) heading = path
+    })
+  }
 
   // --- the trees of folders (contents, objects, and each type of entities), by `parent` ---
   const trees = $derived(Object.fromEntries(FOLDER_KINDS.map((kind) => [kind, folderIndex(entries, kind)])) as Record<FolderKind, GroupIndex>)
@@ -125,24 +150,45 @@
   let openGroups = $state<Record<string, boolean>>({})
   const groupOpen = (id: string) => (needle ? true : !!openGroups[id])
 
-  // An entry that is chosen somewhere else shows itself: the nodes and folders above it open.
+  // Only one branch is open: the nodes and folders above the open entry (and the entry itself, when it is an open folder).
+  // What lies above an entry:
+  function above(e: Entry): { nodes: string[]; groups: string[] } {
+    if (typeOf(e) === 'place') {
+      const byId = new Map(entries.map((x) => [idOf(x), x]))
+      const nodes = ['entities', PLACES]
+      for (let at = byId.get(parentIdOf(e) ?? ''), n = 0; at && n < 50; at = byId.get(parentIdOf(at) ?? ''), n++) nodes.push(at.path)
+      return { nodes, groups: [] }
+    }
+    const kind = filedAs(e)
+    if (!kind) return { nodes: [], groups: [] }
+    const groups: string[] = []
+    const tree = trees[kind]
+    const seen = new Set<string>()
+    for (let up = tree.up.get(idOf(e)); up !== undefined && !seen.has(up); up = tree.up.get(up)) (seen.add(up), groups.push(up))
+    return { nodes: [...(SECTIONS[kind].depth > 0 ? ['entities'] : []), SECTIONS[kind].path], groups }
+  }
+  /** Opens exactly these nodes and folders; all others are closed. */
+  function showOnly(nodes: string[], groups: string[]) {
+    for (const k of Object.keys(opened)) if (opened[k] && !nodes.includes(k)) opened[k] = false
+    for (const k of nodes) opened[k] = true
+    for (const k of Object.keys(openGroups)) if (openGroups[k] && !groups.includes(k)) openGroups[k] = false
+    for (const k of groups) openGroups[k] = true
+  }
+  /** The open branch ends at this entry (a folder, a place that holds others), which is open. */
+  function openOnly(e: Entry) {
+    const a = above(e)
+    if (typeOf(e) === 'place') showOnly([...a.nodes, e.path], a.groups)
+    else showOnly(a.nodes, [...a.groups, idOf(e)])
+  }
   $effect(() => {
     const e = selected ? byPath.get(selected) : undefined
     if (!e) return
-    if (typeOf(e) === 'place') {
-      opened['entities'] = true
-      opened[PLACES] = true
-      const byId = new Map(entries.map((x) => [idOf(x), x]))
-      for (let at = byId.get(parentIdOf(e) ?? ''), n = 0; at && n < 50; at = byId.get(parentIdOf(at) ?? ''), n++) opened[at.path] = true
-      return
-    }
-    const kind = filedAs(e)
-    if (!kind) return
-    if (SECTIONS[kind].depth > 0) opened['entities'] = true
-    opened[SECTIONS[kind].path] = true
-    const tree = trees[kind]
-    const seen = new Set<string>()
-    for (let up = tree.up.get(idOf(e)); up !== undefined && !seen.has(up); up = tree.up.get(up)) (seen.add(up), (openGroups[up] = true))
+    const a = above(e)
+    untrack(() => {
+      const place = typeOf(e) === 'place'
+      const self = place ? !!opened[e.path] : isFolder(e) && !!openGroups[idOf(e)]
+      showOnly(self && place ? [...a.nodes, e.path] : a.nodes, self && !place ? [...a.groups, idOf(e)] : a.groups)
+    })
   })
 
   // --- several entries: cmd/ctrl-click adds or takes one away, shift-click takes the rows between the last one and this one ---
@@ -183,7 +229,8 @@
 
   function pickGroup(e: Entry) {
     const id = idOf(e)
-    openGroups[id] = selected === e.path ? !openGroups[id] : true
+    openGroups[id] = !openGroups[id]
+    if (openGroups[id]) openOnly(e)
     onselect(e.path)
   }
 
@@ -209,6 +256,27 @@
     el.classList.toggle('beside-bottom', beside === 'bottom')
   }
   let openTimer: ReturnType<typeof setTimeout> | undefined
+  /** What was open when the pointer took an entry, and where it was dropped: what the drag opened closes again, except the folder it was dropped in. */
+  let before: { nodes: Record<string, boolean>; groups: Record<string, boolean> } | undefined
+  let dropped: DropTarget | undefined
+  function settle() {
+    const target = dropped
+    const snapshot = before
+    dropped = undefined
+    before = undefined
+    const folder = target?.parent ?? target?.folder
+    if (folder) {
+      openOnly(folder)
+      onselect(folder.path)
+    } else if (target?.places || target?.root) {
+      const path = target.root ? SECTIONS[target.root].path : PLACES
+      opened[path] = false
+      head(path)
+    } else if (snapshot) {
+      for (const k of Object.keys(opened)) opened[k] = !!snapshot.nodes[k]
+      for (const k of Object.keys(openGroups)) openGroups[k] = !!snapshot.groups[k]
+    }
+  }
   /** What dropping what is dragged on a target does to each of the entries, as far as it can be done. */
   const movesFor = (target: DropTarget) => draggedList.flatMap((e) => { const m = moveOf(e, target, entries); return m ? [{ path: e.path, move: m }] : [] })
 
@@ -273,6 +341,7 @@
         active = true
         if (!picked.has(key)) picked.clear()
         dragging = key
+        before = { nodes: { ...opened }, groups: { ...openGroups } }
         draggedList = keys.map((k) => byPath.get(k)).filter((e): e is Entry => !!e)
         faded = keys
         document.addEventListener('selectstart', noSelect)
@@ -351,6 +420,7 @@
       setTimeout(() => window.removeEventListener('click', stop, true), 0)
       if (accepted && e.type === 'pointerup' && last) fire(last, 'drop', e.clientY)
       end()
+      settle()
     }
     const stop = (c: Event) => c.stopPropagation()
     stopMoving = () => {
@@ -413,11 +483,19 @@
     const { target } = aim(event, primary, own)
     const moves = target ? movesFor(target) : []
     end()
-    if (moves.length > 0) onmove?.(moves)
+    if (moves.length > 0) {
+      dropped = target
+      onmove?.(moves)
+    }
   }
 
   /** The cursor keys select a folder that has an entry of its own without opening or closing it (a click does that). */
   function selectOnly(row: HTMLElement): boolean {
+    const headingPath = row.closest<HTMLElement>('.row')?.dataset.heading
+    if (headingPath && row.matches('button.folder')) {
+      head(headingPath, true)
+      return true
+    }
     const path = row.closest<HTMLElement>('.row')?.dataset.path
     if (!path || !row.matches('button.entry[aria-expanded]')) return false
     onselect(path)
@@ -439,8 +517,9 @@
   }
 
   function pick(node: Node) {
-    if (!node.entry) return toggle(node.path)
-    opened[node.path] = selected === node.entry.path ? !opened[node.path] : true
+    if (!node.entry) return head(node.path)
+    opened[node.path] = !opened[node.path]
+    if (opened[node.path]) openOnly(node.entry)
     onselect(node.entry.path)
   }
 </script>
@@ -488,7 +567,7 @@
   {@const own = node.entry}
   {@const target = targetOf(node)}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="row" class:made={!!own && made?.(own)} class:active={own && selected === own.path} style:--indent="{depth * 14 + 4}px" class:picked={!!own && picked.has(own.path)} class:dragging={!!own && faded.includes(own.path)} data-path={own?.path} onpointerdown={(ev) => own && movableOf(own) && press(ev, own.path)} ondragover={(e) => hover(e, node.path, target, own, node)} ondragenter={(ev) => dragging && ev.preventDefault()} ondragleave={() => over === node.path && setOver(null)} ondrop={(e) => drop(e, target, own)}>
+  <div class="row" class:made={!!own && made?.(own)} class:active={(own && selected === own.path) || heading === node.path} style:--indent="{depth * 14 + 4}px" class:picked={!!own && picked.has(own.path)} class:dragging={!!own && faded.includes(own.path)} data-path={own?.path} data-heading={own ? undefined : node.path} onpointerdown={(ev) => own && movableOf(own) && press(ev, own.path)} ondragover={(e) => hover(e, node.path, target, own, node)} ondragenter={(ev) => dragging && ev.preventDefault()} ondragleave={() => over === node.path && setOver(null)} ondrop={(e) => drop(e, target, own)}>
     <button class={own ? 'entry' : 'folder'} style:padding-left="{depth * 14 + 4}px" onclick={(ev) => (own && modified(ev, own.path)) || pick(node)} aria-expanded={isOpen(node.path)}>
       <span class="what"><span class="t">{shortName(labelOf(node), parentLabel)}</span></span>
       
@@ -530,12 +609,12 @@
   {@const total = totalOf(kind)}
   {#if (trees[kind].byId.size > 0 && (!needle || total > 0 || rootsOf(kind).length > 0)) || !needle}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="row" ondragover={(ev) => hover(ev, kind, top, undefined, undefined, () => (opened[info.path] = true))} ondragenter={(ev) => dragging && ev.preventDefault()} ondragleave={() => over === kind && setOver(null)} ondrop={(ev) => drop(ev, top, undefined)}>
-      <button class="folder" style:padding-left="{info.depth * 14 + 4}px" onclick={() => toggle(info.path)} aria-expanded={isOpen(info.path)}>
+    <div class="row" class:active={heading === info.path} data-heading={info.path} ondragover={(ev) => hover(ev, kind, top, undefined, undefined, () => (opened[info.path] = true))} ondragenter={(ev) => dragging && ev.preventDefault()} ondragleave={() => over === kind && setOver(null)} ondrop={(ev) => drop(ev, top, undefined)}>
+      <button class="folder" style:padding-left="{info.depth * 14 + 4}px" onclick={() => head(info.path)} aria-expanded={isOpen(info.path)}>
         <span class="what"><span class="t">{info.title}</span></span>
       </button>
       {@render makers(kind, undefined, info.title)}
-      <button class="num" tabindex="-1" aria-hidden="true" onclick={() => toggle(info.path)}>{total}</button>
+      <button class="num" tabindex="-1" aria-hidden="true" onclick={() => head(info.path)}>{total}</button>
     </div>
     {#if isOpen(info.path)}
       {#each rootsOf(kind) as e (idOf(e))}{#if isFolder(e)}{@render group(kind, e, info.depth + 1, [])}{:else}{@render entry(e, info.depth + 1)}{/if}{/each}
@@ -545,12 +624,12 @@
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && picked.size > 0 && picked.clear()} />
 
-<div class="tree" bind:this={treeEl} use:arrowList={{ selector: '.row > button.entry, .row > button.folder', current: '.row.active', passive: 'button.folder', select: selectOnly, back: closeParent }}>
-  <div class="row">
-    <button class="folder" style:padding-left="4px" onclick={() => toggle('entities')} aria-expanded={isOpen('entities')}>
+<div class="tree" bind:this={treeEl} use:arrowList={{ selector: '.row > button.entry, .row > button.folder', current: '.row.active', select: selectOnly, back: closeParent }}>
+  <div class="row" class:active={heading === 'entities'} data-heading="entities">
+    <button class="folder" style:padding-left="4px" onclick={() => head('entities')} aria-expanded={isOpen('entities')}>
       <span class="what"><span class="t">Entitäten</span></span>
     </button>
-    <button class="num" tabindex="-1" aria-hidden="true" onclick={() => toggle('entities')}>{entitiesCount}</button>
+    <button class="num" tabindex="-1" aria-hidden="true" onclick={() => head('entities')}>{entitiesCount}</button>
   </div>
   {#if isOpen('entities')}
     {#each ENTITY_ROWS as row (row)}
