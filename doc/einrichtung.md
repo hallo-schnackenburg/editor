@@ -94,7 +94,7 @@ Der nächtliche Lauf steht in `validate.yml` des Datenrepos (`schedule`, siehe `
 
 ## Kalender-Vorschau
 
-Bei jedem Pull Request, der Termine ändert (Zeit, Ort, Name, Programm, neue oder entfallene Termine), baut der Job `preview` den Kalender des Pull Requests und den von `main`, vergleicht sie und veröffentlicht eine Seite für das Telefon: die Änderungen zuerst (Neu, Geändert, Entfällt), darunter alle Termine. Der Link steht als Kommentar im Pull Request; ändert sich nichts an den Terminen, gibt es weder Seite noch Kommentar.
+Bei jedem Pull Request, der Termine ändert (Zeit, Ort, Name, Programm, neue oder entfallene Termine), baut der Job `preview` den Kalender des Pull Requests und den von `main`, vergleicht sie und veröffentlicht eine Seite für das Telefon: den Kalender genau so, wie er nach dem Merge auf `main` wäre, ohne Markierungen. Der Link steht als Kommentar im Pull Request; ändert sich nichts an den Terminen, gibt es weder Seite noch Kommentar.
 
 Einmalig: ein Pages-Projekt `schnackenburg-preview` (`npx wrangler pages project create schnackenburg-preview --production-branch main`), ein Token mit *Account · Cloudflare Pages · Edit* und beide Werte als Secrets im Datenrepo (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`). Die Vorlage reicht sie mit `secrets: inherit` weiter. Die Adresse ist pro PR immer dieselbe (`cal-<Nummer>-<Repo>.schnackenburg-preview.pages.dev`, von Cloudflare auf 28 Zeichen gekürzt); die Seite ist für Suchmaschinen gesperrt, geheim ist sie nicht. Vorschauen bleiben im Projekt liegen; alte lassen sich im Dashboard unter *Workers & Pages → schnackenburg-preview → Deployments* löschen. Schlägt das Veröffentlichen fehl, ist meist das Token abgelaufen oder widerrufen.
 

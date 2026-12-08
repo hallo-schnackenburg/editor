@@ -33,14 +33,12 @@ describe('diffCalendar', () => {
 })
 
 describe('renderCalendarPage', () => {
-  it('is a page for phones, not for search engines, with the changes first', () => {
-    const head = make(markt('2026-12-13T14:00'))
-    const html = renderCalendarPage(head, today, { title: 'Vorschau', changes: diffCalendar(make(markt('2026-12-12T14:00')), head) })
+  it('is a page for phones, not for search engines, with the dates as they are and nothing marked', () => {
+    const html = renderCalendarPage(make(markt('2026-12-13T14:00')), today, { title: 'Kalender' })
     expect(html).toContain('width=device-width')
     expect(html).toContain('noindex')
-    expect(html.indexOf('Änderungen')).toBeLessThan(html.indexOf('Dezember 2026'))
     expect(html).toContain('So., 13. Dezember · 14:00 Uhr')
-    expect(html).toContain('vorher: Sa., 12. Dezember · 14:00 Uhr')
+    expect(html).not.toMatch(/Änderungen|Neu|Geändert|Entfällt|vorher/)
   })
 
   it('escapes the texts', () => {

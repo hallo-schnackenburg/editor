@@ -1,8 +1,7 @@
-// The calendar as one page for a phone: the preview of a pull request (what its changes do to the dates) and the list of all dates below.
+// The calendar as one page for a phone: the preview of a pull request shows the dates as they are once it is merged, nothing marked.
 // Self-contained (no assets), not for search engines. The page of the website is made by the website itself (website/lib/calendar.rb).
 
 import type { Calendar, CalendarEvent, CalendarPart } from './calendar.js'
-import type { CalendarChange } from './calendar-diff.js'
 
 const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember']
 const WEEKDAYS = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag']
@@ -44,21 +43,17 @@ function parts(list: CalendarPart[]): string {
   return `<table class="parts">${rows.join('')}</table>`
 }
 
-function entry(event: CalendarEvent, badge?: { kind: string; text: string }, before?: CalendarEvent): string {
+function entry(event: CalendarEvent): string {
   const place = event.places.map((p) => p.name).join(', ')
   const meta = [place, event.note].filter(Boolean).join(' · ')
-  const was = before && JSON.stringify(before) !== JSON.stringify(event) ? `<p class="was">vorher: ${esc(when(before))}${before.title !== event.title ? ` · ${esc(before.title)}` : ''}</p>` : ''
-  return `<li class="entry${badge ? ` ${badge.kind}` : ''}">
-<p class="days">${badge ? `<span class="badge ${badge.kind}">${badge.text}</span> ` : ''}${esc(when(event))}</p>
-<h3>${esc(event.title)}</h3>${meta ? `\n<p class="meta">${esc(meta)}</p>` : ''}${was ? `\n${was}` : ''}
+  return `<li class="entry">
+<p class="days">${esc(when(event))}</p>
+<h3>${esc(event.title)}</h3>${meta ? `\n<p class="meta">${esc(meta)}</p>` : ''}
 ${parts(event.parts)}</li>`
 }
 
-const BADGES = { new: { kind: 'new', text: 'Neu' }, changed: { kind: 'changed', text: 'Geändert' }, removed: { kind: 'removed', text: 'Entfällt' } } as const
-
-/** The page. `changes` are what the pull request does; without them it is the plain calendar. */
-export function renderCalendarPage(calendar: Calendar, today: string, options: { title: string; changes?: CalendarChange[] }): string {
-  const changes = options.changes ?? []
+/** The page: all dates still to come, by month. */
+export function renderCalendarPage(calendar: Calendar, today: string, options: { title: string }): string {
   const upcoming = calendar.events.filter((e) => (e.end ?? e.start).slice(0, 10) >= today)
   const months = new Map<string, CalendarEvent[]>()
   for (const e of upcoming) {
@@ -66,11 +61,6 @@ export function renderCalendarPage(calendar: Calendar, today: string, options: {
     months.set(key, [...(months.get(key) ?? []), e])
   }
   const monthName = (key: string) => `${MONTHS[Number(key.slice(5, 7)) - 1]} ${key.slice(0, 4)}`
-  const counts = (['new', 'changed', 'removed'] as const).map((k) => [k, changes.filter((c) => c.kind === k).length] as const).filter(([, n]) => n > 0)
-  const summary = counts.map(([k, n]) => `${n} ${BADGES[k].text}`).join(' · ')
-  const changed = changes.length
-    ? `<section><h2>Änderungen${summary ? ` <small>${summary}</small>` : ''}</h2><ul class="list">${changes.map((c) => entry(c.event, BADGES[c.kind], c.before)).join('\n')}</ul></section>`
-    : ''
   const nav = [...months.keys()].map((k) => `<a href="#m${k}">${esc(monthName(k))}</a>`).join('')
   const all = [...months].map(([k, list]) => `<section id="m${k}"><h2>${esc(monthName(k))}</h2><ul class="list">${list.map((e) => entry(e)).join('\n')}</ul></section>`).join('\n')
   return `<!doctype html>
@@ -84,7 +74,6 @@ export function renderCalendarPage(calendar: Calendar, today: string, options: {
 </head>
 <body>
 <header><h1>${esc(options.title)}</h1><p class="meta">Stand ${esc(today.split('-').reverse().join('.'))}</p></header>
-${changed}
 ${nav ? `<nav aria-label="Monate">${nav}</nav>` : ''}
 ${all || '<p class="meta">Keine Termine.</p>'}
 </body>
@@ -93,13 +82,12 @@ ${all || '<p class="meta">Keine Termine.</p>'}
 }
 
 const CSS = `
-:root{--text:#1c1f22;--muted:#5f6870;--line:#dde2e6;--bg:#fff;--new:#1a7f37;--new-bg:#e6f4ea;--changed:#9a6700;--changed-bg:#fff4d6;--removed:#b42318;--removed-bg:#fde8e6}
+:root{--text:#1c1f22;--muted:#5f6870;--line:#dde2e6;--bg:#fff}
 *{box-sizing:border-box}
 body{margin:0;padding:0 1rem 3rem;font:1rem/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--text);background:var(--bg);max-width:42rem;margin-inline:auto}
 header{padding-top:1rem}
 h1{font-size:1.5rem;margin:0 0 .25rem}
 h2{font-size:1.2rem;margin:2rem 0 .25rem;position:sticky;top:0;background:var(--bg);padding:.4rem 0;border-bottom:1px solid var(--line)}
-h2 small{font-weight:normal;color:var(--muted);font-size:.85rem}
 h3{font-size:1.05rem;margin:.1rem 0 .15rem}
 p{margin:0}
 .meta,.days{color:var(--muted);font-size:.9rem}
@@ -107,15 +95,6 @@ nav{display:flex;gap:.5rem;overflow-x:auto;margin-top:1.5rem;padding-bottom:.25r
 nav a{white-space:nowrap;padding:.45rem .8rem;border:1px solid var(--line);border-radius:2rem;color:inherit;text-decoration:none;font-size:.9rem}
 .list{list-style:none;margin:0;padding:0}
 .entry{padding:.9rem 0;border-bottom:1px solid var(--line)}
-.entry.new{border-left:.3rem solid var(--new);padding-left:.7rem}
-.entry.changed{border-left:.3rem solid var(--changed);padding-left:.7rem}
-.entry.removed{border-left:.3rem solid var(--removed);padding-left:.7rem}
-.entry.removed h3{text-decoration:line-through}
-.badge{display:inline-block;font-size:.75rem;font-weight:600;padding:.05rem .5rem;border-radius:1rem}
-.badge.new{color:var(--new);background:var(--new-bg)}
-.badge.changed{color:var(--changed);background:var(--changed-bg)}
-.badge.removed{color:var(--removed);background:var(--removed-bg)}
-.was{color:var(--muted);font-size:.9rem;text-decoration:line-through}
 .parts{border-collapse:collapse;margin-top:.5rem;width:100%;font-size:.95rem}
 .parts th,.parts td{text-align:left;font-weight:normal;padding:.2rem .75rem .2rem 0;vertical-align:top}
 .parts th{color:var(--muted);white-space:nowrap}

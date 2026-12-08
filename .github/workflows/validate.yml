@@ -76,7 +76,7 @@ jobs:
           git commit --quiet --message "Artifacts of $GITHUB_SHA"
           git push --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" artifacts
 
-  # The preview of a pull request that changes dates: the calendar as a page for phones, the changes first (core/src/calendar-page.ts), on
+  # The preview of a pull request that changes dates: the calendar as a page for phones, as it is once merged (core/src/calendar-page.ts), on
   # Cloudflare Pages (project schnackenburg-preview, one address per pull request, not for search engines), linked in a comment of the pull
   # request. Without changes in the dates there is no page. Needs the secrets CLOUDFLARE_API_TOKEN (Cloudflare Pages: Edit) and
   # CLOUDFLARE_ACCOUNT_ID in the data repository; the caller passes them on (templates/validate.yml).

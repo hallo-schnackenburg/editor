@@ -1,5 +1,5 @@
 // The preview of a pull request: `npm run build-calendar-preview -- <repository with the changes> <repository of the base branch> <output directory> [today]`.
-// Writes index.html (what the changes do to the dates, then all dates) and _headers (not for search engines) when the dates differ, and prints
+// Writes index.html (the calendar as it is once merged, nothing marked) and _headers (not for search engines) when the dates differ from the base, and prints
 // `changed=true` or `changed=false` (CI appends it to $GITHUB_OUTPUT). See core/src/calendar-page.ts, templates/validate.yml.
 
 import { appendFileSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
@@ -38,7 +38,7 @@ const changes = diffCalendar(was, now)
 const changed = changes.length > 0
 if (changed) {
   mkdirSync(output, { recursive: true })
-  writeFileSync(join(output, 'index.html'), renderCalendarPage(now, today, { title: 'Kalender: Vorschau', changes }))
+  writeFileSync(join(output, 'index.html'), renderCalendarPage(now, today, { title: 'Kalender' }))
   writeFileSync(join(output, '_headers'), '/*\n  X-Robots-Tag: noindex, nofollow\n')
 }
 console.log(`changed=${changed} (${changes.length} dates)`)
