@@ -32,8 +32,8 @@ Ohne Webhook funktioniert alles, die Oberfläche fragt dann nur einmal pro Minut
 
 ## 2. Prüfung in den Datenrepos
 
-`templates/validate.yml` nach `.github/workflows/validate.yml` kopieren, in `contents`, `contents-staging` und
-`contents-dev` (nur einmal: die Vorlage ruft den Workflow aus dem Editor-Repo auf, `.github/workflows/validate.yml`
+`templates/validate.yml` nach `.github/workflows/validate.yml` kopieren, in `database-production`, `database-staging` und
+`database-dev` (nur einmal: die Vorlage ruft den Workflow aus dem Editor-Repo auf, `.github/workflows/validate.yml`
 dort; was geprüft und gebaut wird, ändert sich also an einer Stelle). Die Prüfung läuft bei jedem Pull Request und prüft
 jeden Eintrag und die Verweise der Einträge untereinander (`npm run validate-repo -- <Ordner>` im Editor-Repo macht
 dasselbe lokal). Bei jedem Push auf `main` erzeugt sie zusätzlich den Index und den Kalender (siehe unten).

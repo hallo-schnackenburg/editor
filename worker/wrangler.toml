@@ -19,7 +19,7 @@ new_sqlite_classes = ["Hub"]
 [vars]
 ALLOWED_ORIGIN = "http://localhost:5174"
 GITHUB_CLIENT_ID = "Iv23lihikqQGyDW2EpVN"
-DATA_REPO = "hallo-schnackenburg/contents-dev"
+DATA_REPO = "hallo-schnackenburg/database-dev"
 BASE_BRANCH = "main"
 APP_URL = "http://localhost:5174"
 
@@ -37,7 +37,7 @@ new_sqlite_classes = ["Hub"]
 [env.staging.vars]
 ALLOWED_ORIGIN = "https://contents-editor-staging.schnackenburg.de"
 GITHUB_CLIENT_ID = "Iv23liiUWm26f6FBQQ9O"
-DATA_REPO = "hallo-schnackenburg/contents-staging"
+DATA_REPO = "hallo-schnackenburg/database-staging"
 BASE_BRANCH = "main"
 S3_ENDPOINT = "https://nbg1.your-objectstorage.com"
 S3_BUCKET = "schnackenburg-archiv-staging"
@@ -57,7 +57,7 @@ new_sqlite_classes = ["Hub"]
 [env.production.vars]
 ALLOWED_ORIGIN = "https://contents-editor.schnackenburg.de"
 GITHUB_CLIENT_ID = "Iv23licDc1FQiWBGaARJ"
-DATA_REPO = "hallo-schnackenburg/contents"
+DATA_REPO = "hallo-schnackenburg/database-production"
 BASE_BRANCH = "main"
 S3_ENDPOINT = "https://nbg1.your-objectstorage.com"
 S3_BUCKET = "schnackenburg-archiv-production"
