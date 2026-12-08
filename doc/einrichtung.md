@@ -91,3 +91,11 @@ Der alte Branch `edit/<login>` aus der ersten Version wird nicht mehr benutzt un
 Der Workflow hat einen zweiten Job `artifacts`. Er läuft nach jedem Push auf `main`, nachdem die Prüfung grün war, und jede Nacht. Er macht aus den Einträgen drei Dateien: `index.json` (eine Zeile pro Datei), `entries.ndjson.gz` (die Texte aller Einträge, gepackt; der Editor lädt sie einmal beim ersten Start) und `calendar.json` (alle Termine der Ereignisse vom 1. Januar des laufenden Jahres bis zwölf Monate nach heute, für die Website). Sie liegen als einziger Commit auf dem Branch `artifacts` des Datenrepos (wird jedes Mal ersetzt). Der Job braucht nur das mitgelieferte Token (`contents: write`). Ist `main` durch Branch-Schutz gesperrt, gilt das nicht für den Branch `artifacts`; ein Schutz darauf wäre zu lassen.
 
 Der nächtliche Lauf steht in `validate.yml` des Datenrepos (`schedule`, siehe `templates/validate.yml`), weil Zeitpläne nur im aufrufenden Workflow gelten. Den alten Branch `index` kann man löschen, sobald `artifacts` einmal erzeugt wurde.
+
+## Kalender-Vorschau
+
+Bei jedem Pull Request, der Termine ändert (Zeit, Ort, Name, Programm, neue oder entfallene Termine), baut der Job `preview` den Kalender des Pull Requests und den von `main`, vergleicht sie und veröffentlicht eine Seite für das Telefon: die Änderungen zuerst (Neu, Geändert, Entfällt), darunter alle Termine. Der Link steht als Kommentar im Pull Request; ändert sich nichts an den Terminen, gibt es weder Seite noch Kommentar.
+
+Einmalig: ein Pages-Projekt `schnackenburg-preview` (`npx wrangler pages project create schnackenburg-preview --production-branch main`), ein Token mit *Account · Cloudflare Pages · Edit* und beide Werte als Secrets im Datenrepo (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`). Die Vorlage reicht sie mit `secrets: inherit` weiter. Die Adresse enthält einen Teil, den man nicht erraten kann, die Seite ist für Suchmaschinen gesperrt. Vorschauen bleiben im Projekt liegen; alte lassen sich im Dashboard unter *Workers & Pages → schnackenburg-preview → Deployments* löschen. Schlägt das Veröffentlichen fehl, ist meist das Token abgelaufen oder widerrufen.
+
+

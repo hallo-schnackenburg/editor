@@ -14,10 +14,13 @@ on:
   schedule:
     - cron: '17 2 * * *'
 
-# The called workflow may only have the permissions given here: the job `artifacts` writes the branch `artifacts`.
+# The called workflow may only have the permissions given here: the job `artifacts` writes the branch `artifacts`, the job `preview` writes
+# the comment with the calendar preview of a pull request (secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, doc/einrichtung.md).
 permissions:
   contents: write
+  pull-requests: write
 
 jobs:
   validate:
     uses: hallo-schnackenburg/editor/.github/workflows/validate.yml@main
+    secrets: inherit

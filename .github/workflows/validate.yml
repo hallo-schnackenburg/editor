@@ -75,3 +75,69 @@ jobs:
           git add index.json entries.ndjson.gz calendar.json
           git commit --quiet --message "Artifacts of $GITHUB_SHA"
           git push --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" artifacts
+
+  # The preview of a pull request that changes dates: the calendar as a page for phones, the changes first (core/src/calendar-page.ts), on
+  # Cloudflare Pages (project schnackenburg-preview, one address per pull request, not for search engines), linked in a comment of the pull
+  # request. Without changes in the dates there is no page. Needs the secrets CLOUDFLARE_API_TOKEN (Cloudflare Pages: Edit) and
+  # CLOUDFLARE_ACCOUNT_ID in the data repository; the caller passes them on (templates/validate.yml).
+  preview:
+    needs: validate
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.base_ref }}
+          path: .base
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.EDITOR_REPO }}
+          path: .editor
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install the tools
+        run: npm install --workspace @editor/core --include-workspace-root
+        working-directory: .editor
+      - name: Make the page
+        id: page
+        run: npm run build-calendar-preview --workspace @editor/core -- "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE/.base" "$RUNNER_TEMP/preview"
+        working-directory: .editor
+      - name: Publish the page
+        id: deploy
+        if: steps.page.outputs.changed == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::The secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are missing in this repository."
+            exit 1
+          fi
+          # The part of the address that is not guessable.
+          suffix=$(printf '%s' "$GITHUB_REPOSITORY#$NUMBER$CLOUDFLARE_ACCOUNT_ID" | sha256sum | cut -c1-6)
+          branch="kalender-${GITHUB_REPOSITORY#*/}-pr-$NUMBER-$suffix"
+          npx --yes wrangler@4 pages deploy "$RUNNER_TEMP/preview" --project-name schnackenburg-preview --branch "$branch" --commit-dirty=true \
+            || { echo "::error::The preview could not be published: check the Cloudflare token (CLOUDFLARE_API_TOKEN, Cloudflare Pages: Edit)."; exit 1; }
+          echo "url=https://$branch.schnackenburg-preview.pages.dev" >> "$GITHUB_OUTPUT"
+      - name: Comment on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          CHANGED: ${{ steps.page.outputs.changed }}
+          URL: ${{ steps.deploy.outputs.url }}
+          COUNT: ${{ steps.page.outputs.summary }}
+        run: |
+          marker='<!-- calendar-preview -->'
+          id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" --paginate --jq ".[] | select(.body | startswith(\"$marker\")) | .id" | head -n 1)
+          if [ "$CHANGED" = true ]; then body="$marker"$'\n'"Kalender-Vorschau: $URL ($COUNT Termine betroffen)"
+          elif [ -n "$id" ]; then body="$marker"$'\n'"Keine Änderungen an den Terminen."
+          else exit 0; fi
+          if [ -n "$id" ]; then gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" > /dev/null
+          else gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" -f body="$body" > /dev/null; fi
