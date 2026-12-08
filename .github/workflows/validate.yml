@@ -120,9 +120,8 @@ jobs:
             echo "::error::The secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are missing in this repository."
             exit 1
           fi
-          # The part of the address that is not guessable.
-          suffix=$(printf '%s' "$GITHUB_REPOSITORY#$NUMBER$CLOUDFLARE_ACCOUNT_ID" | sha256sum | cut -c1-6)
-          branch="kalender-${GITHUB_REPOSITORY#*/}-pr-$NUMBER-$suffix"
+          # One stable address per pull request. The alias of a branch is cut to 28 characters, so the number comes before the repository.
+          branch="cal-$NUMBER-${GITHUB_REPOSITORY#*/}"
           npx --yes wrangler@4 pages deploy "$RUNNER_TEMP/preview" --project-name schnackenburg-preview --branch "$branch" --commit-dirty=true | tee "$RUNNER_TEMP/deploy.log" \
             || { echo "::error::The preview could not be published: check the Cloudflare token (CLOUDFLARE_API_TOKEN, Cloudflare Pages: Edit)."; exit 1; }
           # The addresses Cloudflare gave: the one of this deployment, and the alias of the branch (the same for every push).
