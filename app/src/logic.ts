@@ -2,7 +2,7 @@
 // making a new one. The texts stay YAML texts all along, so that comments and the author's formatting survive.
 
 import type { FileEntry } from './prepare.js'
-import { MODEL, canLieIn, parseAddress, streetKey, relationLabel, relationProblems, checkEvent, checkParents, occurrences, scheduleOf as coreScheduleOf, checkParent, checkSubtype, checkPath, checkRefs, periodStart, refsOf, entryPath, newId, readObject, setField, setText, validateEntryYaml, type EntryType, type IndexEntry as Line, type Issue, type Lookup, type Occurrence, type Schedule } from '@editor/core'
+import { MODEL, canLieIn, parseAddress, streetKey, relationLabel, relationProblems, checkEvent, checkParents, occurrences, scheduleOf as coreScheduleOf, checkParent, checkSubtype, checkPath, checkRefs, periodStart, refsOf, entryPath, newId, readObject, foldText, setField, setText, validateEntryYaml, type EntryType, type IndexEntry as Line, type Issue, type Lookup, type Occurrence, type Schedule } from '@editor/core'
 
 export type Data = Record<string, unknown>
 
@@ -340,7 +340,7 @@ export function newEntry(type: EntryType, label: string, options: NewOptions = {
   const field = 'name' in t.fields ? 'name' : 'title'
   const of = options.of && 'of' in t.fields ? `of: ${options.of}\n` : ''
   const extra = `${options.kind && 'kind' in t.fields ? `kind: ${options.kind}\n` : ''}${options.parent && 'parent' in t.fields ? `parent: ${options.parent}\n` : ''}`
-  return makeEntry(entryPath(type, id), `id: ${id}\ntype: ${type}\n${of}${field}: ${JSON.stringify(label.trim())}\n${extra}`, undefined, '')
+  return makeEntry(entryPath(type, id), foldText(`id: ${id}\ntype: ${type}\n${of}${field}: ${JSON.stringify(label.trim())}\n${extra}`), undefined, '')
 }
 
 /** What a folder can hold: contents, objects, or the entries of one type of entities. Places are not filed in folders. */

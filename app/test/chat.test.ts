@@ -191,7 +191,7 @@ describe('changing a field', () => {
   it('makes a locality with its rank', async () => {
     const ws = await started(new Scripted([{ tool: 'create_entry', type: 'place', name: 'Amt Lenzen-Elbtalaue', kind: 'locality', subtype: 'joint_municipality' }]))
     await ws.send('Amt anlegen')
-    expect(ws.selected!.text).toContain('subtype: joint_municipality')
+    expect(ws.selected!.text).toContain('type: place:locality:joint_municipality')
     expect(texts(ws).join('\n')).not.toMatch(/gibt es bei/)
   })
 

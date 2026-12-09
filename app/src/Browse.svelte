@@ -4,7 +4,7 @@
   import { CORRECTED } from './labeling.svelte.js'
   import { fieldChanges } from './diff.js'
   import { untrack } from 'svelte'
-  import { MODEL, TEXT_ROLES, derivedRelations, periodText, relationLabel, type EntryType } from '@editor/core'
+  import { MODEL, TEXT_ROLES, derivedRelations, rolesOf, periodText, relationLabel, type EntryType } from '@editor/core'
   import { hostOf, idOf, isFolder, nextDates, nextOf, occurrenceText, parentIdOf, refsIn, shownTitle, sortedTags, titleOf, typeOf, weekdayOfDay, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
   import { ruleText } from './ruletext.js'
   import { renderMarkdown } from './markdown.js'
@@ -624,7 +624,7 @@
               {#each TEXT_ROLES as r}
                 {#if roles.includes(r)}<button class:on={activeRole === r} onclick={() => (role = r)}>{roleLabel(r)}</button>{/if}
               {/each}
-              {#each TEXT_ROLES.filter((r) => !roles.includes(r)) as r}<span class="missing" title="Fehlt; wird aus einer anderen Rolle abgeleitet, wenn möglich">{roleLabel(r)}</span>{/each}
+              {#each rolesOf(selected?.data?.kind).filter((r) => !roles.includes(r)) as r}<span class="missing" title="Fehlt; wird aus einer anderen Rolle abgeleitet, wenn möglich">{roleLabel(r)}</span>{/each}
             </div>
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
             <div class="body markdown" onclick={lookAtText}>{@html renderMarkdown((selected.data!.text as Record<string, string>)[activeRole!] ?? '', pictureAddress)}</div>

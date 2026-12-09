@@ -52,6 +52,11 @@ export function read(yamlText) {
       const groups = isRecord(t.subtype_kinds) ? Object.entries(t.subtype_kinds) : []
       if (groups.length === 0 || !Array.isArray(options) || !t.subtypes || groups.some(([k, keys]) => !options.includes(k) || !Array.isArray(keys) || keys.some((s) => !(s in t.subtypes)))) fail(`types.${type}.subtype_kinds must map values of the field kind to subtypes of the type.`)
     }
+    if (t.kind_roles !== undefined) {
+      const kinds = t.fields?.kind?.schema?.enum
+      if (!isRecord(t.kind_roles) || !Array.isArray(kinds) || Object.keys(t.kind_roles).some((k) => !kinds.includes(k))) fail(`types.${type}.kind_roles must map values of the field kind to lists of text roles.`)
+      for (const [k, list] of Object.entries(t.kind_roles)) if (!Array.isArray(list) || list.length === 0 || list.some((r) => !(r in data.text_roles))) fail(`types.${type}.kind_roles.${k} must list text roles.`)
+    }
     for (const [field, spec] of Object.entries(t.fields ?? {})) {
       if (!NAME.test(field) || ['id', 'type', 'subtype'].includes(field)) fail(`types.${type}.fields.${field}: not a usable field name.`)
       if (spec?.options !== undefined && !(isRecord(spec.options) && Array.isArray(spec.schema?.enum) && spec.schema.enum.every((v) => typeof spec.options[v] === 'string'))) fail(`types.${type}.fields.${field}.options must name every value of the enum.`)
@@ -143,7 +148,7 @@ export function schemaOf(model) {
     $id: model.schema.id,
     $comment: 'Generated from contents.yaml by `npm run generate` in core. Do not edit.',
     title: model.schema.title,
-    description: model.schema.description,
+    description: `${model.schema.description} In a file the type is a path (object:image:photo, place:locality:village, folder:album, content:news): split it into type, kind and subtype before checking an entry with this schema.`,
     type: 'object',
     required: ['id', 'type'],
     properties: { id: { type: 'string' }, type: { enum: Object.keys(types) } },
@@ -200,6 +205,7 @@ export function modelOf(model) {
         id: t.id,
         subtypes: subtypesOf(t),
         ...(t.subtype_kinds ? { subtypeKinds: t.subtype_kinds } : {}),
+        ...(t.kind_roles ? { kindRoles: t.kind_roles } : {}),
         fields: Object.fromEntries(Object.entries(t.fields ?? {}).map(([name, f]) => [name, { label: f.label, kind: kindOf(f), required: Boolean(f.required), ...(f.ref ? { ref: f.ref } : {}), ...(f.max ? { max: f.max } : {}), ...(f.single ? { single: true } : {}), ...(f.options ? { options: f.options } : {}), ...(f.description ? { description: f.description } : {}), ...(f.multiline ? { multiline: true } : {}), ...(f.applies ? { applies: f.applies } : {}), ...(['group', 'relations', 'former'].includes(kindOf(f)) ? { parts: partsOf(f, model) } : {}) }])),
         ...(t.kinds ? { kinds: Object.fromEntries(Object.entries(t.kinds).map(([kind, k]) => [kind, { label: k.label, subtypes: k.subtypes, files: k.files, ...(k.parents ? { parents: k.parents } : {}) }])) } : {}),
       },

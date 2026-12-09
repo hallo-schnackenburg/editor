@@ -113,9 +113,17 @@ describe('newEntry', () => {
     expect(idOf(e)).toMatch(ULID)
   })
 
+  it('gives every new entry at least its top-level type, a content too', () => {
+    for (const type of ['content', 'object', 'person', 'organization', 'place', 'event', 'thing', 'folder'] as const) {
+      const e = newEntry(type, 'Neu', type === 'folder' ? { of: 'content' } : {})
+      expect(e.text).toMatch(new RegExp(`^id: \\S+\ntype: ${type}\n`))
+      expect(e.data?.type).toBe(type)
+    }
+  })
+
   it('writes the kind and the parent of a place, and the parent of an entry in a folder', () => {
     const e = newEntry('place', 'Haus 4', { parent: 'gummern', kind: 'building' })
-    expect(e.text).toMatch(/^id: [0-7][0-9a-hjkmnp-tv-z]{25}\ntype: place\nname: "Haus 4"\nkind: building\nparent: gummern\n$/)
+    expect(e.text).toMatch(/^id: [0-7][0-9a-hjkmnp-tv-z]{25}\ntype: place:building\nname: "Haus 4"\nparent: gummern\n$/)
     expect(newEntry('person', 'Erika', { parent: 'x' }).data?.parent).toBe('x')
     const folder = newEntry('folder', 'Alben', { of: 'object' })
     expect(folder.text).toMatch(/^id: [0-7][0-9a-hjkmnp-tv-z]{25}\ntype: folder\nof: object\nname: "Alben"\n$/)
@@ -125,7 +133,7 @@ describe('newEntry', () => {
     const photo = newEntry('object', 'Kirchturm', { kind: 'image' }, (b) => b.fill(0))
     expect(idOf(photo)).toMatch(ULID)
     expect(photo.path).toBe(entryPath('object', idOf(photo)))
-    expect(photo.text).toContain('type: object\ntitle: "Kirchturm"\nkind: image\n')
+    expect(photo.text).toContain('type: object:image\ntitle: "Kirchturm"\n')
     expect(() => newEntry('person', '')).toThrow(/Name fehlt/)
   })
 })

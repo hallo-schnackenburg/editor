@@ -112,11 +112,11 @@ describe('the changes', () => {
   it('gives a new entry that has changes but no name a name of its own, and leaves an old one as it is', async () => {
     const ws = await started()
     ws.create('place', 'Neu', { kind: 'street', placeholder: true })
-    ws.edit(ws.selected!.text.replace(/^kind: .*$/m, 'kind: building'))
+    ws.edit(ws.selected!.text.replace(/^type: .*$/m, 'type: place:building'))
     expect(await ws.finish()).toBe(true)
     expect(ws.selected?.data?.name).toBe('Neu: Ort 1')
     ws.create('place', 'Neu', { kind: 'street', placeholder: true })
-    ws.edit(ws.selected!.text.replace(/^kind: .*$/m, 'kind: building'))
+    ws.edit(ws.selected!.text.replace(/^type: .*$/m, 'type: place:building'))
     await ws.finish()
     expect(ws.selected?.data?.name).toBe('Neu: Ort 2')
     ws.create('place', 'Neu', { placeholder: true })

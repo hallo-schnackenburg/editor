@@ -2,6 +2,7 @@
 // changes the text through functions like this one instead of rewriting it.
 
 import { Scalar, isMap, isScalar, isSeq, parseDocument } from 'yaml'
+import { setTypePart, splitData } from '../typepath.js'
 
 export type SetFieldResult =
   | { ok: true; text: string }
@@ -23,8 +24,11 @@ export function setField(text: string, field: string, value: unknown, old: unkno
   const doc = parseDocument(text)
   if (doc.errors.length > 0 || !isMap(doc.contents)) throw new Error('The YAML has a syntax error; fix it first.')
 
-  const current = (doc.toJS() as Record<string, unknown>)[field]
+  const current = splitData(doc.toJS() as Record<string, unknown>)[field]
   if (!(isEmpty(current) || JSON.stringify(current) === JSON.stringify(old))) return { ok: false, current }
+
+  // The kind and the subtype are parts of the type path.
+  if (field === 'kind' || field === 'subtype') return { ok: true, text: setTypePart(text, field, isEmpty(value) ? undefined : String(value)) }
 
   if (isEmpty(value)) {
     doc.delete(field)

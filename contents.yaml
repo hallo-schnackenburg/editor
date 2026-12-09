@@ -32,7 +32,7 @@ classes:
     dir: entities
   content:
     label: Inhalt
-    description: "A text, about entities or not. The type stays the same for all contents for now."
+    description: "A text, about entities or not: a news item, an article or a page (the kind)."
     dir: contents
   object:
     label: Objekt
@@ -371,7 +371,17 @@ types:
     label: Inhalt
     dir: contents
     id: ulid
+    # The kind of a content decides which text roles it has (`kind_roles`); a content without a kind has all of them.
+    kind_roles:
+      news: [body]
+      article: [body, teaser, summary]
+      page: [body]
     fields:
+      kind:
+        label: Typ
+        description: "News (Neuigkeit: one text), article (Artikel: text, teaser and summary) or page (Seite: one text). Without a kind the content has all text roles."
+        options: { news: Neuigkeit, article: Artikel, page: Seite }
+        schema: { enum: [news, article, page] }
       title:
         label: Titel
         required: true

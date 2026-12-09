@@ -841,7 +841,31 @@ export const MODEL = {
       "dir": "contents",
       "id": "ulid",
       "subtypes": {},
+      "kindRoles": {
+        "news": [
+          "body"
+        ],
+        "article": [
+          "body",
+          "teaser",
+          "summary"
+        ],
+        "page": [
+          "body"
+        ]
+      },
       "fields": {
+        "kind": {
+          "label": "Typ",
+          "kind": "choice",
+          "required": false,
+          "options": {
+            "news": "Neuigkeit",
+            "article": "Artikel",
+            "page": "Seite"
+          },
+          "description": "News (Neuigkeit: one text), article (Artikel: text, teaser and summary) or page (Seite: one text). Without a kind the content has all text roles."
+        },
         "title": {
           "label": "Titel",
           "kind": "string",

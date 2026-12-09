@@ -4,7 +4,7 @@
 // prepared: the chat shows a question with a button, and the action is done when the person presses it, not by the assistant.
 // The rights and rules are those of the screens: what a button there does not allow, the assistant cannot do.
 
-import { MODEL, isWhen, placeSubtypes, kindSpec, readPeriod, periodText, readValue, relationLabel, ruleProblem, setField, setText, slugify, TEXT_ROLES } from '@editor/core'
+import { MODEL, isWhen, placeSubtypes, kindSpec, readPeriod, periodText, readValue, relationLabel, ruleProblem, setField, setText, slugify, rolesOf, TEXT_ROLES } from '@editor/core'
 import type { ToolCall } from './agent.js'
 import { SignedOut } from './api.js'
 import { FOLDER_KINDS, autoAddress, cleanRelation, filedAs, holderOf, holds, hostOf, idOf, isFolder, nameFieldOf, namesOf, parentIdOf, relationsOf, setValue, titleOf, typeOf, withFile, withRelation, withText, type Entry, type FolderKind, type Relation } from './logic.js'
@@ -599,6 +599,7 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
         if (!entry || !type) note('Dafür muss ein Eintrag geöffnet sein.')
         else if (!('text' in MODEL.types[type].fields)) note(`${MODEL.types[type].label} hat keine Texte.`)
         else if (!(TEXT_ROLES as readonly string[]).includes(call.role)) note(`Die Textart „${call.role}“ gibt es nicht.`)
+        else if (!(rolesOf(entry.data?.kind) as readonly string[]).includes(call.role)) note(`Dieser Typ hat keine Textart „${MODEL.textRoles[call.role as keyof typeof MODEL.textRoles].label}“.`)
         else {
           try {
             const text = setText(entry.text, call.role, call.value)

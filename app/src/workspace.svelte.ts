@@ -1638,7 +1638,7 @@ export class Workspace implements Host {
     const folder = this.entries.find((e) => typeOf(e) === 'folder' && e.data?.of === 'content' && titleOf(e).trim().toLowerCase() === 'neuigkeiten')
     const made = newEntry('content', draft.title, { parent: folder ? idOf(folder) : undefined })
     let text = made.text
-    for (const [field, value] of [['published', this.#today()], ['about', [idOf(entry)]]] as const) {
+    for (const [field, value] of [['kind', 'news'], ['published', this.#today()], ['about', [idOf(entry)]]] as const) {
       const result = setField(text, field, value, undefined)
       if (result.ok) text = result.text
     }

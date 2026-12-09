@@ -2,6 +2,7 @@ import { parse } from 'yaml'
 import { checkConsistency } from '../consistency.js'
 import { checkText } from '../text.js'
 import { validateEntry } from '../schema.js'
+import { splitData } from '../typepath.js'
 import type { Issue } from '../types.js'
 
 /**
@@ -16,7 +17,8 @@ export function validateEntryYaml(text: string): Issue[] {
   } catch (error) {
     return [{ path: '/', message: `YAML syntax error: ${(error as Error).message}` }]
   }
+  if (typeof data === 'object' && data !== null && !Array.isArray(data)) data = splitData(data as Record<string, unknown>)
   const shape = validateEntry(data)
   if (shape.length > 0) return shape
-  return [...checkConsistency(data), ...checkText((data as Record<string, unknown>).text)]
+  return [...checkConsistency(data), ...checkText((data as Record<string, unknown>).text, (data as Record<string, unknown>).kind)]
 }

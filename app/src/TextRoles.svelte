@@ -1,7 +1,7 @@
 <script lang="ts">
   import { MODEL, TEXT_ROLES, type TextRole } from '@editor/core'
 
-  let { value, onchange }: { value: Partial<Record<TextRole, string>>; onchange: (role: TextRole, text: string) => void } = $props()
+  let { value, roles = TEXT_ROLES, onchange }: { value: Partial<Record<TextRole, string>>; roles?: readonly TextRole[]; onchange: (role: TextRole, text: string) => void } = $props()
 
   const length = (s: string) => s.trim().length
   const stored = (role: TextRole) => value[role] ?? ''
@@ -14,7 +14,7 @@
   })
 </script>
 
-{#each TEXT_ROLES as role}
+{#each roles as role}
   {@const max = (MODEL.textRoles[role] as { max?: number }).max}
   <div class="role">
     <div class="head">

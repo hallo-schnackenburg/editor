@@ -21,11 +21,19 @@ export function resolveText(texts: Texts, role: TextRole): { role: TextRole; tex
   return from ? { role: from, text: texts[from]! } : undefined
 }
 
-/** Roles written too long for their limit. */
-export function checkText(texts: unknown): Issue[] {
+/** The text roles a content of this kind has: news and pages one, an article three. Without a kind (or one that lists none) all of them. */
+export function rolesOf(kind: unknown): readonly TextRole[] {
+  const listed = (MODEL.types.content as unknown as { kindRoles?: Record<string, readonly TextRole[]> }).kindRoles?.[String(kind)]
+  return listed ?? TEXT_ROLES
+}
+
+/** Roles written too long for their limit, and roles the kind of the content does not have. */
+export function checkText(texts: unknown, kind?: unknown): Issue[] {
   if (typeof texts !== 'object' || texts === null) return []
   const issues: Issue[] = []
+  const allowed = rolesOf(kind)
   for (const role of TEXT_ROLES) {
+    if (!allowed.includes(role) && (texts as Record<string, unknown>)[role] !== undefined) issues.push({ path: `/text/${role}`, message: 'this kind of content has no such text' })
     const text = (texts as Record<string, unknown>)[role]
     const max = (MODEL.textRoles[role] as { max?: number }).max
     if (typeof text === 'string' && max !== undefined && length(text) > max) issues.push({ path: `/text/${role}`, message: `${length(text)} characters; at most ${max}` })
@@ -34,6 +42,6 @@ export function checkText(texts: unknown): Issue[] {
 }
 
 /** The roles that nothing can serve: neither written nor reachable through a fallback. For the editor to point out. */
-export function unserved(texts: Texts): TextRole[] {
-  return TEXT_ROLES.filter((role) => !servingRole(texts, role))
+export function unserved(texts: Texts, kind?: unknown): TextRole[] {
+  return rolesOf(kind).filter((role) => !servingRole(texts, role))
 }

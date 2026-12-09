@@ -18,6 +18,7 @@
   import WithinField from './WithinField.svelte'
   import FilesField from './FilesField.svelte'
   import TextRoles from './TextRoles.svelte'
+  import { rolesOf } from '@editor/core'
   import ConfirmDialog from './ConfirmDialog.svelte'
 
   /** Fields that are folded until they are opened (open at once when they have a value). */
@@ -303,7 +304,7 @@
     {:else if kind === 'within'}
       <WithinField value={data(name)} weekday={(day) => weekdayOfDay(entry, ws.entries, day)} onchange={(within) => set(name, kind, within)} />
     {:else if kind === 'text'}
-      <TextRoles value={data(name) ?? {}} onchange={(role: TextRole, text: string) => ws.edit(setRole(entry, role, text))} />
+      <TextRoles value={data(name) ?? {}} roles={rolesOf(data('kind'))} onchange={(role: TextRole, text: string) => ws.edit(setRole(entry, role, text))} />
     {:else if kind === 'group'}
       <div class="parts">
         {#each partsOf(field) as [part, spec] (part)}

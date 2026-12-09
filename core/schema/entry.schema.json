@@ -3,7 +3,7 @@
   "$id": "https://example.invalid/schema/contents.schema.json",
   "$comment": "Generated from contents.yaml by `npm run generate` in core. Do not edit.",
   "title": "Contents entry",
-  "description": "One entry of the contents database (an entity, a content or an object). One YAML file per entry.",
+  "description": "One entry of the contents database (an entity, a content or an object). One YAML file per entry. In a file the type is a path (object:image:photo, place:locality:village, folder:album, content:news): split it into type, kind and subtype before checking an entry with this schema.",
   "type": "object",
   "required": [
     "id",
@@ -1064,6 +1064,13 @@
           "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
         },
         "subtype": false,
+        "kind": {
+          "enum": [
+            "news",
+            "article",
+            "page"
+          ]
+        },
         "title": {
           "type": "string",
           "minLength": 1

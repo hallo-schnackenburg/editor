@@ -30,12 +30,18 @@ Bei Objekten ist „Datei“ das, was im Store liegt, und „Objekt“ die Besch
 ## Objekte
 
 - **ID**: eine ULID in Kleinbuchstaben, beim Anlegen des Entwurfs erzeugt. Die Datei liegt wie alle Einträge unter `objects/<vorletztes Zeichen>/<letztes Zeichen>/<id>.yaml`.
-- **Typ** (`kind`): `image`, `document`, `audio`, `video`. Der Schlüssel `type` ist die Klasse des Eintrags (`object`), deshalb heißt der Typ im YAML `kind`. Der **Untertyp** (`subtype`) gehört zum Typ (Foto, Zeichnung, Brief, Album, …).
+- **Typ** (`kind`): `image`, `document`, `audio`, `video`. Der **Untertyp** (`subtype`) gehört zum Typ (Foto, Zeichnung, Brief, Album, …). Beides steht in der Datei nicht als eigener Schlüssel, sondern im Typ-Pfad (siehe unten).
 - **Dateien pro Typ**: Bild genau eine mit der Rolle `main`, Dokument beliebig viele Seiten (`page`, mit eindeutiger `num`), Audio und Video mit `main`. Bei `storage: external` sind nur `thumbnail` und `screenshot` erlaubt, und `external` ist Pflicht. Die Mindestzahl wird erst geprüft, wenn es den Upload gibt.
 - **Felder, die nur zu manchen Typen gehören** (`applies`): `recipient` und `language` bei Dokumenten, `alt` bei Bildern.
 - **Verweise statt Texten**: `origin.by` (wer es gemacht hat), `origin.place` (Ort der Entstehung, nur wenn er sich nicht aus dem Urheber ergibt), `about` (was es zeigt oder erwähnt), `original.holder`, `owner`, `recipient`. Koordinaten stehen am Ort, nicht am Objekt.
 - **Ordner**: `parent` am Objekt nennt den Ordner (Art `object`). Ein Ordner kann in Ordnern liegen, aber nicht in sich selbst, auch nicht über andere.
 - **Datum**: EDTF (`1963`, `1963-07`, `196X`, `1960/1969`, `1963?`).
+
+## Typ-Pfad
+
+Der Typ eines Eintrags ist in der Datei ein Pfad aus bis zu drei Teilen, getrennt durch Doppelpunkte: `type: object:image:photo`, `type: place:locality:village`, `type: folder:album`, `type: content:news`, oder nur `type: event`. Ein kürzerer Pfad heißt „irgendeiner dieser Art“ (`content` hat alle Textrollen, `object` ist ein Objekt ohne Angabe der Art). Im Code ist der Pfad aufgeteilt in `type`, `kind` und `subtype` (`core/src/typepath.ts`); das Lesen (`readObject`) und das Schreiben (`setField`) sind die Stellen, die das übersetzen. Dateien in der alten Form (`kind` und `subtype` als eigene Schlüssel) werden weiter gelesen; `npm run migrate-type-path -- <Datenrepo> --write` faltet sie in den Pfad.
+
+Inhalte haben die Typen `news` (Neuigkeit), `article` (Artikel) und `page` (Seite). Der Typ bestimmt die Textrollen (`kind_roles` in `contents.yaml`): Neuigkeit und Seite nur „Text“, Artikel Text, Teaser und Zusammenfassung.
 
 ## Namen
 
@@ -77,7 +83,7 @@ Alle Prüfungen laufen im Browser vor dem Einreichen und in der CI mit demselben
 
 | Archiv | jetzt |
 | --- | --- |
-| `type` (image, document) | `kind` |
+| `type` (image, document) | `kind` (im Pfad: `object:image`) |
 | `subtype` | `subtype` |
 | `location`, `geocode` am Objekt | entfallen, der Ort steht an der Entität |
 | `origin` (eingebettete Entität) | `origin.by` und `origin.place` (Verweise) |
