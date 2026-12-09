@@ -1,0 +1,9 @@
+# The clients of the data (consumers): each is built again when an artifact it reads changes (the artifacts job of .github/workflows/validate.yml
+# starts the workflow `workflow` of the repository `repo` with the GitHub App "Build and Deployment Dispatch", secrets DISPATCH_APP_ID and
+# DISPATCH_APP_PRIVATE_KEY). `reads` are the files of the branch `artifacts` the client is made from; a change counts without their `generated` time.
+# A client reads the data repository it is told to (`source`), so that it can build its production site from database-production and its
+# preview from database-dev; the workflow must take the inputs `source` (owner/name) and `ref` (`main`, or `pr/<number>`).
+consumers:
+  - repo: hallo-schnackenburg/news
+    workflow: build.yml
+    reads: [news.json]

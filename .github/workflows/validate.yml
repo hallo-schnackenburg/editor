@@ -37,13 +37,16 @@ jobs:
   # What is made from the valid state of the base branch: the index of the entries (a line per file, core/src/index-build.ts) and a bundle of all
   # their texts (the editor loads the index instead of every file, and the bundle once), and the calendar of the events (core/src/calendar.ts,
   # for the website). Kept as the single commit of the branch `artifacts` (replaced every time, no history). It runs after every push to the
-  # base branch and every night, because the span of the calendar moves with the day.
+  # base branch and every 15 minutes, because the span of the calendar moves with the day and a news item appears when its time has come. A client
+  # that reads an artifact that changed is started after that (consumers.yaml).
   artifacts:
     needs: validate
     if: github.event_name == 'push' || github.event_name == 'schedule'
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      APP_ID: ${{ secrets.DISPATCH_APP_ID }}
     concurrency:
       group: artifacts
       cancel-in-progress: true
@@ -68,6 +71,16 @@ jobs:
           npm run build-news --workspace @editor/core -- "$GITHUB_WORKSPACE" "$RUNNER_TEMP/artifacts"
           npm run build-sqlite --workspace @editor/core -- "$GITHUB_WORKSPACE" "$RUNNER_TEMP/artifacts" "$GITHUB_SHA"
         working-directory: .editor
+      # The clients (consumers.yaml) that read an artifact that is not the same as in the branch `artifacts` now: they are started after the new
+      # artifacts are published. `repos` are their repository names, for the token.
+      - name: Find the clients to build again
+        id: changed
+        run: |
+          git clone --quiet --depth 1 --branch artifacts "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$RUNNER_TEMP/previous" 2>/dev/null || mkdir "$RUNNER_TEMP/previous"
+          npm run --silent consumers-changed --workspace @editor/core -- "$GITHUB_WORKSPACE/.editor/consumers.yaml" "$RUNNER_TEMP/previous" "$RUNNER_TEMP/artifacts" > "$RUNNER_TEMP/changed.txt"
+          cat "$RUNNER_TEMP/changed.txt"
+          echo "repos=$(cut -d' ' -f1 "$RUNNER_TEMP/changed.txt" | cut -d/ -f2 | paste -sd, -)" >> "$GITHUB_OUTPUT"
+        working-directory: .editor
       - name: Publish the artifacts
         working-directory: ${{ runner.temp }}/artifacts
         run: |
@@ -77,6 +90,26 @@ jobs:
           git add index.json entries.ndjson.gz calendar.json news.json entries.sqlite
           git commit --quiet --message "Artifacts of $GITHUB_SHA"
           git push --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" artifacts
+      # A token of the GitHub App "Build and Deployment Dispatch" for this run only, for the repositories to start (Actions: write there).
+      - name: Get a token for the clients
+        id: app
+        if: steps.changed.outputs.repos != '' && env.APP_ID != ''
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.DISPATCH_APP_ID }}
+          private-key: ${{ secrets.DISPATCH_APP_PRIVATE_KEY }}
+          owner: hallo-schnackenburg
+          repositories: ${{ steps.changed.outputs.repos }}
+      - name: Start the clients
+        if: steps.app.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          SOURCE: ${{ github.repository }}
+        run: |
+          while read -r repo workflow; do
+            gh workflow run "$workflow" --repo "$repo" --ref main -f source="$SOURCE" -f ref=main < /dev/null
+            echo "started $workflow of $repo"
+          done < "$RUNNER_TEMP/changed.txt"
 
   # The preview of a pull request that changes dates: the calendar as a page for phones, as it is once merged (core/src/calendar-page.ts), on
   # Cloudflare Pages (project schnackenburg-preview, one address per pull request, not for search engines), linked in a comment of the pull

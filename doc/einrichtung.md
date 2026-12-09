@@ -115,3 +115,13 @@ Der Workflow hat zwei Jobs dafür, mit denselben Secrets wie die Kalender-Vorsch
 - `browser-preview`: bei Pull Requests, die Einträge ändern, in jedem Datenrepo. Erzeugt die Datenbank aus dem Stand des Pull Requests und veröffentlicht sie unter `archiv-<Nummer>-<Repo>.schnackenburg-archiv.pages.dev` (für Suchmaschinen gesperrt). Der Link steht als Kommentar im Pull Request.
 
 Die Bilder kommen aus dem öffentlichen Bucket: die Variable `FILES_BASE` des Datenrepos (Settings → Secrets and variables → Actions → Variables), sonst `https://schnackenburg-archiv-production.nbg1.your-objectstorage.com/`.
+
+## Clients: the GitHub App and the builds they get
+
+A client (consumer) is made from an artifact of the branch `artifacts` of a data repository (`news.json`, `calendar.json`). It lives in a repository of its own and has a workflow `build.yml` with the inputs `source` (the data repository) and `ref` (`main` or `pr/<number>`). `consumers.yaml` in this repository lists the clients and what each reads.
+
+The job `artifacts` (.github/workflows/validate.yml) compares the new artifacts with those of the branch `artifacts` (without the time they were made) and starts the workflow of every client that reads one that changed. It runs on every push to the base branch and every 15 minutes (a news item with a time still to come appears in `news.json` when that time has come).
+
+The start needs a token for the client repositories. It is made for each run by the GitHub App "Build and Deployment Dispatch" (owner: the organization; webhook off; repository permissions Actions and Issues: read and write, Metadata: read-only; installed on the data repositories and the clients; "Only on this account"). Its App ID and private key are the organization secrets `DISPATCH_APP_ID` and `DISPATCH_APP_PRIVATE_KEY` (visible to the same repositories). Without the secret the job only skips the start.
+
+A new client: its repository with `.github/workflows/build.yml` (`on: workflow_dispatch` with `source` and `ref`), the App installed on it, an entry in `consumers.yaml`. The data repositories take the schedule of the job from `templates/validate.yml` (every 15 minutes): copy it again when it changed.

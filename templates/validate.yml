@@ -10,9 +10,9 @@ on:
   pull_request:
   push:
     branches: [main]
-  # Every night: the calendar moves with the day (the job `artifacts` makes it again).
+  # Every 15 minutes: the calendar moves with the day and a news item appears when its time has come (the job `artifacts` makes them again).
   schedule:
-    - cron: '17 2 * * *'
+    - cron: '*/15 * * * *'
 
 # The called workflow may only have the permissions given here: the job `artifacts` writes the branch `artifacts`, the job `preview` writes
 # the comment with the calendar preview of a pull request (secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, doc/einrichtung.md).
