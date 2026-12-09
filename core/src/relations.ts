@@ -10,9 +10,10 @@ export interface KindSpec {
   on: readonly string[]
   with?: { label: string; ref: readonly string[]; kinds?: readonly string[] }
   period?: true
-  note?: { label: string }
-  /** The note is what people read as the name of the relation (an office: the title is the note, the kind only says that it is one). */
-  labelFromNote?: true
+  /** The relation has a name of its own, and needs it (an office: the title). */
+  name?: { label: string }
+  /** The name is what people read as the name of the relation (an office: the title is the name, the kind only says that it is one). */
+  labelFromName?: true
   /** The kind that says the same from the other side: one relation, stored at either entry, shown at both. */
   inverse?: string
 }
@@ -24,18 +25,42 @@ export interface RelationData {
   with?: string
   period?: string
   sources?: string[]
+  name?: string
   note?: string
 }
 
 export const KINDS = MODEL.relationKinds as unknown as Record<string, KindSpec>
 
+/** A function a person is named in: which of their relations it is (the same kind or role, counterpart and name). */
+export interface FunctionRef {
+  kind?: string
+  role?: string
+  with?: string
+  name?: string
+}
+
+/** The part of a relation that names it as a function. */
+export const functionRefOf = (relation: RelationData): FunctionRef => ({
+  ...(relation.kind ? { kind: relation.kind } : {}),
+  ...(relation.role ? { role: relation.role } : {}),
+  ...(relation.with ? { with: relation.with } : {}),
+  ...(relation.name ? { name: relation.name } : {}),
+})
+
+/** The relation of the person a function is: the label as it reads there, and its period (the relation stays when it ends, so the function can say so). */
+export function functionText(fn: FunctionRef, person?: { relations?: unknown; gender?: unknown }): { label: string; period?: string } {
+  const list = Array.isArray(person?.relations) ? (person!.relations as RelationData[]) : []
+  const same = list.find((r) => r && r.kind === fn.kind && r.role === fn.role && r.with === fn.with && r.name === fn.name)
+  return { label: relationLabel(same ?? fn, person), ...(same?.period ? { period: same.period } : {}) }
+}
+
 /** The spec of the kind of a relation, if it has a known one. */
 export const kindSpec = (relation: { kind?: string }): KindSpec | undefined => (relation.kind !== undefined ? KINDS[relation.kind] : undefined)
 
 /** What people read: the label of the kind, or the free text. */
-export const relationLabel = (relation: { kind?: string; role?: string; note?: string }, holder?: { gender?: unknown }): string => {
+export const relationLabel = (relation: { kind?: string; role?: string; name?: string }, holder?: { gender?: unknown }): string => {
   const spec = kindSpec(relation)
-  if (spec?.labelFromNote && relation.note) return relation.note
+  if (spec?.labelFromName && relation.name) return relation.name
   const form = holder?.gender === 'female' || holder?.gender === 'male' ? spec?.forms?.[holder.gender] : undefined
   return form ?? spec?.label ?? relation.role ?? relation.kind ?? ''
 }
@@ -58,7 +83,8 @@ export function relationProblems(type: string, relation: RelationData): { part: 
   if (!spec.on.includes(type)) out.push({ part: 'kind', message: `${spec.label} does not stand at a ${MODEL.types[type as keyof typeof MODEL.types]?.label ?? type}` })
   if (spec.with && !has(relation.with)) out.push({ part: 'with', message: `${spec.label} needs a counterpart (${spec.with.label})` })
   if (!spec.with && has(relation.with)) out.push({ part: 'with', message: `${spec.label} takes no counterpart` })
-  if (spec.note && !has(relation.note)) out.push({ part: 'note', message: `${spec.label} needs ${spec.note.label}` })
+  if (spec.name && !has(relation.name)) out.push({ part: 'name', message: `${spec.label} needs ${spec.name.label}` })
+  if (!spec.name && has(relation.name)) out.push({ part: 'name', message: `${spec.label} takes no name` })
   return out
 }
 
@@ -72,6 +98,7 @@ export interface DerivedRelation {
   with: string
   period?: string
   sources?: string[]
+  name?: string
   note?: string
 }
 
@@ -87,7 +114,7 @@ export function derivedRelations(id: string, own: readonly RelationData[], other
     for (const r of other.relations) {
       const inverse = r.kind !== undefined && r.with === id ? KINDS[r.kind]?.inverse : undefined
       if (!inverse || own.some((o) => o.kind === inverse && o.with === other.id)) continue
-      out.push({ kind: inverse, with: other.id, ...(r.period ? { period: r.period } : {}), ...(r.sources ? { sources: r.sources } : {}), ...(r.note ? { note: r.note } : {}) })
+      out.push({ kind: inverse, with: other.id, ...(r.period ? { period: r.period } : {}), ...(r.sources ? { sources: r.sources } : {}), ...(r.name ? { name: r.name } : {}), ...(r.note ? { note: r.note } : {}) })
     }
   }
   return out

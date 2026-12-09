@@ -104,6 +104,11 @@ export function checkRefs(entry: unknown, lookup: Lookup): Issue[] {
     }
   }
   walk(fields, entry, '')
+  // The function a person is named in belongs to a reference of this entry.
+  if (isObj(entry.as)) {
+    const named = new Set(refFieldsOf(entry).map((r) => r.id))
+    for (const id of Object.keys(entry.as)) if (!named.has(id)) issues.push({ path: `/as/${id}`, message: `"${id}" is not referred to in this entry` })
+  }
   // The counterpart of a relation of a kind must be of a type the kind takes.
   if (Array.isArray(entry.relations)) {
     entry.relations.forEach((relation, i) => {

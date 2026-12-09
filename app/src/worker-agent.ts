@@ -80,12 +80,12 @@ export class WorkerAgent implements Agent {
     return data.texts as string[]
   }
 
-  async assistVersion(): Promise<number | undefined> {
+  async assistInfo(): Promise<{ version?: number; model?: string } | undefined> {
     try {
       const response = await fetch(`${this.base}/assist`)
       if (!response.ok) return undefined
-      const data = (await response.json()) as { version?: unknown }
-      return typeof data.version === 'number' ? data.version : undefined
+      const data = (await response.json()) as { version?: unknown; model?: unknown }
+      return { ...(typeof data.version === 'number' ? { version: data.version } : {}), ...(typeof data.model === 'string' ? { model: data.model } : {}) }
     } catch {
       return undefined
     }

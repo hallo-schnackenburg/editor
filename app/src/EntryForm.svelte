@@ -2,7 +2,7 @@
   import { onMount, setContext, untrack } from 'svelte'
   import { REF_CREATE } from './refcreate.js'
   import { ENTER_DONE, noNewline } from './text.js'
-  import { MODEL, placeSubtypes, setField, type EntryType, type TextRole } from '@editor/core'
+  import { MODEL, placeSubtypes, setField, type EntryType, type FunctionRef, type TextRole } from '@editor/core'
   import { FOLDER_TITLES, autoAddress, similarEntries, fullName, holderOf, hostOf, idOf, excludedTargets, fieldOfIssue, issueText, nameFieldOf, setRole, setValue, titleOf, typeOf, weekdayOfDay, type FieldKind, type FolderKind } from './logic.js'
   import type { Workspace } from './workspace.svelte.js'
   import RefField from './RefField.svelte'
@@ -97,6 +97,21 @@
   const set = (name: string, kind: FieldKind, value: unknown) => {
     ws.assistant.edited(entry.path, name)
     ws.edit(setValue(entry, name, kind, value))
+    ws.assistant.nudge(entry.path)
+  }
+  /** The functions of the persons in a reference field (authors, about of a content): the field and the functions change together. */
+  const withFunctions = (name: string) => name === 'authors' || name === 'about' ? Boolean((model?.fields as Record<string, unknown> | undefined)?.as) : false
+  function setRefs(name: string, ids: string[], functions?: Record<string, FunctionRef>) {
+    ws.assistant.edited(entry.path, name)
+    let text = setValue(entry, name, 'ref', ids)
+    if (functions !== undefined) {
+      const named = new Set(ids)
+      for (const other of ['authors', 'about']) if (other !== name) for (const id of [data(other) ?? []].flat()) named.add(id)
+      const kept = Object.fromEntries(Object.entries(functions).filter(([id]) => named.has(id)))
+      const done = setField(text, 'as', Object.keys(kept).length > 0 ? kept : undefined, entry.data?.as)
+      if (done.ok) text = done.text
+    }
+    ws.edit(text)
     ws.assistant.nudge(entry.path)
   }
   /**
@@ -241,7 +256,7 @@
     <fieldset class="fields" disabled={!editable} use:finishing>
       {#each fieldsInOrder as [name, field] (name)}
         {@const kind = field.kind as FieldKind}
-        {#if !(type === 'folder' && name === 'of') && !(type === 'event' && (name === 'schedule' || name === 'rule') && data('recurring') !== true) && !(type === 'event' && name === 'within' && !host) && !(name === 'parent' && !data(name) && type !== 'folder') && !(type === 'event' && ['recurring', 'schedule', 'rule', 'dates'].includes(name) && host) && applies(field) && !(name === 'files' && noFiles)}
+        {#if !(field as { hidden?: boolean }).hidden && !(type === 'folder' && name === 'of') && !(type === 'event' && (name === 'schedule' || name === 'rule') && data('recurring') !== true) && !(type === 'event' && name === 'within' && !host) && !(name === 'parent' && !data(name) && type !== 'folder') && !(type === 'event' && ['recurring', 'schedule', 'rule', 'dates'].includes(name) && host) && applies(field) && !(name === 'files' && noFiles)}
         {#if name === 'kind' && Object.keys(subtypes).length > 0}
           <div class="pair">{@render box(name, field, kind)}{@render subtype()}</div>
         {:else}
@@ -289,7 +304,7 @@
         <!-- One id, a string: the same chooser, with room for one. -->
         <RefField value={data(name) ? [data(name)] : []} targets={(field as { ref: readonly string[] }).ref} max={1} locked={name === 'parent'} top={type === 'folder' && name === 'parent' ? FOLDER_TITLES[String(data('of')) as FolderKind] : undefined} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} onchange={(ids) => set(name, 'string', ids[0] ?? '')} />
       {:else}
-        <RefField value={data(name) ?? []} targets={(field as { ref: readonly string[] }).ref} max={(field as { max?: number }).max} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} onchange={(ids) => set(name, kind, ids)} />
+        <RefField value={data(name) ?? []} targets={(field as { ref: readonly string[] }).ref} max={(field as { max?: number }).max} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} functions={withFunctions(name) ? (data('as') ?? {}) : undefined} onchange={(ids, functions) => (withFunctions(name) ? setRefs(name, ids, functions) : set(name, kind, ids))} />
       {/if}
     {:else if kind === 'links'}
       <LinksField value={data(name) ?? []} onchange={(links) => set(name, kind, links)} />

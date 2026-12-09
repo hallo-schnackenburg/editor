@@ -211,6 +211,10 @@
           "period": {
             "$ref": "#/$defs/period"
           },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
           "sources": {
             "description": "Ids of: content, object.",
             "type": "array",
@@ -1107,6 +1111,32 @@
           "items": {
             "type": "string",
             "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
+          }
+        },
+        "as": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "minProperties": 1,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "minLength": 1
+              },
+              "role": {
+                "type": "string",
+                "minLength": 1
+              },
+              "with": {
+                "type": "string",
+                "minLength": 1
+              },
+              "note": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "additionalProperties": false
           }
         },
         "objects": {

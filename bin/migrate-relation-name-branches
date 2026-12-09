@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Brings the branches of the data repositories to the name of an office (`name` instead of `note` in a relation of the kind office).
+#
+#   bin/migrate-relation-name-branches [--write] [--push] [--branches "<glob> ..."] <repo directory>...
+#
+# Without --write nothing changes: it lists every branch with the number of files it would change. With --write each branch gets one commit
+# ("Name of an office"); with --push as well the commit is pushed to the branch (a plain push, never forced). Default repo directories:
+# ../database/dev, ../database/staging, ../database/production. Default branches: main, submission/*, edit/*.
+#
+# Every branch is checked out in a temporary worktree, so your working tree and your local branches stay as they are. Run it for main and for
+# the open branches in one go: the change is the same on both sides, so merging a migrated branch into a migrated main has nothing to
+# resolve. Afterwards update your local branches (git pull, or git fetch and git reset --hard origin/<branch> where there is nothing unpushed).
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")/.." && pwd)"
+write=0
+push=0
+patterns=('main' 'submission/*' 'edit/*')
+repos=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --write) write=1 ;;
+    --push) push=1 ;;
+    --branches) shift; read -r -a patterns <<<"$1" ;;
+    -*) echo "unknown option $1" >&2; exit 1 ;;
+    *) repos+=("$1") ;;
+  esac
+  shift
+done
+[ $push -eq 1 ] && [ $write -eq 0 ] && { echo "--push needs --write" >&2; exit 1; }
+[ ${#repos[@]} -eq 0 ] && repos=("$here/../database/dev" "$here/../database/staging" "$here/../database/production")
+
+tmp=""
+repo=""
+cleanup() { [ -n "$tmp" ] && git -C "$repo" worktree remove --force "$tmp" 2>/dev/null || true; }
+trap cleanup EXIT
+
+for repo in "${repos[@]}"; do
+  echo "== $repo"
+  git -C "$repo" fetch --quiet --prune origin
+  while read -r branch; do
+    [ "$branch" = "HEAD" ] && continue
+    match=0
+    for pattern in "${patterns[@]}"; do [[ "$branch" == $pattern ]] && match=1; done
+    [ $match -eq 1 ] || continue
+    tmp="$(mktemp -d)"
+    git -C "$repo" worktree add --detach --quiet "$tmp" "origin/$branch"
+    out="$(cd "$here/core" && npx --no-install tsx scripts/migrate-relation-name.ts "$tmp" $([ $write -eq 1 ] && echo --write))"
+    count="$(grep -oE '[0-9]+ (changed|to change)' <<<"$out" | cut -d' ' -f1)"
+    line="$branch: $count"
+    if [ $write -eq 1 ] && [ "${count:-0}" -gt 0 ]; then
+      git -C "$tmp" add -A
+      git -C "$tmp" commit --quiet -m "Name of an office (name instead of note)"
+      if [ $push -eq 1 ]; then
+        git -C "$tmp" push --quiet origin "HEAD:refs/heads/$branch"
+        line="$line, committed and pushed"
+      else
+        line="$line, committed in $(git -C "$tmp" rev-parse --short HEAD) (not pushed; the worktree is removed, use --push)"
+      fi
+    fi
+    echo "$line"
+    git -C "$repo" worktree remove --force "$tmp"
+    tmp=""
+  done < <(git -C "$repo" for-each-ref --format='%(refname:strip=3)' refs/remotes/origin)
+done

@@ -90,7 +90,7 @@ export type ToolCall = { id?: string } & (
   | { tool: 'rewrite_texts'; field: 'title' | 'caption' | 'alt' | 'description'; instruction: string }
   | { tool: 'make_pictures'; parent?: string; fields?: Record<string, unknown>; subtype?: string; facts?: string[] }
   | { tool: 'refine_correction'; note: string; all?: boolean; group?: boolean }
-  | { tool: 'add_relation'; entry?: string; kind?: string; role?: string; with?: string; period?: string; note?: string }
+  | { tool: 'add_relation'; entry?: string; kind?: string; role?: string; with?: string; period?: string; name?: string; note?: string }
   | { tool: 'rename_draft'; name: string }
   | { tool: 'make_news'; entry?: string; moved_from?: string }
   // asked about first
@@ -236,8 +236,8 @@ function describeField(name: string, field: FieldDef): string {
 
 /** The kinds of relations, as the prompt names them; made from the catalog. */
 export function describeKinds(): string {
-  return Object.entries(MODEL.relationKinds as unknown as Record<string, { label: string; on: readonly string[]; with?: { label: string; ref: readonly string[]; kinds?: readonly string[] }; period?: true; note?: { label: string }; inverse?: string }>)
-    .map(([key, k]) => `- ${key} (${k.label}): at ${k.on.join(', ')}; ${k.with ? `with ${k.with.label} (${k.with.ref.join(', ')}${k.with.kinds ? `, only of kind ${k.with.kinds.join('/')}` : ''})` : 'no counterpart'}${k.note ? `; note: ${k.note.label}` : ''}${k.period ? '; period' : ''}${k.inverse ? `; the same relation from the other side is ${k.inverse}` : ''}`)
+  return Object.entries(MODEL.relationKinds as unknown as Record<string, { label: string; on: readonly string[]; with?: { label: string; ref: readonly string[]; kinds?: readonly string[] }; period?: true; name?: { label: string }; inverse?: string }>)
+    .map(([key, k]) => `- ${key} (${k.label}): at ${k.on.join(', ')}; ${k.with ? `with ${k.with.label} (${k.with.ref.join(', ')}${k.with.kinds ? `, only of kind ${k.with.kinds.join('/')}` : ''})` : 'no counterpart'}${k.name ? `; name: ${k.name.label}` : ''}${k.period ? '; period' : ''}${k.inverse ? `; the same relation from the other side is ${k.inverse}` : ''}`)
     .join('\n')
 }
 
@@ -409,6 +409,7 @@ export const TOOLS = [
     role: { type: 'string', description: 'Only when no kind fits: what it is, in words.' },
     with: { type: 'string', description: 'The id of the counterpart (exactly as in the list), for a kind that takes one.' },
     period: { type: 'string', description: 'When, as EDTF: 2005/2012, 2022/ (since), /1970 (until), 1923, 197X (the seventies), 1923? (uncertain). Only what the person said.' },
+    name: { type: 'string', description: 'The name of the relation, for a kind that has one (an office: the title, e.g. Samtgemeindebürgermeister).' },
     note: { type: 'string', description: 'A remark, only if the person gave one.' },
   }, []),
   tool('make_news', 'Make a news item about an event (a content in the folder Neuigkeiten), from its changes in this draft or the dates to come it holds. Made at once; the person can take it back.', { entry: OPEN_ENTRY, moved_from: { type: 'string', description: 'Only if the person says the date was moved and the event shows no change: the earlier start, "2027-01-29T17:00" or "2027-01-29".' } }),
@@ -530,7 +531,7 @@ const PARSERS: Record<string, (input: Parsed) => ToolCall | undefined> = {
           subtype: text(i.subtype),
         }
       : undefined,
-  add_relation: (i) => ((typeof i.kind === 'string' && i.kind in MODEL.relationKinds) || (text(i.role) && !isPlaceholder(i.role)) ? { tool: 'add_relation', entry: text(i.entry), kind: typeof i.kind === 'string' && i.kind in MODEL.relationKinds ? i.kind : undefined, role: typeof i.kind === 'string' && i.kind in MODEL.relationKinds ? undefined : text(i.role), with: text(i.with), period: text(i.period), note: text(i.note) } : undefined),
+  add_relation: (i) => ((typeof i.kind === 'string' && i.kind in MODEL.relationKinds) || (text(i.role) && !isPlaceholder(i.role)) ? { tool: 'add_relation', entry: text(i.entry), kind: typeof i.kind === 'string' && i.kind in MODEL.relationKinds ? i.kind : undefined, role: typeof i.kind === 'string' && i.kind in MODEL.relationKinds ? undefined : text(i.role), with: text(i.with), period: text(i.period), name: text(i.name), note: text(i.note) } : undefined),
   make_pictures: (i) => ({ tool: 'make_pictures', parent: text(i.parent), group: text(i.group), fields: isRecord(i.fields) ? Object.fromEntries(Object.entries(i.fields).filter(([, value]) => !isPlaceholder(value))) : undefined, subtype: text(i.subtype), facts: names(i.facts) }),
   view_image: (i) => ({ tool: 'view_image', entry: text(i.entry) }),
   label_images: (i) => ({ tool: 'label_images', entry: text(i.entry), facts: names(i.facts) }),

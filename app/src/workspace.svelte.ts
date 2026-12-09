@@ -10,7 +10,7 @@ import { bucketPreview } from './viewer.js'
 // what the active branch differs from the base branch in. Another submission is chosen with `switchTo`, which asks about what is not
 // saved. The screens only show all this and call these methods.
 
-import { MODEL, eventChanges, eventStanding, keepsText, plainNews, mergeObject, newsOf, readValue, setField, setText, submissionBranch, type Choice, type EntryType, type EventChange, type NewsDraft, type IndexEntry as Line, type Issue } from '@editor/core'
+import { MODEL, MODEL_ID, eventChanges, eventStanding, keepsText, plainNews, mergeObject, newsOf, readValue, setField, setText, submissionBranch, type Choice, type EntryType, type EventChange, type NewsDraft, type IndexEntry as Line, type Issue } from '@editor/core'
 import type { TreeConflict } from '@editor/core'
 import { ASSIST_VERSION_NEEDED, type Agent, type AppState, type IndexEntry, type TrailStep } from './agent.js'
 import { Assistant } from './assistant.svelte.js'
@@ -330,10 +330,13 @@ export class Workspace implements Host {
   /** Reads the list of the person (when somebody is signed in); what is on its way here stays. */
   /** Tells everybody when the Worker that is deployed is older than the app needs (it then lacks what Auto and others use). */
   async checkWorker(): Promise<void> {
-    if (!this.#agent?.assistVersion) return
-    const version = await this.#agent.assistVersion()
+    if (!this.#agent?.assistInfo) return
+    const info = await this.#agent.assistInfo()
+    const version = info?.version
     if (version === undefined || version < ASSIST_VERSION_NEEDED) {
       this.journal.critical('Worker', `Der Worker ist veraltet (Version ${version ?? 'unbekannt'}, nötig ${ASSIST_VERSION_NEEDED}): Auto und anderes arbeitet nur teilweise. Der Worker muss neu deployt werden.`)
+    } else if (info?.model !== MODEL_ID) {
+      this.journal.critical('Worker', 'Der Worker hat ein anderes Modell als die App (contents.yaml): Prüfung und Auto können abweichen. Der Worker muss neu deployt werden.')
     }
   }
 

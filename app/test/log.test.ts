@@ -104,7 +104,8 @@ describe('the helper and the log', () => {
 describe('the check of the Worker', () => {
   it('warns when the Worker is older than needed or cannot tell', async () => {
     const { Workspace } = await import('../src/workspace.svelte.js')
-    const make = (version: number | undefined) => new Workspace({} as never, { respond: async () => [], assistVersion: async () => version } as never)
+    const { MODEL_ID } = await import('@editor/core')
+    const make = (version: number | undefined, model: string | null = MODEL_ID) => new Workspace({} as never, { respond: async () => [], assistInfo: async () => (version === undefined ? undefined : { version, ...(model === null ? {} : { model }) }) } as never)
     const old = make(1)
     await old.checkWorker()
     expect(old.journal.entries.some((e) => e.level === 'critical' && e.source === 'Worker')).toBe(true)
@@ -114,6 +115,12 @@ describe('the check of the Worker', () => {
     const ok = make(99)
     await ok.checkWorker()
     expect(ok.journal.entries).toEqual([])
+    // A Worker that was built from another contents.yaml (or knows no model at all).
+    for (const model of ['00000000', null]) {
+      const other = make(99, model)
+      await other.checkWorker()
+      expect(other.journal.entries.some((e) => e.level === 'critical' && e.source === 'Worker')).toBe(true)
+    }
   })
 })
 

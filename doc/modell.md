@@ -63,9 +63,13 @@ Was in keine Art passt, schreibt man mit `role` (Freitext, „Andere Art …“)
 
 - `with`: das Gegenüber, eine Entität; wo die Art es nicht nimmt, fehlt es.
 - `period`: der Zeitraum als EDTF: ein Datum (`1923`, `197X`, `1923?`) oder ein Intervall, bei dem ein Ende offen sein darf (`2005/2012`, `2022/` für „seit“, `/1970` für „bis“). Das Ende darf nicht vor dem Anfang liegen.
-- `sources`: Inhalte oder Objekte, aus denen es bekannt ist. `note`: eine Anmerkung.
+- `sources`: Inhalte oder Objekte, aus denen es bekannt ist. `name`: die Bezeichnung, bei Arten, die eine haben (ein Amt: der Titel); `note`: eine Anmerkung.
 
 Ein Umzug sind zwei Relationen („bis 1980 im Gebäude A“, „seit 1980 im Gebäude B“). Beim Umbenennen eines Eintrags ziehen `with` und `sources` mit, beim Löschen fallen die Relationen weg, die ihn als Gegenüber haben. Eine neue Art ist eine Zeile im Katalog, danach `npm run generate` in `core`.
+
+## Funktion am Verweis
+
+Ein Inhalt kann eine Person in einer Funktion nennen („Christian Järnecke, Samtgemeindebürgermeister"). Das Feld `as` am Inhalt ordnet der Id einer Person (in `authors` oder `about`) eine ihrer Relationen zu: `as: { <id>: { kind: office, with: <id>, name: Samtgemeindebürgermeister } }` (Art oder Rolle, Gegenüber und Bezeichnung, wie sie in den Relationen der Person stehen). Beim Auswählen bietet das Feld jede Person zusätzlich mit jeder ihrer Relationen zu einer Organisation oder einem Ort an. Gelesen wird die Relation an der Person: Änderungen daran gelten überall, und endet sie, steht ihr Zeitraum dabei. Fehlt sie (gelöscht oder geändert), liest sich die Funktion aus den gespeicherten Teilen. Das Feld ist nicht Teil des Formulars; der Chip zeigt den Namen, dann die Funktion. Eine Funktion gehört zu einer Person, auf die der Inhalt verweist (sonst ein Fehler).
 
 ## Tags
 

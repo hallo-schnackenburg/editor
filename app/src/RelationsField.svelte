@@ -41,7 +41,7 @@
       if (JSON.stringify(list) !== JSON.stringify(completeRelations(type, rows))) rows = list.map((r) => ({ ...r }))
     })
   })
-  const hasMore = (row: Relation) => Boolean(row.sources?.length || (row.note && !kindSpec(row)?.note))
+  const hasMore = (row: Relation) => Boolean(row.sources?.length || row.note)
 
   function pick(row: Relation, choice: string) {
     if (choice === OTHER) {
@@ -54,7 +54,7 @@
       // What the kind does not take goes.
       if (!spec.with) delete row.with
       else if (row.with && !spec.with.ref.includes(typeOf(entries.find((e) => idOf(e) === row.with) ?? { path: '', text: '', saved: '' }) ?? '')) delete row.with
-      if (!spec.note) delete row.note
+      if (!spec.name) delete row.name
     }
     emit()
     void advance(rows.indexOf(row))
@@ -65,7 +65,7 @@
     if (text.length < 2 || !kindsFor(type).some(([key]) => key === 'office') || kinds.some((o) => o.label.toLowerCase() === text.toLowerCase())) return []
     return [{ label: `Amt „${text}“`, run: () => {
       row.kind = 'office'
-      row.note = text
+      row.name = text
       delete row.role
       emit()
       void advance(rows.indexOf(row))
@@ -86,8 +86,8 @@
       <div class="line">
         {#if row.kind && spec}
           <button type="button" class="kind" title="Andere Art wählen" onclick={() => clear(row)}>{relationLabel({ kind: row.kind }, { gender })}</button>
-          {#if spec.note}
-            <textarea class="slot wrap" rows="1" autocomplete="off" placeholder={spec.note.label} aria-label={spec.note.label} bind:value={row.note} onkeydown={noNewline} oninput={emit}></textarea>
+          {#if spec.name}
+            <textarea class="slot wrap" rows="1" autocomplete="off" placeholder={spec.name.label} aria-label={spec.name.label} bind:value={row.name} onkeydown={noNewline} oninput={emit}></textarea>
           {/if}
           {#if spec.with}
             <div class="slot"><RefField value={row.with ? [row.with] : []} targets={spec.with.ref} kinds={spec.with.kinds} placeholder={spec.with.label} max={1} {entries} exclude={[self]} onchange={(ids) => { row.with = ids[0]; emit(); if (ids[0]) void advance(i) }} /></div>
@@ -109,7 +109,7 @@
       {#if (row.kind || row.role !== undefined) && (more[i] || hasMore(row))}
         <div class="line extra">
           <div class="slot"><RefField value={row.sources ?? []} targets={sourceTargets} placeholder="Quellen" {entries} exclude={[]} onchange={(ids) => { row.sources = ids; emit() }} /></div>
-          {#if !spec?.note}<textarea class="note wrap" rows="1" autocomplete="off" placeholder="Notiz" aria-label="Notiz" bind:value={row.note} onkeydown={noNewline} oninput={emit}></textarea>{/if}
+          <textarea class="note wrap" rows="1" autocomplete="off" placeholder="Notiz" aria-label="Notiz" bind:value={row.note} onkeydown={noNewline} oninput={emit}></textarea>
         </div>
       {/if}
     </div>

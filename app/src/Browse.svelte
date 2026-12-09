@@ -4,7 +4,7 @@
   import { CORRECTED } from './labeling.svelte.js'
   import { fieldChanges } from './diff.js'
   import { untrack } from 'svelte'
-  import { MODEL, TEXT_ROLES, derivedRelations, kindSpec, rolesOf, periodText, relationLabel, type EntryType } from '@editor/core'
+  import { MODEL, TEXT_ROLES, derivedRelations, functionText, kindSpec, rolesOf, periodText, relationLabel, type EntryType, type FunctionRef } from '@editor/core'
   import { hostOf, idOf, isFolder, nextDates, nextOf, occurrenceText, parentIdOf, refsIn, shownTitle, sortedTags, titleOf, typeOf, weekdayOfDay, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
   import { ruleText } from './ruletext.js'
   import { renderMarkdown } from './markdown.js'
@@ -505,7 +505,9 @@
         <dl>
           {#each Object.entries(model.fields).sort(([a], [b]) => rank(a) - rank(b)) as [name, field]}
             {@const value = selected.data?.[name]}
-            {#if field.kind === 'group' && value && typeof value === 'object' && !Array.isArray(value)}
+            {#if (field as { hidden?: boolean }).hidden}
+              <!-- shown with the references it belongs to -->
+            {:else if field.kind === 'group' && value && typeof value === 'object' && !Array.isArray(value)}
               <!-- A field made of parts: every part is a row of its own, the part's label in front (Von, Ort). -->
               {#each Object.entries((field as { parts?: Record<string, { label: string; kind: string }> }).parts ?? {}) as [part, spec]}
                 {@const given = (value as Record<string, unknown>)[part]}
@@ -533,7 +535,7 @@
                     {#each [value].flat() as id}
                       {@const target = index.byId.get(id)}
                       {#if target}
-                        <button class="ref" onclick={() => open(id)}>{titleOf(target)}</button>
+                        <button class="ref" onclick={() => open(id)}>{titleOf(target)}{#if (selected.data?.as as Record<string, FunctionRef> | undefined)?.[id]}{@const f = functionText((selected.data!.as as Record<string, FunctionRef>)[id], target.data)}, {f.label}{#if f.period} ({periodText(f.period)}){/if}{/if}</button>
                       {:else}
                         <span class="ref broken" title="Diesen Eintrag gibt es nicht">{id}</span>
                       {/if}
@@ -601,7 +603,7 @@
               <div class="rel">
                 {relationLabel(r, selected?.data)}
                 {#if r.with}{#if target}<button class="ref" onclick={() => open(r.with)}>{titleOf(target)}</button>{:else}<span class="ref broken" title="Diesen Eintrag gibt es nicht">{r.with}</span>{/if}{/if}
-                {#if r.note && !kindSpec(r)?.labelFromNote} <span class="muted small">{r.note}</span>{/if}
+                {#if r.note} <span class="muted small">{r.note}</span>{/if}
                 {#if r.period} <span class="muted small">{periodText(r.period)}</span>{/if}
               </div>
             {/each}

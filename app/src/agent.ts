@@ -80,7 +80,7 @@ export type ToolCall = { id?: string } & (
   | { tool: 'rewrite_texts'; field: 'title' | 'caption' | 'alt' | 'description'; instruction: string }
   | { tool: 'make_pictures'; parent?: string; group?: string; fields?: Record<string, unknown>; subtype?: string; facts?: string[] }
   | { tool: 'refine_correction'; note: string; all?: boolean; group?: boolean }
-  | { tool: 'add_relation'; entry?: string; kind?: string; role?: string; with?: string; period?: string; note?: string }
+  | { tool: 'add_relation'; entry?: string; kind?: string; role?: string; with?: string; period?: string; name?: string; note?: string }
   | { tool: 'rename_draft'; name: string }
   | { tool: 'make_news'; entry?: string; moved_from?: string }
   // asked about first
@@ -166,8 +166,8 @@ export interface Agent {
   respond(request: AgentRequest): Promise<ToolCall[]>
   /** Fills in a form while it is typed; stops (rejects) when `signal` is aborted. */
   assist?(request: AssistRequest, signal?: AbortSignal): Promise<AssistAnswer>
-  /** The version of the helper the Worker has (none if it is too old to tell). */
-  assistVersion?(): Promise<number | undefined>
+  /** The version of the helper the Worker has and the model it was built with (nothing if it is too old to tell). */
+  assistInfo?(): Promise<{ version?: number; model?: string } | undefined>
 }
 
 /** The version of the Worker's helper this app needs. */

@@ -61,6 +61,7 @@ export function read(yamlText) {
       if (!NAME.test(field) || ['id', 'type', 'subtype'].includes(field)) fail(`types.${type}.fields.${field}: not a usable field name.`)
       if (spec?.options !== undefined && !(isRecord(spec.options) && Array.isArray(spec.schema?.enum) && spec.schema.enum.every((v) => typeof spec.options[v] === 'string'))) fail(`types.${type}.fields.${field}.options must name every value of the enum.`)
       if (!isRecord(spec) || typeof spec.label !== 'string' || !(isRecord(spec.schema) !== Array.isArray(spec.ref))) fail(`types.${type}.fields.${field} needs a label and either a schema or a ref (a list of types).`)
+      if (spec.hidden !== undefined && spec.hidden !== true) fail(`types.${type}.fields.${field}: hidden can only be true.`)
       if (spec.single !== undefined && !(spec.ref && spec.single === true && spec.max === undefined)) fail(`types.${type}.fields.${field}: single (true) belongs to a ref and excludes max.`)
       for (const target of spec.ref ?? []) if (!(target in data.types)) fail(`types.${type}.fields.${field}.ref: "${target}" is not a type.`)
       for (const kind of spec.applies ?? []) if (!(kind in (t.kinds ?? {})) && !(t.fields?.kind?.schema?.enum ?? []).includes(kind)) fail(`types.${type}.fields.${field}.applies: "${kind}" is not a kind.`)
@@ -81,8 +82,8 @@ export function read(yamlText) {
     if (!NAME.test(key) || !isRecord(k) || typeof k.label !== 'string' || !Array.isArray(k.on) || k.on.length === 0) fail(`relation_kinds.${key} needs a lower-case key, a label and on (a list of types).`)
     for (const type of k.on) if (!(type in data.types) || !('relations' in (data.types[type].fields ?? {}))) fail(`relation_kinds.${key}.on: "${type}" is not a type with relations.`)
     if (k.with !== undefined && !(isRecord(k.with) && typeof k.with.label === 'string' && Array.isArray(k.with.ref) && k.with.ref.length > 0 && k.with.ref.every((t) => t in data.types) && (k.with.kinds === undefined || (Array.isArray(k.with.kinds) && k.with.kinds.length > 0 && k.with.ref.includes('place'))))) fail(`relation_kinds.${key}.with needs a label and ref (a list of types).`)
-    if (k.note !== undefined && !(isRecord(k.note) && typeof k.note.label === 'string')) fail(`relation_kinds.${key}.note needs a label.`)
-    if (k.label_from_note !== undefined && !(k.label_from_note === true && k.note)) fail(`relation_kinds.${key}.label_from_note (true) needs a note.`)
+    if (k.name !== undefined && !(isRecord(k.name) && typeof k.name.label === 'string')) fail(`relation_kinds.${key}.name needs a label.`)
+    if (k.label_from_name !== undefined && !(k.label_from_name === true && k.name)) fail(`relation_kinds.${key}.label_from_name (true) needs a name.`)
     if (k.inverse !== undefined) {
       const other = data.relation_kinds[k.inverse]
       if (!isRecord(other) || other.inverse !== key) fail(`relation_kinds.${key}.inverse: "${k.inverse}" has to name ${key} as its inverse.`)
@@ -207,7 +208,7 @@ export function modelOf(model) {
         subtypes: subtypesOf(t),
         ...(t.subtype_kinds ? { subtypeKinds: t.subtype_kinds } : {}),
         ...(t.kind_roles ? { kindRoles: t.kind_roles } : {}),
-        fields: Object.fromEntries(Object.entries(t.fields ?? {}).map(([name, f]) => [name, { label: f.label, kind: kindOf(f), required: Boolean(f.required), ...(f.ref ? { ref: f.ref } : {}), ...(f.max ? { max: f.max } : {}), ...(f.single ? { single: true } : {}), ...(f.options ? { options: f.options } : {}), ...(f.description ? { description: f.description } : {}), ...(f.multiline ? { multiline: true } : {}), ...(f.applies ? { applies: f.applies } : {}), ...(['group', 'relations', 'former'].includes(kindOf(f)) ? { parts: partsOf(f, model) } : {}) }])),
+        fields: Object.fromEntries(Object.entries(t.fields ?? {}).map(([name, f]) => [name, { label: f.label, kind: kindOf(f), required: Boolean(f.required), ...(f.ref ? { ref: f.ref } : {}), ...(f.max ? { max: f.max } : {}), ...(f.single ? { single: true } : {}), ...(f.options ? { options: f.options } : {}), ...(f.description ? { description: f.description } : {}), ...(f.multiline ? { multiline: true } : {}), ...(f.hidden ? { hidden: true } : {}), ...(f.applies ? { applies: f.applies } : {}), ...(['group', 'relations', 'former'].includes(kindOf(f)) ? { parts: partsOf(f, model) } : {}) }])),
         ...(t.kinds ? { kinds: Object.fromEntries(Object.entries(t.kinds).map(([kind, k]) => [kind, { label: k.label, subtypes: k.subtypes, files: k.files, ...(k.parents ? { parents: k.parents } : {}) }])) } : {}),
       },
     ]),
@@ -220,7 +221,7 @@ export function modelOf(model) {
     ids: Object.fromEntries(Object.entries(model.ids).map(([name, r]) => [name, { pattern: r.pattern }])),
     types,
     textRoles: roles,
-    relationKinds: Object.fromEntries(Object.entries(model.relation_kinds).map(([key, k]) => [key, { label: k.label, ...(k.forms ? { forms: k.forms } : {}), ...(k.inverse ? { inverse: k.inverse } : {}), on: k.on, ...(k.with ? { with: k.with } : {}), ...(k.period ? { period: true } : {}), ...(k.note ? { note: k.note } : {}), ...(k.label_from_note ? { labelFromNote: true } : {}) }])),
+    relationKinds: Object.fromEntries(Object.entries(model.relation_kinds).map(([key, k]) => [key, { label: k.label, ...(k.forms ? { forms: k.forms } : {}), ...(k.inverse ? { inverse: k.inverse } : {}), on: k.on, ...(k.with ? { with: k.with } : {}), ...(k.period ? { period: true } : {}), ...(k.name ? { name: k.name } : {}), ...(k.label_from_name ? { labelFromName: true } : {}) }])),
   }
   return `// Generated from contents.yaml by \`npm run generate\` in core. Do not edit.
 

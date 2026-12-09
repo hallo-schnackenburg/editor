@@ -80,6 +80,10 @@ export const MODEL = {
               "label": "Zeitraum",
               "kind": "string"
             },
+            "name": {
+              "label": "Bezeichnung",
+              "kind": "string"
+            },
             "sources": {
               "label": "Quellen",
               "kind": "ref",
@@ -200,6 +204,10 @@ export const MODEL = {
             },
             "period": {
               "label": "Zeitraum",
+              "kind": "string"
+            },
+            "name": {
+              "label": "Bezeichnung",
               "kind": "string"
             },
             "sources": {
@@ -404,6 +412,10 @@ export const MODEL = {
               "label": "Zeitraum",
               "kind": "string"
             },
+            "name": {
+              "label": "Bezeichnung",
+              "kind": "string"
+            },
             "sources": {
               "label": "Quellen",
               "kind": "ref",
@@ -559,6 +571,10 @@ export const MODEL = {
             },
             "period": {
               "label": "Zeitraum",
+              "kind": "string"
+            },
+            "name": {
+              "label": "Bezeichnung",
               "kind": "string"
             },
             "sources": {
@@ -718,6 +734,10 @@ export const MODEL = {
             },
             "period": {
               "label": "Zeitraum",
+              "kind": "string"
+            },
+            "name": {
+              "label": "Bezeichnung",
               "kind": "string"
             },
             "sources": {
@@ -914,6 +934,13 @@ export const MODEL = {
             "content"
           ],
           "description": "Everything the content refers to: any entity, or another content. One field for all; the type of the entry it points to says what it is, and who refers to an entry is derived (the index, `refs`)."
+        },
+        "as": {
+          "label": "Funktion",
+          "kind": "other",
+          "required": false,
+          "description": "In which function a person in authors or about is named: the id of the person leads to the relation of the person that says it (the same kind or role, counterpart and note as in the relations of the person). Chosen with the person, shown after the name; not a field of its own in the form.",
+          "hidden": true
         },
         "objects": {
           "label": "Objekte",
@@ -1267,10 +1294,10 @@ export const MODEL = {
         ]
       },
       "period": true,
-      "note": {
+      "name": {
         "label": "Bezeichnung"
       },
-      "labelFromNote": true
+      "labelFromName": true
     },
     "member": {
       "label": "Mitglied",

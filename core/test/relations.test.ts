@@ -188,12 +188,14 @@ describe('relation pairs', () => {
 
 describe('an office', () => {
   it('is read as its title, and needs the title and a counterpart', () => {
-    expect(relationLabel({ kind: 'office', note: 'Samtgemeindebürgermeister' })).toBe('Samtgemeindebürgermeister')
+    expect(relationLabel({ kind: 'office', name: 'Samtgemeindebürgermeister' })).toBe('Samtgemeindebürgermeister')
     expect(relationLabel({ kind: 'office' })).toBe('Amt')
-    expect(relationProblems('person', { kind: 'office', with: 'x', note: 'Amtsleiter' })).toEqual([])
-    expect(relationProblems('person', { kind: 'office', with: 'x' })).toEqual([{ part: 'note', message: 'Amt needs Bezeichnung' }])
-    expect(relationProblems('person', { kind: 'office', note: 'Amtsleiter' })).toEqual([{ part: 'with', message: 'Amt needs a counterpart (Organisation oder Ort)' }])
-    expect(relationProblems('place', { kind: 'office', with: 'x', note: 'A' })).toHaveLength(1)
+    expect(relationProblems('person', { kind: 'office', with: 'x', name: 'Amtsleiter' })).toEqual([])
+    expect(relationProblems('person', { kind: 'office', with: 'x', name: 'Amtsleiter', note: 'kommissarisch' })).toEqual([])
+    expect(relationProblems('person', { kind: 'office', with: 'x' })).toEqual([{ part: 'name', message: 'Amt needs Bezeichnung' }])
+    expect(relationProblems('person', { kind: 'office', name: 'Amtsleiter' })).toEqual([{ part: 'with', message: 'Amt needs a counterpart (Organisation oder Ort)' }])
+    expect(relationProblems('place', { kind: 'office', with: 'x', name: 'A' })).toHaveLength(1)
+    expect(relationProblems('person', { kind: 'mayor', with: 'x', name: 'A' })).toEqual([{ part: 'name', message: 'Bürgermeister:in takes no name' }])
   })
 })
 

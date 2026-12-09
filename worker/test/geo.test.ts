@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { MODEL_ID } from '@editor/core'
 import { ASSIST_VERSION, chainFromExtract, handleAssist, pickHit } from '../src/assist.js'
 import { rankOfLabel, wikidataChain } from '../src/geo.js'
 
@@ -112,6 +113,6 @@ describe('the places an article names', () => {
 describe('the version', () => {
   it('is told to a signed-in person who asks', async () => {
     const response = await handleAssist(new Request('http://x/assist'), '/assist', { login: 'a' } as never, {} as never, fetch)
-    expect(await response!.json()).toEqual({ version: ASSIST_VERSION })
+    expect(await response!.json()).toEqual({ version: ASSIST_VERSION, model: MODEL_ID })
   })
 })

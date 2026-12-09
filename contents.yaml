@@ -405,6 +405,21 @@ types:
         label: Erwähnt
         description: "Everything the content refers to: any entity, or another content. One field for all; the type of the entry it points to says what it is, and who refers to an entry is derived (the index, `refs`)."
         ref: [person, organization, place, event, thing, content]
+      as:
+        label: Funktion
+        hidden: true
+        description: "In which function a person in authors or about is named: the id of the person leads to the relation of the person that says it (the same kind or role, counterpart and note as in the relations of the person). Chosen with the person, shown after the name; not a field of its own in the form."
+        schema:
+          type: object
+          additionalProperties:
+            type: object
+            minProperties: 1
+            properties:
+              kind: { type: string, minLength: 1 }
+              role: { type: string, minLength: 1 }
+              with: { type: string, minLength: 1 }
+              note: { type: string, minLength: 1 }
+            additionalProperties: false
       objects:
         label: Objekte
         ref: [object]
@@ -549,7 +564,7 @@ types:
 relation_kinds:
   mayor: { label: "Bürgermeister:in", forms: { female: "Bürgermeisterin", male: "Bürgermeister" }, on: [person], with: { label: Ort, ref: [place], kinds: [locality] }, period: true }
   deputy_mayor: { label: "Stellvertretende:r Bürgermeister:in", forms: { female: "Stellvertretende Bürgermeisterin", male: "Stellvertretender Bürgermeister" }, on: [person], with: { label: Ort, ref: [place], kinds: [locality] }, period: true }
-  office: { label: Amt, on: [person], with: { label: Organisation oder Ort, ref: [organization, place], kinds: [locality] }, note: { label: Bezeichnung }, label_from_note: true, period: true }
+  office: { label: Amt, on: [person], with: { label: Organisation oder Ort, ref: [organization, place], kinds: [locality] }, name: { label: Bezeichnung }, label_from_name: true, period: true }
   member: { label: Mitglied, on: [person], with: { label: Organisation, ref: [organization] }, period: true }
   chair: { label: "Vorsitzende:r", forms: { female: "Vorsitzende", male: "Vorsitzender" }, on: [person], with: { label: Organisation, ref: [organization] }, period: true }
   board_member: { label: Vorstandsmitglied, on: [person], with: { label: Organisation, ref: [organization] }, period: true }
@@ -610,6 +625,7 @@ defs:
         role: { label: Andere Art, type: string, minLength: 1 }
         with: { label: Gegenüber, ref: [person, organization, place, event, thing], single: true }
         period: { label: Zeitraum, $ref: '#/$defs/period' }
+        name: { label: Bezeichnung, type: string, minLength: 1 }
         sources: { label: Quellen, ref: [content, object] }
         note: { label: Notiz, type: string, minLength: 1 }
       additionalProperties: false

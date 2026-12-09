@@ -187,6 +187,7 @@ export interface Relation {
   with?: string
   period?: string
   sources?: string[]
+  name?: string
   note?: string
 }
 
@@ -196,7 +197,7 @@ export function cleanRelation(relation: Relation): Relation {
   const role = (relation.role ?? '').trim()
   if (relation.kind) out.kind = relation.kind
   else if (role) out.role = role
-  for (const part of ['with', 'period', 'note'] as const) {
+  for (const part of ['with', 'period', 'name', 'note'] as const) {
     const value = relation[part]?.trim()
     if (value) out[part] = value
   }

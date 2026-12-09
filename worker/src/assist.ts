@@ -5,7 +5,7 @@
 // Everything but `handleAssist` is free of the network, so it can be tested on its own.
 
 import { costOf, modelOf, toolChoice } from './usage.js'
-import { MODEL, type EntryType } from '@editor/core'
+import { MODEL, MODEL_ID, type EntryType } from '@editor/core'
 import { CHAT_TYPES, describeTypes, isPlaceholder, type ChatEnv, type IndexEntry } from './chat.js'
 import { MAX_BODY, json } from './common.js'
 import { cachedGet, LEVEL, wikidataChain } from './geo.js'
@@ -550,7 +550,7 @@ async function factsOf(assist: AssistRequest, fetchFn: typeof fetch): Promise<st
 /** `POST /assist`. Only for signed-in people (the caller checks); the key never reaches the browser. */
 export async function handleAssist(request: Request, route: string, session: Auth, env: ChatEnv, fetchFn: typeof fetch, now: () => number = Date.now): Promise<Response | undefined> {
   if (route !== '/assist') return undefined
-  if (request.method === 'GET') return json({ version: ASSIST_VERSION })
+  if (request.method === 'GET') return json({ version: ASSIST_VERSION, model: MODEL_ID })
   if (request.method !== 'POST') return json({ error: 'Not found.' }, 404)
   const asked = lastCall.get(session.login) ?? 0
   if (now() - asked < MIN_GAP_MS) return json({ error: 'Zu viele Anfragen.' }, 429)

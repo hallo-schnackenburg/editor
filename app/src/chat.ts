@@ -96,7 +96,7 @@ function relationFault(holder: string, relation: Relation, target?: string, targ
   if (spec && !spec.on.includes(holder)) return `„${label}“ gibt es bei ${MODEL.types[holder as keyof typeof MODEL.types]?.label ?? holder} nicht (nur bei ${spec.on.map((t) => MODEL.types[t as keyof typeof MODEL.types]?.label ?? t).join(', ')}).`
   if (spec?.with && !relation.with) return `„${label}“ braucht ein Gegenüber (${spec.with.label}).`
   if (spec && !spec.with && relation.with) return `„${label}“ hat kein Gegenüber.`
-  if (spec?.note && !relation.note) return `„${label}“ braucht ${spec.note.label}.`
+  if (spec?.name && !relation.name) return `„${label}“ braucht ${spec.name.label}.`
   if (spec?.with && relation.with && target && !spec.with.ref.includes(target)) return `„${label}“ braucht als Gegenüber: ${spec.with.label}.`
   if (spec?.with?.kinds && relation.with && targetKind && !spec.with.kinds.includes(targetKind)) return `„${label}“ braucht als Gegenüber: ${spec.with.label} (${spec.with.kinds.map((k) => (MODEL.types.place.fields.kind.options as Record<string, string>)[k] ?? k).join(', ')}).`
   return undefined
@@ -692,7 +692,7 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
         await ws.ensure([found.entry.path])
         const entry = ws.entries.find((e) => e.path === found.entry.path)
         const def = MODEL.types[type].fields.relations as unknown as FieldDef
-        const fit = fitted(def, [{ kind: call.kind, role: call.role, with: call.with, period: call.period, note: call.note }], ids(), type)
+        const fit = fitted(def, [{ kind: call.kind, role: call.role, with: call.with, period: call.period, name: call.name, note: call.note }], ids(), type)
         if (!entry || 'problem' in fit) {
           const problem = !entry ? 'Der Eintrag ist nicht mehr da.' : (fit as { problem: string }).problem
           return note(problem), problem
