@@ -82,6 +82,7 @@ export type ToolCall = { id?: string } & (
   | { tool: 'refine_correction'; note: string; all?: boolean; group?: boolean }
   | { tool: 'add_relation'; entry?: string; kind?: string; role?: string; with?: string; period?: string; note?: string }
   | { tool: 'rename_draft'; name: string }
+  | { tool: 'make_news'; entry?: string; moved_from?: string }
   // asked about first
   | { tool: 'save' }
   | { tool: 'discard_unsaved' }
@@ -158,6 +159,8 @@ export interface Agent {
   unify?(request: { batch: { id: string; title: string }[]; earlier: string[] }, signal?: AbortSignal): Promise<{ id: string; title: string }[]>
   /** Changes one text field of several entries as asked (no pictures); returns only the texts that change. */
   rewrite?(request: { field: 'title' | 'caption' | 'alt' | 'description'; instruction: string; items: { id: string; text: string }[] }, signal?: AbortSignal): Promise<{ id: string; text: string }[]>
+  /** Puts the missing articles and prepositions into sentences (nothing else changes); stops (rejects) when `signal` is aborted. */
+  phrase?(texts: string[], signal?: AbortSignal): Promise<string[]>
   /** A picture of the file store, read by way of the server (the browser may not read it itself). */
   picture?(url: string): Promise<Blob | undefined>
   respond(request: AgentRequest): Promise<ToolCall[]>

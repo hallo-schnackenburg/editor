@@ -3,6 +3,7 @@
   import { shownTitle, titleOf, typeOf } from './logic.js'
   import type { Workspace } from './workspace.svelte.js'
   import { arrowList } from './keys.js'
+  import ConfirmDialog from './ConfirmDialog.svelte'
 
   // What the submission that is worked on changes in the database, one line each; a click marks the change in the details
   // in the middle (the details have the way to the entry).
@@ -32,10 +33,27 @@
   /** The id of an entry as it shows in a list: its path without the type folder and the ending. */
   const idPart = (path = '') => path.split('/').slice(2).join('/').replace(/\.yaml$/, '')
 
+  /** The change that is asked about before it is taken back. */
+  let asking = $state<{ path: string; kind: string; title: string }>()
   function discard(path: string, kind: string, title: string) {
-    if (kind === 'removed' || confirm(kind === 'renamed' ? `Die Umbenennung von „${title}“ verwerfen (mit allem, was dazugehört)?` : `Die Änderung an „${title}“ verwerfen?`)) void ws.discard(path)
+    if (kind === 'removed') void ws.discard(path)
+    else asking = { path, kind, title }
   }
 </script>
+
+{#if asking}
+  <ConfirmDialog
+    title={asking.kind === 'renamed' ? 'Umbenennung verwerfen?' : 'Änderung verwerfen?'}
+    text={asking.kind === 'renamed' ? `„${asking.title.trim()}“ und alles, was dazugehört` : `„${asking.title.trim()}“`}
+    confirm="Verwerfen"
+    danger
+    onconfirm={() => {
+      if (asking) void ws.discard(asking.path)
+      asking = undefined
+    }}
+    oncancel={() => (asking = undefined)}
+  />
+{/if}
 
 <div class="list" use:arrowList={{ selector: '.item .open', current: '.item.on', back }}>
   {#each ws.changes as change (change.kind + change.entry.path)}

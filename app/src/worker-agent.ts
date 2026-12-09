@@ -71,6 +71,15 @@ export class WorkerAgent implements Agent {
     return Array.isArray(data.texts) ? data.texts : []
   }
 
+  async phrase(texts: string[], signal?: AbortSignal): Promise<string[]> {
+    const response = await fetch(`${this.base}/phrase`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ texts }), signal })
+    if (response.status === 401) throw new SignedOut()
+    const data = (await response.json().catch(() => ({}))) as { texts?: unknown; error?: string; cost?: { usd?: number } }
+    spend.add(data.cost?.usd)
+    if (!response.ok || !Array.isArray(data.texts) || data.texts.length !== texts.length || data.texts.some((t) => typeof t !== 'string')) throw new Error(data.error ?? `Der Server antwortete mit ${response.status}.`)
+    return data.texts as string[]
+  }
+
   async assistVersion(): Promise<number | undefined> {
     try {
       const response = await fetch(`${this.base}/assist`)

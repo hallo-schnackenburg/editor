@@ -92,6 +92,7 @@ export type ToolCall = { id?: string } & (
   | { tool: 'refine_correction'; note: string; all?: boolean; group?: boolean }
   | { tool: 'add_relation'; entry?: string; kind?: string; role?: string; with?: string; period?: string; note?: string }
   | { tool: 'rename_draft'; name: string }
+  | { tool: 'make_news'; entry?: string; moved_from?: string }
   // asked about first
   | { tool: 'save' }
   | { tool: 'discard_unsaved' }
@@ -292,6 +293,7 @@ Tools that change entries. What an answer changed is saved into the draft at onc
 - label_images: it looks at the pictures and names them anew from what is seen; use it only when the person asks to have pictures looked at, named or described from the picture ("hübsche", "benenne sie", "beschreibe die Bilder"), or for new pictures that are made into objects. Never for a change of texts that exist: that is rewrite_texts. An entry that carries the tag _huebsch was named from its picture and checked by the person already: never run label_images on it again unless the person explicitly asks to look at the picture anew; a wish about its texts is rewrite_texts, a question about what the picture shows is view_image. Have the pictures of a folder (an album such as "Website"), or one picture, named (only for pictures, never for a person, place or other entity): title, caption, alternative text and tags are proposed by the helper and shown to the person to look through before anything is entered. entry is the group or the picture (the open one without it). It runs in the background: do not wait for it, do not list the proposals.
 - attach_files: put files that were dropped into the chat into an object (the open one, or the entry given). Their names are the ones in the list of files; a file belongs to one object only.
 - rename_draft: give the person's draft another name.
+- make_news: make a news item (a content in the folder Neuigkeiten) about an event, at once: from what changed in the event in this draft (a date moved or cancelled, a place exchanged), else from the dates to come that it holds. The text is made by the app. moved_from only when the event shows no change and the person says the date was moved from another one: that earlier start ("2027-01-29T17:00", or only the day). Use it when the person asks for a news item, an announcement or a message about an event; entry is the event (the open one without it).
 
 Tools that make a change in the person's draft at once (the chat tells the person what was done, and a click on "Rückgängig" takes it back, so do not ask first): save (like "Fertig": writes everything unsaved to the draft), discard_unsaved (throws away what is unsaved in the open entry), take_back (undoes a saved change of an entry), delete_entry, rename_entry (only the name changes; the addresses below a place follow).
 Tools the app asks the person about first (with a button), because others see the result: submit_draft, accept_submission, close_submission, comment_submission. Call them when the person asks for it; never say you did it, the app tells them.
@@ -409,6 +411,7 @@ export const TOOLS = [
     period: { type: 'string', description: 'When, as EDTF: 2005/2012, 2022/ (since), /1970 (until), 1923, 197X (the seventies), 1923? (uncertain). Only what the person said.' },
     note: { type: 'string', description: 'A remark, only if the person gave one.' },
   }, []),
+  tool('make_news', 'Make a news item about an event (a content in the folder Neuigkeiten), from its changes in this draft or the dates to come it holds. Made at once; the person can take it back.', { entry: OPEN_ENTRY, moved_from: { type: 'string', description: 'Only if the person says the date was moved and the event shows no change: the earlier start, "2027-01-29T17:00" or "2027-01-29".' } }),
   tool('rename_draft', 'Give the draft another name.', { name: { type: 'string', description: 'The new name as it is written for people ("Elbstraße"), not an id or a path.' } }, ['name']),
   tool('save', 'Save everything that is unsaved to the draft ("Fertig"). Made at once; the person can take it back.'),
   tool('discard_unsaved', 'Throw away what is unsaved in the open entry. Made at once; the person can take it back.'),
@@ -534,6 +537,7 @@ const PARSERS: Record<string, (input: Parsed) => ToolCall | undefined> = {
   rewrite_texts: (i) => (['title', 'caption', 'alt', 'description'].includes(i.field as string) && text(i.instruction) ? { tool: 'rewrite_texts', field: i.field as 'title' | 'caption' | 'alt' | 'description', instruction: text(i.instruction)! } : undefined),
   refine_correction: (i) => (text(i.note) ? { tool: 'refine_correction', note: text(i.note)!, all: i.all === true, group: i.group === true } : undefined),
   attach_files: (i) => (names(i.files)?.length ? { tool: 'attach_files', files: names(i.files)!, entry: text(i.entry) } : undefined),
+  make_news: (i) => ({ tool: 'make_news', entry: text(i.entry), moved_from: text(i.moved_from) }),
   rename_draft: (i) => (text(i.name) ? { tool: 'rename_draft', name: text(i.name)! } : undefined),
   save: () => ({ tool: 'save' }),
   discard_unsaved: () => ({ tool: 'discard_unsaved' }),

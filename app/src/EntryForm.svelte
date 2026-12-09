@@ -161,6 +161,8 @@
     const keydown = (event: KeyboardEvent) => {
       if (event.key !== 'Enter' || event.isComposing || event.defaultPrevented) return
       const target = event.target as HTMLElement
+      // Return in a search field with its list open chooses from the list (that handler runs after this one, for events are delegated).
+      if (target.matches('[role="combobox"][aria-expanded="true"]')) return
       const plain = target instanceof HTMLInputElement && ['text', 'search', 'url', 'email', 'number', ''].includes(target.type)
       const several = target instanceof HTMLTextAreaElement && (event.metaKey || event.ctrlKey)
       if (!plain && !several) return

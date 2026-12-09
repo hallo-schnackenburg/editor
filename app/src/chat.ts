@@ -816,6 +816,15 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
         if (typeOf(found.entry) !== 'object') return 'Dateien gehören zu Objekten.'
         return attach(found.entry.path, call.files)
       }
+      case 'make_news': {
+        const found = which(call.entry)
+        if ('problem' in found) return note(found.problem), found.problem
+        const before = ws.snapshot()
+        const result = await ws.makeNews(found.entry.path, call.moved_from)
+        if (result.problem) return note(result.problem), result.problem
+        done(`Neuigkeit zu „${titleOf(found.entry).trim()}“ angelegt.`, before)
+        return undefined
+      }
       case 'rename_draft':
         await ws.rename(call.name)
         logged(`Fassung umbenannt in „${call.name}“.`)

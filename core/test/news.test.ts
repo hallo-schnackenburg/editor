@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { eventChanges, newsOf, plainNews } from '../src/news.js'
+import { eventChanges, eventStanding, keepsText, newsOf, plainNews } from '../src/news.js'
 
 const TODAY = '2027-01-01'
 const event = (extra: Record<string, unknown>) => ({ type: 'event', name: 'JHV', ...extra })
@@ -22,8 +22,9 @@ describe('eventChanges', () => {
   })
 
   it('finds a first date of an event that had none to come', () => {
-    expect(eventChanges(event({}), event({ dates: [{ start: '2027-03-01' }] }), TODAY)).toEqual([{ kind: 'added', start: '2027-03-01' }])
-    expect(eventChanges(event({ dates: [{ start: '2020-01-01' }] }), event({ dates: [{ start: '2020-01-01' }, { start: '2027-03-01' }] }), TODAY)).toEqual([{ kind: 'added', start: '2027-03-01' }])
+    expect(eventChanges(event({}), event({ dates: [{ start: '2027-03-01' }] }), TODAY)).toEqual([{ kind: 'added', start: '2027-03-01', places: [] }])
+    expect(eventChanges(event({ dates: [{ start: '2020-01-01' }] }), event({ dates: [{ start: '2020-01-01' }, { start: '2027-03-01' }] }), TODAY)).toEqual([{ kind: 'added', start: '2027-03-01', places: [] }])
+    expect(eventChanges(event({}), event({ dates: [{ start: '2027-03-01' }], places: ['a'] }), TODAY)).toEqual([{ kind: 'added', start: '2027-03-01', places: ['a'] }])
   })
 
   it('finds nothing in the past, in other fields, or in other types', () => {
@@ -40,34 +41,60 @@ describe('newsOf', () => {
 
   it('writes a cancellation', () => {
     expect(newsOf('JHV Hallo Schnackenburg', [{ kind: 'cancelled', start: '2027-01-29T18:00' }], place)).toEqual({
-      title: 'JHV Hallo Schnackenburg wurde abgesagt',
-      paragraphs: ['**JHV Hallo Schnackenburg** am ~~Freitag, 29. Januar 2027, 18:00 Uhr~~ entfällt.'],
+      title: 'Termin abgesagt: JHV Hallo Schnackenburg',
+      paragraphs: ['JHV Hallo Schnackenburg am ~~Freitag, 29. Januar 2027, 18:00 Uhr~~ entfällt.'],
     })
   })
 
   it('writes a move to another day, and to another time on the same day', () => {
-    expect(newsOf('JHV', [{ kind: 'moved', from: '2027-01-29T18:00', to: '2027-01-30T18:00' }], place)?.paragraphs).toEqual(['**JHV** findet nicht am ~~Freitag, 29. Januar 2027, 18:00 Uhr~~ statt, sondern am **Samstag, 30. Januar 2027, 18:00 Uhr**.'])
-    expect(newsOf('JHV', [{ kind: 'moved', from: '2027-01-29T18:00', to: '2027-01-29T19:00' }], place)?.paragraphs).toEqual(['**JHV** beginnt am Freitag, 29. Januar 2027 nicht um ~~18:00 Uhr~~, sondern um **19:00 Uhr**.'])
+    expect(newsOf('JHV', [{ kind: 'moved', from: '2027-01-29T18:00', to: '2027-01-30T18:00' }], place)?.paragraphs).toEqual(['JHV findet nicht am ~~Freitag, 29. Januar 2027, 18:00 Uhr~~ statt, sondern am Samstag, 30. Januar 2027, 18:00 Uhr.'])
+    expect(newsOf('JHV', [{ kind: 'moved', from: '2027-01-29T18:00', to: '2027-01-29T19:00' }], place)?.paragraphs).toEqual(['JHV beginnt am Freitag, 29. Januar 2027 nicht um ~~18:00 Uhr~~, sondern um 19:00 Uhr.'])
   })
 
   it('writes a first date', () => {
-    expect(newsOf('JHV', [{ kind: 'added', start: '2027-01-29T18:00' }], place)).toEqual({ title: 'JHV hat jetzt einen Termin', paragraphs: ['**JHV** hat jetzt einen Termin: **Freitag, 29. Januar 2027, 18:00 Uhr**.'] })
+    expect(newsOf('JHV', [{ kind: 'added', start: '2027-01-29T18:00', places: ['a'] }], place)).toEqual({ title: 'Neuer Termin: JHV', paragraphs: ['JHV findet statt am Freitag, 29. Januar 2027 um 18:00 Uhr, Dorfgemeinschaftshaus.'] })
+    expect(newsOf('JHV', [{ kind: 'added', start: '2027-01-29', places: [] }], place)?.paragraphs).toEqual(['JHV findet statt am Freitag, 29. Januar 2027.'])
   })
 
   it('writes a place, and one item for several changes', () => {
     const changes = [{ kind: 'place' as const, from: ['a'], to: ['b'] }, { kind: 'cancelled' as const, start: '2027-02-05' }]
     const news = newsOf('JHV', changes, place)!
-    expect(news.title).toBe('JHV: Änderungen')
+    expect(news.title).toBe('Terminänderungen: JHV')
     expect(news.paragraphs).toHaveLength(2)
-    expect(news.paragraphs[1]).toBe('**JHV** am ~~Freitag, 5. Februar 2027~~ entfällt.')
-    expect(newsOf('JHV', [changes[0]], place)).toEqual({ title: 'JHV: neuer Ort', paragraphs: ['Neuer Ort für **JHV**: **Mehrzweckhalle** statt ~~Dorfgemeinschaftshaus~~.'] })
+    expect(news.paragraphs[1]).toBe('JHV am ~~Freitag, 5. Februar 2027~~ entfällt.')
+    expect(newsOf('JHV', [changes[0]], place)).toEqual({ title: 'Neuer Ort: JHV', paragraphs: ['Neuer Ort für JHV: Mehrzweckhalle statt ~~Dorfgemeinschaftshaus~~.'] })
   })
 
   it('takes the marks out for the question', () => {
-    expect(plainNews('**JHV** findet nicht in ~~A~~ statt')).toBe('JHV findet nicht in A statt')
+    expect(plainNews('JHV findet nicht in ~~A~~ statt')).toBe('JHV findet nicht in A statt')
   })
 
   it('has nothing to say without changes', () => {
     expect(newsOf('JHV', [], place)).toBeUndefined()
+  })
+})
+
+describe('keepsText', () => {
+  const was = '**Frühjahrsputz** findet statt am **Samstag, 3. April 2027** um **10:00 Uhr**, **Marktplatz**.'
+  it('allows articles and prepositions put in', () => {
+    expect(keepsText(was, 'Der **Frühjahrsputz** findet statt am **Samstag, 3. April 2027** um **10:00 Uhr**, auf dem **Marktplatz**.')).toBe(true)
+    expect(keepsText(was, was)).toBe(true)
+  })
+  it('refuses any other word, a changed word and a missing one', () => {
+    expect(keepsText(was, 'Der **Frühjahrsputz** findet statt am **Samstag, 3. April 2027** um **10:00 Uhr**, bei schönem **Marktplatz**.')).toBe(false)
+    expect(keepsText(was, '**Frühjahrsputz** findet statt am **Samstag, 4. April 2027** um **10:00 Uhr**, **Marktplatz**.')).toBe(false)
+    expect(keepsText(was, '**Frühjahrsputz** findet statt am **Samstag, 3. April 2027** um **10:00 Uhr**.')).toBe(false)
+    expect(keepsText(was, 'Frühjahrsputz findet statt am Samstag, 3. April 2027 um 10:00 Uhr, Marktplatz.')).toBe(false)
+  })
+})
+
+describe('eventStanding', () => {
+  it('lists the dates to come, cancelled or not, with the places', () => {
+    const dates = [{ start: '2020-01-01' }, { start: '2027-03-01T10:00' }, { start: '2027-02-01', cancelled: true }]
+    expect(eventStanding(event({ dates, places: ['a'] }), TODAY)).toEqual([
+      { kind: 'cancelled', start: '2027-02-01' },
+      { kind: 'added', start: '2027-03-01T10:00', places: ['a'] },
+    ])
+    expect(eventStanding({ type: 'place' }, TODAY)).toEqual([])
   })
 })

@@ -3,6 +3,7 @@
   import { fieldChanges, lineDiff } from './diff.js'
   import { idOf, makeEntry, titleOf } from './logic.js'
   import { tick } from 'svelte'
+  import ConfirmDialog from './ConfirmDialog.svelte'
   import type { SubmissionItem } from './api.js'
   import type { Workspace } from './workspace.svelte.js'
 
@@ -17,8 +18,11 @@
     const change = changeOf(path)
     if (!change) return
     const kind: string = change.kind
-    if (kind === 'removed' || confirm(kind === 'renamed' ? `Die Umbenennung von „${titleOf(change.entry)}“ verwerfen (mit allem, was dazugehört)?` : `Die Änderung an „${titleOf(change.entry)}“ verwerfen?`)) void ws.discard(path)
+    if (kind === 'removed') void ws.discard(path)
+    else asking = { path, kind, title: titleOf(change.entry) }
   }
+  /** The change that is asked about before it is taken back. */
+  let asking = $state<{ path: string; kind: string; title: string }>()
 
   const KIND = { added: 'Neu', modified: 'Geändert', removed: 'Gelöscht' } as const
   const ORDER = { added: 0, modified: 1, removed: 2 } as const
@@ -66,6 +70,20 @@
     if (await review.comment(draft)) draft = ''
   }
 </script>
+
+{#if asking}
+  <ConfirmDialog
+    title={asking.kind === 'renamed' ? 'Umbenennung verwerfen?' : 'Änderung verwerfen?'}
+    text={asking.kind === 'renamed' ? `„${asking.title.trim()}“ und alles, was dazugehört` : `„${asking.title.trim()}“`}
+    confirm="Verwerfen"
+    danger
+    onconfirm={() => {
+      if (asking) void ws.discard(asking.path)
+      asking = undefined
+    }}
+    oncancel={() => (asking = undefined)}
+  />
+{/if}
 
 {#if review.submission}
   {@const submission = review.submission}

@@ -474,6 +474,7 @@
           <div class="actions">
             <button class:on={yamlPath === selected.path} onclick={() => (yamlPath = yamlPath === selected.path ? undefined : selected.path)}>YAML</button>
             {#if ws.editable && ws.labeling.available && labelPaths.length > 0}<button onclick={() => void ws.labeling.run(labelPaths)} disabled={ws.labeling.running}>Hübschen</button>{/if}
+            {#if ws.editable && typeOf(selected) === 'event' && ws.newsChangesOf(selected).length > 0}<button onclick={() => void ws.makeNews(selected.path)}>Neuigkeit</button>{/if}
             {#if changedHere.length > 0}<button class:on={changesOpen} aria-pressed={changesOpen} onclick={() => (changesOpen = !changesOpen)}>Diff</button>{/if}
             {#if ws.editable}<button class="primary" onclick={() => edit(selected.path)}>Bearbeiten</button>{/if}
           </div>
@@ -722,7 +723,7 @@
 {/if}
 
 {#if ws.newsOffer}
-  <ConfirmDialog title="Neuigkeit anlegen?" text={ws.newsOffer.lines.join('\n')} confirm="Ja, Neuigkeit anlegen" cancel="Nein" onconfirm={() => ws.newsOffer?.answer(true)} oncancel={() => ws.newsOffer?.answer(false)} />
+  <ConfirmDialog title="Neuigkeit anlegen?" text={ws.newsOffer.lines.join('\n')} confirm="Ja, Neuigkeit anlegen" cancel="Nein" abort="Abbrechen" onconfirm={() => ws.newsOffer?.answer(true)} oncancel={() => ws.newsOffer?.answer(false)} onabort={() => ws.newsOffer?.answer('abort')} />
 {/if}
 
 {#if ws.switching}

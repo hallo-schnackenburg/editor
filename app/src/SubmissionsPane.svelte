@@ -1,5 +1,6 @@
 <script lang="ts">
   import ChangesPane from './ChangesPane.svelte'
+  import ConfirmDialog from './ConfirmDialog.svelte'
   import type { Workspace } from './workspace.svelte.js'
   import { PENDING, type Submission } from './api.js'
   import { arrowList } from './keys.js'
@@ -94,9 +95,9 @@
   /** Alt (Option on the Mac) is held: "Vorschlagen" becomes "Sofort annehmen". */
   let shortcut = $state(false)
   const modifier = (e: KeyboardEvent) => (shortcut = e.altKey)
-  let dialog: HTMLDialogElement | undefined = $state()
+  let acceptingNow = $state(false)
   const propose = (e: MouseEvent) => {
-    if (e.altKey) dialog?.showModal()
+    if (e.altKey) acceptingNow = true
     else void ws.submit()
   }
   let accepting = $state(false)
@@ -108,21 +109,17 @@
   async function acceptNow() {
     accepting = true
     try {
-      if (await ws.acceptNow()) dialog?.close()
+      if (await ws.acceptNow()) acceptingNow = false
     } finally {
       accepting = false
     }
   }
 
   // What the branch cannot take over from the main version by itself: each conflict is answered with one of the two sides.
-  let resolver: HTMLDialogElement | undefined = $state()
   let answers = $state<Record<string, Choice>>({})
   const undecided = $derived(ws.conflicts.filter((c) => answers[c.key] === undefined).length)
   $effect(() => {
-    if (ws.conflicts.length > 0 && resolver && !resolver.open) {
-      answers = {}
-      resolver.showModal()
-    }
+    if (ws.conflicts.length > 0) answers = {}
   })
   const fieldLabel = (c: TreeConflict): string => {
     if (!c.field) return 'Eintrag'
@@ -133,7 +130,7 @@
   const valueText = (value: unknown): string => (typeof value === 'string' ? value : value === undefined || value === null || value === '' ? '(leer)' : JSON.stringify(value))
   function resolve() {
     const given = { ...answers }
-    resolver?.close()
+    ws.conflicts = []
     void ws.bringUpToDate(given)
   }
 
@@ -189,10 +186,6 @@
                 <button class="primary" type="submit" disabled={!name.trim()}>Speichern</button>
                 <button type="button" onclick={() => (renaming = false)}>Abbrechen</button>
               </form>
-            {:else if asking}
-              <span>{asking === 'merge' ? 'Fassung annehmen?' : 'Änderungen verwerfen?'}</span>
-              <button class="primary" onclick={() => void confirm(asking!)} disabled={!!review.acting}>{review.acting ? 'Einen Moment ...' : 'Ja'}</button>
-              <button onclick={() => (asking = undefined)} disabled={!!review.acting}>Nein</button>
             {:else}
               {#if submission.state === 'draft'}<button class="primary" disabled={!canPropose || (shortcut && !!review.blocked)} onclick={propose}>{shortcut ? 'Sofort annehmen' : 'Vorschlagen'}</button>{/if}
               {#if submission.state === 'submitted'}
@@ -210,39 +203,44 @@
   </ul>
 </aside>
 
-<dialog class="resolve" bind:this={resolver} onclose={() => { if (ws.conflicts.length > 0) ws.conflicts = [] }}>
-  <h3>Verschieden geändert</h3>
-  {#each ws.conflicts as c (c.key)}
-    <fieldset>
-      <legend><strong>{c.name}</strong> · {fieldLabel(c)}</legend>
-      <label><input type="radio" name={c.key} value="mine" bind:group={answers[c.key]} /> <span class="who">Diese Fassung</span> {valueText(c.mine)}</label>
-      <label><input type="radio" name={c.key} value="theirs" bind:group={answers[c.key]} /> <span class="who">Hauptfassung</span> {valueText(c.theirs)}</label>
-    </fieldset>
-  {/each}
-  <div class="row">
-    <button onclick={() => resolver?.close()}>Abbrechen</button>
-    <button class="primary" disabled={undecided > 0} onclick={resolve}>Übernehmen</button>
-  </div>
-</dialog>
+{#if asking}
+  <ConfirmDialog
+    title={asking === 'merge' ? 'Fassung annehmen?' : 'Änderungen verwerfen?'}
+    text={`„${ws.active?.name ?? ''}“`}
+    confirm={asking === 'merge' ? 'Ja, annehmen' : 'Ja, verwerfen'}
+    danger={asking === 'close'}
+    busy={!!review.acting}
+    onconfirm={() => void confirm(asking!)}
+    oncancel={() => (asking = undefined)}
+  />
+{/if}
 
-<dialog bind:this={dialog} autofocus tabindex="-1" onclose={() => (accepting = false)}>
-  <div class="band">
-    <svg viewBox="0 0 48 48" width="64" height="64" aria-hidden="true">
-      <path d="M24 6.5 43.5 40.5H4.5Z" fill="none" stroke="#fff" stroke-width="3.2" stroke-linejoin="round" />
-      <path d="M24 17.5v11" stroke="#fff" stroke-width="3.2" stroke-linecap="round" />
-      <circle cx="24" cy="34" r="1.9" fill="#fff" />
-    </svg>
-  </div>
-  <div class="body">
-    <h3>Sicher?</h3>
-    <p>Die Fassung „{named}“ wird sofort Teil der Hauptfassung, ohne jede Durchsicht von anderen.</p>
-    {#if review.error}<p class="error">{review.error}</p>{/if}
-    <div class="row">
-      <button class="pill" onclick={() => dialog?.close()} disabled={accepting}>Abbrechen</button>
-      <button class="pill danger-fill" onclick={() => void acceptNow()} disabled={accepting}>{accepting ? 'Einen Moment ...' : 'Ja, annehmen'}</button>
+{#if acceptingNow}
+  <ConfirmDialog
+    title="Sofort annehmen?"
+    text={`„${named}“ wird sofort Teil der Hauptfassung, ohne Durchsicht von anderen.`}
+    confirm="Ja, annehmen"
+    danger
+    busy={accepting}
+    error={review.error}
+    onconfirm={() => void acceptNow()}
+    oncancel={() => (acceptingNow = false)}
+  />
+{/if}
+
+{#if ws.conflicts.length > 0}
+  <ConfirmDialog title="Verschieden geändert" confirm="Übernehmen" wide disabled={undecided > 0} onconfirm={resolve} oncancel={() => (ws.conflicts = [])}>
+    <div class="resolve">
+      {#each ws.conflicts as c (c.key)}
+        <fieldset>
+          <legend><strong>{c.name}</strong> · {fieldLabel(c)}</legend>
+          <label><input type="radio" name={c.key} value="mine" bind:group={answers[c.key]} /> <span class="who">Diese Fassung</span> {valueText(c.mine)}</label>
+          <label><input type="radio" name={c.key} value="theirs" bind:group={answers[c.key]} /> <span class="who">Hauptfassung</span> {valueText(c.theirs)}</label>
+        </fieldset>
+      {/each}
     </div>
-  </div>
-</dialog>
+  </ConfirmDialog>
+{/if}
 
 <style>
   aside { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; min-height: 0; flex: 1; }
@@ -268,22 +266,8 @@
   .actions form { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
   .actions input { flex: 1; min-width: 8rem; }
   .actions a { margin-left: auto; color: var(--accent); font-size: 0.8667rem; }
-  dialog { border: 0; border-radius: 18px; padding: 0; width: 24rem; max-width: calc(100vw - 32px); overflow: hidden; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.28); }
-  dialog:focus { outline: none; }
-  dialog.resolve { width: 34rem; padding: 20px 24px; }
-  dialog.resolve h3 { text-align: left; font-size: 1.1rem; margin: 0 0 12px; }
-  dialog.resolve fieldset { border: 0; border-top: 1px solid var(--line); margin: 0; padding: 10px 0; display: grid; gap: 4px; }
-  dialog.resolve legend { padding: 0 0 4px; float: left; width: 100%; }
-  dialog.resolve label { display: flex; gap: 8px; align-items: baseline; overflow-wrap: anywhere; }
-  dialog.resolve .who { color: var(--muted); min-width: 7rem; flex-shrink: 0; }
-  dialog.resolve .row { justify-content: flex-end; margin-top: 8px; }
-  dialog::backdrop { background: rgba(0, 0, 0, 0.3); }
-  .band { background: #e5625c; display: flex; justify-content: center; align-items: center; height: 7.5rem; }
-  .body { padding: 22px 28px 24px; text-align: center; }
-  dialog h3 { margin: 0 0 10px; font-size: 1.5rem; font-weight: 700; color: #34405a; }
-  dialog p { margin: 0 0 20px; color: #5b6580; overflow-wrap: anywhere; }
-  dialog .error { color: var(--bad); }
-  dialog .row { display: flex; gap: 10px; justify-content: center; }
-  .pill { border-radius: 999px; padding: 7px 20px; font-weight: 600; }
-  .pill.danger-fill { background: #e5625c; border-color: #e5625c; color: #fff; }
+  .resolve fieldset { border: 0; border-top: 1px solid var(--line); margin: 0; padding: 10px 0; display: grid; gap: 4px; }
+  .resolve legend { padding: 0 0 4px; float: left; width: 100%; }
+  .resolve label { display: flex; gap: 8px; align-items: baseline; overflow-wrap: anywhere; }
+  .resolve .who { color: var(--muted); min-width: 7rem; flex-shrink: 0; }
 </style>

@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { entryPath } from '@editor/core'
 import { FakeApi } from '../src/fake.js'
-import { titleOf, typeOf } from '../src/logic.js'
+import { makeEntry, titleOf, typeOf } from '../src/logic.js'
+import type { Agent } from '../src/agent.js'
 import { Workspace } from '../src/workspace.svelte.js'
 import { uid } from './ids.js'
 
@@ -13,8 +14,8 @@ const seed = {
   [entryPath('folder', FOLDER)]: `id: ${FOLDER}\ntype: folder\nof: content\nname: Neuigkeiten\n`,
 }
 
-async function started() {
-  const ws = new Workspace(new FakeApi(seed))
+async function started(agent?: Agent) {
+  const ws = new Workspace(new FakeApi(seed), agent)
   ws.mirror = false
   ws.bundleFrom = 0
   await ws.start()
@@ -34,7 +35,7 @@ describe('news for a change to an event', () => {
     ws.newsOffer!.answer(true)
     expect(await done).toBe(true)
     const [made] = news(ws)
-    expect(titleOf(made)).toBe('JHV wurde verschoben')
+    expect(titleOf(made)).toBe('Termin verschoben: JHV')
     expect(made.data?.parent).toBe(FOLDER)
     expect(made.data?.about).toEqual([EVENT])
     expect(typeof made.data?.published).toBe('string')
@@ -82,6 +83,53 @@ describe('news for a change to an event', () => {
     expect(news(ws)).toEqual([])
   })
 
+  it('asks for a new event with a date to come', async () => {
+    const ws = await started()
+    const id = uid('fruehjahrsputz')
+    const path = entryPath('event', id)
+    ws.entries = [...ws.entries, makeEntry(path, `id: ${id}\ntype: event\nname: Frühjahrsputz\ndates:\n  - start: 2099-04-03T10:00\n`)]
+    await ws.select(path)
+    const done = ws.finish()
+    await vi.waitFor(() => expect(ws.newsOffer).toBeTruthy())
+    expect(ws.newsOffer!.lines[0]).toMatch(/^Frühjahrsputz findet statt am .*3\. April 2099 um 10:00 Uhr\.$/)
+    ws.newsOffer!.answer(true)
+    await done
+    expect(titleOf(news(ws)[0])).toBe('Neuer Termin: Frühjahrsputz')
+  })
+
+  it('puts in what a small model adds, and keeps the sentence when it changes anything else', async () => {
+    const polite = { phrase: async (texts: string[]) => texts.map((t) => t.replace('JHV', 'Die JHV')) } as unknown as Agent
+    const ws = await started(polite)
+    ws.edit(ws.selected!.text.replace('2099-01-29T18:00', '2099-01-30T18:00'))
+    const done = ws.finish()
+    await vi.waitFor(() => expect(ws.newsOffer).toBeTruthy())
+    expect(ws.newsOffer!.lines[0]).toMatch(/^JHV findet nicht am /)
+    ws.newsOffer!.answer(true)
+    await done
+    expect((news(ws)[0].data?.text as { body: string }).body).toContain('Die JHV findet nicht am')
+
+    const wild = { phrase: async () => ['Etwas ganz anderes.'] } as unknown as Agent
+    const other = await started(wild)
+    other.edit(other.selected!.text.replace('2099-01-29T18:00', '2099-01-30T18:00'))
+    const again = other.finish()
+    await vi.waitFor(() => expect(other.newsOffer).toBeTruthy())
+    other.newsOffer!.answer(true)
+    await again
+    expect((news(other)[0].data?.text as { body: string }).body).toContain('JHV findet nicht am')
+  })
+
+  it('saves nothing when the question is left with Abbrechen', async () => {
+    const ws = await started()
+    ws.edit(ws.selected!.text.replace('2099-01-29T18:00', '2099-01-30T18:00'))
+    const done = ws.finish()
+    await vi.waitFor(() => expect(ws.newsOffer).toBeTruthy())
+    ws.newsOffer!.answer('abort')
+    expect(await done).toBe(false)
+    expect(news(ws)).toEqual([])
+    expect(ws.selected!.text).toContain('2099-01-30T18:00')
+    expect(ws.newsOffer).toBeUndefined()
+  })
+
   it('asks for a cancelled date, and not for a change that is no news', async () => {
     const quiet = await started()
     quiet.edit(quiet.selected!.text.replace('name: JHV', 'name: JHV 2'))
@@ -95,5 +143,43 @@ describe('news for a change to an event', () => {
     expect(ws.newsOffer!.lines[0]).toContain('entfällt')
     ws.newsOffer!.answer(false)
     await done
+  })
+})
+
+describe('a news item made at once (button, chat)', () => {
+  it('reports the changes of the draft, and selects the same one when it is made again', async () => {
+    const ws = await started()
+    ws.edit(ws.selected!.text.replace('2099-01-29T18:00', '2099-01-30T18:00'))
+    const answered = ws.finish()
+    await vi.waitFor(() => expect(ws.newsOffer).toBeTruthy())
+    ws.newsOffer!.answer(false)
+    await answered
+    expect(ws.newsChangesOf(ws.selected!)).toHaveLength(1)
+
+    const first = await ws.makeNews(PATH)
+    expect(titleOf(news(ws)[0])).toBe('Termin verschoben: JHV')
+    expect(ws.selectedPath).toBe(first.path)
+    const again = await ws.makeNews(PATH)
+    expect(again.path).toBe(first.path)
+    expect(news(ws)).toHaveLength(1)
+  })
+
+  it('announces the dates to come of an event that is not changed, and moves one on the word of the person', async () => {
+    const ws = await started()
+    expect(ws.newsChangesOf(ws.selected!)).toEqual([{ kind: 'added', start: '2099-01-29T18:00', places: [] }])
+    const moved = await ws.makeNews(PATH, '2099-01-29T17:00')
+    expect(titleOf(news(ws)[0])).toBe('Termin verschoben: JHV')
+    expect((news(ws)[0].data?.text as { body: string }).body).toContain('beginnt am')
+    expect(moved.path).toBeTruthy()
+    await ws.select(PATH)
+    const plain = await ws.makeNews(PATH)
+    expect(titleOf(news(ws).find((n) => n.path === plain.path)!)).toBe('Neuer Termin: JHV')
+  })
+
+  it('says why there is nothing to report', async () => {
+    const ws = await started()
+    ws.edit(ws.selected!.text.replace('2099-01-29T18:00', '2001-01-29T18:00'))
+    expect((await ws.makeNews(PATH)).problem).toMatch(/kommenden Termin/)
+    expect((await ws.makeNews(entryPath('folder', FOLDER))).problem).toMatch(/kein Ereignis/)
   })
 })

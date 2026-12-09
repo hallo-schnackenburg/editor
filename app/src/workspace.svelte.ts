@@ -10,7 +10,7 @@ import { bucketPreview } from './viewer.js'
 // what the active branch differs from the base branch in. Another submission is chosen with `switchTo`, which asks about what is not
 // saved. The screens only show all this and call these methods.
 
-import { MODEL, eventChanges, plainNews, mergeObject, newsOf, readValue, setField, setText, submissionBranch, type Choice, type EntryType, type IndexEntry as Line, type Issue } from '@editor/core'
+import { MODEL, eventChanges, eventStanding, keepsText, plainNews, mergeObject, newsOf, readValue, setField, setText, submissionBranch, type Choice, type EntryType, type EventChange, type NewsDraft, type IndexEntry as Line, type Issue } from '@editor/core'
 import type { TreeConflict } from '@editor/core'
 import { ASSIST_VERSION_NEEDED, type Agent, type AppState, type IndexEntry, type TrailStep } from './agent.js'
 import { Assistant } from './assistant.svelte.js'
@@ -1585,7 +1585,9 @@ export class Workspace implements Host {
   async finish(_confirm?: unknown, options: { wait?: boolean; sync?: boolean } = {}): Promise<boolean> {
     this.#nameIfMissing()
     if (this.editable && this.selected) await this.#renameAddresses(this.selected)
-    const news = await this.#offerNews()
+    const offer = await this.#offerNews()
+    if (offer === 'abort') return false
+    const news = offer
     // `sync: false`: the caller saves everything together afterwards.
     if (options.sync === false) return true
     const saved = await this.sync(options)
@@ -1594,54 +1596,125 @@ export class Workspace implements Host {
   }
 
   /** The question whether a news item is made for the change to an event that is being saved; `answer` is how the person replied. */
-  newsOffer = $state.raw<{ name: string; lines: string[]; answer: (yes: boolean) => void }>()
+  newsOffer = $state.raw<{ name: string; lines: string[]; answer: (yes: boolean | 'abort') => void }>()
   /** The changes that were answered with no (by entry and what changed): saving again does not ask again. */
   readonly #newsAsked = new Set<string>()
+
+  #today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date())
+
+  /** What changed in an event against the main version (what the readers know); an event that is not there yet is measured against an empty one. */
+  #changesOf(entry: Entry): EventChange[] {
+    if (typeOf(entry) !== 'event' || !entry.data) return []
+    const was = this.#base.get(entry.path)
+    if (was !== undefined && isMarker(was)) return []
+    const before = was !== undefined ? makeEntry(entry.path, was).data : this.isNew(entry.path) ? { type: 'event' } : undefined
+    return before ? eventChanges(before, entry.data, this.#today()) : []
+  }
+
+  /** What there is to report about an event: its changes against the main version, else what it announces as it stands. */
+  newsChangesOf(entry: Entry): EventChange[] {
+    if (typeOf(entry) !== 'event' || !entry.data) return []
+    const changes = this.#changesOf(entry)
+    return changes.length > 0 ? changes : eventStanding(entry.data, this.#today())
+  }
+
+  #newsDraft(entry: Entry, changes: EventChange[]): NewsDraft | undefined {
+    return newsOf(titleOf(entry).trim(), changes, (id) => {
+      const place = this.entries.find((e) => idOf(e) === id)
+      return place ? titleOf(place) : id
+    })
+  }
+
+  /** A news item about the event with this text (as it is, or with articles put in) that is there already. */
+  #newsMade(entry: Entry, draft: NewsDraft): Entry | undefined {
+    const body = draft.paragraphs.join('\n\n')
+    const eventId = idOf(entry)
+    return this.entries.find((e) => typeOf(e) === 'content' && Array.isArray(e.data?.about) && e.data.about.includes(eventId) && keepsText(body, (e.data.text as { body?: string } | undefined)?.body?.trim() ?? ''))
+  }
+
+  /** Makes the content in the folder "Neuigkeiten" (about the event, published today); the sentences get their little words from a small model first. Returns its path. */
+  async #makeNewsEntry(entry: Entry, draft: NewsDraft): Promise<string> {
+    const paragraphs = await this.#phrased(draft.paragraphs)
+    const folder = this.entries.find((e) => typeOf(e) === 'folder' && e.data?.of === 'content' && titleOf(e).trim().toLowerCase() === 'neuigkeiten')
+    const made = newEntry('content', draft.title, { parent: folder ? idOf(folder) : undefined })
+    let text = made.text
+    for (const [field, value] of [['published', this.#today()], ['about', [idOf(entry)]]] as const) {
+      const result = setField(text, field, value, undefined)
+      if (result.ok) text = result.text
+    }
+    text = setText(text, 'body', paragraphs.join('\n\n'))
+    this.entries = [...this.entries, withText(made, text)]
+    this.journal.info('Neuigkeit', `„${draft.title}“ angelegt${folder ? '' : ' (es gibt keinen Ordner „Neuigkeiten“)'}.`)
+    return made.path
+  }
+
+  /**
+   * A news item for an event, made at once (button, chat): from its changes in this draft, else from what it announces as it stands. `movedFrom`
+   * (the old start, as said) makes a move of the date to come when there is no change to read it from. One that is there already is selected.
+   */
+  async makeNews(path?: string, movedFrom?: string): Promise<{ path?: string; problem?: string }> {
+    const entry = path ? this.entries.find((e) => e.path === path) : this.selected
+    if (!entry || typeOf(entry) !== 'event' || !entry.data) return { problem: 'Das ist kein Ereignis.' }
+    if (!this.editable) return { problem: 'Die Fassung lässt sich nicht ändern.' }
+    let changes = this.newsChangesOf(entry)
+    if (movedFrom && this.#changesOf(entry).length === 0) {
+      const next = eventStanding(entry.data, this.#today()).find((c) => c.kind === 'added')
+      if (next && next.kind === 'added') changes = [{ kind: 'moved', from: movedFrom, to: next.start }]
+    }
+    const draft = this.#newsDraft(entry, changes)
+    if (!draft) return { problem: 'Es gibt keinen kommenden Termin, über den sich berichten ließe.' }
+    const there = this.#newsMade(entry, draft)
+    const made = there ? there.path : await this.#makeNewsEntry(entry, draft)
+    this.select(made)
+    return { path: made }
+  }
 
   /**
    * A date of the open event that moved or is cancelled, or a place that was exchanged (measured against the main version: what the readers
    * know) is news: the person is asked, and a content with the changes in words is made in the folder "Neuigkeiten". Returns its path.
    */
-  async #offerNews(): Promise<string | undefined> {
+  async #offerNews(): Promise<string | 'abort' | undefined> {
     const entry = this.selected
     if (!entry || !this.editable || typeOf(entry) !== 'event' || !entry.data) return
-    const was = this.#base.get(entry.path)
-    if (was === undefined || isMarker(was)) return
-    const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date())
-    const changes = eventChanges(makeEntry(entry.path, was).data ?? {}, entry.data, today)
+    const changes = this.#changesOf(entry)
     if (changes.length === 0) return
     const asked = `${entry.path}\0${JSON.stringify(changes)}`
     if (this.#newsAsked.has(asked)) return
-    const name = titleOf(entry)
-    const draft = newsOf(name, changes, (id) => {
-      const place = this.entries.find((e) => idOf(e) === id)
-      return place ? titleOf(place) : id
-    })
+    const draft = this.#newsDraft(entry, changes)
     if (!draft) return
     // Made already (and still there): saving again does not make it twice. One that was deleted is asked for again.
-    const body = draft.paragraphs.join('\n\n')
-    const eventId = idOf(entry)
-    const exists = this.entries.some((e) => typeOf(e) === 'content' && Array.isArray(e.data?.about) && e.data.about.includes(eventId) && (e.data.text as { body?: string } | undefined)?.body?.trim() === body)
-    if (exists) return
-    const yes = await new Promise<boolean>((resolve) => {
-      this.newsOffer = { name, lines: draft.paragraphs.map(plainNews), answer: (value) => { this.newsOffer = undefined; resolve(value) } }
+    if (this.#newsMade(entry, draft)) return
+    const yes = await new Promise<boolean | 'abort'>((resolve) => {
+      this.newsOffer = { name: titleOf(entry).trim(), lines: draft.paragraphs.map(plainNews), answer: (value) => { this.newsOffer = undefined; resolve(value) } }
     })
+    if (yes === 'abort') return 'abort' // nothing is saved, the form stays as it is
     if (!yes) {
       this.#newsAsked.add(asked) // said no: the same change is not asked about again
       return
     }
-    const folder = this.entries.find((e) => typeOf(e) === 'folder' && e.data?.of === 'content' && titleOf(e).trim().toLowerCase() === 'neuigkeiten')
-    const made = newEntry('content', draft.title, { parent: folder ? idOf(folder) : undefined })
-    let text = made.text
-    const day = today
-    for (const [field, value] of [['published', day], ['about', [idOf(entry)]]] as const) {
-      const result = setField(text, field, value, undefined)
-      if (result.ok) text = result.text
+    return this.#makeNewsEntry(entry, draft)
+  }
+
+  async #phrased(texts: string[]): Promise<string[]> {
+    const agent = this.#agent
+    if (!agent?.phrase) {
+      this.journal.info('Neuigkeit', 'Umformulieren: dieser Server kann das nicht, der Text bleibt.')
+      return texts
     }
-    text = setText(text, 'body', draft.paragraphs.join('\n\n'))
-    this.entries = [...this.entries, withText(made, text)]
-    this.journal.info('Neuigkeit', `„${draft.title}“ angelegt${folder ? '' : ' (es gibt keinen Ordner „Neuigkeiten“)'}.`)
-    return made.path
+    const stop = new AbortController()
+    const timer = setTimeout(() => stop.abort(), 4000)
+    try {
+      const done = await agent.phrase(texts, stop.signal)
+      const kept = done.length === texts.length && done.every((t, i) => keepsText(texts[i], t))
+      if (kept) this.journal.info('Neuigkeit', done.some((t, i) => t !== texts[i]) ? 'Umformuliert: Artikel und Präpositionen ergänzt.' : 'Umformulieren: das Modell hat nichts ergänzt.')
+      else this.journal.info('Neuigkeit', `Umformulieren: die Antwort ändert mehr als Artikel und Präpositionen, der Text bleibt. Antwort: ${done.join(' | ')}`)
+      return kept ? done : texts
+    } catch (error) {
+      this.journal.info('Neuigkeit', `Umformulieren fehlgeschlagen, der Text bleibt: ${error instanceof Error ? error.message : String(error)}`)
+      return texts
+    } finally {
+      clearTimeout(timer)
+    }
   }
 
   /** The open entry is new, has other changes but no name: it gets one ("Neu: Ort 1") instead of being refused. */
