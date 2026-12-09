@@ -43,6 +43,8 @@ Der Typ eines Eintrags ist in der Datei ein Pfad aus bis zu drei Teilen, getrenn
 
 Inhalte haben die Typen `news` (Neuigkeit), `article` (Artikel) und `page` (Seite). Der Typ bestimmt die Textrollen (`kind_roles` in `contents.yaml`): Neuigkeit und Seite nur „Text“, Artikel Text, Teaser und Zusammenfassung. Eine Neuigkeit liegt nur im Ordner der Neuigkeiten (`type: folder:news`, enthält Inhalte), und in diesem Ordner liegen nur Neuigkeiten; ein „+“ darin legt `content:news` an.
 
+`published_at` ist der Zeitpunkt, zu dem ein Inhalt im Newsfeed erscheint: ein Zeitpunkt mit Offset (`2026-12-09T20:15:00+01:00`, eingegeben und angezeigt in der Zeit von Europe/Berlin). Beim Anlegen einer Neuigkeit oder eines Artikels steht dort „jetzt"; ein späterer Zeitpunkt plant die Veröffentlichung, der Editor zeigt solche Inhalte als „Geplant". Der Newsfeed zeigt nichts, dessen `published_at` noch nicht erreicht ist. Wann ein Eintrag angelegt oder zuletzt geändert wurde, steht nicht im YAML, sondern in der Git-Historie.
+
 ## Namen
 
 Jeder Eintrag hat `name` (der heutige) und eine Liste `other_names` (Weitere Namen), je mit Name und optionalem Zeitraum (EDTF). Frühere Namen sind keine Relationen. Der Index führt sie als `names`; Baum, Auswahlfelder und Suche finden einen Eintrag auch über sie.
@@ -57,7 +59,7 @@ Die Arten stehen im Katalog `relation_kinds` in `contents.yaml`. Eine Art bringt
 - `with`: das Gegenüber, das sie nimmt: wie das Feld heißt (Ort, Organisation) und welche Typen es sein dürfen. Ohne `with` steht die Art allein („Kneipe“).
 - `period`: ein Zeitraum wird erwartet.
 
-Gespeichert wird der Schlüssel (`kind: mayor`), der deutsche Wortlaut steht nur im Katalog. Im Editor tippt man „Bür“, wählt „Bürgermeister“, und die Zeile zeigt genau die Felder, die die Art braucht. Der Assistent kennt denselben Katalog.
+Gespeichert wird der Schlüssel (`kind: teacher`), der deutsche Wortlaut steht nur im Katalog. Im Editor tippt man „Lehr“, wählt „Lehrer:in“, und die Zeile zeigt genau die Felder, die die Art braucht. Der Assistent kennt denselben Katalog. Ein Titel in einer Organisation oder einem Ort (Bürgermeister:in, Vorsitz, Stadtrat, Vorstand) ist ein Amt: die Art `office` mit dem Titel als `name`.
 
 Was in keine Art passt, schreibt man mit `role` (Freitext, „Andere Art …“) statt `kind`; es nimmt jedes Gegenüber und einen Zeitraum. Eine Relation hat `kind` oder `role`, nie beides.
 
@@ -69,7 +71,7 @@ Ein Umzug sind zwei Relationen („bis 1980 im Gebäude A“, „seit 1980 im Ge
 
 ## Funktion am Verweis
 
-Ein Inhalt kann eine Person in einer Funktion nennen („Christian Järnecke, Samtgemeindebürgermeister"). Das Feld `as` am Inhalt ordnet der Id einer Person (in `authors` oder `about`) eine ihrer Relationen zu: `as: { <id>: { kind: office, with: <id>, name: Samtgemeindebürgermeister } }` (Art oder Rolle, Gegenüber und Bezeichnung, wie sie in den Relationen der Person stehen). Beim Auswählen bietet das Feld jede Person zusätzlich mit jeder ihrer Relationen zu einer Organisation oder einem Ort an. Gelesen wird die Relation an der Person: Änderungen daran gelten überall, und endet sie, steht ihr Zeitraum dabei. Fehlt sie (gelöscht oder geändert), liest sich die Funktion aus den gespeicherten Teilen. Das Feld ist nicht Teil des Formulars; der Chip zeigt den Namen, dann die Funktion. Eine Funktion gehört zu einer Person, auf die der Inhalt verweist (sonst ein Fehler).
+Ein Inhalt kann eine Person in einer Funktion nennen („Christian Järnecke, Samtgemeindebürgermeister"). Das Feld `as` am Inhalt ordnet der Id einer Person (in `authors` oder `about`) eine ihrer Relationen zu: `as: { <id>: { kind: office, with: <id>, name: Samtgemeindebürgermeister } }` (Art oder Rolle, Gegenüber und Bezeichnung, wie sie in den Relationen der Person stehen). Beim Auswählen bietet das Feld jede Person zusätzlich mit jeder ihrer Relationen zu einer Organisation oder einem Ort an. Gelesen wird die Relation an der Person: Änderungen daran gelten überall. Der Zeitraum steht nur in der Auswahl, nicht am Chip. Fehlt sie (gelöscht oder geändert), liest sich die Funktion aus den gespeicherten Teilen. Das Feld ist nicht Teil des Formulars; der Chip zeigt den Namen, dann die Funktion. Eine Funktion gehört zu einer Person, auf die der Inhalt verweist (sonst ein Fehler).
 
 ## Tags
 

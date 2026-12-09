@@ -2,7 +2,7 @@
 // making a new one. The texts stay YAML texts all along, so that comments and the author's formatting survive.
 
 import type { FileEntry } from './prepare.js'
-import { MODEL, canLieIn, parseAddress, streetKey, relationLabel, relationProblems, checkEvent, checkParents, occurrences, scheduleOf as coreScheduleOf, checkParent, checkSubtype, checkPath, checkRefs, periodStart, refsOf, entryPath, newId, readObject, foldText, setField, setText, validateEntryYaml, type EntryType, type IndexEntry as Line, type Issue, type Lookup, type Occurrence, type Schedule } from '@editor/core'
+import { MODEL, berlinMoment, canLieIn, parseAddress, streetKey, relationLabel, relationProblems, checkEvent, checkParents, occurrences, scheduleOf as coreScheduleOf, checkParent, checkSubtype, checkPath, checkRefs, periodStart, refsOf, entryPath, newId, readObject, foldText, setField, setText, validateEntryYaml, type EntryType, type IndexEntry as Line, type Issue, type Lookup, type Occurrence, type Schedule } from '@editor/core'
 
 export type Data = Record<string, unknown>
 
@@ -29,7 +29,7 @@ export function makeStub(line: Line): Entry {
   if (line.recurring) data.recurring = true
   if (line.names) data.other_names = line.names.map((name) => ({ name }))
   if (line.postal) data.postal_code = line.postal
-  if (line.hint) data[line.type === 'content' ? 'published' : 'address'] = line.hint
+  if (line.hint) data[line.type === 'content' ? 'published_at' : 'address'] = line.hint
   const text = marker(line.sha)
   return { path: line.path, sha: line.sha, saved: text, text, data, unloaded: true }
 }
@@ -178,7 +178,7 @@ export function groups(entries: Entry[], filter = ''): { type: EntryType; label:
     .filter((g) => g.entries.length > 0)
 }
 
-export type FieldKind = 'string' | 'choice' | 'boolean' | 'date' | 'ref' | 'links' | 'tags' | 'location' | 'dates' | 'rule' | 'within' | 'text' | 'files' | 'group' | 'relations' | 'names' | 'former' | 'other'
+export type FieldKind = 'string' | 'choice' | 'boolean' | 'date' | 'datetime' | 'ref' | 'links' | 'tags' | 'location' | 'dates' | 'rule' | 'within' | 'text' | 'files' | 'group' | 'relations' | 'names' | 'former' | 'other'
 
 /** One relation of an entry, read as a sentence: its kind (`kind`, of the catalog; or `role`, free text), the counterpart (`with`, none for "Kneipe"), when, from where. */
 export interface Relation {
@@ -328,6 +328,8 @@ export interface NewOptions {
   kind?: string
   /** A folder: what it holds. */
   of?: string
+  /** The moment of making (a news item and an article are published then, unless it is planned for later); now when not given. */
+  now?: Date
 }
 
 /**
@@ -340,7 +342,8 @@ export function newEntry(type: EntryType, label: string, options: NewOptions = {
   const id = newId(undefined, random)
   const field = 'name' in t.fields ? 'name' : 'title'
   const of = options.of && 'of' in t.fields ? `of: ${options.of}\n` : ''
-  const extra = `${options.kind && 'kind' in t.fields ? `kind: ${options.kind}\n` : ''}${options.parent && 'parent' in t.fields ? `parent: ${options.parent}\n` : ''}`
+  const published = type === 'content' && (options.kind === 'news' || options.kind === 'article') ? `published_at: ${berlinMoment(options.now)}\n` : ''
+  const extra = `${options.kind && 'kind' in t.fields ? `kind: ${options.kind}\n` : ''}${options.parent && 'parent' in t.fields ? `parent: ${options.parent}\n` : ''}${published}`
   return makeEntry(entryPath(type, id), foldText(`id: ${id}\ntype: ${type}\n${of}${field}: ${JSON.stringify(label.trim())}\n${extra}`), undefined, '')
 }
 
@@ -398,7 +401,10 @@ export function folderIndex(entries: Entry[], kind: FolderKind): GroupIndex {
   const day = (e: Entry) => Number((e.data?.within as { day?: number } | undefined)?.day) || Infinity
   const time = (e: Entry) => String((e.data?.within as { start?: string } | undefined)?.start ?? '')
   const programme = (a: Entry, b: Entry) => day(a) - day(b) || time(a).localeCompare(time(b)) || order(a, b)
-  for (const [id, list] of members) list.sort(byId.get(id) && !isFolder(byId.get(id)!) ? programme : order)
+  // The news of a folder of news: the latest first, those without a moment at the end.
+  const published = (e: Entry) => Date.parse(String(e.data?.published_at ?? '')) || -Infinity
+  const latest = (a: Entry, b: Entry) => published(b) - published(a) || order(a, b)
+  for (const [id, list] of members) list.sort(byId.get(id) && !isFolder(byId.get(id)!) ? programme : byId.get(id)?.data?.subtype === 'news' ? latest : order)
   roots.sort(order)
   return { byId, roots, members, up }
 }

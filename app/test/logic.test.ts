@@ -94,7 +94,25 @@ describe('setValue', () => {
   })
 })
 
+describe('the folder of news', () => {
+  it('lists the latest news first, those without a moment last', () => {
+    const folder = makeEntry('folders/a/n.yaml', 'id: n\ntype: folder:news\nof: content\ntitle: Neuigkeiten\n', 'sha')
+    const item = (id: string, at?: string) => makeEntry(`contents/${id}.yaml`, `id: ${id}\ntype: content:news\ntitle: ${id.toUpperCase()}\nparent: n\n${at ? `published_at: ${at}\n` : ''}`, 'sha')
+    const news = [item('a', '2026-12-01T10:00:00+01:00'), item('b', '2026-12-09T20:15:00+01:00'), item('c'), item('d', '2026-12-09T19:00:00+01:00')]
+    expect(folderIndex([folder, ...news], 'content').members.get('n')!.map((e) => idOf(e))).toEqual(['b', 'd', 'a', 'c'])
+  })
+})
+
 describe('newEntry', () => {
+  it('sets the moment of publication of a news item and an article, in Berlin time', () => {
+    const now = new Date('2026-12-09T19:15:42Z')
+    expect(newEntry('content', 'Fest', { kind: 'news', now }).text).toContain('published_at: 2026-12-09T20:15:00+01:00')
+    expect(newEntry('content', 'Fest', { kind: 'article', now }).data?.published_at).toBe('2026-12-09T20:15:00+01:00')
+    expect(newEntry('content', 'Fest', { kind: 'page', now }).data?.published_at).toBeUndefined()
+    expect(newEntry('content', 'Fest', { now }).data?.published_at).toBeUndefined()
+    expect(newEntry('person', 'Anna', { now }).data?.published_at).toBeUndefined()
+  })
+
   it('makes a new id and files it by the id, where its class says', () => {
     const e = newEntry('person', 'Erika Müller')
     expect([e.sha, isDirty(e)]).toEqual([undefined, true])

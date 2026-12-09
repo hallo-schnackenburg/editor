@@ -122,7 +122,7 @@ describe('the answer of the model', () => {
 
   it('takes a relation of a kind, or with a free role, and drops one with neither', () => {
     const relation = (input: object) => toToolCalls({ content: [use('add_relation', input)] })
-    expect(relation({ kind: 'mayor', with: 'schnackenburg', period: '2005/2012' })).toEqual([{ tool: 'add_relation', entry: undefined, kind: 'mayor', role: undefined, with: 'schnackenburg', period: '2005/2012', note: undefined }])
+    expect(relation({ kind: 'office', name: 'Bürgermeister', with: 'schnackenburg', period: '2005/2012' })).toEqual([{ tool: 'add_relation', entry: undefined, kind: 'office', role: undefined, with: 'schnackenburg', period: '2005/2012', name: 'Bürgermeister', note: undefined }])
     expect(relation({ entry: 'kneipe', kind: 'pub', period: '/1989' })[0]).toMatchObject({ tool: 'add_relation', entry: 'kneipe', kind: 'pub', period: '/1989' })
     expect(relation({ role: ' Küster ', with: 'kirche' })[0]).toMatchObject({ kind: undefined, role: 'Küster', with: 'kirche' })
     expect(relation({ kind: 'king', with: 'schnackenburg' })).toEqual([{ tool: 'say', text: 'Das habe ich nicht verstanden. Formuliere es bitte anders.' }])
@@ -131,9 +131,9 @@ describe('the answer of the model', () => {
   })
 
   it('tells the model the kinds of relations, with where they stand and what they take', () => {
-    expect(SYSTEM_PROMPT).toContain('- mayor (Bürgermeister:in): at person; with Ort (place, only of kind locality); period')
+    expect(SYSTEM_PROMPT).toContain('- office (Amt): at person; with Organisation oder Ort (organization, place, only of kind locality); name: Bezeichnung; period')
     expect(SYSTEM_PROMPT).toContain('- pub (Kneipe): at place, organization; no counterpart; period')
-    expect(TOOLS.find((t) => t.name === 'add_relation')!.input_schema.properties.kind).toMatchObject({ enum: expect.arrayContaining(['mayor', 'pub']) })
+    expect(TOOLS.find((t) => t.name === 'add_relation')!.input_schema.properties.kind).toMatchObject({ enum: expect.arrayContaining(['office', 'pub']) })
   })
 
   it('takes a question with two to four options as a clarification, and drops one without', () => {

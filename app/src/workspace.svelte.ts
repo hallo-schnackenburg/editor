@@ -1654,13 +1654,13 @@ export class Workspace implements Host {
     return adopted
   }
 
-  /** Makes the content in the folder of news (about the event, published today); the sentences get their little words from a small model first. Returns its path. */
+  /** Makes the content in the folder of news (about the event, published now); the sentences get their little words from a small model first. Returns its path. */
   async #makeNewsEntry(entry: Entry, draft: NewsDraft): Promise<string> {
     const paragraphs = await this.#phrased(draft.paragraphs)
     const folder = await this.#newsFolder()
-    const made = newEntry('content', draft.title, { parent: idOf(folder) })
+    const made = newEntry('content', draft.title, { parent: idOf(folder), kind: 'news' })
     let text = made.text
-    for (const [field, value] of [['kind', 'news'], ['published', this.#today()], ['about', [idOf(entry)]]] as const) {
+    for (const [field, value] of [['about', [idOf(entry)]]] as const) {
       const result = setField(text, field, value, undefined)
       if (result.ok) text = result.text
     }

@@ -23,7 +23,7 @@ export interface IndexEntry {
   /** A folder: what it holds (content, object or an entity type). */
   of?: string
   date?: string
-  /** What tells entries of one type apart in a list: the day a content was published, the address of a place. */
+  /** What tells entries of one type apart in a list: the moment a content is published, the address of a place. */
   hint?: string
   /** A place: its postal code (the places below it take it from the nearest above that has one). */
   postal?: string
@@ -62,7 +62,7 @@ export function indexEntry(file: RepoFile, sha: string): IndexEntry | undefined 
     const value = text(data[key])
     if (value) entry[key] = value
   }
-  const hint = text(data.type === 'content' ? data.published : data.type === 'place' ? data.address : undefined)
+  const hint = data.type === 'content' ? text(data.published_at) : data.type === 'place' ? text(data.address) : undefined
   if (hint) entry.hint = hint
   if (data.type === 'place' && typeof data.postal_code === 'string' && data.postal_code) entry.postal = data.postal_code
   if (data.recurring === true) entry.recurring = true

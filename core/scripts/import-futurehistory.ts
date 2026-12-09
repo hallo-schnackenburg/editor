@@ -20,7 +20,7 @@ import { pathToFileURL } from 'node:url'
 // @ts-expect-error turndown ships no types
 import TurndownService from 'turndown'
 import YAML from 'yaml'
-import { entryPath, newId } from '../src/index.js'
+import { entryPath, momentOfDay, newId } from '../src/index.js'
 import { bucketConfig, bucketUploader, type Fetched, type Fetcher, type Uploader } from './import-images.js'
 
 export const SITE = 'https://www.future-history.eu'
@@ -382,7 +382,7 @@ export async function importFutureHistory(
         authors: [author],
         about,
         objects: ids,
-        published: date(s.created),
+        published_at: momentOfDay(date(s.created)),
         text: { body: body || s.title.de, ...(s.teaser.de ? { teaser: s.teaser.de } : {}) },
         tags: [...tags, ...TAGS, `_fh-${s.id}`],
       }),

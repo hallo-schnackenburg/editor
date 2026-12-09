@@ -916,10 +916,11 @@ export const MODEL = {
             "organization"
           ]
         },
-        "published": {
+        "published_at": {
           "label": "Veröffentlicht",
-          "kind": "date",
-          "required": false
+          "kind": "datetime",
+          "required": false,
+          "description": "When the content appears in the news feed (a moment with its offset). Made when a news item or an article is made; a later one plans it. Nothing is shown before it."
         },
         "about": {
           "label": "Erwähnt",
@@ -1238,46 +1239,6 @@ export const MODEL = {
     }
   },
   "relationKinds": {
-    "mayor": {
-      "label": "Bürgermeister:in",
-      "forms": {
-        "female": "Bürgermeisterin",
-        "male": "Bürgermeister"
-      },
-      "on": [
-        "person"
-      ],
-      "with": {
-        "label": "Ort",
-        "ref": [
-          "place"
-        ],
-        "kinds": [
-          "locality"
-        ]
-      },
-      "period": true
-    },
-    "deputy_mayor": {
-      "label": "Stellvertretende:r Bürgermeister:in",
-      "forms": {
-        "female": "Stellvertretende Bürgermeisterin",
-        "male": "Stellvertretender Bürgermeister"
-      },
-      "on": [
-        "person"
-      ],
-      "with": {
-        "label": "Ort",
-        "ref": [
-          "place"
-        ],
-        "kinds": [
-          "locality"
-        ]
-      },
-      "period": true
-    },
     "office": {
       "label": "Amt",
       "on": [
@@ -1306,70 +1267,6 @@ export const MODEL = {
       ],
       "with": {
         "label": "Organisation",
-        "ref": [
-          "organization"
-        ]
-      },
-      "period": true
-    },
-    "chair": {
-      "label": "Vorsitzende:r",
-      "forms": {
-        "female": "Vorsitzende",
-        "male": "Vorsitzender"
-      },
-      "on": [
-        "person"
-      ],
-      "with": {
-        "label": "Organisation",
-        "ref": [
-          "organization"
-        ]
-      },
-      "period": true
-    },
-    "board_member": {
-      "label": "Vorstandsmitglied",
-      "on": [
-        "person"
-      ],
-      "with": {
-        "label": "Organisation",
-        "ref": [
-          "organization"
-        ]
-      },
-      "period": true
-    },
-    "fire_chief": {
-      "label": "Ortsbrandmeister:in",
-      "forms": {
-        "female": "Ortsbrandmeisterin",
-        "male": "Ortsbrandmeister"
-      },
-      "on": [
-        "person"
-      ],
-      "with": {
-        "label": "Organisation",
-        "ref": [
-          "organization"
-        ]
-      },
-      "period": true
-    },
-    "pastor": {
-      "label": "Pfarrer:in",
-      "forms": {
-        "female": "Pfarrerin",
-        "male": "Pfarrer"
-      },
-      "on": [
-        "person"
-      ],
-      "with": {
-        "label": "Gemeinde",
         "ref": [
           "organization"
         ]

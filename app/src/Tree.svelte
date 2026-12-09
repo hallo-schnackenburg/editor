@@ -23,6 +23,11 @@
   const ENTITY_ROWS: (FolderKind | 'places')[] = ['thing', 'event', 'organization', 'places', 'person']
   const PLACES = 'entities/places'
   /** What a node is called: the entry that stands for it, else the fixed name. */
+  /** A content whose moment of publication has not come yet. */
+  const scheduled = (e: Entry) => {
+    const at = e.data?.published_at
+    return typeof at === 'string' && Date.parse(at) > Date.now()
+  }
   const labelOf = (node: Node) => (node.entry ? titleOf(node.entry) : node.name)
 
   const needle = $derived(filter.trim().toLowerCase())
@@ -589,7 +594,7 @@
     <button class="entry" style:padding-left="{depth * 14 + 4}px" onclick={(ev) => modified(ev, e.path) || onselect(e.path)}>
       <span class="what">
         <span class="line">
-          <span class="t">{shortName(titleOf(e), parentLabel)}</span>
+          <span class="t" class:planned={scheduled(e)} title={scheduled(e) ? 'Noch nicht veröffentlicht: erscheint erst später im Newsfeed' : undefined}>{shortName(titleOf(e), parentLabel)}</span>
           {#if repeating?.(e)}<svg class="clock" viewBox="0 0 16 16" width="10" height="10" role="img" aria-label="Wiederkehrend"><title>Wiederkehrend</title><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="M8 4.5V8l2.5 1.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>{/if}
           {#each pills?.(e) ?? [] as pill}<span class="pill" class:type={pill.type}>{pill.text}</span>{/each}
         </span>
@@ -685,6 +690,7 @@
   .pill { flex: none; margin-left: auto; font-size: 0.75rem; line-height: 1.4; padding: 0 8px; border-radius: 999px; background: var(--wash); color: var(--muted); }
   .pill.type { background: var(--accent-wash); color: var(--accent); }
   .pill + .pill { margin-left: 0; }
+  .t.planned { color: var(--muted); font-style: italic; }
   .clock { flex: none; color: var(--muted); position: relative; top: 0.5px; }
   .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .h { font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

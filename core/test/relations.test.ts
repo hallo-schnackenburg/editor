@@ -16,16 +16,16 @@ const problems = (data: ReturnType<typeof person>) => checkConsistency(data).map
 
 describe('the kinds of relations', () => {
   it('say where they stand and what they take', () => {
-    expect(KINDS.mayor).toMatchObject({ label: 'Bürgermeister:in', on: ['person'], with: { label: 'Ort', ref: ['place'] }, period: true })
+    expect(KINDS.teacher).toMatchObject({ label: 'Lehrer:in', on: ['person'], with: { label: 'Schule', ref: ['organization'] }, period: true })
     expect(KINDS.pub.with).toBeUndefined()
     expect(kindsFor('organization').map(([key]) => key)).toEqual(expect.arrayContaining(['seat']))
-    expect(kindsFor('event').map(([key]) => key)).not.toContain('mayor')
+    expect(kindsFor('event').map(([key]) => key)).not.toContain('teacher')
   })
 
   it('are read as words: the label of the kind, or the free text', () => {
-    expect(relationLabel({ kind: 'mayor' })).toBe('Bürgermeister:in')
-    expect(relationLabel({ kind: 'mayor' }, { gender: 'female' })).toBe('Bürgermeisterin')
-    expect(relationLabel({ kind: 'mayor' }, { gender: 'male' })).toBe('Bürgermeister')
+    expect(relationLabel({ kind: 'teacher' })).toBe('Lehrer:in')
+    expect(relationLabel({ kind: 'teacher' }, { gender: 'female' })).toBe('Lehrerin')
+    expect(relationLabel({ kind: 'teacher' }, { gender: 'male' })).toBe('Lehrer')
     expect(relationLabel({ kind: 'member' }, { gender: 'female' })).toBe('Mitglied')
     expect(relationLabel({ role: 'Küster' })).toBe('Küster')
   })
@@ -33,7 +33,7 @@ describe('the kinds of relations', () => {
 
 describe('relations', () => {
   it('are valid with a kind or a role, a counterpart, a period and sources', () => {
-    expect(messages(person([{ kind: 'mayor', with: U['schnackenburg'], period: '2005/2012', sources: [U['chronik']], note: 'gewählt 2005' }]))).toEqual([])
+    expect(messages(person([{ kind: 'office', name: 'Bürgermeister', with: U['schnackenburg'], period: '2005/2012', sources: [U['chronik']], note: 'gewählt 2005' }]))).toEqual([])
     expect(messages(person([{ role: 'Küster', with: U['kirche'], period: '/1989' }]))).toEqual([])
     expect(messages({ id: U['kneipe'], type: 'place', name: 'Kneipe', relations: [{ kind: 'pub', period: '/1989' }] })).toEqual([])
     for (const period of ['1963', '1963-07', '196X', '1963?', '1963~', '2022/', '/1970', '1960/1969', '1923?/1930~']) expect(messages(person([{ kind: 'member', with: U['stadtrat'], period }])), period).toEqual([])
@@ -41,7 +41,7 @@ describe('relations', () => {
 
   it('know the kinds of the catalog, and nothing else', () => {
     expect(messages(person([{ kind: 'king', with: U['schnackenburg'] }])).join()).toMatch(/must be one of/)
-    expect(messages(person([{ kind: 'mayor', with: U['schnackenburg'], since: '2005' }]))).toEqual(['/relations/0/since: unknown field "since"'])
+    expect(messages(person([{ kind: 'office', name: 'Bürgermeister', with: U['schnackenburg'], since: '2005' }]))).toEqual(['/relations/0/since: unknown field "since"'])
   })
 
   it('refuse a period that is not one', () => {
@@ -50,26 +50,26 @@ describe('relations', () => {
 
   it('need a kind or a role, one of them', () => {
     expect(problems(person([{ with: U['schnackenburg'] }]))).toEqual(['/relations/0/kind: a relation needs a kind or a role'])
-    expect(problems(person([{ kind: 'mayor', role: 'Bürgermeister', with: U['schnackenburg'] }]))).toEqual(['/relations/0/role: a relation has a kind or a role, not both'])
+    expect(problems(person([{ kind: 'office', name: 'Bürgermeister', role: 'Bürgermeister', with: U['schnackenburg'] }]))).toEqual(['/relations/0/role: a relation has a kind or a role, not both'])
   })
 
   it('need what the kind needs: where it stands, the counterpart, the text', () => {
     expect(problems(person([{ kind: 'seat', with: U['schnackenburg'] }]))).toEqual(['/relations/0/kind: Sitz does not stand at a Person'])
-    expect(problems(person([{ kind: 'mayor' }]))).toEqual(['/relations/0/with: Bürgermeister:in needs a counterpart (Ort)'])
+    expect(problems(person([{ kind: 'office', name: 'Bürgermeister' }]))).toEqual(['/relations/0/with: Amt needs a counterpart (Organisation oder Ort)'])
     expect(relationProblems('place', { kind: 'pub', with: 'x' })).toEqual([{ part: 'with', message: 'Kneipe takes no counterpart' }])
   })
 
   it('refer to the counterpart and to the sources', () => {
-    const data = person([{ kind: 'mayor', with: U['schnackenburg'], sources: [U['chronik'], U['protokoll']] }, { role: 'Küster' }, { kind: 'member', with: U['stadtrat'] }])
+    const data = person([{ kind: 'office', name: 'Bürgermeister', with: U['schnackenburg'], sources: [U['chronik'], U['protokoll']] }, { role: 'Küster' }, { kind: 'member', with: U['stadtrat'] }])
     expect(refsOf(data)).toEqual([U['schnackenburg'], U['chronik'], U['protokoll'], U['stadtrat']])
   })
 
   it('must lead to entries of the right type, the kind decides which', () => {
     const all: Record<string, { type: string }> = { [U.schnackenburg]: { type: 'place' }, [U.stadtrat]: { type: 'organization' }, [U.chronik]: { type: 'content' }, [U.foto]: { type: 'object' }, [U.koch]: { type: 'person' } }
     const lookup = (id: string) => all[id]
-    expect(checkRefs(person([{ kind: 'mayor', with: U['schnackenburg'], sources: [U['chronik'], U['foto']] }]), lookup)).toEqual([])
+    expect(checkRefs(person([{ kind: 'office', name: 'Bürgermeister', with: U['schnackenburg'], sources: [U['chronik'], U['foto']] }]), lookup)).toEqual([])
     expect(checkRefs(person([{ role: 'x', with: U['nirgends'] }, { role: 'x', with: U['chronik'] }, { role: 'x', with: U['koch'], sources: [U['schnackenburg']] }]), lookup).map((i) => i.path)).toEqual(['/relations/0/with', '/relations/1/with', '/relations/2/sources/0'])
-    expect(checkRefs(person([{ kind: 'mayor', with: U['stadtrat'] }]), lookup)).toEqual([{ path: '/relations/0/with', message: `"${U.stadtrat}" is a organization; allowed here: place` }])
+    expect(checkRefs(person([{ kind: 'resident', with: U['stadtrat'] }]), lookup)).toEqual([{ path: '/relations/0/with', message: `"${U.stadtrat}" is a organization; allowed here: place` }])
   })
 
   it('are checked for a period that ends before it begins and for a relation with itself', () => {
@@ -79,19 +79,19 @@ describe('relations', () => {
   })
 
   it('give the index the counterparts', () => {
-    const text = `id: ${U['andreas-koch']}\ntype: person\nname: Andreas Koch\nrelations:\n  - kind: mayor\n    with: ${U['schnackenburg']}\n  - kind: member\n    with: ${U['stadtrat']}\n  - role: Küster\n`
+    const text = `id: ${U['andreas-koch']}\ntype: person\nname: Andreas Koch\nrelations:\n  - kind: office\n    name: Bürgermeister\n    with: ${U['schnackenburg']}\n  - kind: member\n    with: ${U['stadtrat']}\n  - role: Küster\n`
     const line = indexEntry({ path: entryPath('person', U['andreas-koch']), text }, 'x')
     expect(line?.refs).toEqual([U['schnackenburg'], U['stadtrat']])
     expect(line?.relates).toEqual([U['schnackenburg'], U['stadtrat']])
   })
 
   it('follow a renamed entry in the text, and change nothing else', () => {
-    const text = `# Koch\nid: ${U['andreas-koch']}\ntype: person\nname: Andreas Koch\nrelations:\n  - kind: mayor\n    with: ${U['schnackenburg']}  # Ort\n    sources: [${U['chronik']}, ${U['protokoll']}]\n  - kind: member\n    with: ${U['stadtrat']}\n`
+    const text = `# Koch\nid: ${U['andreas-koch']}\ntype: person\nname: Andreas Koch\nrelations:\n  - kind: office\n    name: Bürgermeister\n    with: ${U['schnackenburg']}  # Ort\n    sources: [${U['chronik']}, ${U['protokoll']}]\n  - kind: member\n    with: ${U['stadtrat']}\n`
     const ids = new Map([[U.schnackenburg, U['schnackenburg-elbe']], [U.protokoll, U['protokoll-1']]])
     let result = text
     for (const [i, part] of [[0, 'with'], [0, 'sources'], [1, 'with']] as const) result = replaceIdsAt(result, ['relations', i, part], ids)
     expect(result).toBe(text.replace(`with: ${U.schnackenburg} `, `with: ${U['schnackenburg-elbe']} `).replace(`${U.protokoll}]`, `${U['protokoll-1']}]`))
-    expect(readObject(result)?.relations).toEqual([{ kind: 'mayor', with: U['schnackenburg-elbe'], sources: [U['chronik'], U['protokoll-1']] }, { kind: 'member', with: U['stadtrat'] }])
+    expect(readObject(result)?.relations).toEqual([{ kind: 'office', name: 'Bürgermeister', with: U['schnackenburg-elbe'], sources: [U['chronik'], U['protokoll-1']] }, { kind: 'member', with: U['stadtrat'] }])
   })
 })
 
@@ -130,7 +130,7 @@ describe('a period', () => {
 
 describe('the kind of place a relation takes', () => {
   const lookup = (id: string) => ({ [U.gartenstrasse]: { type: 'place', kind: 'street' }, [U.gummern]: { type: 'place', kind: 'locality' }, [U.unbekannt]: { type: 'place' } } as Record<string, { type: string; kind?: string }>)[id]
-  const mayor = (id: string) => ({ type: 'person', id: uid('x'), name: 'X', relations: [{ kind: 'mayor', with: id }] })
+  const mayor = (id: string) => ({ type: 'person', id: uid('x'), name: 'X', relations: [{ kind: 'office', name: 'Bürgermeister', with: id }] })
   it('lets a locality, and a place without a kind, be the counterpart of a mayor, but not a street', async () => {
     const { checkRefs } = await import('../src/consistency.js')
     expect(checkRefs(mayor(U['gummern']), lookup)).toEqual([])
@@ -175,7 +175,7 @@ describe('relation pairs', () => {
   })
 
   it('leaves kinds without inverse alone', () => {
-    expect(derivedRelations('B', [], [{ id: 'A', relations: [{ kind: 'mayor', with: 'B' }] }])).toEqual([])
+    expect(derivedRelations('B', [], [{ id: 'A', relations: [{ kind: 'office', name: 'Bürgermeister', with: 'B' }] }])).toEqual([])
   })
 
   it('warns once when both sides are stored', () => {
@@ -195,7 +195,7 @@ describe('an office', () => {
     expect(relationProblems('person', { kind: 'office', with: 'x' })).toEqual([{ part: 'name', message: 'Amt needs Bezeichnung' }])
     expect(relationProblems('person', { kind: 'office', name: 'Amtsleiter' })).toEqual([{ part: 'with', message: 'Amt needs a counterpart (Organisation oder Ort)' }])
     expect(relationProblems('place', { kind: 'office', with: 'x', name: 'A' })).toHaveLength(1)
-    expect(relationProblems('person', { kind: 'mayor', with: 'x', name: 'A' })).toEqual([{ part: 'name', message: 'Bürgermeister:in takes no name' }])
+    expect(relationProblems('person', { kind: 'member', with: 'x', name: 'A' })).toEqual([{ part: 'name', message: 'Mitglied takes no name' }])
   })
 })
 

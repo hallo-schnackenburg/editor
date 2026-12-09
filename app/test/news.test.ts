@@ -42,7 +42,7 @@ describe('news for a change to an event', () => {
     expect(made.text).toContain('type: content:news')
     expect(ws.entries.find((e) => e.path === entryPath('folder', FOLDER))?.text).toContain('type: folder:news')
     expect(made.data?.about).toEqual([EVENT])
-    expect(typeof made.data?.published).toBe('string')
+    expect(made.data?.published_at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00[+-]\d{2}:\d{2}$/)
     expect((made.data?.text as { body: string }).body).toContain('~~')
     expect(ws.selectedPath).toBe(made.path)
     expect(ws.newsOffer).toBeUndefined()

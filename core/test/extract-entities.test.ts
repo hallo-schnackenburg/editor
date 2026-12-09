@@ -87,9 +87,9 @@ describe('files', () => {
   })
 
   it('sets about in front of the text and leaves the rest of the file as it is', () => {
-    const file = 'id: a\ntype: content\ntitle: A\npublished: 2025-01-01\ntext:\n  body: |\n    Hallo\ntags:\n  - x\n'
+    const file = 'id: a\ntype: content\ntitle: A\npublished_at: 2025-01-01\ntext:\n  body: |\n    Hallo\ntags:\n  - x\n'
     const once = withAbout(file, ['gummern', 'anglerverein'])
-    expect(once).toBe('id: a\ntype: content\ntitle: A\npublished: 2025-01-01\nabout: [gummern, anglerverein]\ntext:\n  body: |\n    Hallo\ntags:\n  - x\n')
+    expect(once).toBe('id: a\ntype: content\ntitle: A\npublished_at: 2025-01-01\nabout: [gummern, anglerverein]\ntext:\n  body: |\n    Hallo\ntags:\n  - x\n')
     expect(withAbout(once, ['gummern'])).toBe(once)
     expect(withAbout(once, ['kapern'])).toContain('about: [gummern, anglerverein, kapern]')
   })
@@ -101,7 +101,7 @@ describe('run', () => {
     const root = mkdtempSync(join(tmpdir(), 'extract-'))
     const path = join(root, entryPath('content', contentId))
     mkdirSync(dirname(path), { recursive: true })
-    writeFileSync(path, `id: ${contentId}\ntype: content\ntitle: Anglerverein\npublished: 2025-05-22\ntext:\n  body: |\n    ${TEXT}\n`)
+    writeFileSync(path, `id: ${contentId}\ntype: content\ntitle: Anglerverein\npublished_at: 2025-05-22\ntext:\n  body: |\n    ${TEXT}\n`)
     return { root, path }
   }
   const ask = async () => ({ mentions: [m({}), { name: 'Gummern', type: 'place', kind: 'locality', evidence: 'Sitz in Gummern' }, { name: 'Hans Meier', type: 'person', evidence: 'Vorsitzender ist Hans Meier' }] })

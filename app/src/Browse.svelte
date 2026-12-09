@@ -4,7 +4,7 @@
   import { CORRECTED } from './labeling.svelte.js'
   import { fieldChanges } from './diff.js'
   import { untrack } from 'svelte'
-  import { MODEL, TEXT_ROLES, derivedRelations, functionText, kindSpec, rolesOf, periodText, relationLabel, type EntryType, type FunctionRef } from '@editor/core'
+  import { MODEL, TEXT_ROLES, berlinLocal, derivedRelations, functionText, kindSpec, rolesOf, periodText, relationLabel, type EntryType, type FunctionRef } from '@editor/core'
   import { hostOf, idOf, isFolder, nextDates, nextOf, occurrenceText, parentIdOf, refsIn, shownTitle, sortedTags, titleOf, typeOf, weekdayOfDay, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
   import { ruleText } from './ruletext.js'
   import { renderMarkdown } from './markdown.js'
@@ -364,6 +364,11 @@
     return item?.before !== undefined && item.kind === 'modified' ? fieldChanges(item.before, selected!.text, nameOfId) : []
   })
   /** The open entry was made in the open Fassung (it has nothing to compare with). */
+  /** A content that is published later than now: the news feed does not show it yet. */
+  const scheduled = $derived.by(() => {
+    const at = selected?.data?.published_at
+    return typeof at === 'string' && new Date(at).getTime() > Date.now()
+  })
   const addedHere = $derived(Boolean(selected && ws.active && ws.review.selected === ws.active.number && ws.review.detail?.items.find((i) => i.path === selected.path)?.kind === 'added'))
   const type = $derived(selected ? typeOf(selected) : undefined)
   const model = $derived(type ? MODEL.types[type] : undefined)
@@ -467,7 +472,7 @@
         <header>
           <div>
                         <div class="muted small">{model.label}{#if kindLabelOf && kindLabelOf !== model.label}{' · '}{kindLabelOf}{/if}{#if selected.data?.subtype}{' · '}{model.subtypes[selected.data.subtype as keyof typeof model.subtypes] ?? selected.data.subtype}{/if}</div>
-            <h1>{titleOf(selected)}{#if addedHere}<span class="new">Neu</span>{/if}{#if selected.data?.recurring === true}<span class="recurring" title="Wiederkehrend" role="img" aria-label="Wiederkehrend">↻</span>{/if}</h1>
+            <h1>{titleOf(selected)}{#if addedHere}<span class="new">Neu</span>{/if}{#if scheduled}<span class="new planned" title="Erscheint erst dann im Newsfeed">Geplant</span>{/if}{#if selected.data?.recurring === true}<span class="recurring" title="Wiederkehrend" role="img" aria-label="Wiederkehrend">↻</span>{/if}</h1>
             <div class="muted mono small">{selected.path}</div>
           </div>
           <div class="head-side">
@@ -535,12 +540,14 @@
                     {#each [value].flat() as id}
                       {@const target = index.byId.get(id)}
                       {#if target}
-                        <button class="ref" onclick={() => open(id)}>{titleOf(target)}{#if (selected.data?.as as Record<string, FunctionRef> | undefined)?.[id]}{@const f = functionText((selected.data!.as as Record<string, FunctionRef>)[id], target.data)}, {f.label}{#if f.period} ({periodText(f.period)}){/if}{/if}</button>
+                        <button class="ref" onclick={() => open(id)}>{titleOf(target)}{#if (selected.data?.as as Record<string, FunctionRef> | undefined)?.[id]}{@const f = functionText((selected.data!.as as Record<string, FunctionRef>)[id], target.data)}, {f.label}{/if}</button>
                       {:else}
                         <span class="ref broken" title="Diesen Eintrag gibt es nicht">{id}</span>
                       {/if}
                     {/each}
                   </span>
+                {:else if field.kind === 'datetime' && typeof value === 'string'}
+                  {berlinLocal(value)?.replace('T', ', ') ?? value}
                 {:else if field.kind === 'tags' && Array.isArray(value)}
                   <span class="refs">{#each sortedTags(value.map(String)) as tag}<button class="ref tag" class:internal={String(tag).startsWith('_')} title="Nach diesem Tag suchen" onclick={() => (filter = `#${tag}`)}>{tag}</button>{/each}</span>
                 {:else if field.kind === 'links' && Array.isArray(value)}
@@ -771,6 +778,7 @@
   .yaml { margin: 0; padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8667rem; background: var(--wash); border-radius: 6px; }
   article > header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; margin-bottom: 14px; }
   h1 { margin: 2px 0 4px; font-size: 1.5rem; }
+  .planned { background: var(--accent-wash); color: var(--accent); }
   .new { margin-left: 12px; padding: 1px 12px; border-radius: 999px; background: #cfeed7; color: #1d5a2e; font-size: 0.9333rem; font-weight: 500; line-height: 1.5; vertical-align: 0.15em; }
   .recurring { margin-left: 10px; color: var(--muted); font-size: 1.2rem; font-weight: 400; vertical-align: 0.1em; }
   h2 { font-size: 0.8667rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 24px 0 6px; }

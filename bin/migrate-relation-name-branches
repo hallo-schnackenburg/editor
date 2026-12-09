@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Brings the branches of the data repositories to the name of an office (`name` instead of `note` in a relation of the kind office).
+# Brings the branches of the data repositories to the offices (the title of an office as `name`, and the kinds mayor, chair, ... as offices).
 #
 #   bin/migrate-relation-name-branches [--write] [--push] [--branches "<glob> ..."] <repo directory>...
 #
 # Without --write nothing changes: it lists every branch with the number of files it would change. With --write each branch gets one commit
-# ("Name of an office"); with --push as well the commit is pushed to the branch (a plain push, never forced). Default repo directories:
+# ("Offices"); with --push as well the commit is pushed to the branch (a plain push, never forced). Default repo directories:
 # ../database/dev, ../database/staging, ../database/production. Default branches: main, submission/*, edit/*.
 #
 # Every branch is checked out in a temporary worktree, so your working tree and your local branches stay as they are. Run it for main and for
@@ -50,7 +50,7 @@ for repo in "${repos[@]}"; do
     line="$branch: $count"
     if [ $write -eq 1 ] && [ "${count:-0}" -gt 0 ]; then
       git -C "$tmp" add -A
-      git -C "$tmp" commit --quiet -m "Name of an office (name instead of note)"
+      git -C "$tmp" commit --quiet -m "Offices (name instead of note, one kind for the titles)"
       if [ $push -eq 1 ]; then
         git -C "$tmp" push --quiet origin "HEAD:refs/heads/$branch"
         line="$line, committed and pushed"

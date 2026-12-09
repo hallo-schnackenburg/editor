@@ -28,7 +28,7 @@ describe('plan', () => {
     const { files } = plan(data([item({ categories: [24], tags: [5] })]))
     expect(files).toHaveLength(1)
     expect(files[0].path).toBe('natur/turm.yaml')
-    expect(files[0].entry).toMatchObject({ id: 'turm', type: 'content', title: 'Aussichtstürme', published: '2025-01-14', tags: ['Turm', '_wp-1', '_import'] })
+    expect(files[0].entry).toMatchObject({ id: 'turm', type: 'content', title: 'Aussichtstürme', published_at: '2025-01-14T00:00:00+01:00', tags: ['Turm', '_wp-1', '_import'] })
     expect(toYaml(files[0].entry)).toContain('body: |')
   })
 

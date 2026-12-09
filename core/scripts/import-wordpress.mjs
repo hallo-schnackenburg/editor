@@ -21,6 +21,18 @@ import * as cheerio from 'cheerio'
 import TurndownService from 'turndown'
 import YAML from 'yaml'
 
+const berlinMoment = (day) => {
+  // The beginning of the day in Berlin, with the offset that holds then (60 or 120 minutes).
+  const wall = Date.parse(`${day}T00:00:00Z`)
+  const offset = (at) => {
+    const part = new Intl.DateTimeFormat('en', { timeZone: 'Europe/Berlin', timeZoneName: 'longOffset' }).formatToParts(new Date(at)).find((p) => p.type === 'timeZoneName')?.value ?? 'GMT'
+    const m = /GMT(?:([+-])(\d{1,2})(?::(\d{2}))?)?$/.exec(part)
+    return m?.[1] ? (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3] ?? 0)) : 0
+  }
+  const minutes = offset(wall - offset(wall) * 60000)
+  return `${day}T00:00:00${minutes < 0 ? '-' : '+'}${String(Math.floor(Math.abs(minutes) / 60)).padStart(2, '0')}:${String(Math.abs(minutes) % 60).padStart(2, '0')}`
+}
+
 /** WordPress category (or parent page) → topic folder and its name. Subject, not website section. */
 export const TOPICS = {
   'natur-erleben': ['natur', 'Natur & Umwelt'],
@@ -244,7 +256,7 @@ export function plan({ posts, pages, categories, tags }, existing = [], { skip =
       id: slug,
       type: 'content',
       title,
-      published: String(item.date).slice(0, 10),
+      published_at: berlinMoment(String(item.date).slice(0, 10)),
       text,
       tags: [...new Set([...(item.tags ?? []).map((id) => byId.tags.get(id)?.name).filter(Boolean).map((n) => plain(n)), `_wp-${item.id}`, '_import'])],
     }

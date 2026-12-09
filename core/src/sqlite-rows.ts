@@ -66,7 +66,7 @@ export function sqliteRows(files: readonly RepoFile[]): SqliteRows {
     seen.add(id)
 
     const title = str(data.name) ?? str(data.title) ?? id
-    const date = str(data.date) ?? str(data.published)
+    const date = str(data.date) ?? str(data.published_at)?.slice(0, 10)
     const years = yearsOf(date)
     const location = isObj(data.location) ? data.location : undefined
     const open = Object.fromEntries(Object.entries(data).filter(([key]) => !INTERNAL.includes(key)))

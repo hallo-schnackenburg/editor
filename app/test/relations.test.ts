@@ -5,8 +5,8 @@ import { PATH } from './ids.js'
 const SEED: Record<string, string> = {
   'entities/places/schnackenburg.yaml': 'id: schnackenburg\ntype: place\nname: Schnackenburg\nkind: locality\n',
   'entities/organizations/stadtrat.yaml': 'id: stadtrat\ntype: organization\nname: Stadtrat\n',
-  'entities/people/andreas-koch.yaml': 'id: andreas-koch\ntype: person\nname: Andreas Koch\nrelations:\n  - kind: mayor\n    with: schnackenburg\n    period: 2005/2012\n    sources: [chronik]\n  - kind: member\n    with: stadtrat\n    period: 1999/2005\n',
-  'entities/people/irene-brade.yaml': 'id: irene-brade\ntype: person\nname: Irene Brade\nrelations:\n  - kind: mayor\n    with: schnackenburg\n    period: 2012/2022\n',
+  'entities/people/andreas-koch.yaml': 'id: andreas-koch\ntype: person\nname: Andreas Koch\nrelations:\n  - kind: office\n    name: Bürgermeister\n    with: schnackenburg\n    period: 2005/2012\n    sources: [chronik]\n  - kind: member\n    with: stadtrat\n    period: 1999/2005\n',
+  'entities/people/irene-brade.yaml': 'id: irene-brade\ntype: person\nname: Irene Brade\nrelations:\n  - kind: office\n    name: Bürgermeister\n    with: schnackenburg\n    period: 2012/2022\n',
   [PATH.osterfeuer]: 'id: osterfeuer\ntype: organization\nname: Osterfeuer\nrelations:\n  - kind: seat\n    with: schnackenburg\n    period: /1970\n  - kind: seat\n    with: schnackenburg\n    period: 1971/\n',
   'contents/ort/chronik.yaml': 'id: chronik\ntype: content\ntitle: Chronik\nabout: [schnackenburg]\ntext:\n  body: |\n    Hallo.\n',
 }
@@ -16,13 +16,13 @@ const none = () => false
 
 describe('relations of an entry', () => {
   it('are read, entries without are skipped', () => {
-    expect(relationsOf(find(all(), 'entities/people/andreas-koch.yaml')).map((r) => r.kind)).toEqual(['mayor', 'member'])
+    expect(relationsOf(find(all(), 'entities/people/andreas-koch.yaml')).map((r) => r.kind)).toEqual(['office', 'member'])
     expect(relationsOf(find(all(), 'entities/places/schnackenburg.yaml'))).toEqual([])
   })
 
   it('are found from the other side, by kind and then by when', () => {
     const found = incomingRelations('schnackenburg', all())
-    expect(found.map((f) => `${f.relation.kind}:${f.from.data?.id}`)).toEqual(['mayor:andreas-koch', 'mayor:irene-brade', 'seat:osterfeuer', 'seat:osterfeuer'])
+    expect(found.map((f) => `${f.relation.kind}:${f.from.data?.id}`)).toEqual(['office:andreas-koch', 'office:irene-brade', 'seat:osterfeuer', 'seat:osterfeuer'])
     expect(found.map((f) => f.relation.period)).toEqual(['2005/2012', '2012/2022', '/1970', '1971/'])
   })
 
@@ -34,19 +34,19 @@ describe('relations of an entry', () => {
 
   it('are written in the entry, without anything else changing', () => {
     const koch = find(all(), 'entities/people/andreas-koch.yaml')
-    const text = withRelation(koch, { kind: 'board_member', with: 'stadtrat', period: '2005/', note: '' })
+    const text = withRelation(koch, { kind: 'founder', with: 'stadtrat', period: '2005/', note: '' })
     expect(text).toContain('name: Andreas Koch')
     expect(relationsOf(makeEntry(koch.path, text)).slice(0, 2)).toEqual(relationsOf(koch))
-    expect(relationsOf(makeEntry(koch.path, text)).at(-1)).toEqual({ kind: 'board_member', with: 'stadtrat', period: '2005/' })
-    expect(() => withRelation(koch, { kind: 'mayor' })).toThrow(/nicht vollständig/)
+    expect(relationsOf(makeEntry(koch.path, text)).at(-1)).toEqual({ kind: 'founder', with: 'stadtrat', period: '2005/' })
+    expect(() => withRelation(koch, { kind: 'office', name: 'Bürgermeister' })).toThrow(/nicht vollständig/)
     expect(() => withRelation(koch, { role: '  ' })).toThrow(/nicht vollständig/)
   })
 
   it('leave out the rows that are not complete: no kind, a kind without what it needs, a kind that does not stand there', () => {
     const koch = find(all(), 'entities/people/andreas-koch.yaml')
-    const rows = [{ kind: 'mayor', with: 'schnackenburg' }, { kind: 'mayor' }, {}, { role: '' }, { role: 'Küster' }, { kind: 'seat', with: 'schnackenburg' }]
-    expect(completeRelations('person', rows)).toEqual([{ kind: 'mayor', with: 'schnackenburg' }, { role: 'Küster' }])
-    expect(relationsOf(makeEntry(koch.path, setValue(koch, 'relations', 'relations', rows)))).toEqual([{ kind: 'mayor', with: 'schnackenburg' }, { role: 'Küster' }])
+    const rows = [{ kind: 'office', name: 'Bürgermeister', with: 'schnackenburg' }, { kind: 'office', name: 'Bürgermeister' }, {}, { role: '' }, { role: 'Küster' }, { kind: 'seat', with: 'schnackenburg' }]
+    expect(completeRelations('person', rows)).toEqual([{ kind: 'office', name: 'Bürgermeister', with: 'schnackenburg' }, { role: 'Küster' }])
+    expect(relationsOf(makeEntry(koch.path, setValue(koch, 'relations', 'relations', rows)))).toEqual([{ kind: 'office', name: 'Bürgermeister', with: 'schnackenburg' }, { role: 'Küster' }])
     expect(makeEntry(koch.path, setValue(koch, 'relations', 'relations', [{}])).data?.relations).toBeUndefined()
   })
 })
@@ -63,6 +63,6 @@ describe('deleting', () => {
   it('takes a deleted source out of the relations', () => {
     const entries = all()
     const changes = planRemoval(find(entries, 'contents/ort/chronik.yaml'), entries)
-    expect(relationsOf(changes.find((c) => c.before.path.endsWith('andreas-koch.yaml'))!.after)[0]).toEqual({ kind: 'mayor', with: 'schnackenburg', period: '2005/2012' })
+    expect(relationsOf(changes.find((c) => c.before.path.endsWith('andreas-koch.yaml'))!.after)[0]).toEqual({ kind: 'office', name: 'Bürgermeister', with: 'schnackenburg', period: '2005/2012' })
   })
 })

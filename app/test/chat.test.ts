@@ -225,7 +225,7 @@ describe('changing a field', () => {
   it('refuses a field the type does not have, a choice that is none, a reference that is not there, and a wrong kind of value', async () => {
     const ws = await started(
       new Scripted([
-        { tool: 'patch', field: 'published', value: '2026-01-01' }, // a person has no such field
+        { tool: 'patch', field: 'published_at', value: '2026-01-01T00:00:00+01:00' }, // a person has no such field
         { tool: 'patch', field: 'kind', value: 'galaxy' },
         { tool: 'patch', field: 'parent', value: 'nirgendwo' },
         { tool: 'patch', field: 'address', value: ['a', 'b'] },
@@ -236,7 +236,7 @@ describe('changing a field', () => {
     await ws.send('Mach was')
     expect(ws.dirty).toEqual([])
     const notes = texts(ws).slice(1)
-    expect(notes[0]).toBe('status: Das Feld „published“ gibt es bei Ort nicht.')
+    expect(notes[0]).toBe('status: Das Feld „published_at“ gibt es bei Ort nicht.')
     expect(notes[1]).toContain('„galaxy“ ist keine Möglichkeit')
     expect(notes[2]).toBe('status: In: Den Eintrag „nirgendwo“ gibt es nicht.')
     expect(notes[3]).toBe('status: Adresse: Text erwartet.')

@@ -9,6 +9,18 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { stringify } from 'yaml'
 
+const berlinMoment = (day) => {
+  // The beginning of the day in Berlin, with the offset that holds then (60 or 120 minutes).
+  const wall = Date.parse(`${day}T00:00:00Z`)
+  const offset = (at) => {
+    const part = new Intl.DateTimeFormat('en', { timeZone: 'Europe/Berlin', timeZoneName: 'longOffset' }).formatToParts(new Date(at)).find((p) => p.type === 'timeZoneName')?.value ?? 'GMT'
+    const m = /GMT(?:([+-])(\d{1,2})(?::(\d{2}))?)?$/.exec(part)
+    return m?.[1] ? (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3] ?? 0)) : 0
+  }
+  const minutes = offset(wall - offset(wall) * 60000)
+  return `${day}T00:00:00${minutes < 0 ? '-' : '+'}${String(Math.floor(Math.abs(minutes) / 60)).padStart(2, '0')}:${String(Math.abs(minutes) % 60).padStart(2, '0')}`
+}
+
 const out = process.argv[2] ?? 'demo'
 rmSync(out, { recursive: true, force: true })
 
@@ -276,7 +288,7 @@ while (contents.length < 500 - entities.length - objects.length && attempts++ < 
   if (about.length) entry.about = about
   const related = objects.filter((m) => m.about.some((d) => about.includes(d)))
   if (related.length && chance(0.8)) entry.objects = some(related, 2).map((m) => m.id)
-  if (chance(0.85)) entry.published = `${int(2022, 2026)}-${String(int(1, 12)).padStart(2, '0')}-${String(int(1, 28)).padStart(2, '0')}`
+  if (chance(0.85)) entry.published_at = berlinMoment(`${int(2022, 2026)}-${String(int(1, 12)).padStart(2, '0')}-${String(int(1, 28)).padStart(2, '0')}`)
   entry.text = text
   contents.push(entry)
   write(`contents/${topic}/${id}.yaml`, entry)

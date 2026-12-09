@@ -2,7 +2,7 @@
   import { onMount, setContext, untrack } from 'svelte'
   import { REF_CREATE } from './refcreate.js'
   import { ENTER_DONE, noNewline } from './text.js'
-  import { MODEL, placeSubtypes, setField, type EntryType, type FunctionRef, type TextRole } from '@editor/core'
+  import { MODEL, berlinLocal, fromBerlinLocal, placeSubtypes, setField, type EntryType, type FunctionRef, type TextRole } from '@editor/core'
   import { FOLDER_TITLES, autoAddress, similarEntries, fullName, holderOf, hostOf, idOf, excludedTargets, fieldOfIssue, issueText, nameFieldOf, setRole, setValue, titleOf, typeOf, weekdayOfDay, type FieldKind, type FolderKind } from './logic.js'
   import type { Workspace } from './workspace.svelte.js'
   import RefField from './RefField.svelte'
@@ -295,6 +295,8 @@
         <option value="">–</option>
         {#each Object.entries((field as { options?: Record<string, string> }).options ?? {}) as [value, label]}<option {value}>{label}</option>{/each}
       </select>
+    {:else if kind === 'datetime'}
+      <input id={`f-${name}`} type="datetime-local" value={berlinLocal(String(data(name) ?? '')) ?? ''} oninput={(event) => set(name, 'string', fromBerlinLocal(event.currentTarget.value) ?? '')} />
     {:else if kind === 'date'}
       <input id={`f-${name}`} type="date" value={data(name) ?? ''} oninput={(event) => set(name, kind, event.currentTarget.value)} />
     {:else if kind === 'boolean'}

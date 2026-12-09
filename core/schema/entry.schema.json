@@ -168,14 +168,8 @@
         "properties": {
           "kind": {
             "enum": [
-              "mayor",
-              "deputy_mayor",
               "office",
               "member",
-              "chair",
-              "board_member",
-              "fire_chief",
-              "pastor",
               "teacher",
               "employee",
               "founder",
@@ -1099,9 +1093,9 @@
             "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
           }
         },
-        "published": {
+        "published_at": {
           "type": "string",
-          "format": "date"
+          "format": "date-time"
         },
         "about": {
           "description": "Ids of: person, organization, place, event, thing, content.",

@@ -180,6 +180,7 @@ export function kindOf(spec) {
   if (s.type === 'object' && s.properties?.lat && s.properties?.lon) return 'location'
   if (s.type === 'object' && s.properties && Object.values(s.properties).every((p) => typeof p.label === 'string')) return 'group'
   if (s.type === 'string' && s.format === 'date') return 'date'
+  if (s.type === 'string' && s.format === 'date-time') return 'datetime'
   if (s.type === 'string') return 'string'
   return 'other'
 }

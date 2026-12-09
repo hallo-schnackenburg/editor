@@ -1,5 +1,6 @@
 export type { Issue } from './types.js'
 export { MODEL_ID } from './model-id.js'
+export { berlinLocal, berlinMoment, fromBerlinLocal, momentOfDay } from './time.js'
 export { MODEL, ENTRY_TYPES, TEXT_ROLES } from './model.generated.js'
 export type { EntryType, EntryClass, RelationKind, TextRole } from './model.generated.js'
 export { validateEntry } from './schema.js'

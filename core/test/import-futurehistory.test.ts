@@ -118,7 +118,7 @@ describe('import-futurehistory', () => {
     const contents = entries(dir, 'contents')
     expect(contents).toHaveLength(4)
     const markt = contents.find((c) => c.tags.includes('_fh-5094'))
-    expect(markt).toMatchObject({ title: 'Marktplatz', authors: [person.id], about: ['p5'], published: '2024-12-15', tags: ['Marktplatz', 'Schnackenburg', '_futurehistory', '_import', '_fh-5094'] })
+    expect(markt).toMatchObject({ title: 'Marktplatz', authors: [person.id], about: ['p5'], published_at: '2024-12-15T00:00:00+01:00', tags: ['Marktplatz', 'Schnackenburg', '_futurehistory', '_import', '_fh-5094'] })
     expect(markt.text.teaser).toBe('Blick zur Gaststätte "Stadt Hamburg"')
     expect(markt.objects).toHaveLength(3)
     expect(markt.text.body).toBe(`![](object:${markt.objects[0]})\n![](object:${markt.objects[1]})\n\nDer Marktplatz ist *alt*.\n\n© 2026 Stephan Prieß`)

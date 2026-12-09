@@ -39,8 +39,7 @@
   const functionOf = (id: string, person?: Entry): string => {
     const fn = functions?.[id]
     if (!fn) return ''
-    const { label, period } = functionText(fn, person?.data)
-    return `${label}${period ? ` (${periodText(period)})` : ''}`
+    return functionText(fn, person?.data).label
   }
   /** What can be added: grouped by type when there is more than one type to choose from. */
   const options = $derived<Option[]>(
@@ -71,7 +70,7 @@
     {@const target = byId.get(id)}
     {@const kind = target ? typeOf(target) : undefined}
     <span class="chip" class:missing={!target}>
-      {target ? titleOf(target) : `${id} (fehlt)`}{#if functions?.[id]}<span class="function">, {functionOf(id, target)}</span>{/if}
+      <span>{target ? titleOf(target) : `${id} (fehlt)`}{#if functions?.[id]}, {functionOf(id, target)}{/if}</span>
       {#if kind && targets.length > 1}<small>{MODEL.types[kind].label}</small>{/if}
       {#if !locked}<button type="button" title="Entfernen" onclick={() => onchange(value.filter((v) => v !== id), without(id))}>×</button>{/if}
     </span>
@@ -85,7 +84,6 @@
 <style>
   .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .chip { display: inline-flex; align-items: center; gap: 4px; background: var(--accent-wash); color: var(--accent); border-radius: 999px; padding: 2px 4px 2px 10px; font-size: 0.9333rem; }
-  .chip .function { white-space: pre-wrap; }
   .chip small { opacity: 0.65; font-size: 0.8rem; }
   .chip.top { padding-right: 10px; }
   .chip.missing { background: var(--bad-wash); color: var(--bad); }

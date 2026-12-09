@@ -398,9 +398,10 @@ types:
       authors:
         label: Autoren
         ref: [person, organization]
-      published:
+      published_at:
         label: Veröffentlicht
-        schema: { type: string, format: date }
+        description: "When the content appears in the news feed (a moment with its offset). Made when a news item or an article is made; a later one plans it. Nothing is shown before it."
+        schema: { type: string, format: date-time }
       about:
         label: Erwähnt
         description: "Everything the content refers to: any entity, or another content. One field for all; the type of the entry it points to says what it is, and who refers to an entry is derived (the index, `refs`)."
@@ -559,17 +560,12 @@ types:
 # The kinds of relations an entry can have with another one (the `relations` field). A kind is a word with its valences: what it
 # stands at (`on`: the types of the entry that has it), the counterpart it takes (`with`: how the field is called, which types it
 # accepts, and optionally `kinds`: of a place, only those of these kinds (locality, street, ...); without it the kind stands alone, like "Kneipe"), whether a period is asked for (`period`), and a text that is part of
-# it (`note`: the old name of a place). `inverse`: the kind that says the same from the other side (operator and operated_by): one relation, stored at either entry, shown at both. The key is what is stored (`kind: mayor`), the label what people read. A relation that
+# it (`name`: the title of an office; every relation can also have a free `note`). `inverse`: the kind that says the same from the other side (operator and operated_by): one relation, stored at either entry, shown at both. The key is what is stored (`kind: teacher`), the label what people read. A relation that
 # fits no kind is written with `role` (free text) instead: the way out, so that nobody is stuck.
 relation_kinds:
-  mayor: { label: "Bürgermeister:in", forms: { female: "Bürgermeisterin", male: "Bürgermeister" }, on: [person], with: { label: Ort, ref: [place], kinds: [locality] }, period: true }
-  deputy_mayor: { label: "Stellvertretende:r Bürgermeister:in", forms: { female: "Stellvertretende Bürgermeisterin", male: "Stellvertretender Bürgermeister" }, on: [person], with: { label: Ort, ref: [place], kinds: [locality] }, period: true }
+  # Every function in an organization or a place is an office, its title the name: Bürgermeister:in, Vorsitz, Stadtrat, Vorstand, Ortsbrandmeister:in.
   office: { label: Amt, on: [person], with: { label: Organisation oder Ort, ref: [organization, place], kinds: [locality] }, name: { label: Bezeichnung }, label_from_name: true, period: true }
   member: { label: Mitglied, on: [person], with: { label: Organisation, ref: [organization] }, period: true }
-  chair: { label: "Vorsitzende:r", forms: { female: "Vorsitzende", male: "Vorsitzender" }, on: [person], with: { label: Organisation, ref: [organization] }, period: true }
-  board_member: { label: Vorstandsmitglied, on: [person], with: { label: Organisation, ref: [organization] }, period: true }
-  fire_chief: { label: "Ortsbrandmeister:in", forms: { female: "Ortsbrandmeisterin", male: "Ortsbrandmeister" }, on: [person], with: { label: Organisation, ref: [organization] }, period: true }
-  pastor: { label: "Pfarrer:in", forms: { female: "Pfarrerin", male: "Pfarrer" }, on: [person], with: { label: Gemeinde, ref: [organization] }, period: true }
   teacher: { label: "Lehrer:in", forms: { female: "Lehrerin", male: "Lehrer" }, on: [person], with: { label: Schule, ref: [organization] }, period: true }
   employee: { label: "Mitarbeiter:in", forms: { female: "Mitarbeiterin", male: "Mitarbeiter" }, on: [person], with: { label: Arbeitgeber, ref: [organization] }, period: true }
   founder: { label: "Gründer:in", forms: { female: "Gründerin", male: "Gründer" }, on: [person], with: { label: Organisation, ref: [organization] }, period: true }
