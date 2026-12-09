@@ -16,6 +16,7 @@ env:
 
 jobs:
   validate:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -181,6 +182,119 @@ jobs:
           else exit 0; fi
           if [ -n "$id" ]; then gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" > /dev/null
           else gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" -f body="$body" > /dev/null; fi
+
+  # The previews of a pull request for the clients (consumers.yaml): the artifacts of the pull request are made next to those of its base branch, and
+  # the clients that read one that differs are started on the pull request (`ref` pr/<number>), each to a deployment of its own that it links in
+  # a comment. The artifacts of the pull request are kept on the branch `previews` (pr/<number>/), apart from `artifacts`, which is made new
+  # every time. Without a difference there is nothing to preview.
+  previews:
+    needs: validate
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      APP_ID: ${{ secrets.DISPATCH_APP_ID }}
+      NUMBER: ${{ github.event.pull_request.number }}
+    concurrency:
+      group: previews-${{ github.repository }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.base_ref }}
+          path: .base
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.EDITOR_REPO }}
+          path: .editor
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install the tools
+        run: npm install --workspace @editor/core --include-workspace-root
+        working-directory: .editor
+      - name: Make the artifacts of the pull request and of its base
+        id: changed
+        run: |
+          now=$(date -Iseconds)
+          for side in head base; do
+            if [ "$side" = head ]; then data="$GITHUB_WORKSPACE"; else data="$GITHUB_WORKSPACE/.base"; fi
+            mkdir "$RUNNER_TEMP/$side"
+            npm run --silent build-calendar --workspace @editor/core -- "$data" "$RUNNER_TEMP/$side"
+            npm run --silent build-news --workspace @editor/core -- "$data" "$RUNNER_TEMP/$side" "$now"
+          done
+          npm run --silent consumers-changed --workspace @editor/core -- "$GITHUB_WORKSPACE/.editor/consumers.yaml" "$RUNNER_TEMP/base" "$RUNNER_TEMP/head" > "$RUNNER_TEMP/changed.txt"
+          cat "$RUNNER_TEMP/changed.txt"
+          echo "repos=$(cut -d' ' -f1 "$RUNNER_TEMP/changed.txt" | cut -d/ -f2 | paste -sd, -)" >> "$GITHUB_OUTPUT"
+        working-directory: .editor
+      - name: Keep the artifacts of the pull request
+        run: |
+          url="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git clone --quiet --depth 1 --branch previews "$url" "$RUNNER_TEMP/previews" 2>/dev/null || { git init --quiet --initial-branch=previews "$RUNNER_TEMP/previews"; }
+          cd "$RUNNER_TEMP/previews"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          rm -rf "pr/$NUMBER"
+          if [ -s "$RUNNER_TEMP/changed.txt" ]; then mkdir -p "pr/$NUMBER"; cp "$RUNNER_TEMP"/head/*.json "pr/$NUMBER/"; fi
+          git add -A
+          git diff --cached --quiet && exit 0
+          git commit --quiet --message "Artifacts of pull request $NUMBER"
+          for try in 1 2 3; do
+            git push --quiet "$url" previews && exit 0
+            git pull --quiet --rebase "$url" previews
+          done
+          exit 1
+      - name: Get a token for the clients
+        id: app
+        if: steps.changed.outputs.repos != '' && env.APP_ID != ''
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.DISPATCH_APP_ID }}
+          private-key: ${{ secrets.DISPATCH_APP_PRIVATE_KEY }}
+          owner: hallo-schnackenburg
+          repositories: ${{ steps.changed.outputs.repos }}
+      - name: Start the clients
+        if: steps.app.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          SOURCE: ${{ github.repository }}
+        run: |
+          while read -r repo workflow; do
+            gh workflow run "$workflow" --repo "$repo" --ref main -f source="$SOURCE" -f ref="pr/$NUMBER" < /dev/null
+            echo "started $workflow of $repo"
+          done < "$RUNNER_TEMP/changed.txt"
+
+  # A pull request that is closed (merged or not): its artifacts on the branch `previews` are no longer needed.
+  previews-cleanup:
+    if: github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      NUMBER: ${{ github.event.pull_request.number }}
+    concurrency:
+      group: previews-${{ github.repository }}
+      cancel-in-progress: false
+    steps:
+      - name: Remove the artifacts of the pull request
+        run: |
+          url="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git clone --quiet --depth 1 --branch previews "$url" "$RUNNER_TEMP/previews" 2>/dev/null || exit 0
+          cd "$RUNNER_TEMP/previews"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          rm -rf "pr/$NUMBER"
+          git add -A
+          git diff --cached --quiet && exit 0
+          git commit --quiet --message "Remove the artifacts of pull request $NUMBER"
+          for try in 1 2 3; do
+            git push --quiet "$url" previews && exit 0
+            git pull --quiet --rebase "$url" previews
+          done
+          exit 1
 
   # The archive browser (browser/, a client of entries.sqlite) on Cloudflare Pages, project schnackenburg-archiv: the production repository
   # publishes it as the main branch of the project after every update of the artifacts. The pictures are served from the public bucket:

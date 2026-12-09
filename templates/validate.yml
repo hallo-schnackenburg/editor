@@ -7,7 +7,9 @@
 name: validate
 
 on:
+  # `closed` too: the artifacts a pull request made for the previews of the clients are removed then (job `previews-cleanup`).
   pull_request:
+    types: [opened, synchronize, reopened, closed]
   push:
     branches: [main]
   # Every 15 minutes: the calendar moves with the day and a news item appears when its time has come (the job `artifacts` makes them again).
