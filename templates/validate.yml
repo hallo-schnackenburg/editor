@@ -16,11 +16,18 @@ on:
   schedule:
     - cron: '*/15 * * * *'
 
-# The called workflow may only have the permissions given here: the job `artifacts` writes the branch `artifacts`, the job `preview` writes
-# the comment with the calendar preview of a pull request (secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, doc/einrichtung.md).
+# The called workflow may only have the permissions given here: the jobs `artifacts` and `previews` write the branches `artifacts` and `previews`,
+# the job `browser-preview` writes the comment with the preview of the archive browser (secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID,
+# doc/einrichtung.md).
 permissions:
   contents: write
   pull-requests: write
+
+# A new push to a pull request stops the run of the one before (only the last state is of interest). The runs of the base branch are queued
+# instead and never stopped: the one that is waiting is replaced by a newer one, so the last state is always the one that is made.
+concurrency:
+  group: validate-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   validate:

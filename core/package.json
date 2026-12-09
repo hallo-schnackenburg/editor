@@ -21,7 +21,6 @@
     "build-calendar": "tsx scripts/build-calendar.ts",
     "build-news": "tsx scripts/build-news.ts",
     "consumers-changed": "tsx scripts/consumers-changed.ts",
-    "build-calendar-preview": "tsx scripts/build-calendar-preview.ts",
     "build-sqlite": "tsx scripts/build-sqlite.ts",
     "import-wordpress": "node scripts/import-wordpress.mjs",
     "extract-entities": "tsx scripts/extract-entities.ts",

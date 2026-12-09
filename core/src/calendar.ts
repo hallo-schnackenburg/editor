@@ -1,6 +1,6 @@
 // The calendar of the events of a data repository for a span of days: every occurrence of every event (its rule and listed dates, a part of
 // an event with the dates of that event), the parts of an event under the occurrence of the event they fall into. CI writes it as
-// calendar.json for the website (scripts/build-calendar.ts); the calendar page and the ICS feed are made from it.
+// calendar.json for its clients (scripts/build-calendar.ts, consumers.yaml): the calendar site (repository calendar) and the website make the page and the ICS feed from it.
 
 import { occurrences, type EventDate, type Rule, type Schedule, type Within } from './recurrence.js'
 import { readObject } from './yaml/read.js'

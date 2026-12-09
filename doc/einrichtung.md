@@ -92,13 +92,11 @@ Der Workflow hat einen zweiten Job `artifacts`. Er läuft nach jedem Push auf `m
 
 Der nächtliche Lauf steht in `validate.yml` des Datenrepos (`schedule`, siehe `templates/validate.yml`), weil Zeitpläne nur im aufrufenden Workflow gelten. Den alten Branch `index` kann man löschen, sobald `artifacts` einmal erzeugt wurde.
 
-## Kalender-Vorschau
+## Kalender
 
-Bei jedem Pull Request, der Termine ändert (Zeit, Ort, Name, Programm, neue oder entfallene Termine), baut der Job `preview` den Kalender des Pull Requests und den von `main`, vergleicht sie und veröffentlicht eine Seite für das Telefon: den Kalender genau so, wie er nach dem Merge auf `main` wäre, ohne Markierungen. Der Link steht als Kommentar im Pull Request; ändert sich nichts an den Terminen, gibt es weder Seite noch Kommentar.
+Der Kalender ist ein Client von `calendar.json` (siehe unten): das Repo `calendar` (Ruby, wie `news`) baut daraus eine Seite für das Telefon (alle kommenden Termine nach Monat, das Programm eines Termins darunter) und den Feed `kalender.ics`. Er liegt auf Cloudflare Pages im Projekt `schnackenburg-calendar` (`npx wrangler pages project create schnackenburg-calendar --production-branch main`), mit denselben Branch-Regeln wie die Neuigkeiten: `database-production` → `main`, `database-dev` → `dev`, `database-staging` → `staging`, ein Pull Request → `pr-<Nummer>-<dev|staging|production>`. Nur die Seite aus den Produktionsdaten ist für Suchmaschinen offen, alles andere ist gesperrt (geheim ist es nicht). Der Link zur Vorschau steht als Kommentar im Pull Request; ändert der Pull Request nichts an `calendar.json`, gibt es keine Vorschau. Vorschauen bleiben im Projekt liegen; alte lassen sich im Dashboard unter *Workers & Pages → schnackenburg-calendar → Deployments* löschen.
 
-Einmalig: ein Pages-Projekt `schnackenburg-preview` (`npx wrangler pages project create schnackenburg-preview --production-branch main`), ein Token mit *Account · Cloudflare Pages · Edit* und beide Werte als Secrets im Datenrepo (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`). Die Vorlage reicht sie mit `secrets: inherit` weiter. Die Adresse ist pro PR immer dieselbe (`cal-<Nummer>-<Repo>.schnackenburg-preview.pages.dev`, von Cloudflare auf 28 Zeichen gekürzt); die Seite ist für Suchmaschinen gesperrt, geheim ist sie nicht. Vorschauen bleiben im Projekt liegen; alte lassen sich im Dashboard unter *Workers & Pages → schnackenburg-preview → Deployments* löschen. Schlägt das Veröffentlichen fehl, ist meist das Token abgelaufen oder widerrufen.
-
-
+Die Liste ist am Tag des Builds abgeschnitten. Deshalb baut `calendar` zusätzlich jede Nacht neu (`schedule` in seinem `build.yml`): aus dem Datenrepo, das in der Repository-Variable `SCHEDULE_SOURCE` steht (Settings → Secrets and variables → Actions → Variables), sonst aus `database-production`. Solange nur `database-dev` benutzt wird: `SCHEDULE_SOURCE` = `hallo-schnackenburg/database-dev`. Secrets: `CLOUDFLARE_API_TOKEN` und `CLOUDFLARE_ACCOUNT_ID` (Token mit *Account · Cloudflare Pages · Edit*) sowie `DISPATCH_APP_ID` und `DISPATCH_APP_PRIVATE_KEY` für den Kommentar, jeweils als Organisations-Secrets für das Repo freigegeben.
 
 ## Archivbrowser
 
@@ -122,7 +120,7 @@ A client (consumer) is made from an artifact of the branch `artifacts` of a data
 
 The job `artifacts` (.github/workflows/validate.yml) compares the new artifacts with those of the branch `artifacts` (without the time they were made) and starts the workflow of every client that reads one that changed. It runs on every push to the base branch and every 15 minutes (a news item with a time still to come appears in `news.json` when that time has come).
 
-The start needs a token for the client repositories. It is made for each run by the GitHub App "Build and Deployment Dispatch" (owner: the organization; webhook off; repository permissions Actions and Issues: read and write, Metadata: read-only; installed on the data repositories and the clients; "Only on this account"). Its App ID and private key are the organization secrets `DISPATCH_APP_ID` and `DISPATCH_APP_PRIVATE_KEY` (visible to the same repositories). Without the secret the job only skips the start.
+The start needs a token for the client repositories. It is made for each run by the GitHub App "Build and Deployment Dispatch" (owner: the organization; webhook off; repository permissions Actions and Pull requests: read and write, Metadata: read-only; installed on the data repositories and the clients; "Only on this account"). Its App ID and private key are the organization secrets `DISPATCH_APP_ID` and `DISPATCH_APP_PRIVATE_KEY` (visible to the same repositories). Without the secret the job only skips the start.
 
 A new client: its repository with `.github/workflows/build.yml` (`on: workflow_dispatch` with `source` and `ref`), the App installed on it, an entry in `consumers.yaml`. The data repositories take the schedule of the job from `templates/validate.yml` (every 15 minutes): copy it again when it changed.
 
