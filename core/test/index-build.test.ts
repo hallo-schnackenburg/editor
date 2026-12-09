@@ -49,9 +49,11 @@ describe('index', () => {
     expect(lines.slice(1).every((l) => blobSha(l.text) === l.sha)).toBe(true)
   })
 
-  it('leaves out what is not ours or not YAML', () => {
+  it('leaves out what is not ours; a file that is not readable YAML stays as a line marked broken, named by its file name', () => {
     expect(indexEntry({ path: 'README.md', text: '# x' }, 'x')).toBeUndefined()
-    expect(indexEntry({ path: entryPath('person', uid('x')), text: ': : :' }, 'x')).toBeUndefined()
+    const path = entryPath('person', uid('x'))
+    expect(indexEntry({ path, text: ': : :' }, 'x')).toEqual({ path, sha: 'x', id: uid('x'), type: '', title: `${uid('x')}.yaml`, broken: true })
+    expect(indexEntry({ path, text: 'id: a\nid: b\n' }, 'x')?.broken).toBe(true)
     expect(indexEntry({ path: 'entities/people/x.yaml', text: 'id: x\ntype: person\nname: X\n' }, 'x')).toBeUndefined()
   })
 

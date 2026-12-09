@@ -37,6 +37,8 @@ export interface IndexEntry {
   relates?: string[]
   /** The other names of the entry (`other_names`): it is found by them too. */
   names?: string[]
+  /** The file is not readable YAML (or not a mapping): the line only tells that it exists, its title is the file name. */
+  broken?: true
   /** The sha256 of the files of an object (its `files`): whether a file in the store is still in use is found here. */
   files?: string[]
 }
@@ -51,11 +53,15 @@ export interface RepoIndex {
 
 const text = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined)
 
-/** The line of one file, with the sha git has for it; undefined for a file that is not stored by the editor or whose YAML is not an object. */
+/** The line of one file, with the sha git has for it; undefined for a file that is not stored by the editor or, as a line marked `broken`, whose YAML is not an object. */
 export function indexEntry(file: RepoFile, sha: string): IndexEntry | undefined {
   if (!isStoredPath(file.path)) return undefined
   const data = readObject(file.text)
-  if (!data) return undefined
+  if (!data) {
+    // A file that cannot be read stays in the index, so that it shows up (and can be repaired) instead of vanishing.
+    const name = file.path.slice(file.path.lastIndexOf('/') + 1)
+    return { path: file.path, sha, id: name.replace(/\.yaml$/, ''), type: '', title: name, broken: true }
+  }
   const id = text(data.id) ?? file.path.slice(file.path.lastIndexOf('/') + 1).replace(/\.yaml$/, '')
   const entry: IndexEntry = { path: file.path, sha, id, type: text(data.type) ?? '', title: text(data.name) ?? text(data.title) ?? id }
   for (const key of ['kind', 'subtype', 'date', 'parent', 'of'] as const) {

@@ -40,6 +40,8 @@
     if (wantedTag !== undefined) return tagsOf(e).some((t) => t.toLowerCase() === wantedTag)
     return namesOf(e).some((n) => n.toLowerCase().includes(needle)) || idOf(e).includes(needle) || tagsOf(e).some((t) => t.toLowerCase().includes(needle))
   }
+  /** Files that cannot be read (no data): listed by their file name, so that they do not vanish. */
+  const brokenEntries = $derived(entries.filter((e) => !e.data && (!needle || e.path.toLowerCase().includes(needle))))
   const byPath = $derived(new Map(entries.map((e) => [e.path, e])))
   const byIdAll = $derived(new Map(entries.map((e) => [idOf(e), e])))
   const findId = (id: string) => byIdAll.get(id)
@@ -594,7 +596,7 @@
     <button class="entry" style:padding-left="{depth * 14 + 4}px" onclick={(ev) => modified(ev, e.path) || onselect(e.path)}>
       <span class="what">
         <span class="line">
-          <span class="t" class:planned={scheduled(e)} title={scheduled(e) ? 'Noch nicht veröffentlicht: erscheint erst später im Newsfeed' : undefined}>{shortName(titleOf(e), parentLabel)}</span>
+          <span class="t" class:planned={scheduled(e)} class:broken={!e.data} title={scheduled(e) ? 'Noch nicht veröffentlicht: erscheint erst später im Newsfeed' : undefined}>{e.data ? shortName(titleOf(e), parentLabel) : e.path.split('/').pop()}</span>
           {#if repeating?.(e)}<svg class="clock" viewBox="0 0 16 16" width="10" height="10" role="img" aria-label="Wiederkehrend"><title>Wiederkehrend</title><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="M8 4.5V8l2.5 1.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>{/if}
           {#each pills?.(e) ?? [] as pill}<span class="pill" class:type={pill.type}>{pill.text}</span>{/each}
         </span>
@@ -646,6 +648,15 @@
   {/if}
   {@render section('content')}
   {@render section('object')}
+  {#if brokenEntries.length > 0}
+    <div class="row" class:active={heading === 'broken'} data-heading="broken">
+      <button class="folder" style:padding-left="4px" onclick={() => head('broken')} aria-expanded={isOpen('broken')}>
+        <span class="what"><span class="t broken">Defekt</span></span>
+      </button>
+      <button class="num" tabindex="-1" aria-hidden="true" onclick={() => head('broken')}>{brokenEntries.length}</button>
+    </div>
+    {#if isOpen('broken')}{#each brokenEntries as e (e.path)}{@render entry(e, 1)}{/each}{/if}
+  {/if}
   {#if needle && entitiesCount === 0 && totalOf('object') === 0 && totalOf('content') === 0}<p class="muted pad">Nichts gefunden.</p>{/if}
 </div>
 
@@ -690,6 +701,7 @@
   .pill { flex: none; margin-left: auto; font-size: 0.75rem; line-height: 1.4; padding: 0 8px; border-radius: 999px; background: var(--wash); color: var(--muted); }
   .pill.type { background: var(--accent-wash); color: var(--accent); }
   .pill + .pill { margin-left: 0; }
+  .t.broken { color: var(--bad); }
   .t.planned { color: var(--muted); font-style: italic; }
   .clock { flex: none; color: var(--muted); position: relative; top: 0.5px; }
   .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

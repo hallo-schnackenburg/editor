@@ -24,6 +24,8 @@ export const isMarker = (text: string | undefined): boolean => text !== undefine
 
 /** An entry as far as the index tells: enough for the tree, the search, the references and the checks of the others; the file is read when it is opened. */
 export function makeStub(line: Line): Entry {
+  // A file that cannot be read has no data: the tree lists it by its file name.
+  if (line.broken) return { path: line.path, sha: line.sha, saved: marker(line.sha), text: marker(line.sha), unloaded: true }
   const data: Data = { id: line.id ?? line.path, type: line.type, [line.type in MODEL.types ? nameFieldOf(line.type as EntryType) : 'name']: line.title }
   for (const key of ['kind', 'subtype', 'parent', 'of', 'date', 'refs', 'tags', 'relates'] as const) if (line[key] !== undefined) data[key] = line[key]
   if (line.recurring) data.recurring = true

@@ -1,6 +1,6 @@
 # The automatic check of the data repositories (database-production, database-staging, database-dev, the archive repositories): every entry for itself,
 # the entries among each other (references, ids), and on pushes to the base branch (and every night) the artifacts made from them: the index and
-# the bundle for the editor, the calendar for the website.
+# the bundle for the editor, the calendar for the website, the published news (core/src/news-feed.ts).
 # A reusable workflow: the data repositories call it with templates/validate.yml and need no change when this one changes.
 #
 # The check itself lives in core/scripts/validate-repo.ts. Adjust EDITOR_REPO if this repository is called differently. If it is private,
@@ -65,6 +65,7 @@ jobs:
           mkdir "$RUNNER_TEMP/artifacts"
           npm run build-index --workspace @editor/core -- "$GITHUB_WORKSPACE" "$GITHUB_SHA" "$RUNNER_TEMP/artifacts"
           npm run build-calendar --workspace @editor/core -- "$GITHUB_WORKSPACE" "$RUNNER_TEMP/artifacts"
+          npm run build-news --workspace @editor/core -- "$GITHUB_WORKSPACE" "$RUNNER_TEMP/artifacts"
           npm run build-sqlite --workspace @editor/core -- "$GITHUB_WORKSPACE" "$RUNNER_TEMP/artifacts" "$GITHUB_SHA"
         working-directory: .editor
       - name: Publish the artifacts
@@ -73,7 +74,7 @@ jobs:
           git init --quiet --initial-branch=artifacts
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add index.json entries.ndjson.gz calendar.json entries.sqlite
+          git add index.json entries.ndjson.gz calendar.json news.json entries.sqlite
           git commit --quiet --message "Artifacts of $GITHUB_SHA"
           git push --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" artifacts
 

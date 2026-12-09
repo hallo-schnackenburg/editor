@@ -28,6 +28,17 @@ function contexts(filter: string): Record<string, unknown> {
   return Object.fromEntries([...body.matchAll(/title="Neu: ([^"]*)"/g)].map((m) => [m[1], true]))
 }
 
+describe('files that cannot be read', () => {
+  it('are listed last under "Defekt" by their file name', () => {
+    const bad = makeEntry('contents/y/p/01m9dx8b85h4ty1bfww1fjk1yp.yaml', 'id: a\nid: b\n')
+    const body = render(Tree, { props: { entries: [...places, bad], filter: '', onselect: () => {} } }).body
+    expect(body).toContain('Defekt')
+    const open = render(Tree, { props: { entries: [...places, bad], filter: 'yp', onselect: () => {} } }).body
+    expect(open).toContain('01m9dx8b85h4ty1bfww1fjk1yp.yaml')
+    expect(render(Tree, { props: { entries: places, filter: '', onselect: () => {} } }).body).not.toContain('Defekt')
+  })
+})
+
 describe('the tree of folders', () => {
   it('shows the places by their parents: Gummern lies in Schnackenburg, whatever its file', () => {
     // "e" is in the id of every place here (and a search opens all folders). Places with others in them and the others are in name order.
