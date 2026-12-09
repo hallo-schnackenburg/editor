@@ -782,7 +782,8 @@ export const MODEL = {
       "id": "ulid",
       "subtypes": {
         "album": "Album",
-        "collection": "Sammlung"
+        "collection": "Sammlung",
+        "news": "Neuigkeiten"
       },
       "fields": {
         "parent": {
@@ -866,11 +867,6 @@ export const MODEL = {
           },
           "description": "News (Neuigkeit: one text), article (Artikel: text, teaser and summary) or page (Seite: one text). Without a kind the content has all text roles."
         },
-        "title": {
-          "label": "Titel",
-          "kind": "string",
-          "required": true
-        },
         "parent": {
           "label": "Ordner",
           "kind": "ref",
@@ -879,6 +875,17 @@ export const MODEL = {
             "folder"
           ],
           "single": true
+        },
+        "title": {
+          "label": "Titel",
+          "kind": "string",
+          "required": true
+        },
+        "text": {
+          "label": "Text",
+          "kind": "text",
+          "required": true,
+          "description": "One Markdown text per role, at least one. See text_roles."
         },
         "authors": {
           "label": "Autoren",
@@ -889,8 +896,13 @@ export const MODEL = {
             "organization"
           ]
         },
+        "published": {
+          "label": "Veröffentlicht",
+          "kind": "date",
+          "required": false
+        },
         "about": {
-          "label": "Bezüge",
+          "label": "Erwähnt",
           "kind": "ref",
           "required": false,
           "ref": [
@@ -910,17 +922,6 @@ export const MODEL = {
           "ref": [
             "object"
           ]
-        },
-        "published": {
-          "label": "Veröffentlicht",
-          "kind": "date",
-          "required": false
-        },
-        "text": {
-          "label": "Text",
-          "kind": "text",
-          "required": true,
-          "description": "One Markdown text per role, at least one. See text_roles."
         },
         "tags": {
           "label": "Tags",
@@ -1021,7 +1022,7 @@ export const MODEL = {
           }
         },
         "about": {
-          "label": "Bezüge",
+          "label": "Erwähnt",
           "kind": "ref",
           "required": false,
           "ref": [
@@ -1249,6 +1250,27 @@ export const MODEL = {
         ]
       },
       "period": true
+    },
+    "office": {
+      "label": "Amt",
+      "on": [
+        "person"
+      ],
+      "with": {
+        "label": "Organisation oder Ort",
+        "ref": [
+          "organization",
+          "place"
+        ],
+        "kinds": [
+          "locality"
+        ]
+      },
+      "period": true,
+      "note": {
+        "label": "Bezeichnung"
+      },
+      "labelFromNote": true
     },
     "member": {
       "label": "Mitglied",

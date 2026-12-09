@@ -11,6 +11,8 @@ export interface KindSpec {
   with?: { label: string; ref: readonly string[]; kinds?: readonly string[] }
   period?: true
   note?: { label: string }
+  /** The note is what people read as the name of the relation (an office: the title is the note, the kind only says that it is one). */
+  labelFromNote?: true
   /** The kind that says the same from the other side: one relation, stored at either entry, shown at both. */
   inverse?: string
 }
@@ -31,8 +33,9 @@ export const KINDS = MODEL.relationKinds as unknown as Record<string, KindSpec>
 export const kindSpec = (relation: { kind?: string }): KindSpec | undefined => (relation.kind !== undefined ? KINDS[relation.kind] : undefined)
 
 /** What people read: the label of the kind, or the free text. */
-export const relationLabel = (relation: { kind?: string; role?: string }, holder?: { gender?: unknown }): string => {
+export const relationLabel = (relation: { kind?: string; role?: string; note?: string }, holder?: { gender?: unknown }): string => {
   const spec = kindSpec(relation)
+  if (spec?.labelFromNote && relation.note) return relation.note
   const form = holder?.gender === 'female' || holder?.gender === 'male' ? spec?.forms?.[holder.gender] : undefined
   return form ?? spec?.label ?? relation.role ?? relation.kind ?? ''
 }

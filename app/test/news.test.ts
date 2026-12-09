@@ -37,6 +37,10 @@ describe('news for a change to an event', () => {
     const [made] = news(ws)
     expect(titleOf(made)).toBe('Termin verschoben: JHV')
     expect(made.data?.parent).toBe(FOLDER)
+    // The news item is news, and the folder it lies in became the folder of news.
+    expect(made.data).toMatchObject({ type: 'content', kind: 'news' })
+    expect(made.text).toContain('type: content:news')
+    expect(ws.entries.find((e) => e.path === entryPath('folder', FOLDER))?.text).toContain('type: folder:news')
     expect(made.data?.about).toEqual([EVENT])
     expect(typeof made.data?.published).toBe('string')
     expect((made.data?.text as { body: string }).body).toContain('~~')
@@ -183,3 +187,22 @@ describe('a news item made at once (button, chat)', () => {
     expect((await ws.makeNews(entryPath('folder', FOLDER))).problem).toMatch(/kein Ereignis/)
   })
 })
+
+describe('the folder of news', () => {
+  it('is made when there is none', async () => {
+    const ws = new Workspace(new FakeApi({ [PATH]: seed[PATH] }))
+    ws.mirror = false
+    ws.bundleFrom = 0
+    await ws.start()
+    ws.stopLive()
+    await ws.select(PATH)
+    const result = await ws.makeNews(PATH)
+    expect(result.problem).toBeUndefined()
+    const folder = ws.entries.find((e) => typeOf(e) === 'folder')
+    expect(folder?.data).toMatchObject({ type: 'folder', subtype: 'news', of: 'content' })
+    expect(news(ws)[0].data?.parent).toBe(idOfPath(folder!.path))
+  })
+})
+
+const idOfPath = (path: string) => path.replace(/^.*\//, '').replace(/\.yaml$/, '')
+

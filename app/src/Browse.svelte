@@ -4,7 +4,7 @@
   import { CORRECTED } from './labeling.svelte.js'
   import { fieldChanges } from './diff.js'
   import { untrack } from 'svelte'
-  import { MODEL, TEXT_ROLES, derivedRelations, rolesOf, periodText, relationLabel, type EntryType } from '@editor/core'
+  import { MODEL, TEXT_ROLES, derivedRelations, kindSpec, rolesOf, periodText, relationLabel, type EntryType } from '@editor/core'
   import { hostOf, idOf, isFolder, nextDates, nextOf, occurrenceText, parentIdOf, refsIn, shownTitle, sortedTags, titleOf, typeOf, weekdayOfDay, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
   import { ruleText } from './ruletext.js'
   import { renderMarkdown } from './markdown.js'
@@ -601,7 +601,7 @@
               <div class="rel">
                 {relationLabel(r, selected?.data)}
                 {#if r.with}{#if target}<button class="ref" onclick={() => open(r.with)}>{titleOf(target)}</button>{:else}<span class="ref broken" title="Diesen Eintrag gibt es nicht">{r.with}</span>{/if}{/if}
-                {#if r.note} <span class="muted small">{r.note}</span>{/if}
+                {#if r.note && !kindSpec(r)?.labelFromNote} <span class="muted small">{r.note}</span>{/if}
                 {#if r.period} <span class="muted small">{periodText(r.period)}</span>{/if}
               </div>
             {/each}
@@ -802,7 +802,7 @@
   .tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 5px 10px; }
   .tabs button.on { border-bottom-color: var(--accent); color: var(--accent); }
   .missing { font-size: 0.8667rem; padding: 5px 10px; color: var(--muted); opacity: 0.6; }
-  .body { padding: 12px 2px; max-width: 42rem; }
+  .body { padding: 12px 2px; }
   .markdown :global(> :first-child) { margin-top: 0; }
   .markdown :global(h1), .markdown :global(h2), .markdown :global(h3), .markdown :global(h4) { margin: 1.4em 0 0.4em; line-height: 1.3; text-transform: none; letter-spacing: normal; color: inherit; }
   .markdown :global(h1) { font-size: 1.5rem; }

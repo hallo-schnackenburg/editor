@@ -419,7 +419,9 @@ export function newContextFor(path: string, own?: Entry, find?: (id: string) => 
 
 /** What a new entry in a folder (or at the top of the tree of a kind, without `folder`) is: an entry of that kind, or with `asFolder` a folder. */
 export function newContextIn(kind: FolderKind, folder?: Entry, asFolder = false): NewContext {
-  return { ...(asFolder ? { type: 'folder' as const, of: kind } : { type: kind as EntryType }), ...(folder ? { parent: idOf(folder) } : {}) }
+  // What is made in the folder of news is news.
+  const news = !asFolder && kind === 'content' && folder?.data?.subtype === 'news'
+  return { ...(asFolder ? { type: 'folder' as const, of: kind } : { type: kind as EntryType }), ...(folder ? { parent: idOf(folder) } : {}), ...(news ? { kind: 'news' } : {}) }
 }
 
 /** What a new entry below this one is: in a place that holds others a place, in a folder an entry of what it holds. */
@@ -496,9 +498,11 @@ export function moveOf(dragged: Entry, target: DropTarget, entries: readonly Ent
     }
     if (!kind || target.parent || target.places) return undefined
     if (target.root) {
-      if (target.root !== kind) return undefined
+      if (target.root !== kind || (type === 'content' && dragged.data?.kind === 'news')) return undefined
     } else if (target.folder) {
       if (!isFolder(target.folder) || target.folder.data?.of !== kind) return undefined
+      // Only news lie in the folder of news, and news lie nowhere else.
+      if ((target.folder.data.subtype === 'news') !== (type === 'content' && dragged.data?.kind === 'news')) return undefined
       into = target.folder
     } else return undefined
   }

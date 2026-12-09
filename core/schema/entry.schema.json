@@ -170,6 +170,7 @@
             "enum": [
               "mayor",
               "deputy_mayor",
+              "office",
               "member",
               "chair",
               "board_member",
@@ -1018,7 +1019,8 @@
         "subtype": {
           "enum": [
             "album",
-            "collection"
+            "collection",
+            "news"
           ]
         },
         "parent": {
@@ -1071,14 +1073,17 @@
             "page"
           ]
         },
-        "title": {
-          "type": "string",
-          "minLength": 1
-        },
         "parent": {
           "description": "Id of: folder.",
           "type": "string",
           "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "text": {
+          "$ref": "#/$defs/text"
         },
         "authors": {
           "description": "Ids of: person, organization.",
@@ -1089,6 +1094,10 @@
             "type": "string",
             "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
           }
+        },
+        "published": {
+          "type": "string",
+          "format": "date"
         },
         "about": {
           "description": "Ids of: person, organization, place, event, thing, content.",
@@ -1109,13 +1118,6 @@
             "type": "string",
             "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
           }
-        },
-        "published": {
-          "type": "string",
-          "format": "date"
-        },
-        "text": {
-          "$ref": "#/$defs/text"
         },
         "tags": {
           "$ref": "#/$defs/tags"

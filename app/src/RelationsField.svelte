@@ -59,6 +59,18 @@
     emit()
     void advance(rows.indexOf(row))
   }
+  // What is typed and is no kind is an office: the kind `office`, with the text as its title.
+  const office = (row: Relation, query: string) => {
+    const text = query.trim()
+    if (text.length < 2 || !kindsFor(type).some(([key]) => key === 'office') || kinds.some((o) => o.label.toLowerCase() === text.toLowerCase())) return []
+    return [{ label: `Amt „${text}“`, run: () => {
+      row.kind = 'office'
+      row.note = text
+      delete row.role
+      emit()
+      void advance(rows.indexOf(row))
+    } }]
+  }
   const clear = (row: Relation) => {
     delete row.kind
     delete row.role
@@ -74,17 +86,17 @@
       <div class="line">
         {#if row.kind && spec}
           <button type="button" class="kind" title="Andere Art wählen" onclick={() => clear(row)}>{relationLabel({ kind: row.kind }, { gender })}</button>
-          {#if spec.with}
-            <div class="slot"><RefField value={row.with ? [row.with] : []} targets={spec.with.ref} kinds={spec.with.kinds} placeholder={spec.with.label} max={1} {entries} exclude={[self]} onchange={(ids) => { row.with = ids[0]; emit(); if (ids[0]) void advance(i) }} /></div>
-          {/if}
           {#if spec.note}
             <textarea class="slot wrap" rows="1" autocomplete="off" placeholder={spec.note.label} aria-label={spec.note.label} bind:value={row.note} onkeydown={noNewline} oninput={emit}></textarea>
+          {/if}
+          {#if spec.with}
+            <div class="slot"><RefField value={row.with ? [row.with] : []} targets={spec.with.ref} kinds={spec.with.kinds} placeholder={spec.with.label} max={1} {entries} exclude={[self]} onchange={(ids) => { row.with = ids[0]; emit(); if (ids[0]) void advance(i) }} /></div>
           {/if}
         {:else if row.role !== undefined}
           <textarea class="role wrap" rows="1" autocomplete="off" placeholder="Art" aria-label="Art" bind:value={row.role} onkeydown={noNewline} oninput={emit}></textarea>
           <div class="slot"><RefField value={row.with ? [row.with] : []} targets={anyTarget} placeholder="Gegenüber" max={1} {entries} exclude={[self]} onchange={(ids) => { row.with = ids[0]; emit(); if (ids[0]) void advance(i) }} /></div>
         {:else}
-          <Combobox options={kinds} label="Art" placeholder="Relation" onpick={(choice) => pick(row, choice)} />
+          <Combobox options={kinds} label="Art" placeholder="Relation" onpick={(choice) => pick(row, choice)} creates={(query) => office(row, query)} />
         {/if}
         {#if row.kind ? spec?.period : row.role !== undefined}
           <PeriodInput value={row.period} onchange={(period) => { row.period = period; emit() }} />

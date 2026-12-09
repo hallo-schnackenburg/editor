@@ -82,6 +82,7 @@ export function read(yamlText) {
     for (const type of k.on) if (!(type in data.types) || !('relations' in (data.types[type].fields ?? {}))) fail(`relation_kinds.${key}.on: "${type}" is not a type with relations.`)
     if (k.with !== undefined && !(isRecord(k.with) && typeof k.with.label === 'string' && Array.isArray(k.with.ref) && k.with.ref.length > 0 && k.with.ref.every((t) => t in data.types) && (k.with.kinds === undefined || (Array.isArray(k.with.kinds) && k.with.kinds.length > 0 && k.with.ref.includes('place'))))) fail(`relation_kinds.${key}.with needs a label and ref (a list of types).`)
     if (k.note !== undefined && !(isRecord(k.note) && typeof k.note.label === 'string')) fail(`relation_kinds.${key}.note needs a label.`)
+    if (k.label_from_note !== undefined && !(k.label_from_note === true && k.note)) fail(`relation_kinds.${key}.label_from_note (true) needs a note.`)
     if (k.inverse !== undefined) {
       const other = data.relation_kinds[k.inverse]
       if (!isRecord(other) || other.inverse !== key) fail(`relation_kinds.${key}.inverse: "${k.inverse}" has to name ${key} as its inverse.`)
@@ -219,7 +220,7 @@ export function modelOf(model) {
     ids: Object.fromEntries(Object.entries(model.ids).map(([name, r]) => [name, { pattern: r.pattern }])),
     types,
     textRoles: roles,
-    relationKinds: Object.fromEntries(Object.entries(model.relation_kinds).map(([key, k]) => [key, { label: k.label, ...(k.forms ? { forms: k.forms } : {}), ...(k.inverse ? { inverse: k.inverse } : {}), on: k.on, ...(k.with ? { with: k.with } : {}), ...(k.period ? { period: true } : {}), ...(k.note ? { note: k.note } : {}) }])),
+    relationKinds: Object.fromEntries(Object.entries(model.relation_kinds).map(([key, k]) => [key, { label: k.label, ...(k.forms ? { forms: k.forms } : {}), ...(k.inverse ? { inverse: k.inverse } : {}), on: k.on, ...(k.with ? { with: k.with } : {}), ...(k.period ? { period: true } : {}), ...(k.note ? { note: k.note } : {}), ...(k.label_from_note ? { labelFromNote: true } : {}) }])),
   }
   return `// Generated from contents.yaml by \`npm run generate\` in core. Do not edit.
 

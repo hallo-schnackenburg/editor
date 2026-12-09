@@ -135,6 +135,9 @@
     }
   }
 
+  /** A news item lies in the folder of news, so its type is fixed: it is shown as text. */
+  const inNews = $derived(type === 'content' && data('kind') === 'news' && ws.entries.find((e) => idOf(e) === data('parent'))?.data?.subtype === 'news')
+
   const labelField = $derived(type ? nameFieldOf(type) : undefined)
   /** The event this one is a part of (its parent, if that is an event). */
   const host = $derived(hostOf(entry, (id) => ws.entries.find((e) => idOf(e) === id)))
@@ -270,6 +273,8 @@
       {#if name === labelField && similar.length > 0}
         <div class="similar"><span>Ähnlich:</span>{#each similar as other (other.path)}<button type="button" onclick={() => ws.select(other.path)}>{titleOf(other)}</button>{/each}</div>
       {/if}
+    {:else if kind === 'choice' && name === 'kind' && inNews}
+      <div id={`f-${name}`} class="fixed">{(field as { options?: Record<string, string> }).options?.[String(data(name))] ?? data(name)}</div>
     {:else if kind === 'choice'}
       <select id={`f-${name}`} value={data(name) ?? ''} onchange={(event) => (name === 'kind' && kinds ? setKind(event.currentTarget.value) : set(name, 'string', event.currentTarget.value))}>
         <option value="">–</option>
@@ -373,6 +378,7 @@
   .fold { border: 0; background: none; padding: 0; font-weight: 600; color: inherit; }
   .field > label { display: block; font-weight: 600; margin-bottom: 4px; }
   .req { color: var(--bad); }
+  .fixed { padding: 6px 0; }
   .issue { color: var(--bad); font-size: 0.8667rem; margin-top: 3px; }
   .field.bad textarea, .field.bad input[type='date'], .field.bad select { border-color: var(--bad); }
   .parts { display: flex; flex-direction: column; gap: 10px; }

@@ -49,7 +49,8 @@ describe('proposing', () => {
     const number = ws.draft!.number
     expect(await ws.submit()).toBe(true)
     expect(ws.review.selected).toBe(number)
-    expect(ws.review.detailOpen).toBe(true)
+    // The details open only with "Diffs".
+    expect(ws.review.detailOpen).toBe(false)
     expect(ws.active).toMatchObject({ number, state: 'submitted' })
   })
 })

@@ -595,3 +595,28 @@ describe('migrated', () => {
     expect(migrated('id: a\ntype: place\nname: Ort\npart_of: x\n')).toBeUndefined()
   })
 })
+
+describe('the folder of news', () => {
+  const folder = (id: string, subtype?: string) => makeEntry(`folders/${id}.yaml`, `id: ${id}\ntype: folder${subtype ? `:${subtype}` : ''}\nof: content\nname: ${id}\n`)
+  const content = (id: string, kind?: string) => makeEntry(`contents/${id}.yaml`, `id: ${id}\ntype: content${kind ? `:${kind}` : ''}\ntitle: ${id}\n`)
+  const news = folder('n', 'news')
+  const plain = folder('p')
+
+  it('only takes news, and news go nowhere else', () => {
+    const all = [news, plain, content('a', 'news'), content('b'), content('c', 'article')]
+    expect(moveOf(all[2]!, { folder: news }, all)).toEqual({ parent: 'n' })
+    expect(moveOf(all[3]!, { folder: news }, all)).toBeUndefined()
+    expect(moveOf(all[4]!, { folder: news }, all)).toBeUndefined()
+    expect(moveOf(all[2]!, { folder: plain }, all)).toBeUndefined()
+    expect(moveOf(all[2]!, { root: 'content' }, all)).toBeUndefined()
+    expect(moveOf(all[3]!, { folder: plain }, all)).toEqual({ parent: 'p' })
+    // A folder does not go into it either.
+    expect(moveOf(folder('q'), { folder: news }, [...all, folder('q')])).toBeUndefined()
+  })
+
+  it('makes news with the plus in it', () => {
+    expect(newContextIn('content', news)).toEqual({ type: 'content', parent: 'n', kind: 'news' })
+    expect(newContextIn('content', plain)).toEqual({ type: 'content', parent: 'p' })
+    expect(newContextIn('content', news, true)).toEqual({ type: 'folder', of: 'content', parent: 'n' })
+  })
+})

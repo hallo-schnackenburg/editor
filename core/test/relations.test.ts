@@ -185,3 +185,15 @@ describe('relation pairs', () => {
     expect(adviseRelations({ id: 'b', relations: [{ kind: 'operator', with: 'a' }] }, () => ({ data: { relations: [] } }))).toEqual([])
   })
 })
+
+describe('an office', () => {
+  it('is read as its title, and needs the title and a counterpart', () => {
+    expect(relationLabel({ kind: 'office', note: 'Samtgemeindebürgermeister' })).toBe('Samtgemeindebürgermeister')
+    expect(relationLabel({ kind: 'office' })).toBe('Amt')
+    expect(relationProblems('person', { kind: 'office', with: 'x', note: 'Amtsleiter' })).toEqual([])
+    expect(relationProblems('person', { kind: 'office', with: 'x' })).toEqual([{ part: 'note', message: 'Amt needs Bezeichnung' }])
+    expect(relationProblems('person', { kind: 'office', note: 'Amtsleiter' })).toEqual([{ part: 'with', message: 'Amt needs a counterpart (Organisation oder Ort)' }])
+    expect(relationProblems('place', { kind: 'office', with: 'x', note: 'A' })).toHaveLength(1)
+  })
+})
+

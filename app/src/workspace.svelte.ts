@@ -683,7 +683,8 @@ export class Workspace implements Host {
           this.#show(seen)
           shown = this.branch
         }
-        this.#showDetails(view?.detailOpen ?? false)
+        // The details open only from an address that names them, never from what was kept: they open with "Diffs".
+        this.#showDetails(this.route ? (view?.detailOpen ?? false) : false)
         // The entry that was open is open again at once, not after the answers of GitHub.
         if (view?.path && this.entries.some((e) => e.path === view!.path)) this.select(view.path)
       }
@@ -712,7 +713,7 @@ export class Workspace implements Host {
     if (this.branch !== undefined && !this.active) this.branch = undefined
     // Without a place to go back to, the person comes back to the draft they worked on.
     if (!this.#picked && this.branch === undefined && this.ownDraft) this.branch = this.ownDraft.branch
-    this.#showDetails(view?.detailOpen ?? false)
+    this.#showDetails(this.route ? (view?.detailOpen ?? false) : false)
     await this.load({ quiet: shown !== null && shown === this.branch })
     if (view?.path && this.entries.some((e) => e.path === view!.path)) this.select(view.path)
     if (this.route?.focus && this.branch !== undefined) this.review.focus = this.route.focus
@@ -1632,11 +1633,29 @@ export class Workspace implements Host {
     return this.entries.find((e) => typeOf(e) === 'content' && Array.isArray(e.data?.about) && e.data.about.includes(eventId) && keepsText(body, (e.data.text as { body?: string } | undefined)?.body?.trim() ?? ''))
   }
 
-  /** Makes the content in the folder "Neuigkeiten" (about the event, published today); the sentences get their little words from a small model first. Returns its path. */
+  /**
+   * The folder of news (the subtype `news`). Without one, a folder of contents named "Neuigkeiten" becomes it; without that, it is made at the top.
+   */
+  async #newsFolder(): Promise<Entry> {
+    const folders = this.entries.filter((e) => typeOf(e) === 'folder' && e.data?.of === 'content')
+    const found = folders.find((e) => e.data?.subtype === 'news')
+    if (found) return found
+    const named = folders.find((e) => titleOf(e).trim().toLowerCase() === 'neuigkeiten')
+    // The entries are read when they are needed: the text of this one may not be there yet.
+    if (named) await this.ensure([named.path])
+    const current = named ? this.entries.find((e) => e.path === named.path)! : undefined
+    const folder = current ?? newEntry('folder', 'Neuigkeiten', { of: 'content' })
+    const result = setField(folder.text, 'subtype', 'news', undefined)
+    const adopted = result.ok ? withText(folder, result.text) : folder
+    this.entries = current ? this.entries.map((e) => (e.path === current.path ? adopted : e)) : [...this.entries, adopted]
+    return adopted
+  }
+
+  /** Makes the content in the folder of news (about the event, published today); the sentences get their little words from a small model first. Returns its path. */
   async #makeNewsEntry(entry: Entry, draft: NewsDraft): Promise<string> {
     const paragraphs = await this.#phrased(draft.paragraphs)
-    const folder = this.entries.find((e) => typeOf(e) === 'folder' && e.data?.of === 'content' && titleOf(e).trim().toLowerCase() === 'neuigkeiten')
-    const made = newEntry('content', draft.title, { parent: folder ? idOf(folder) : undefined })
+    const folder = await this.#newsFolder()
+    const made = newEntry('content', draft.title, { parent: idOf(folder) })
     let text = made.text
     for (const [field, value] of [['kind', 'news'], ['published', this.#today()], ['about', [idOf(entry)]]] as const) {
       const result = setField(text, field, value, undefined)
@@ -1644,7 +1663,7 @@ export class Workspace implements Host {
     }
     text = setText(text, 'body', paragraphs.join('\n\n'))
     this.entries = [...this.entries, withText(made, text)]
-    this.journal.info('Neuigkeit', `„${draft.title}“ angelegt${folder ? '' : ' (es gibt keinen Ordner „Neuigkeiten“)'}.`)
+    this.journal.info('Neuigkeit', `„${draft.title}“ angelegt.`)
     return made.path
   }
 
@@ -1911,9 +1930,8 @@ export class Workspace implements Host {
     try {
       await this.#api.submit(draft.number)
       await this.loadSubmissions()
-      // It stays the one that is worked on (it is not a draft any more); its details are shown, so that it is clear what became of it.
+      // It stays the one that is worked on (it is not a draft any more). Its details open only with "Diffs".
       await this.review.select(draft.number)
-      this.review.detailOpen = true
       return true
     } catch (error) {
       this.#fail(error)

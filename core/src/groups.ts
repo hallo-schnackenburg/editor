@@ -36,6 +36,11 @@ export function checkParents(entry: unknown, find: GroupLookup): Issue[] {
   const own = entry as { id?: unknown; type?: unknown; of?: unknown; parent?: unknown }
   const issues: Issue[] = []
   const parent = parentOf(own)
+  // The folder of news (the subtype `news`) holds contents, and only news lie in it.
+  const kind = (entry as { kind?: unknown }).kind
+  const subtype = (entry as { subtype?: unknown }).subtype
+  if (own.type === 'folder' && subtype === 'news' && own.of !== 'content') issues.push({ path: '/subtype', message: 'a folder of news holds contents' })
+  if (own.type === 'content' && kind === 'news' && parent === undefined) issues.push({ path: '/parent', message: 'a news item lies in a folder of news' })
   if (parent === undefined) return issues
   if (own.type === 'event' && find(parent)?.type === 'event') {
     // A part of an event: its parent is an event that is no part itself.
@@ -45,6 +50,9 @@ export function checkParents(entry: unknown, find: GroupLookup): Issue[] {
     const found = find(parent)
     const wanted = filedAs(own)
     if (own.type === 'event' && (own as { within?: unknown }).within !== undefined && found) issues.push({ path: '/within', message: 'a time inside an event needs the event it lies in as its parent' })
+    if (own.type === 'content' && found?.data && found.type === 'folder' && (found.data.subtype === 'news') !== (kind === 'news')) {
+      issues.push({ path: '/parent', message: kind === 'news' ? `"${parent}" is not a folder of news` : `"${parent}" is a folder of news; only news lie in it` })
+    }
     if (found && found.type !== 'folder') issues.push({ path: '/parent', message: `"${parent}" is not a folder` })
     else if (found && wanted && found.data?.of !== wanted) issues.push({ path: '/parent', message: `"${parent}" holds ${OF[String(found.data?.of)] ?? 'something else'}, not ${OF[wanted] ?? wanted}` })
   }

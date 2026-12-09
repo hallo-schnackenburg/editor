@@ -335,7 +335,7 @@ types:
     label: Ordner
     dir: folders
     id: ulid
-    subtypes: { album: Album, collection: Sammlung }
+    subtypes: { album: Album, collection: Sammlung, news: Neuigkeiten }
     fields:
       parent:
         label: In
@@ -382,32 +382,32 @@ types:
         description: "News (Neuigkeit: one text), article (Artikel: text, teaser and summary) or page (Seite: one text). Without a kind the content has all text roles."
         options: { news: Neuigkeit, article: Artikel, page: Seite }
         schema: { enum: [news, article, page] }
-      title:
-        label: Titel
-        required: true
-        schema: { type: string, minLength: 1 }
       parent:
         label: Ordner
         ref: [folder]
         single: true
-      authors:
-        label: Autoren
-        ref: [person, organization]
-      about:
-        label: Bezüge
-        description: "Everything the content refers to: any entity, or another content. One field for all; the type of the entry it points to says what it is, and who refers to an entry is derived (the index, `refs`)."
-        ref: [person, organization, place, event, thing, content]
-      objects:
-        label: Objekte
-        ref: [object]
-      published:
-        label: Veröffentlicht
-        schema: { type: string, format: date }
+      title:
+        label: Titel
+        required: true
+        schema: { type: string, minLength: 1 }
       text:
         label: Text
         required: true
         description: "One Markdown text per role, at least one. See text_roles."
         schema: { $ref: '#/$defs/text' }
+      authors:
+        label: Autoren
+        ref: [person, organization]
+      published:
+        label: Veröffentlicht
+        schema: { type: string, format: date }
+      about:
+        label: Erwähnt
+        description: "Everything the content refers to: any entity, or another content. One field for all; the type of the entry it points to says what it is, and who refers to an entry is derived (the index, `refs`)."
+        ref: [person, organization, place, event, thing, content]
+      objects:
+        label: Objekte
+        ref: [object]
       tags:
         label: Tags
         description: "Free keywords. One that starts with an underscore is internal; it is not shown on the website."
@@ -478,7 +478,7 @@ types:
             place: { label: Ort, ref: [place], single: true }
           additionalProperties: false
       about:
-        label: Bezüge
+        label: Erwähnt
         description: "What the object shows or mentions. Any entity; the type of the entry says what it is. The same field as on contents."
         ref: [person, organization, place, event, thing]
       original:
@@ -549,6 +549,7 @@ types:
 relation_kinds:
   mayor: { label: "Bürgermeister:in", forms: { female: "Bürgermeisterin", male: "Bürgermeister" }, on: [person], with: { label: Ort, ref: [place], kinds: [locality] }, period: true }
   deputy_mayor: { label: "Stellvertretende:r Bürgermeister:in", forms: { female: "Stellvertretende Bürgermeisterin", male: "Stellvertretender Bürgermeister" }, on: [person], with: { label: Ort, ref: [place], kinds: [locality] }, period: true }
+  office: { label: Amt, on: [person], with: { label: Organisation oder Ort, ref: [organization, place], kinds: [locality] }, note: { label: Bezeichnung }, label_from_note: true, period: true }
   member: { label: Mitglied, on: [person], with: { label: Organisation, ref: [organization] }, period: true }
   chair: { label: "Vorsitzende:r", forms: { female: "Vorsitzende", male: "Vorsitzender" }, on: [person], with: { label: Organisation, ref: [organization] }, period: true }
   board_member: { label: Vorstandsmitglied, on: [person], with: { label: Organisation, ref: [organization] }, period: true }

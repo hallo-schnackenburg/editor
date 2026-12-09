@@ -176,6 +176,21 @@ describe('nothing to wait for', () => {
     expect(ws.review.detailOpen).toBe(false)
   })
 
+  it('does not open the details again when the page is loaded again, however they were left', async () => {
+    const store = new MemoryStore()
+    const api = new Counting()
+    const first = await started(api, store)
+    await first.select(PATH.erika)
+    first.edit(first.selected!.text + '# note\n')
+    await first.finish()
+    first.review.detailOpen = true
+    first.rememberView()
+    await vi.waitFor(async () => expect((await store.load())?.view).toMatchObject({ detailOpen: true }), { timeout: 3000 })
+    const again = await started(api, store)
+    expect(again.branch).toBe(first.branch)
+    expect(again.review.detailOpen).toBe(false)
+  })
+
   it('brings the person back to where they were when the page is loaded again', async () => {
     const store = new MemoryStore()
     const api = new Counting()

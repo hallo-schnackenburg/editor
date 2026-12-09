@@ -41,7 +41,7 @@ Bei Objekten ist „Datei“ das, was im Store liegt, und „Objekt“ die Besch
 
 Der Typ eines Eintrags ist in der Datei ein Pfad aus bis zu drei Teilen, getrennt durch Doppelpunkte: `type: object:image:photo`, `type: place:locality:village`, `type: folder:album`, `type: content:news`, oder nur `type: event`. Ein kürzerer Pfad heißt „irgendeiner dieser Art“ (`content` hat alle Textrollen, `object` ist ein Objekt ohne Angabe der Art). Im Code ist der Pfad aufgeteilt in `type`, `kind` und `subtype` (`core/src/typepath.ts`); das Lesen (`readObject`) und das Schreiben (`setField`) sind die Stellen, die das übersetzen. Dateien in der alten Form (`kind` und `subtype` als eigene Schlüssel) werden weiter gelesen; `npm run migrate-type-path -- <Datenrepo> --write` faltet sie in den Pfad.
 
-Inhalte haben die Typen `news` (Neuigkeit), `article` (Artikel) und `page` (Seite). Der Typ bestimmt die Textrollen (`kind_roles` in `contents.yaml`): Neuigkeit und Seite nur „Text“, Artikel Text, Teaser und Zusammenfassung.
+Inhalte haben die Typen `news` (Neuigkeit), `article` (Artikel) und `page` (Seite). Der Typ bestimmt die Textrollen (`kind_roles` in `contents.yaml`): Neuigkeit und Seite nur „Text“, Artikel Text, Teaser und Zusammenfassung. Eine Neuigkeit liegt nur im Ordner der Neuigkeiten (`type: folder:news`, enthält Inhalte), und in diesem Ordner liegen nur Neuigkeiten; ein „+“ darin legt `content:news` an.
 
 ## Namen
 
