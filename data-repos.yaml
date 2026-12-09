@@ -1,0 +1,10 @@
+# The data repositories whose workflow .github/workflows/validate.yml is kept equal to templates/validate.yml (.github/workflows/sync-templates.yml).
+# mode `push`: written to the default branch at once; mode `pr`: pushed to the branch sync/validate-yml and offered as a pull request (for a
+# repository whose default branch is protected). Add staging and production here when they are in use.
+repos:
+  - repo: hallo-schnackenburg/database-dev
+    mode: push
+  # - repo: hallo-schnackenburg/database-staging
+  #   mode: push
+  # - repo: hallo-schnackenburg/database-production
+  #   mode: pr

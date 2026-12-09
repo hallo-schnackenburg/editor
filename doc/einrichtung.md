@@ -124,6 +124,12 @@ The start needs a token for the client repositories. It is made for each run by 
 
 A new client: its repository with `.github/workflows/build.yml` (`on: workflow_dispatch` with `source` and `ref`), the App installed on it, an entry in `consumers.yaml`. The data repositories take the schedule of the job from `templates/validate.yml` (every 15 minutes): copy it again when it changed.
 
+## Workflow der Datenrepos aktuell halten
+
+`.github/workflows/validate.yml` der Datenrepos ist eine Kopie von `templates/validate.yml` (Trigger, Berechtigungen und Concurrency müssen im aufrufenden Workflow stehen; die Jobs kommen per `@main` aus dem Editor). Der Workflow `sync-templates.yml` im Editor schreibt die Vorlage bei jeder Änderung in die Datenrepos aus `data-repos.yaml`: mit `mode: push` direkt in den Standard-Branch, mit `mode: pr` auf den Branch `sync/validate-yml` und als Pull Request (für `database-production`, dessen `main` geschützt ist; die App bekommt dort keine Ausnahme von den Regeln). Ist die Datei schon gleich, passiert nichts. Neue Datenrepos trägst du in `data-repos.yaml` ein.
+
+Einmalig: eine zweite GitHub App (Organisation → Settings → Developer settings → GitHub Apps), "Actions Sync" (der Name "Template Sync" war vergeben), ohne Webhook, mit den Repository-Rechten Contents, Workflows und Pull requests (je read and write), installiert auf den Datenrepos. Sie ist getrennt von der App "Build and Deployment Dispatch", deren Schlüssel auch die Clients bekommen: so kann kein Client in die Datenrepos schreiben. Erzeuge einen privaten Schlüssel und lege App ID und Schlüssel als Repository-Secrets `ACTIONS_SYNC_APP_ID` und `ACTIONS_SYNC_APP_PRIVATE_KEY` im Repo `editor` an (nicht als Org-Secrets).
+
 ## Website
 
 Die Website (Repo `website`, Ruby) ist ein Client wie `news` und `calendar`, liest aber den ganzen Datenbestand und nicht nur eine Datei: `build.yml` holt sich die Daten per `git clone` aus dem Datenrepo (`ref=main`: Branch `main`; `ref=pr/<Nr>`: Kopf des Pull Requests über `pull/<Nr>/head`) und `calendar.json` aus dem Branch `artifacts` bzw. `previews`. Gestartet wird sie, wenn sich `index.json` (ändert sich bei jeder Änderung an einer Datei, ohne den Commit, aus dem sie gemacht wurde) oder `calendar.json` ändert, bei Pull Requests vom Job `previews`, und jede Nacht (die Termine sind am Tag des Builds abgeschnitten; Quelle wie beim Kalender: `SCHEDULE_SOURCE`, sonst `database-production`, und bis dahin schlägt der Nacht-Lauf absichtlich fehl).
