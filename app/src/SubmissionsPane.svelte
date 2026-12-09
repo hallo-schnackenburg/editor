@@ -3,6 +3,8 @@
   import type { Workspace } from './workspace.svelte.js'
   import { PENDING, type Submission } from './api.js'
   import { arrowList } from './keys.js'
+  import { MODEL, type Choice, type TreeConflict } from '@editor/core'
+  import { idOf, typeOf } from './logic.js'
 
   // The submissions that can still be changed, in one list, and the database (the main branch) above them. A click makes one the one
   // that is worked on (its details show in the middle, and it opens here: what it changes, and what can be done with it); another click on it folds what is below it away, the next unfolds it.
@@ -98,6 +100,11 @@
     else void ws.submit()
   }
   let accepting = $state(false)
+  // The draft stops being one as soon as it is proposed: its name is kept for the dialog while it is accepted.
+  let named = $state('')
+  $effect(() => {
+    if (ws.draft && !accepting) named = ws.draft.name
+  })
   async function acceptNow() {
     accepting = true
     try {
@@ -105,6 +112,29 @@
     } finally {
       accepting = false
     }
+  }
+
+  // What the branch cannot take over from the main version by itself: each conflict is answered with one of the two sides.
+  let resolver: HTMLDialogElement | undefined = $state()
+  let answers = $state<Record<string, Choice>>({})
+  const undecided = $derived(ws.conflicts.filter((c) => answers[c.key] === undefined).length)
+  $effect(() => {
+    if (ws.conflicts.length > 0 && resolver && !resolver.open) {
+      answers = {}
+      resolver.showModal()
+    }
+  })
+  const fieldLabel = (c: TreeConflict): string => {
+    if (!c.field) return 'Eintrag'
+    const entry = ws.entries.find((e) => idOf(e) === c.id)
+    const type = entry ? typeOf(entry) : undefined
+    return (type ? (MODEL.types[type].fields as Record<string, { label?: string }>)[c.field]?.label : undefined) ?? c.field
+  }
+  const valueText = (value: unknown): string => (typeof value === 'string' ? value : value === undefined || value === null || value === '' ? '(leer)' : JSON.stringify(value))
+  function resolve() {
+    const given = { ...answers }
+    resolver?.close()
+    void ws.bringUpToDate(given)
   }
 
   async function confirm(action: 'merge' | 'close') {
@@ -169,6 +199,7 @@
                 <span title={review.blocked ?? ''}><button class="primary" disabled={!!review.blocked} onclick={() => (asking = 'merge')}>Annehmen</button></span>
               {/if}
               <button onclick={startRename} disabled={!made}>Umbenennen</button>
+              <button onclick={() => void ws.bringUpToDate()} disabled={!made || !ws.editable || ws.updating}>{ws.updating ? 'Einen Moment ...' : 'Aktualisieren'}</button>
               <button class="danger" onclick={() => (asking = 'close')} disabled={!made}>Verwerfen</button>
               {#if made}<a href={submission.url} target="_blank" rel="noreferrer">Auf GitHub ansehen</a>{/if}
             {/if}
@@ -178,6 +209,21 @@
     {/each}
   </ul>
 </aside>
+
+<dialog class="resolve" bind:this={resolver} onclose={() => { if (ws.conflicts.length > 0) ws.conflicts = [] }}>
+  <h3>Verschieden geändert</h3>
+  {#each ws.conflicts as c (c.key)}
+    <fieldset>
+      <legend><strong>{c.name}</strong> · {fieldLabel(c)}</legend>
+      <label><input type="radio" name={c.key} value="mine" bind:group={answers[c.key]} /> <span class="who">Diese Fassung</span> {valueText(c.mine)}</label>
+      <label><input type="radio" name={c.key} value="theirs" bind:group={answers[c.key]} /> <span class="who">Hauptfassung</span> {valueText(c.theirs)}</label>
+    </fieldset>
+  {/each}
+  <div class="row">
+    <button onclick={() => resolver?.close()}>Abbrechen</button>
+    <button class="primary" disabled={undecided > 0} onclick={resolve}>Übernehmen</button>
+  </div>
+</dialog>
 
 <dialog bind:this={dialog} autofocus tabindex="-1" onclose={() => (accepting = false)}>
   <div class="band">
@@ -189,7 +235,7 @@
   </div>
   <div class="body">
     <h3>Sicher?</h3>
-    <p>Die Fassung „{ws.draft?.name ?? ''}“ wird sofort Teil der Hauptfassung, ohne jede Durchsicht von anderen.</p>
+    <p>Die Fassung „{named}“ wird sofort Teil der Hauptfassung, ohne jede Durchsicht von anderen.</p>
     {#if review.error}<p class="error">{review.error}</p>{/if}
     <div class="row">
       <button class="pill" onclick={() => dialog?.close()} disabled={accepting}>Abbrechen</button>
@@ -224,6 +270,13 @@
   .actions a { margin-left: auto; color: var(--accent); font-size: 0.8667rem; }
   dialog { border: 0; border-radius: 18px; padding: 0; width: 24rem; max-width: calc(100vw - 32px); overflow: hidden; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.28); }
   dialog:focus { outline: none; }
+  dialog.resolve { width: 34rem; padding: 20px 24px; }
+  dialog.resolve h3 { text-align: left; font-size: 1.1rem; margin: 0 0 12px; }
+  dialog.resolve fieldset { border: 0; border-top: 1px solid var(--line); margin: 0; padding: 10px 0; display: grid; gap: 4px; }
+  dialog.resolve legend { padding: 0 0 4px; float: left; width: 100%; }
+  dialog.resolve label { display: flex; gap: 8px; align-items: baseline; overflow-wrap: anywhere; }
+  dialog.resolve .who { color: var(--muted); min-width: 7rem; flex-shrink: 0; }
+  dialog.resolve .row { justify-content: flex-end; margin-top: 8px; }
   dialog::backdrop { background: rgba(0, 0, 0, 0.3); }
   .band { background: #e5625c; display: flex; justify-content: center; align-items: center; height: 7.5rem; }
   .body { padding: 22px 28px 24px; text-align: center; }

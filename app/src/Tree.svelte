@@ -93,13 +93,13 @@
   // Everything starts closed. A search opens what it finds.
   let opened = $state<Record<string, boolean>>({})
   const isOpen = (path: string) => (needle ? true : !!opened[path])
-  /** The node (Objekte, a group of places, ...) that is the active one: a click on it makes it that, and what was open is closed. */
+  /** The node (Objekte, a group of places, ...) that is the active one: a click on it makes it that, and opens or closes it. */
   let heading = $state<string>()
   $effect(() => {
     if (selected) untrack(() => (heading = undefined))
   })
   /**
-   * A click on a node without an entry of its own: it becomes the active one and opens or closes.
+   * A click on a node without an entry of its own: it becomes the active one and opens or closes (other folders stay as they are).
    * Cursor keys (`step`) only make it the active one.
    */
   function head(path: string, step = false) {
@@ -107,7 +107,7 @@
       opened[path] = !opened[path]
       if (opened[path]) {
         const kind = FOLDER_KINDS.find((k) => SECTIONS[k].path === path)
-        showOnly(path === 'entities' ? [path] : path === PLACES || (kind && SECTIONS[kind].depth > 0) ? ['entities', path] : [path], [])
+        showAlso(path === 'entities' ? [path] : path === PLACES || (kind && SECTIONS[kind].depth > 0) ? ['entities', path] : [path], [])
       }
     }
     if (!selected) {
@@ -154,7 +154,6 @@
   let openGroups = $state<Record<string, boolean>>({})
   const groupOpen = (id: string) => (needle ? true : !!openGroups[id])
 
-  // Only one branch is open: the nodes and folders above the open entry (and the entry itself, when it is an open folder).
   // What lies above an entry:
   function above(e: Entry): { nodes: string[]; groups: string[] } {
     if (typeOf(e) === 'place') {
@@ -171,28 +170,22 @@
     for (let up = tree.up.get(idOf(e)); up !== undefined && !seen.has(up); up = tree.up.get(up)) (seen.add(up), groups.push(up))
     return { nodes: [...(SECTIONS[kind].depth > 0 ? ['entities'] : []), SECTIONS[kind].path], groups }
   }
-  /** Opens exactly these nodes and folders; all others are closed. */
-  function showOnly(nodes: string[], groups: string[]) {
-    for (const k of Object.keys(opened)) if (opened[k] && !nodes.includes(k)) opened[k] = false
+  /** Opens these nodes and folders; nothing is closed (a folder closes only when it is clicked). */
+  function showAlso(nodes: string[], groups: string[]) {
     for (const k of nodes) opened[k] = true
-    for (const k of Object.keys(openGroups)) if (openGroups[k] && !groups.includes(k)) openGroups[k] = false
     for (const k of groups) openGroups[k] = true
   }
-  /** The open branch ends at this entry (a folder, a place that holds others), which is open. */
+  /** What lies above this entry is open, and the entry itself (a folder, a place that holds others). */
   function openOnly(e: Entry) {
     const a = above(e)
-    if (typeOf(e) === 'place') showOnly([...a.nodes, e.path], a.groups)
-    else showOnly(a.nodes, [...a.groups, idOf(e)])
+    if (typeOf(e) === 'place') showAlso([...a.nodes, e.path], a.groups)
+    else showAlso(a.nodes, [...a.groups, idOf(e)])
   }
   $effect(() => {
     const e = selected ? byPath.get(selected) : undefined
     if (!e) return
     const a = above(e)
-    untrack(() => {
-      const place = typeOf(e) === 'place'
-      const self = place ? !!opened[e.path] : !!openGroups[idOf(e)]
-      showOnly(self && place ? [...a.nodes, e.path] : a.nodes, self && !place ? [...a.groups, idOf(e)] : a.groups)
-    })
+    untrack(() => showAlso(a.nodes, a.groups))
   })
 
   // --- several entries: cmd/ctrl-click adds or takes one away, shift-click takes the rows between the last one and this one ---

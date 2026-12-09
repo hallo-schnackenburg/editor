@@ -16,6 +16,7 @@
   import EntryForm from './EntryForm.svelte'
   import NewForm from './NewForm.svelte'
   import LeaveDialog from './LeaveDialog.svelte'
+  import ConfirmDialog from './ConfirmDialog.svelte'
   import SubmissionDetail from './SubmissionDetail.svelte'
   import StagedPane from './StagedPane.svelte'
   import SubmissionsPane from './SubmissionsPane.svelte'
@@ -718,6 +719,10 @@
     }}
     oncancel={() => (leaving = undefined)}
   />
+{/if}
+
+{#if ws.newsOffer}
+  <ConfirmDialog title="Neuigkeit anlegen?" text={ws.newsOffer.lines.join('\n')} confirm="Ja, Neuigkeit anlegen" cancel="Nein" onconfirm={() => ws.newsOffer?.answer(true)} oncancel={() => ws.newsOffer?.answer(false)} />
 {/if}
 
 {#if ws.switching}

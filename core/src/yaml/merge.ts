@@ -51,7 +51,16 @@ function mergeFiles(base: unknown, mine: unknown, theirs: unknown): unknown[] {
  * `base` is what both started from, `mine` what is here now, `theirs` what the other side made of it. A text that
  * cannot be read (half typed) is not merged: it stays as it is.
  */
-export function mergeObject(base: string, mine: string, theirs: string): Merged {
+export interface MergeOptions {
+  /** Lists of plain values (ids, tags) are sets: what either side took out is out, what either side added is in. */
+  sets?: boolean
+  /** Fields that both sides changed differently and the person decided to take from the other side. */
+  theirsFields?: ReadonlySet<string>
+}
+
+const plain = (value: unknown): value is unknown[] => Array.isArray(value) && value.every((v) => typeof v !== 'object' || v === null)
+
+export function mergeObject(base: string, mine: string, theirs: string, options: MergeOptions = {}): Merged {
   const docs = [base, mine, theirs].map((text) => parseDocument(text))
   if (docs.some((d) => d.errors.length > 0 || !isMap(d.contents))) return { text: mine, conflicts: [], taken: [], unreadable: true }
   const [b, m, t] = docs.map((d) => d.toJS() as Record<string, unknown>)
@@ -81,7 +90,22 @@ export function mergeObject(base: string, mine: string, theirs: string): Merged 
     } else if (same(m[field], b[field])) {
       set(field, t[field])
       taken.push(field)
-    } else if (field !== 'id') conflicts.push({ field, mine: m[field], theirs: t[field] })
+    } else if (field === 'id') {
+      continue
+    } else if (options.theirsFields?.has(field)) {
+      set(field, t[field])
+      taken.push(field)
+    } else if (options.sets && plain(m[field]) && plain(t[field]) && (b[field] === undefined || plain(b[field]))) {
+      const key = (v: unknown) => JSON.stringify(v)
+      const was = new Set(listOf(b[field]).map(key))
+      const mineNow = new Set(m[field].map(key))
+      const theirsNow = new Set(t[field].map(key))
+      const merged = [...m[field].filter((v) => !(was.has(key(v)) && !theirsNow.has(key(v)))), ...t[field].filter((v) => !was.has(key(v)) && !mineNow.has(key(v)))]
+      if (!same(merged, m[field])) {
+        set(field, merged)
+        taken.push(field)
+      }
+    } else conflicts.push({ field, mine: m[field], theirs: t[field] })
   }
   return { text: taken.length > 0 ? doc.toString() : mine, conflicts, taken }
 }

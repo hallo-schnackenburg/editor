@@ -7,7 +7,7 @@ import { authorOf, indexEntry, checkPath, isSubmissionBranch, readObject, valida
 import type { FileEntry } from './prepare.js'
 import type { ActivityEvent, Doing, TeamMessage } from './team.js'
 import { FakeStore, type UploadResult, type Variants } from './uploader.js'
-import { ApiError, type Api, type StagedChange, type StagedItem, type Submission, type SubmissionDetail, type SubmissionItem, type SubmissionRef, type Comment, type IndexResult, type RemoteEntry, type Listener, type News, type User } from './api.js'
+import { ApiError, type Api, type StagedChange, type StagedItem, type Submission, type SubmissionDetail, type SubmissionItem, type SubmissionRef, type Comment, type IndexResult, type RemoteEntry, type Listener, type News, type UpdateResult, type User } from './api.js'
 
 const SEED = import.meta.glob('../../core/test/fixtures/examples/**/*.yaml', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 
@@ -202,6 +202,12 @@ export class FakeApi implements Api {
     this.merged.set(number, this.branches.get(p.submission.branch)!)
     this.branches.delete(p.submission.branch)
     this.touch(p, 'merged')
+  }
+
+  /** The copy in memory has no history to merge: the submission is always up to date. */
+  async update(number: number): Promise<UpdateResult> {
+    this.pull(number)
+    return { state: 'current' }
   }
 
   async rename(number: number, name: string): Promise<void> {

@@ -10,7 +10,8 @@ import { bucketPreview } from './viewer.js'
 // what the active branch differs from the base branch in. Another submission is chosen with `switchTo`, which asks about what is not
 // saved. The screens only show all this and call these methods.
 
-import { MODEL, mergeObject, readValue, setField, submissionBranch, type EntryType, type IndexEntry as Line, type Issue } from '@editor/core'
+import { MODEL, eventChanges, plainNews, mergeObject, newsOf, readValue, setField, setText, submissionBranch, type Choice, type EntryType, type IndexEntry as Line, type Issue } from '@editor/core'
+import type { TreeConflict } from '@editor/core'
 import { ASSIST_VERSION_NEEDED, type Agent, type AppState, type IndexEntry, type TrailStep } from './agent.js'
 import { Assistant } from './assistant.svelte.js'
 
@@ -1584,9 +1585,63 @@ export class Workspace implements Host {
   async finish(_confirm?: unknown, options: { wait?: boolean; sync?: boolean } = {}): Promise<boolean> {
     this.#nameIfMissing()
     if (this.editable && this.selected) await this.#renameAddresses(this.selected)
+    const news = await this.#offerNews()
     // `sync: false`: the caller saves everything together afterwards.
     if (options.sync === false) return true
-    return this.sync(options)
+    const saved = await this.sync(options)
+    if (saved && news) this.select(news)
+    return saved
+  }
+
+  /** The question whether a news item is made for the change to an event that is being saved; `answer` is how the person replied. */
+  newsOffer = $state.raw<{ name: string; lines: string[]; answer: (yes: boolean) => void }>()
+  /** The changes that were answered with no (by entry and what changed): saving again does not ask again. */
+  readonly #newsAsked = new Set<string>()
+
+  /**
+   * A date of the open event that moved or is cancelled, or a place that was exchanged (measured against the main version: what the readers
+   * know) is news: the person is asked, and a content with the changes in words is made in the folder "Neuigkeiten". Returns its path.
+   */
+  async #offerNews(): Promise<string | undefined> {
+    const entry = this.selected
+    if (!entry || !this.editable || typeOf(entry) !== 'event' || !entry.data) return
+    const was = this.#base.get(entry.path)
+    if (was === undefined || isMarker(was)) return
+    const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date())
+    const changes = eventChanges(makeEntry(entry.path, was).data ?? {}, entry.data, today)
+    if (changes.length === 0) return
+    const asked = `${entry.path}\0${JSON.stringify(changes)}`
+    if (this.#newsAsked.has(asked)) return
+    const name = titleOf(entry)
+    const draft = newsOf(name, changes, (id) => {
+      const place = this.entries.find((e) => idOf(e) === id)
+      return place ? titleOf(place) : id
+    })
+    if (!draft) return
+    // Made already (and still there): saving again does not make it twice. One that was deleted is asked for again.
+    const body = draft.paragraphs.join('\n\n')
+    const eventId = idOf(entry)
+    const exists = this.entries.some((e) => typeOf(e) === 'content' && Array.isArray(e.data?.about) && e.data.about.includes(eventId) && (e.data.text as { body?: string } | undefined)?.body?.trim() === body)
+    if (exists) return
+    const yes = await new Promise<boolean>((resolve) => {
+      this.newsOffer = { name, lines: draft.paragraphs.map(plainNews), answer: (value) => { this.newsOffer = undefined; resolve(value) } }
+    })
+    if (!yes) {
+      this.#newsAsked.add(asked) // said no: the same change is not asked about again
+      return
+    }
+    const folder = this.entries.find((e) => typeOf(e) === 'folder' && e.data?.of === 'content' && titleOf(e).trim().toLowerCase() === 'neuigkeiten')
+    const made = newEntry('content', draft.title, { parent: folder ? idOf(folder) : undefined })
+    let text = made.text
+    const day = today
+    for (const [field, value] of [['published', day], ['about', [idOf(entry)]]] as const) {
+      const result = setField(text, field, value, undefined)
+      if (result.ok) text = result.text
+    }
+    text = setText(text, 'body', draft.paragraphs.join('\n\n'))
+    this.entries = [...this.entries, withText(made, text)]
+    this.journal.info('Neuigkeit', `„${draft.title}“ angelegt${folder ? '' : ' (es gibt keinen Ordner „Neuigkeiten“)'}.`)
+    return made.path
   }
 
   /** The open entry is new, has other changes but no name: it gets one ("Neu: Ort 1") instead of being refused. */
@@ -1828,6 +1883,38 @@ export class Workspace implements Host {
     const mine = news?.type === 'pull' && (news.branch !== undefined ? news.branch === this.branch : news.number !== undefined && news.number === this.active?.number)
     if (base || mine) await this.load({ quiet: true, withBase: base })
     void this.#warm()
+  }
+
+  /** What the base branch changed that the submission cannot take over by itself, to be decided by the person (see `bringUpToDate`). */
+  conflicts = $state.raw<TreeConflict[]>([])
+  /** The branch is being brought up to date right now. */
+  updating = $state(false)
+
+  /**
+   * Brings the submission that is worked on up to date with the base branch: what only one side changed is taken, what both changed is merged
+   * by field, the references to entries that are gone are taken out. A decision that is needed is in `conflicts`; with `answers` (by the key
+   * of each conflict) the call is made again and goes through.
+   */
+  async bringUpToDate(answers: Record<string, Choice> = {}): Promise<void> {
+    const active = this.active
+    if (!active || active.number === PENDING || !this.editable || this.updating) return
+    this.updating = true
+    this.review.error = ''
+    try {
+      if (!(await this.sync())) return
+      const result = await this.#api.update(active.number, answers)
+      this.conflicts = result.state === 'conflicts' ? result.conflicts : []
+      if (result.state === 'current') this.journal.info('Fassung', 'Die Fassung hat schon alles aus der Hauptfassung.')
+      if (result.state === 'updated') {
+        this.journal.info('Fassung', `Stand der Hauptfassung übernommen${result.merged > 0 ? ` (${result.merged} ${result.merged === 1 ? 'Eintrag' : 'Einträge'} zusammengeführt)` : ''}${result.cleaned > 0 ? `, Verweise auf gelöschte Einträge entfernt in ${result.cleaned}` : ''}.`)
+        await this.reload()
+      }
+    } catch (error) {
+      if (error instanceof SignedOut) this.signedOut()
+      else this.review.error = (error as Error).message
+    } finally {
+      this.updating = false
+    }
   }
 
   /** The person asked for everything again. */

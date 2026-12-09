@@ -5,6 +5,7 @@
 //   POST /repo/submissions/<n>/submit      the draft is ready for review
 //   POST /repo/submissions/<n>/merge       accept it: squashed into the base branch, the branch removed
 //   POST /repo/submissions/<n>/close       close it without accepting
+//   POST /repo/submissions/<n>/update      {answers?}: bring it up to date with the base branch (see update.ts)
 //   POST /repo/submissions/<n>/rename      {name}: the title of the pull request (draft or waiting for review)
 //   GET  /repo/submissions/<n>/comments    the comments on it, oldest first
 //   POST /repo/submissions/<n>/comments    {body}
@@ -16,6 +17,7 @@
 import { authorOf, isSubmissionBranch } from '@editor/core'
 import { ENTRY_PATH, Refused, failure, json, readBlobs, readBody, refPath } from './common.js'
 import { GitHubError, call } from './github.js'
+import { answersOf, updateSubmission } from './update.js'
 import type { GithubEnv } from './github.js'
 import type { Auth } from './session.js'
 
@@ -139,7 +141,7 @@ async function checksOf(token: string, repo: string, sha: string, fetchFn: typeo
 }
 
 export async function handleSubmissions(request: Request, route: string, session: Auth, env: Env, fetchFn: typeof fetch): Promise<Response | null> {
-  const match = route.match(/^\/repo\/submissions(?:\/(\d+)(?:\/(submit|merge|close|rename|comments)(?:\/(\d+))?)?)?$/)
+  const match = route.match(/^\/repo\/submissions(?:\/(\d+)(?:\/(submit|merge|close|update|rename|comments)(?:\/(\d+))?)?)?$/)
   if (!match) return null
   const repo = env.DATA_REPO
   if (!repo) return json({ error: 'The server has no DATA_REPO.' }, 500)
@@ -213,6 +215,12 @@ export async function handleSubmissions(request: Request, route: string, session
       if (title.length > MAX_NAME) throw new Refused(`Der Name ist zu lang (höchstens ${MAX_NAME} Zeichen).`, 413)
       await call(fetchFn, token, 'PATCH', `/repos/${repo}/pulls/${number}`, { title })
       return json({ ...submissionOf(p), name: title })
+    }
+
+    if (action === 'update') {
+      if (state === 'merged' || state === 'closed') throw new Refused('Diese Fassung ist schon abgeschlossen.', 409)
+      const data = await readBody(request).catch(() => ({}) as Record<string, unknown>)
+      return json(await updateSubmission(token, repo, p.head.ref, p.head.sha, p.base.ref, answersOf(data.answers), fetchFn))
     }
 
     if (action === 'submit') {

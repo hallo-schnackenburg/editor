@@ -1,7 +1,7 @@
 // Everything the app asks of the server goes through this interface: the Worker (HttpApi), or, for trying things
 // out without GitHub, a copy of the examples in memory (fake.ts).
 
-import type { IndexEntry, Issue } from '@editor/core'
+import type { Choice, IndexEntry, Issue, TreeConflict } from '@editor/core'
 import type { Exif } from './exif.js'
 import { Live, liveUrl, type News } from './live.js'
 import type { ActivityEvent, Doing, TeamMessage } from './team.js'
@@ -39,6 +39,8 @@ export interface IndexResult {
 }
 
 /** A submission is a branch with a pull request: draft (being worked on), submitted (waits for somebody to accept it), merged (accepted) or closed. */
+export type UpdateResult = { state: 'current' } | { state: 'conflicts'; conflicts: TreeConflict[] } | { state: 'updated'; head: string; merged: number; cleaned: number }
+
 export type SubmissionState = 'draft' | 'submitted' | 'merged' | 'closed'
 
 /** The number of a submission that is shown before the server has made it (its pull request does not exist yet). */
@@ -149,6 +151,8 @@ export interface Api {
   /** Accept the submission: it is squashed into the base branch. */
   merge(number: number): Promise<void>
   close(number: number): Promise<void>
+  /** Brings the submission up to date with the base branch; with conflicts nothing is changed and they are returned, to be answered by their keys. */
+  update(number: number, answers?: Record<string, Choice>): Promise<UpdateResult>
   /** The name of a submission that is not finished (the title of its pull request). */
   rename(number: number, name: string): Promise<void>
   comments(number: number): Promise<Comment[]>
@@ -277,6 +281,10 @@ export class HttpApi implements Api {
 
   async close(number: number): Promise<void> {
     await this.send('POST', `/repo/submissions/${number}/close`)
+  }
+
+  update(number: number, answers: Record<string, Choice> = {}): Promise<UpdateResult> {
+    return this.send('POST', `/repo/submissions/${number}/update`, { answers })
   }
 
   async rename(number: number, name: string): Promise<void> {

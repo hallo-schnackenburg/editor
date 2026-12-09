@@ -1,0 +1,83 @@
+// Brings a submission up to date with the base branch: the base branch is merged into the submission's branch as a commit with two parents,
+// the entries that both sides changed merged by field (core/src/yaml/merge-tree.ts). GitHub's own merge works on lines and takes a reformatted
+// file over a deleted reference. With conflicts nothing is written: they are returned, and the call is made again with the answers.
+//
+//   POST /repo/submissions/<n>/update   {answers?: {"<path>#<field>": "mine" | "theirs"}}
+//     -> {state: 'current'}                                   the branch has everything the base branch has
+//     -> {state: 'conflicts', conflicts: [...]}               a decision is needed, nothing was changed
+//     -> {state: 'updated', head, merged, cleaned}            the branch is at the new commit
+
+import { ENTRY_PATH, mergeTrees, type Choice, type TreeConflict } from '@editor/core'
+import { Refused, readBlobs } from './common.js'
+import { GitHubError, call } from './github.js'
+
+export type Updated = { state: 'current' } | { state: 'conflicts'; conflicts: TreeConflict[] } | { state: 'updated'; head: string; merged: number; cleaned: number }
+
+interface Changed {
+  filename: string
+  status: string
+  sha: string
+  previous_filename?: string
+}
+
+/** GitHub lists at most 300 files of a comparison: more than that cannot be merged here. */
+async function changed(fetchFn: typeof fetch, token: string, repo: string, from: string, to: string): Promise<{ files: Changed[] }> {
+  const files: Changed[] = []
+  for (let page = 1; page <= 3; page++) {
+    const data = await call<{ files?: Changed[] }>(fetchFn, token, 'GET', `/repos/${repo}/compare/${from}...${to}?per_page=100&page=${page}`)
+    files.push(...(data.files ?? []))
+    if ((data.files ?? []).length < 100) return { files }
+  }
+  throw new Refused('Zu viele Änderungen für einen automatischen Abgleich.', 413)
+}
+
+const parse = (value: unknown): Record<string, Choice> => {
+  const answers: Record<string, Choice> = {}
+  if (typeof value === 'object' && value !== null) for (const [key, choice] of Object.entries(value)) if (choice === 'mine' || choice === 'theirs') answers[key] = choice
+  return answers
+}
+export { parse as answersOf }
+
+export async function updateSubmission(token: string, repo: string, branch: string, head: string, baseBranch: string, answers: Record<string, Choice>, fetchFn: typeof fetch): Promise<Updated> {
+  const main = (await call<{ object: { sha: string } }>(fetchFn, token, 'GET', `/repos/${repo}/git/ref/heads/${baseBranch}`)).object.sha
+  const relation = await call<{ merge_base_commit: { sha: string }; ahead_by: number }>(fetchFn, token, 'GET', `/repos/${repo}/compare/${head}...${main}?per_page=1`)
+  // The base branch is not ahead of the branch: nothing to bring.
+  if (relation.ahead_by === 0) return { state: 'current' }
+  const common = relation.merge_base_commit.sha
+  const mineSide = await changed(fetchFn, token, repo, common, head)
+  const theirsFiles = (await changed(fetchFn, token, repo, common, main)).files
+
+  const paths = (files: Changed[]) => files.flatMap((f) => [f.filename, ...(f.previous_filename ? [f.previous_filename] : [])])
+  const entries = [...new Set([...paths(theirsFiles), ...paths(mineSide.files)])].filter((p) => ENTRY_PATH.test(p)).sort()
+  const blobs = await readBlobs(token, repo, [...entries.map((p) => `${common}:${p}`), ...entries.map((p) => `${head}:${p}`), ...entries.map((p) => `${main}:${p}`)], fetchFn)
+  const texts = (offset: number): Record<string, string | undefined> => Object.fromEntries(entries.map((p, i) => [p, blobs[offset * entries.length + i]?.text]))
+  const [base, mine, theirs] = [texts(0), texts(1), texts(2)]
+
+  const merged = mergeTrees({ base, mine, theirs }, answers)
+  if (merged.conflicts.length > 0) return { state: 'conflicts', conflicts: merged.conflicts }
+
+  // The tree of the base branch, with what the branch has on top where that differs: the entries as merged, and the other files the branch changed.
+  const writes = new Map(merged.writes.map((w) => [w.path, w.text]))
+  const removed = new Set(merged.removals)
+  const tree: Record<string, unknown>[] = []
+  for (const path of entries) {
+    const text = writes.has(path) ? writes.get(path) : removed.has(path) ? undefined : mine[path]
+    if (text === theirs[path]) continue
+    tree.push(text === undefined ? { path, mode: '100644', type: 'blob', sha: null } : { path, mode: '100644', type: 'blob', content: text })
+  }
+  const theirNames = new Set(paths(theirsFiles))
+  for (const f of mineSide.files) {
+    if (ENTRY_PATH.test(f.filename) || theirNames.has(f.filename)) continue
+    tree.push({ path: f.filename, mode: '100644', type: 'blob', sha: f.status === 'removed' ? null : f.sha })
+  }
+  const commitOfMain = await call<{ tree: { sha: string } }>(fetchFn, token, 'GET', `/repos/${repo}/git/commits/${main}`)
+  const made = await call<{ sha: string }>(fetchFn, token, 'POST', `/repos/${repo}/git/trees`, { base_tree: commitOfMain.tree.sha, tree })
+  const commit = await call<{ sha: string }>(fetchFn, token, 'POST', `/repos/${repo}/git/commits`, { message: `Stand von ${baseBranch} übernommen`, tree: made.sha, parents: [head, main] })
+  try {
+    await call(fetchFn, token, 'PATCH', `/repos/${repo}/git/refs/heads/${branch.split('/').map(encodeURIComponent).join('/')}`, { sha: commit.sha })
+  } catch (error) {
+    if (error instanceof GitHubError && (error.status === 422 || error.status === 409)) throw new GitHubError('Der Branch hat sich geändert.', 409)
+    throw error
+  }
+  return { state: 'updated', head: commit.sha, merged: writes.size + removed.size, cleaned: merged.cleaned }
+}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { linkify } from '@editor/core'
   import { fieldChanges, lineDiff } from './diff.js'
   import { idOf, makeEntry, titleOf } from './logic.js'
   import { tick } from 'svelte'
@@ -154,7 +155,7 @@
                 <button type="button" onclick={() => (editing = undefined)}>Abbrechen</button>
               </form>
             {:else}
-              <div class="body">{comment.body}</div>
+              <div class="body">{#each linkify(comment.body) as part}{#if part.href}<a href={part.href} target="_blank" rel="noopener noreferrer">{part.text}</a>{:else}{part.text}{/if}{/each}</div>
             {/if}
           </li>
         {/each}

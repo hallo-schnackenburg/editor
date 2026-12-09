@@ -66,7 +66,9 @@ export class Review {
 
   // Getters, not $derived: they read the host's list, which is only there once the constructor has run.
   get shown(): Submission[] {
-    return this.#host.submissions.filter(isListed).sort((a, b) => b.updated.localeCompare(a.updated))
+    // By number (the order they were made in, newest first), so that the list does not move when one is changed; one that is not saved yet is on top.
+    const rank = (c: Submission) => (c.number === PENDING ? Infinity : c.number)
+    return this.#host.submissions.filter(isListed).sort((a, b) => rank(b) - rank(a))
   }
 
   get submission(): Submission | undefined {
