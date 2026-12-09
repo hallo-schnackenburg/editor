@@ -419,7 +419,7 @@ types:
               kind: { type: string, minLength: 1 }
               role: { type: string, minLength: 1 }
               with: { type: string, minLength: 1 }
-              note: { type: string, minLength: 1 }
+              name: { type: string, minLength: 1 }
             additionalProperties: false
       objects:
         label: Objekte

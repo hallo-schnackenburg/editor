@@ -1125,7 +1125,7 @@
                 "type": "string",
                 "minLength": 1
               },
-              "note": {
+              "name": {
                 "type": "string",
                 "minLength": 1
               }

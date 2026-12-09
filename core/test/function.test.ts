@@ -25,6 +25,8 @@ describe('the function a person is named in', () => {
     const text = 'id: c\ntype: content:news\ntitle: T\nabout: [p]\nas:\n  p: Bürgermeister\ntext:\n  body: x\n'
     expect(validateEntryYaml(text).some((i) => i.path.startsWith('/as'))).toBe(true)
     expect(validateEntryYaml(text.replace('p: Bürgermeister', 'p: { kind: office, with: o }')).some((i) => i.path.startsWith('/as'))).toBe(false)
+    expect(validateEntryYaml(text.replace('p: Bürgermeister', 'p: { kind: office, with: o, name: Samtgemeindebürgermeister }')).some((i) => i.path.startsWith('/as'))).toBe(false)
+    expect(validateEntryYaml(text.replace('p: Bürgermeister', 'p: { kind: office, with: o, note: x }')).some((i) => i.path.startsWith('/as'))).toBe(true)
   })
 
   it('reads as the relation it is, with its period; a relation that is gone still reads', () => {
