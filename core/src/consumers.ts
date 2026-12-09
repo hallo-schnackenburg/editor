@@ -23,12 +23,12 @@ export function parseConsumers(text: string): Consumer[] {
   })
 }
 
-/** An artifact as it counts for a change: JSON without the time it was made (that is new every time); any other file as it is. */
+/** An artifact as it counts for a change: JSON without the time it was made and the commit it was made from (new every time); any other file as it is. */
 function comparable(text: string): string {
   try {
     const data: unknown = JSON.parse(text)
     if (typeof data === 'object' && data !== null && !Array.isArray(data)) {
-      const { generated: _generated, ...rest } = data as Record<string, unknown>
+      const { generated: _generated, commit: _commit, ...rest } = data as Record<string, unknown>
       return JSON.stringify(rest)
     }
     return JSON.stringify(data)

@@ -22,6 +22,13 @@ describe('the clients to build again', () => {
     expect(changedConsumers([news, site], before, events)).toEqual([site])
   })
 
+  it('does not count the commit an index was made from', () => {
+    const index = { repo: 'o/website', workflow: 'build.yml', reads: ['index.json'] }
+    const before = files({ 'index.json': '{"version":4,"commit":"a","entries":[{"path":"x","sha":"1"}]}' })
+    expect(changedConsumers([index], before, files({ 'index.json': '{"version":4,"commit":"b","entries":[{"path":"x","sha":"1"}]}' }))).toEqual([])
+    expect(changedConsumers([index], before, files({ 'index.json': '{"version":4,"commit":"b","entries":[{"path":"x","sha":"2"}]}' }))).toEqual([index])
+  })
+
   it('counts an artifact that is new or gone as a change', () => {
     expect(changedConsumers([news], files({}), files({ 'news.json': '{}' }))).toEqual([news])
     expect(changedConsumers([news], files({ 'news.json': '{}' }), files({}))).toEqual([news])

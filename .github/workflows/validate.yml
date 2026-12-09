@@ -20,13 +20,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
         with:
           repository: ${{ env.EDITOR_REPO }}
           path: .editor
           ref: main
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Install the check
@@ -56,13 +56,13 @@ jobs:
       group: artifacts
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
         with:
           repository: ${{ env.EDITOR_REPO }}
           path: .editor
           ref: main
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Install the tools
@@ -99,7 +99,7 @@ jobs:
       - name: Get a token for the clients
         id: app
         if: steps.changed.outputs.repos != '' && env.APP_ID != ''
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ secrets.DISPATCH_APP_ID }}
           private-key: ${{ secrets.DISPATCH_APP_PRIVATE_KEY }}
@@ -133,17 +133,17 @@ jobs:
       group: previews-${{ github.repository }}
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
         with:
           ref: ${{ github.base_ref }}
           path: .base
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           repository: ${{ env.EDITOR_REPO }}
           path: .editor
           ref: main
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Install the tools
@@ -156,6 +156,7 @@ jobs:
           for side in head base; do
             if [ "$side" = head ]; then data="$GITHUB_WORKSPACE"; else data="$GITHUB_WORKSPACE/.base"; fi
             mkdir "$RUNNER_TEMP/$side"
+            npm run --silent build-index --workspace @editor/core -- "$data" "$side" "$RUNNER_TEMP/$side"
             npm run --silent build-calendar --workspace @editor/core -- "$data" "$RUNNER_TEMP/$side"
             npm run --silent build-news --workspace @editor/core -- "$data" "$RUNNER_TEMP/$side" "$now"
           done
@@ -171,7 +172,8 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           rm -rf "pr/$NUMBER"
-          if [ -s "$RUNNER_TEMP/changed.txt" ]; then mkdir -p "pr/$NUMBER"; cp "$RUNNER_TEMP"/head/*.json "pr/$NUMBER/"; fi
+          # index.json only serves the comparison above: the clients that read it take the data of the pull request itself
+          if [ -s "$RUNNER_TEMP/changed.txt" ]; then mkdir -p "pr/$NUMBER"; cp "$RUNNER_TEMP/head/calendar.json" "$RUNNER_TEMP/head/news.json" "pr/$NUMBER/"; fi
           git add -A
           git diff --cached --quiet && exit 0
           git commit --quiet --message "Artifacts of pull request $NUMBER"
@@ -183,7 +185,7 @@ jobs:
       - name: Get a token for the clients
         id: app
         if: steps.changed.outputs.repos != '' && env.APP_ID != ''
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ secrets.DISPATCH_APP_ID }}
           private-key: ${{ secrets.DISPATCH_APP_PRIVATE_KEY }}
@@ -243,16 +245,16 @@ jobs:
       group: browser
       cancel-in-progress: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: artifacts
           path: .artifacts
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           repository: ${{ env.EDITOR_REPO }}
           path: .editor
           ref: main
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Install the tools
@@ -288,15 +290,15 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           repository: ${{ env.EDITOR_REPO }}
           path: .editor
           ref: main
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Look for changed entries
