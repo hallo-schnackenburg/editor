@@ -41,8 +41,10 @@
     <div class="row" class:cancelled={row.cancelled}>
       <input type="date" aria-label="Beginn" bind:value={row.startDate} oninput={emit} />
       <TimeInput label="Uhrzeit" bind:value={row.startTime} oninput={emit} />
-      <input type="date" aria-label="Ende" bind:value={row.endDate} oninput={emit} />
-      <TimeInput label="Ende, Uhrzeit" bind:value={row.endTime} oninput={emit} />
+      {#if row.endDate || row.endTime}
+        <input type="date" aria-label="Ende" bind:value={row.endDate} oninput={emit} />
+        <TimeInput label="Ende, Uhrzeit" bind:value={row.endTime} oninput={emit} />
+      {/if}
       <textarea class="wrap" rows="1" placeholder="Notiz" bind:value={row.note} onkeydown={noNewline} oninput={emit}></textarea>
       <label class="check"><input type="checkbox" bind:checked={row.cancelled} onchange={emit} /> ausgefallen</label>
       <button type="button" title="Entfernen" onclick={() => { rows.splice(i, 1); emit() }}>×</button>

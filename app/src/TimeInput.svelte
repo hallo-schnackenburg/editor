@@ -50,5 +50,5 @@
 <input type="text" inputmode="numeric" autocomplete="off" placeholder="hh:mm" maxlength="5" aria-label={label} bind:value={text} oninput={typed} onblur={settle} onkeydown={(e) => e.key === 'Enter' && settle()} />
 
 <style>
-  input { width: 4.6rem; text-align: center; font-variant-numeric: tabular-nums; }
+  input[type='text'] { width: 4.6rem; text-align: center; font-variant-numeric: tabular-nums; }
 </style>

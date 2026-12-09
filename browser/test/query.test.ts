@@ -9,7 +9,7 @@ import { detail, EMPTY, facets, matchOf, search, type Run } from '../src/query.j
 
 const id = (c: string) => `01${c.repeat(24)}`
 const file = (dir: string, i: string, body: string) => ({ path: `${dir}/${i[24]}/${i[25]}/${i}.yaml`, text: `id: ${i}\n${body}` })
-const [FOLDER, SUB, PERSON, PLACE, A, B] = ['a', 'b', 'c', 'd', 'e', 'f'].map(id)
+const [FOLDER, SUB, PERSON, PLACE, A, B, C] = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map(id)
 const img = (i: string, title: string, extra: string) =>
   file('objects', i, `type: object\nkind: image\ntitle: ${title}\n${extra}files:\n  - role: main\n    sha256: "${'1'.repeat(64)}"\n    path: x/${i}.jpg\n    variants:\n      - kind: preview\n        sha256: "${'2'.repeat(64)}"\n        path: x/${i}.p.jpg\n`)
 const rows = sqliteRows([
@@ -19,6 +19,7 @@ const rows = sqliteRows([
   file('entities', PLACE, 'type: place\nname: Marktplatz\n'),
   img(A, 'Antreten auf dem Marktplatz', `parent: ${SUB}\ndate: 1963-07-14\nabout:\n  - ${PERSON}\n`),
   img(B, 'Umzug', `date: 197X\n`),
+  file('objects', C, `type: object\nkind: image\ntitle: Ohne Vorschau\nfiles:\n  - role: main\n    sha256: "${'3'.repeat(64)}"\n    path: x/${C}.jpg\n`),
 ])
 const path = join(mkdtempSync(join(tmpdir(), 'browser-')), 'entries.sqlite')
 writeSqlite(path, rows)
@@ -31,7 +32,7 @@ describe('matchOf', () => {
 })
 
 describe('search', () => {
-  it('lists the objects by year', () => expect(ids({})).toEqual([A, B]))
+  it('lists the objects by year', () => expect(ids({})).toEqual([A, B, C]))
   it('finds text, also by prefix and without umlaut marks', () => {
     expect(ids({ q: 'markt' })).toEqual([A])
     expect(ids({ q: 'Erika' })).toEqual([])
@@ -42,7 +43,11 @@ describe('search', () => {
     expect(ids({ to: '1965' })).toEqual([A])
     expect(ids({ person: PERSON })).toEqual([A])
   })
-  it('has the preview', () => expect(search(run, EMPTY).hits[0]!.preview).toBe(`x/${A}.p.jpg`))
+  it('has the preview, or the original of a picture without one', () => {
+    const hits = search(run, EMPTY).hits
+    expect(hits[0]!.preview).toBe(`x/${A}.p.jpg`)
+    expect(hits.find((h) => h.id === C)!.preview).toBe(`x/${C}.jpg`)
+  })
 })
 
 describe('facets and detail', () => {

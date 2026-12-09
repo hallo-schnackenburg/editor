@@ -6,7 +6,7 @@
 
 import { costOf, modelOf, toolChoice } from './usage.js'
 import { MODEL, type EntryType } from '@editor/core'
-import { CHAT_TYPES, describeTypes, type ChatEnv, type IndexEntry } from './chat.js'
+import { CHAT_TYPES, describeTypes, isPlaceholder, type ChatEnv, type IndexEntry } from './chat.js'
 import { MAX_BODY, json } from './common.js'
 import { cachedGet, LEVEL, wikidataChain } from './geo.js'
 import type { Auth } from './session.js'
@@ -131,7 +131,7 @@ export function sanitizeFill(raw: unknown, request: AssistRequest): AssistAnswer
   const open = new Set(request.open)
   for (const [name, value] of Object.entries(raw.fields)) {
     const def = defs[name]
-    if (!def || !FILLABLE.has(def.kind) || !open.has(name)) continue
+    if (!def || !FILLABLE.has(def.kind) || !open.has(name) || isPlaceholder(value)) continue
     const ok = clean(def, value, byId, typeof request.data.name === 'string' ? request.data.name.trim() : undefined)
     if (ok !== undefined) answer.fields[name] = ok
   }

@@ -53,7 +53,7 @@ export function resultsQuery(filter: Filter): { sql: string; params: Record<stri
   params.limit = PAGE_SIZE + 1
   params.offset = filter.page * PAGE_SIZE
   const sql = `SELECT e.id, e.title, e.kind, e.date,
-      (SELECT preview FROM files WHERE entry = e.id AND preview IS NOT NULL ORDER BY num, rowid LIMIT 1) AS preview
+      (SELECT COALESCE(preview, CASE WHEN e.kind = 'image' THEN path END) FROM files WHERE entry = e.id AND (preview IS NOT NULL OR e.kind = 'image') ORDER BY num, rowid LIMIT 1) AS preview
     FROM entries e WHERE ${where.join(' AND ')}
     ORDER BY e.year_from IS NULL, e.year_from, e.title LIMIT :limit OFFSET :offset`
   return { sql, params }
@@ -126,7 +126,7 @@ export function detail(run: Run, id: string): Detail | undefined {
     ) as Detail['trail'],
     refs: run(`SELECT r.field, e.id, e.title, e.type FROM refs r JOIN entries e ON e.id = r.to_id WHERE r.from_id = :id AND r.field <> 'parent' ORDER BY r.rowid`, { id }) as Detail['refs'],
     incoming: run(
-      `SELECT e.id, e.title, (SELECT preview FROM files WHERE entry = e.id AND preview IS NOT NULL ORDER BY num, rowid LIMIT 1) AS preview
+      `SELECT e.id, e.title, (SELECT COALESCE(preview, CASE WHEN e.kind = 'image' THEN path END) FROM files WHERE entry = e.id AND (preview IS NOT NULL OR e.kind = 'image') ORDER BY num, rowid LIMIT 1) AS preview
        FROM entries e WHERE e.id IN (SELECT from_id FROM refs WHERE to_id = :id) ORDER BY e.year_from IS NULL, e.year_from, e.title LIMIT 200`,
       { id },
     ) as Detail['incoming'],

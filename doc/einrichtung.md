@@ -106,3 +106,12 @@ Einmalig: ein Pages-Projekt `schnackenburg-preview` (`npx wrangler pages project
 
 - Entwicklung: `DB_FILE=<Pfad zu entries.sqlite> npm run dev:browser` (die Datei erzeugt `npm run build-sqlite --workspace @editor/core -- <Datenrepo> <Ausgabe>`); Bilder kommen von `VITE_FILES_BASE` (Standard `/files/`, davor wird der Pfad aus `files` gehängt).
 - Bauen: `npm run build:browser`; `entries.sqlite` (Branch `artifacts` des Datenrepos) wird neben `index.html` ausgeliefert, App und Datenbank liegen so unter derselben Adresse (Cloudflare Pages).
+
+### Archivbrowser veröffentlichen
+
+Der Workflow hat zwei Jobs dafür, mit denselben Secrets wie die Kalender-Vorschau (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`):
+
+- `browser`: nur im Repo `database-production`, nach jedem Lauf von `artifacts` (Push auf `main` und nachts). Baut den Browser, legt `entries.sqlite` vom Branch `artifacts` daneben und veröffentlicht ihn als Branch `main` des Pages-Projekts `schnackenburg-archiv` (`schnackenburg-archiv.pages.dev`).
+- `browser-preview`: bei Pull Requests, die Einträge ändern, in jedem Datenrepo. Erzeugt die Datenbank aus dem Stand des Pull Requests und veröffentlicht sie unter `archiv-<Nummer>-<Repo>.schnackenburg-archiv.pages.dev` (für Suchmaschinen gesperrt). Der Link steht als Kommentar im Pull Request.
+
+Die Bilder kommen aus dem öffentlichen Bucket: die Variable `FILES_BASE` des Datenrepos (Settings → Secrets and variables → Actions → Variables), sonst `https://schnackenburg-archiv-production.nbg1.your-objectstorage.com/`.

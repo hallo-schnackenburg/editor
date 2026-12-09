@@ -431,7 +431,7 @@ type Block = { type: string; [key: string]: unknown }
 type Message = { role: 'user' | 'assistant'; content: string | Block[] }
 
 /** A value the model made up for something it does not know: it must not end up in the YAML. */
-const isPlaceholder = (value: unknown): boolean => typeof value === 'string' && /^\s*(<[^>]*>|\[[^\]]*\]|unknown|unbekannt|\?)\s*$/i.test(value)
+export const isPlaceholder = (value: unknown): boolean => typeof value === 'string' && /^\s*(<[^>]*>|\[[^\]]*\]|unknown|unbekannt|\?)\s*$/i.test(value)
 
 /** The model wants alternating turns that start with the user; merge neighbours with the same role. */
 function addTurn(turns: Turn[], role: Turn['role'], content: string) {

@@ -494,6 +494,8 @@ export class Assistant {
     // The kind goes first: the rank (subtype) goes with it.
     const order = Object.entries(answer.fields).sort(([a], [b]) => Number(b === 'kind') - Number(a === 'kind'))
     for (const [field, value] of order) {
+      // A value the model made up for something it does not know ("<UNKNOWN>") is no value.
+      if (typeof value === 'string' && /^\s*(<[^>]*>|\[[^\]]*\]|unknown|unbekannt|n\/a|\?)\s*$/i.test(value)) continue
       const now = this.#current(path, background)
       const def = now && (field === 'subtype' ? ({ kind: 'choice' } as FieldDef) : defsOf(now)?.[field])
       if (!now || !def || !(empty(now.data?.[field]) || replace.includes(field))) continue

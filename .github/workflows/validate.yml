@@ -147,3 +147,128 @@ jobs:
           else exit 0; fi
           if [ -n "$id" ]; then gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" > /dev/null
           else gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" -f body="$body" > /dev/null; fi
+
+  # The archive browser (browser/, a client of entries.sqlite) on Cloudflare Pages, project schnackenburg-archiv: the production repository
+  # publishes it as the main branch of the project after every update of the artifacts. The pictures are served from the public bucket:
+  # the variable FILES_BASE of the data repository, or the production bucket. Needs the same secrets as the calendar preview.
+  browser:
+    needs: artifacts
+    if: (github.event_name == 'push' || github.event_name == 'schedule') && endsWith(github.repository, '/database-production')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    concurrency:
+      group: browser
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: artifacts
+          path: .artifacts
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.EDITOR_REPO }}
+          path: .editor
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install the tools
+        run: npm install --workspace @editor/browser --include-workspace-root
+        working-directory: .editor
+      - name: Build the browser
+        env:
+          VITE_FILES_BASE: ${{ vars.FILES_BASE || 'https://schnackenburg-archiv-production.nbg1.your-objectstorage.com/' }}
+        run: |
+          npm run build --workspace @editor/browser
+          cp "$GITHUB_WORKSPACE/.artifacts/entries.sqlite" browser/dist/entries.sqlite
+        working-directory: .editor
+      - name: Publish the browser
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::The secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are missing in this repository."
+            exit 1
+          fi
+          npx --yes wrangler@4 pages deploy browser/dist --project-name schnackenburg-archiv --branch main --commit-dirty=true
+        working-directory: .editor
+
+  # The archive browser of a pull request that changes entries: made from the entries of the pull request (the database is made here, not read
+  # from the branch `artifacts`), one address per pull request, not for search engines, linked in a comment. Without changes in the entries
+  # there is no page.
+  browser-preview:
+    needs: validate
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.EDITOR_REPO }}
+          path: .editor
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Look for changed entries
+        id: changes
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          if git diff --quiet "origin/$BASE" HEAD -- entities contents objects folders; then echo "changed=false" >> "$GITHUB_OUTPUT"; else echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Install the tools
+        if: steps.changes.outputs.changed == 'true'
+        run: npm install --workspace @editor/core --workspace @editor/browser --include-workspace-root
+        working-directory: .editor
+      - name: Build the browser
+        if: steps.changes.outputs.changed == 'true'
+        env:
+          VITE_FILES_BASE: ${{ vars.FILES_BASE || 'https://schnackenburg-archiv-production.nbg1.your-objectstorage.com/' }}
+        run: |
+          npm run build-sqlite --workspace @editor/core -- "$GITHUB_WORKSPACE" "$RUNNER_TEMP/db" "$GITHUB_SHA"
+          npm run build --workspace @editor/browser
+          cp "$RUNNER_TEMP/db/entries.sqlite" browser/dist/entries.sqlite
+          printf '/*\n  X-Robots-Tag: noindex\n' > browser/dist/_headers
+        working-directory: .editor
+      - name: Publish the browser
+        id: deploy
+        if: steps.changes.outputs.changed == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::The secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are missing in this repository."
+            exit 1
+          fi
+          # The alias of a branch is cut to 28 characters, so the number comes before the repository.
+          branch="archiv-$NUMBER-${GITHUB_REPOSITORY#*/}"
+          npx --yes wrangler@4 pages deploy browser/dist --project-name schnackenburg-archiv --branch "$branch" --commit-dirty=true | tee "$RUNNER_TEMP/deploy.log" \
+            || { echo "::error::The preview could not be published: check the Cloudflare token (CLOUDFLARE_API_TOKEN, Cloudflare Pages: Edit)."; exit 1; }
+          urls=$(grep -o 'https://[A-Za-z0-9.-]*\.pages\.dev' "$RUNNER_TEMP/deploy.log" | sort -u)
+          alias=$(grep -i 'alias' "$RUNNER_TEMP/deploy.log" | grep -o 'https://[A-Za-z0-9.-]*\.pages\.dev' | head -n 1)
+          [ -n "$alias" ] || alias=$(printf '%s\n' "$urls" | head -n 1)
+          echo "url=$alias" >> "$GITHUB_OUTPUT"
+        working-directory: .editor
+      - name: Comment on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          CHANGED: ${{ steps.changes.outputs.changed }}
+          URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          marker='<!-- archive-preview -->'
+          id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" --paginate --jq ".[] | select(.body | startswith(\"$marker\")) | .id" | head -n 1)
+          if [ "$CHANGED" = true ]; then body="$marker"$'\n'"Archivbrowser-Vorschau: $URL"
+          elif [ -n "$id" ]; then body="$marker"$'\n'"Keine Änderungen an den Einträgen."
+          else exit 0; fi
+          if [ -n "$id" ]; then gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" > /dev/null
+          else gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" -f body="$body" > /dev/null; fi
