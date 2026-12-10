@@ -82,17 +82,17 @@ export function titleFromFile(nameOrUrl: string): string {
 }
 
 /** What the text under a picture on the old site is: a caption, a mere credit (©VSB, Foto: B. Vogt), or just the name of the file. */
-export function classifyCaption(text: string): { caption?: string; license?: string } {
+export function classifyCaption(text: string): { caption?: string; credit?: string } {
   const t = text.trim()
   if (!t || /\.(jpe?g|png|gif|webp|svg)$/i.test(t)) return {}
-  if (/^(©|\(c\)|copyright\b|foto:|bild:|quelle:)/i.test(t) && t.length < 60) return { license: t }
+  if (/^(©|\(c\)|copyright\b|foto:|bild:|quelle:)/i.test(t) && t.length < 60) return { credit: t }
   return { caption: t }
 }
 
 /** The fields of an object for a picture: the title from the file, the text as caption and alternative text if it is one. */
 export function describePicture(url: string, text: string): Record<string, string> {
-  const { caption, license } = classifyCaption(text)
-  return { title: titleFromFile(url), ...(caption ? { alt: caption, caption } : {}), ...(license ? { license } : {}) }
+  const { caption, credit } = classifyCaption(text)
+  return { title: titleFromFile(url), ...(caption ? { alt: caption, caption } : {}), ...(credit ? { credit } : {}) }
 }
 
 export async function importImages(repo: string, out: string, options: { write: boolean; site: string; fetch: Fetcher; upload?: Uploader; log?: (line: string) => void }): Promise<{ pictures: number; fetched: number; objects: number; contents: number; failed: string[] }> {
@@ -208,7 +208,7 @@ export async function importImages(repo: string, out: string, options: { write: 
   return { pictures: urls.length, fetched, objects: created, contents: changed, failed }
 }
 
-/** Brings the objects of an earlier run to the rules above (title from the file, credit as license): only what still has the value the import gave. */
+/** Brings the objects of an earlier run to the rules above (title from the file, the credit line as `credit`): only what still has the value the import gave. */
 export function fixObjects(repo: string, log: (line: string) => void = () => {}): number {
   let changed = 0
   for (const file of walk(join(repo, 'objects'))) {
@@ -218,7 +218,7 @@ export function fixObjects(repo: string, log: (line: string) => void = () => {})
     const title = doc.get('title')
     if (title !== doc.get('caption') && title !== doc.get('alt')) continue // it was edited since: left alone
     const wanted = describePicture(notes.slice(NOTE.length).trim(), String(doc.get('caption') ?? doc.get('alt') ?? ''))
-    for (const field of ['title', 'alt', 'caption', 'license']) {
+    for (const field of ['title', 'alt', 'caption', 'credit']) {
       if (wanted[field] === undefined) doc.delete(field)
       else doc.set(field, wanted[field])
     }

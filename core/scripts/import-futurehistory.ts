@@ -349,7 +349,7 @@ export async function importFutureHistory(
     return {
       title: s.title.de,
       ...(year ? { date: String(year).padStart(4, '0'), caption: `${s.title.de}, ${year}` } : {}),
-      ...(line ? { license: line } : {}),
+      ...(line ? { credit: line } : {}),
       ...(credit.imageSourceURL ? { original: { uri: credit.imageSourceURL } } : {}),
     }
   }
@@ -362,8 +362,8 @@ export async function importFutureHistory(
     let today: string | undefined
     if (s.imageMain.url) ids.push((main = await object('image', originalUrl(s.imageMain.url), picture(s, s.imageMain))))
     if (s.imageOverlay.url) ids.push((today = await object('image', originalUrl(s.imageOverlay.url), picture(s, s.imageOverlay))))
-    if (s.audioURL.de) ids.push(await object('audio', s.audioURL.de, { title: `${s.title.de} (Audioguide)`, license: `© ${AUTHOR}` }))
-    if (s.videoURL.de) ids.push(await object('video', s.videoURL.de, { title: `${s.title.de} (Video)`, license: `© ${AUTHOR}` }))
+    if (s.audioURL.de) ids.push(await object('audio', s.audioURL.de, { title: `${s.title.de} (Audioguide)`, credit: `© ${AUTHOR}` }))
+    if (s.videoURL.de) ids.push(await object('video', s.videoURL.de, { title: `${s.title.de} (Video)`, credit: `© ${AUTHOR}` }))
 
     const spec = PLACES[s.id]
     const about = [...new Set([spec ? places.get(spec.name)! : places.get(nearestLocality(s.lat, s.lng))!, ...(ALSO_ABOUT[s.id] ?? []).map((n) => places.get(n)!)])]

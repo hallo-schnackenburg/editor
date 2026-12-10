@@ -194,7 +194,7 @@ const ulid = (n) => {
   for (let rest = 1_700_000_000_000 + n * 60_000, i = 0; i < 10; i++, rest = Math.floor(rest / 32)) time = CROCKFORD[rest % 32] + time
   return time + Array.from({ length: 16 }, () => CROCKFORD[int(0, 31)]).join('')
 }
-const licenses = ['cc-by-4.0', 'cc-by-sa-4.0', 'cc0-1.0', 'alle-rechte-vorbehalten', 'gemeinfrei']
+const licenses = ['cc_by', 'cc_by_sa', 'cc0', 'all_rights', 'commune']
 const objectKinds = [
   ['image', 'photo', 'jpg', 'image/jpeg', 0.7],
   ['image', 'drawing', 'png', 'image/png', 0.05],

@@ -664,6 +664,15 @@
             "male"
           ]
         },
+        "handle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 30,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "profile": {
+          "type": "boolean"
+        },
         "relations": {
           "$ref": "#/$defs/relations"
         },
@@ -1277,8 +1286,18 @@
           "type": "string",
           "pattern": "^[a-z]{2,3}$"
         },
-        "license": {
+        "credit": {
           "type": "string"
+        },
+        "license": {
+          "enum": [
+            "all_rights",
+            "commune",
+            "cc_by",
+            "cc_by_sa",
+            "cc_by_nc",
+            "cc0"
+          ]
         },
         "notes": {
           "type": "string"

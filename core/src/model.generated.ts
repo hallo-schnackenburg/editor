@@ -51,6 +51,18 @@ export const MODEL = {
             "male": "männlich"
           }
         },
+        "handle": {
+          "label": "Profiladresse",
+          "kind": "string",
+          "required": false,
+          "description": "The name in the address of the public profile (ich.schnackenburg.de/<handle>): lower case letters, digits and hyphens. Unique; chosen by the person; it does not change."
+        },
+        "profile": {
+          "label": "Öffentliches Profil",
+          "kind": "boolean",
+          "required": false,
+          "description": "Only a person who agreed has a public profile page."
+        },
         "relations": {
           "label": "Relationen",
           "kind": "relations",
@@ -1122,11 +1134,25 @@ export const MODEL = {
             "document"
           ]
         },
-        "license": {
-          "label": "Lizenz",
+        "credit": {
+          "label": "Bildnachweis",
           "kind": "string",
           "required": false,
-          "description": "To be worked out (a list of values). Free text for now."
+          "description": "The credit line shown with the picture (© name, Foto: name), with a note on the rights where there is one."
+        },
+        "license": {
+          "label": "Lizenz",
+          "kind": "choice",
+          "required": false,
+          "options": {
+            "all_rights": "Alle Rechte vorbehalten",
+            "commune": "Nutzung durch Gemeinde und Vereine mit Namensnennung",
+            "cc_by": "CC BY 4.0",
+            "cc_by_sa": "CC BY-SA 4.0",
+            "cc_by_nc": "CC BY-NC 4.0",
+            "cc0": "Gemeinfrei (CC0)"
+          },
+          "description": "What others may do with it. No default: somebody has to choose."
         },
         "notes": {
           "label": "Notizen",

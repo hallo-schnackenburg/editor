@@ -125,7 +125,7 @@ describe('import-futurehistory', () => {
 
     const objects = entries(dir, 'objects')
     const main = objects.find((o) => o.id === markt.objects[0])
-    expect(main).toMatchObject({ kind: 'image', title: 'Marktplatz', date: '1920', caption: 'Marktplatz, 1920', license: '© Wendland-Archiv (Alle Rechte vorbehalten)', original: { uri: 'https://www.wendland-archiv.de/details/Marktplatz/41048' } })
+    expect(main).toMatchObject({ kind: 'image', title: 'Marktplatz', date: '1920', caption: 'Marktplatz, 1920', credit: '© Wendland-Archiv (Alle Rechte vorbehalten)', original: { uri: 'https://www.wendland-archiv.de/details/Marktplatz/41048' } })
     expect(main.files[0]).toMatchObject({ role: 'main', original_name: 'ap-1.jpeg', mime: 'image/jpeg' })
     expect(main.files[0].path).toMatch(/^files\/[0-9a-f]{2}\/[0-9a-f]{2}\/[0-9a-f]{64}\/original\.jpg$/)
     expect(readFileSync(join(dir, 'out', main.files[0].path), 'utf8')).toBe(`bytes of ${FILES}/ansicht-pictures/ap-1.jpeg`)

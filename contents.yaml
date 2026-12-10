@@ -66,6 +66,14 @@ types:
         label: Geschlecht
         options: { female: weiblich, male: männlich }
         schema: { enum: [female, male] }
+      handle:
+        label: Profiladresse
+        description: "The name in the address of the public profile (ich.schnackenburg.de/<handle>): lower case letters, digits and hyphens. Unique; chosen by the person; it does not change."
+        schema: { type: string, minLength: 2, maxLength: 30, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$' }
+      profile:
+        label: Öffentliches Profil
+        description: "Only a person who agreed has a public profile page."
+        schema: { type: boolean }
       relations:
         label: Relationen
         schema: { $ref: '#/$defs/relations' }
@@ -522,10 +530,21 @@ types:
         label: Sprache
         applies: [document]
         schema: { type: string, pattern: '^[a-z]{2,3}$' }
+      credit:
+        label: Bildnachweis
+        description: "The credit line shown with the picture (© name, Foto: name), with a note on the rights where there is one."
+        schema: { type: string }
       license:
         label: Lizenz
-        description: "To be worked out (a list of values). Free text for now."
-        schema: { type: string }
+        description: "What others may do with it. No default: somebody has to choose."
+        schema: { enum: [all_rights, commune, cc_by, cc_by_sa, cc_by_nc, cc0] }
+        options:
+          all_rights: Alle Rechte vorbehalten
+          commune: Nutzung durch Gemeinde und Vereine mit Namensnennung
+          cc_by: CC BY 4.0
+          cc_by_sa: CC BY-SA 4.0
+          cc_by_nc: CC BY-NC 4.0
+          cc0: Gemeinfrei (CC0)
       notes:
         label: Notizen
         description: "Internal notes of the person capturing the object."

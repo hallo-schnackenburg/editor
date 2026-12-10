@@ -143,7 +143,7 @@ describe('validateRepo and the places', () => {
 
 describe('validateRepo and what is only incomplete', () => {
   const id = '01hf81wat0wdcc5wxfz659zn0z'
-  const loose = { path: entryPath('object', id), text: `id: ${id}\ntype: object\nkind: image\nsubtype: photo\ntitle: Fährfest\nalt: Fährfest von oben\ncaption: Fährfest, 1960.\norigin:\n  by:\n    - ${EX['erika-mustermann']}\nlicense: cc-by-4.0\ndate: 1964-12-12\n` }
+  const loose = { path: entryPath('object', id), text: `id: ${id}\ntype: object\nkind: image\nsubtype: photo\ntitle: Fährfest\nalt: Fährfest von oben\ncaption: Fährfest, 1960.\norigin:\n  by:\n    - ${EX['erika-mustermann']}\nlicense: cc_by\ndate: 1964-12-12\n` }
 
   it('has no warning for an object without a folder: it lies at the top level', () => {
     const problems = validateRepo([...files(), loose])

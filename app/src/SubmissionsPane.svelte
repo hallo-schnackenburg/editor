@@ -92,7 +92,7 @@
     await ws.switchTo(undefined)
   }
 
-  /** Alt (Option on the Mac) is held: "Vorschlagen" becomes "Sofort annehmen". */
+  /** Alt (Option on the Mac) is held: "Vorschlagen" becomes "Sofort annehmen", and "Aktualisieren" is shown (hidden otherwise). */
   let shortcut = $state(false)
   const modifier = (e: KeyboardEvent) => (shortcut = e.altKey)
   let acceptingNow = $state(false)
@@ -192,7 +192,9 @@
                 <span title={review.blocked ?? ''}><button class="primary" disabled={!!review.blocked} onclick={() => (asking = 'merge')}>Annehmen</button></span>
               {/if}
               <button onclick={startRename} disabled={!made}>Umbenennen</button>
-              <button onclick={() => void ws.bringUpToDate()} disabled={!made || !ws.editable || ws.updating}>{ws.updating ? 'Einen Moment ...' : 'Aktualisieren'}</button>
+              {#if shortcut || ws.updating}
+                <button onclick={() => void ws.bringUpToDate()} disabled={!made || !ws.editable || ws.updating}>{ws.updating ? 'Einen Moment ...' : 'Aktualisieren'}</button>
+              {/if}
               <button class="danger" onclick={() => (asking = 'close')} disabled={!made}>Verwerfen</button>
               {#if made}<a href={submission.url} target="_blank" rel="noreferrer">Auf GitHub ansehen</a>{/if}
             {/if}
