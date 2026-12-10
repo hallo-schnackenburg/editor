@@ -13,9 +13,9 @@ consumers:
   - repo: hallo-schnackenburg/website
     workflow: build.yml
     reads: [index.json, calendar.json]
-  - repo: hallo-schnackenburg/fotos
+  - repo: hallo-schnackenburg/photos
     workflow: build.yml
     reads: [index.json]
-  - repo: hallo-schnackenburg/ich
+  - repo: hallo-schnackenburg/me
     workflow: build.yml
     reads: [index.json]
