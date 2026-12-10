@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { updateSubmission } from '../src/update.js'
+import { lostFiles, updateSubmission } from '../src/update.js'
 
 const id = (c: string) => `01${c.repeat(24)}`
 const [EVENT, PAGE, OTHER] = [id('a'), id('b'), id('c')]
@@ -12,7 +12,17 @@ const block = (about: string[]) => `id: ${PAGE}\ntype: content\ntitle: Seite\nab
 /** A GitHub with three commits: B (common), H (the branch) and M (the base branch). */
 function github(commits: Record<string, Record<string, string>>, files: { common: [string, string][]; branch: [string, string][]; main: [string, string][] }, aheadBy = 1) {
   const calls: { method: string; path: string; body?: any }[] = []
-  const list = (rows: [string, string][]) => rows.map(([filename, status]) => ({ filename, status, sha: `sha-${filename}` }))
+  // The trees of B (common), H (branch) and M (base branch), by blob sha: what a side changed is different from B, what it added is missing in B.
+  const treeOf = (rows: [string, string][]) => {
+    const tree = new Map<string, string>()
+    for (const [filename, status] of [...files.branch, ...files.main]) if (status !== 'added') tree.set(filename, `base-${filename}`)
+    for (const [filename, status] of rows) {
+      if (status === 'removed') tree.delete(filename)
+      else tree.set(filename, `sha-${filename}`)
+    }
+    return tree
+  }
+  const trees: Record<string, Map<string, string>> = { B: treeOf([]), H: treeOf(files.branch), M: treeOf(files.main) }
   const fn = (async (url: string, init: RequestInit = {}) => {
     const path = new URL(url).pathname.replace('/repos/o/r', '') + new URL(url).search
     const method = init.method ?? 'GET'
@@ -21,8 +31,8 @@ function github(commits: Record<string, Record<string, string>>, files: { common
     const json = (data: unknown) => new Response(JSON.stringify(data), { status: 200, headers: { 'content-type': 'application/json' } })
     if (path === '/git/ref/heads/main') return json({ object: { sha: 'M' } })
     if (path.startsWith('/compare/H...M')) return json({ merge_base_commit: { sha: 'B' }, ahead_by: aheadBy, files: [] })
-    if (path.startsWith('/compare/B...M')) return json({ files: list(files.main) })
-    if (path.startsWith('/compare/B...H')) return json({ files: list(files.branch) })
+    const tree = path.match(/^\/git\/trees\/([BHM])\?recursive=1$/)
+    if (tree) return json({ truncated: false, tree: [...trees[tree[1]]].map(([p, sha]) => ({ path: p, type: 'blob', sha })) })
     if (path === '/graphql') {
       const repository: Record<string, unknown> = {}
       for (const [k, v] of Object.entries(body.variables as Record<string, string>)) {
@@ -79,5 +89,28 @@ describe('updateSubmission', () => {
     await updateSubmission('t', 'o/r', 'submission/a/b', 'H', 'main', {}, gh.fn)
     const tree = gh.calls.find((c) => c.path === '/git/trees')!.body.tree
     expect(tree).toEqual([{ path: 'notes.md', mode: '100644', type: 'blob', sha: 'sha-notes.md' }])
+  })
+
+  it('merges a branch with more than 300 changed files without losing one', async () => {
+    const ids = Array.from({ length: 350 }, (_, i) => `01${String(i).padStart(24, '0')}`)
+    const path = (i: string) => `entities/${i[2]}/${i[3]}/${i}.yaml`
+    const added: [string, string][] = ids.map((i) => [path(i), 'added'])
+    const head = Object.fromEntries(ids.map((i) => [path(i), `id: ${i}\ntype: event\nname: Aktion\n`]))
+    const gh = github({ B: {}, H: head, M: {} }, { common: [], branch: added, main: [['notes.md', 'added']] })
+    expect(await updateSubmission('t', 'o/r', 'submission/a/b', 'H', 'main', {}, gh.fn)).toMatchObject({ state: 'updated' })
+    const nodes = gh.calls.find((c) => c.path === '/git/trees')!.body.tree as { path: string; sha?: null }[]
+    expect(nodes).toHaveLength(350)
+    expect(nodes.some((n) => n.sha === null)).toBe(false)
+  })
+
+  it('refuses a merge that would lose files nobody deleted', () => {
+    const [head, common, main] = [new Map([['a', '1'], ['b', '1'], ['c', '1']]), new Map([['a', '1'], ['b', '1'], ['c', '1']]), new Map([['a', '1'], ['b', '1'], ['c', '1']])]
+    expect(lostFiles({ head, common, main, tree: [], removed: new Set() })).toEqual([])
+    // the tree drops b although neither side deleted it
+    expect(lostFiles({ head, common, main, tree: [{ path: 'b', sha: null }], removed: new Set() })).toEqual(['b'])
+    expect(lostFiles({ head, common, main, tree: [{ path: 'b', sha: null }], removed: new Set(['b']) })).toEqual([])
+    // the base branch deleted c since the common ancestor
+    main.delete('c')
+    expect(lostFiles({ head, common, main, tree: [], removed: new Set() })).toEqual([])
   })
 })

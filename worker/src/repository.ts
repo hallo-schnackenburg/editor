@@ -73,14 +73,25 @@ export interface RawComment {
 /** 100 comments a page; a submission is discussed by a few people, so this is far more than needed. */
 const MAX_COMMENT_PAGES = 5
 
-/** The compare API shows at most 300 files. */
-const MAX_CHANGE_PAGES = 3
-
 export interface ChangedFile {
   filename: string
   status: string
   sha: string
   previous_filename?: string
+}
+
+/**
+ * What `to` changes against `from`, found by comparing the files of the two trees by the sha of their blobs. Complete, unlike the list of the
+ * compare API (at most 300 files, in the order of their paths: what comes last is missing without a word). A rename is a removed and an added file.
+ */
+export function diffTrees(from: Map<string, string>, to: Map<string, string>): ChangedFile[] {
+  const files: ChangedFile[] = []
+  for (const [filename, sha] of to) {
+    const before = from.get(filename)
+    if (before !== sha) files.push({ filename, status: before === undefined ? 'added' : 'modified', sha })
+  }
+  for (const [filename, sha] of from) if (!to.has(filename)) files.push({ filename, status: 'removed', sha })
+  return files.sort((a, b) => (a.filename < b.filename ? -1 : a.filename > b.filename ? 1 : 0))
 }
 
 /** 100 files a page; a submission holds a few dozen objects, so this is far more than needed. */
@@ -394,25 +405,27 @@ export class Repo {
     return { head, files: found.files }
   }
 
+  /** The files of a commit with the sha of their blobs. Complete or an error: a tree that GitHub cut short would look like deleted files. */
+  async treeOf(ref: string): Promise<Map<string, string>> {
+    const tree = await this.call<{ tree: { path: string; type: string; sha: string }[]; truncated: boolean }>('GET', `/git/trees/${encodeURIComponent(ref).replace(/%2F/g, '/')}?recursive=1`)
+    if (tree.truncated) throw new GitHubError('Das Repository hat zu viele Dateien für diese Version des Editors.', 413)
+    return new Map(tree.tree.filter((n) => n.type === 'blob').map((n) => [n.path, n.sha]))
+  }
+
   /**
-   * The files that differ between two commits (what `to` changes against the common ancestor, as a pull request shows it) and how
-   * the two stand to each other. Null if that cannot be told: a commit is not known, or there are more changes than GitHub lists.
+   * The files that differ between two commits (what `to` changes against the common ancestor, as a pull request shows it), how the two stand to
+   * each other, and the common ancestor. Null if that cannot be told (a commit is not known).
    */
-  async compare(from: string, to: string): Promise<{ status: string; files: ChangedFile[] } | null> {
-    const files: ChangedFile[] = []
-    for (let page = 1; page <= MAX_CHANGE_PAGES; page++) {
-      let data: { status: string; files?: ChangedFile[] }
-      try {
-        data = await this.call('GET', `/compare/${from}...${to}?per_page=100&page=${page}`)
-      } catch (error) {
-        if (error instanceof GitHubError && (error.status === 404 || error.status === 422)) return null
-        throw error
-      }
-      const batch = data.files ?? []
-      files.push(...batch)
-      if (batch.length < 100) return { status: data.status, files }
+  async compare(from: string, to: string): Promise<{ status: string; files: ChangedFile[]; mergeBase: string } | null> {
+    let data: { status: string; merge_base_commit: { sha: string } }
+    try {
+      data = await this.call('GET', `/compare/${from}...${to}?per_page=1`)
+    } catch (error) {
+      if (error instanceof GitHubError && (error.status === 404 || error.status === 422)) return null
+      throw error
     }
-    return null // GitHub lists at most 300 files: more than that is read anew
+    const [before, after] = await Promise.all([this.treeOf(data.merge_base_commit.sha), this.treeOf(to)])
+    return { status: data.status, files: diffTrees(before, after), mergeBase: data.merge_base_commit.sha }
   }
 
   async pull(number: number): Promise<Pull> {

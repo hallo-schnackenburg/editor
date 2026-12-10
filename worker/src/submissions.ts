@@ -17,6 +17,7 @@
 import { authorOf, isSubmissionBranch } from '@editor/core'
 import { ENTRY_PATH, Refused, failure, json, readBlobs, readBody, refPath } from './common.js'
 import { GitHubError, call } from './github.js'
+import { Repo } from './repository.js'
 import { answersOf, updateSubmission } from './update.js'
 import type { GithubEnv } from './github.js'
 import type { Auth } from './session.js'
@@ -104,21 +105,18 @@ async function itemsOf(token: string, repo: string, p: RawPull, fetchFn: typeof 
 }
 
 async function itemsRead(token: string, repo: string, p: RawPull, fetchFn: typeof fetch): Promise<{ items: Item[]; truncated: boolean }> {
-  const compare = await call<{ merge_base_commit: { sha: string }; files?: { filename: string; status: string; previous_filename?: string }[] }>(fetchFn, token, 'GET', `/repos/${repo}/compare/${p.base.sha}...${p.head.sha}`)
+  // Compared by trees: the list of the compare API stops at 300 files.
+  const compare = await new Repo(token, repo, p.base.ref, fetchFn).compare(p.base.sha, p.head.sha)
+  if (!compare) throw new Refused('Die Änderungen dieser Fassung lassen sich nicht vergleichen.', 502)
   const items: { path: string; kind: Item['kind'] }[] = []
-  for (const f of compare.files ?? []) {
-    if (f.status === 'renamed' && f.previous_filename) {
-      if (ENTRY_PATH.test(f.previous_filename)) items.push({ path: f.previous_filename, kind: 'removed' })
-      if (ENTRY_PATH.test(f.filename)) items.push({ path: f.filename, kind: 'added' })
-      continue
-    }
+  for (const f of compare.files) {
     if (!ENTRY_PATH.test(f.filename)) continue
-    items.push({ path: f.filename, kind: f.status === 'added' || f.status === 'copied' ? 'added' : f.status === 'removed' ? 'removed' : 'modified' })
+    items.push({ path: f.filename, kind: f.status === 'added' ? 'added' : f.status === 'removed' ? 'removed' : 'modified' })
   }
   items.sort((a, b) => a.path.localeCompare(b.path))
   const shown = items.slice(0, MAX_ITEMS)
   // One request for both sides: every round trip to GitHub counts.
-  const both = await readBlobs(token, repo, [...shown.map((i) => `${compare.merge_base_commit.sha}:${i.path}`), ...shown.map((i) => `${p.head.sha}:${i.path}`)], fetchFn)
+  const both = await readBlobs(token, repo, [...shown.map((i) => `${compare.mergeBase}:${i.path}`), ...shown.map((i) => `${p.head.sha}:${i.path}`)], fetchFn)
   const before = both.slice(0, shown.length)
   const after = both.slice(shown.length)
   return {

@@ -139,7 +139,7 @@ export async function readIndex(token: string, repo: string, base: string, branc
   let entries = ofSubmission.get(key)
   if (!entries) {
     const found = await new Repo(token, repo, base, fetchFn).compare(main.commit, head)
-    entries = found ? await applied(token, repo, main.entries, found.files, head, fetchFn) : await indexed(token, repo, head, fetchFn)
+      entries = found ? await applied(token, repo, main.entries, found.files, head, fetchFn) : await indexed(token, repo, head, fetchFn)
     ofSubmission.set(key, entries)
     for (const old of [...ofSubmission.keys()].slice(0, Math.max(0, ofSubmission.size - 6))) ofSubmission.delete(old)
   }

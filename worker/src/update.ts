@@ -10,25 +10,22 @@
 import { ENTRY_PATH, mergeTrees, type Choice, type TreeConflict } from '@editor/core'
 import { Refused, readBlobs } from './common.js'
 import { GitHubError, call } from './github.js'
+import { Repo, diffTrees, type ChangedFile } from './repository.js'
 
 export type Updated = { state: 'current' } | { state: 'conflicts'; conflicts: TreeConflict[] } | { state: 'updated'; head: string; merged: number; cleaned: number }
 
-interface Changed {
-  filename: string
-  status: string
-  sha: string
-  previous_filename?: string
-}
-
-/** GitHub lists at most 300 files of a comparison: more than that cannot be merged here. */
-async function changed(fetchFn: typeof fetch, token: string, repo: string, from: string, to: string): Promise<{ files: Changed[] }> {
-  const files: Changed[] = []
-  for (let page = 1; page <= 3; page++) {
-    const data = await call<{ files?: Changed[] }>(fetchFn, token, 'GET', `/repos/${repo}/compare/${from}...${to}?per_page=100&page=${page}`)
-    files.push(...(data.files ?? []))
-    if ((data.files ?? []).length < 100) return { files }
+/**
+ * The files of the branch that the merge would lose: in the branch, not in the tree that is made (the base branch with the changes on top),
+ * and not deleted on purpose (by the base branch since the common ancestor, or by the merge itself). There should be none; if there are, the
+ * merge is not written.
+ */
+export function lostFiles(o: { head: Map<string, string>; common: Map<string, string>; main: Map<string, string>; tree: { path: string; sha?: null }[]; removed: Set<string> }): string[] {
+  const result = new Set(o.main.keys())
+  for (const node of o.tree) {
+    if (node.sha === null) result.delete(node.path)
+    else result.add(node.path)
   }
-  throw new Refused('Zu viele Änderungen für einen automatischen Abgleich.', 413)
+  return [...o.head.keys()].filter((path) => !result.has(path) && !(o.common.has(path) && !o.main.has(path)) && !o.removed.has(path)).sort()
 }
 
 const parse = (value: unknown): Record<string, Choice> => {
@@ -44,10 +41,13 @@ export async function updateSubmission(token: string, repo: string, branch: stri
   // The base branch is not ahead of the branch: nothing to bring.
   if (relation.ahead_by === 0) return { state: 'current' }
   const common = relation.merge_base_commit.sha
-  const mineSide = await changed(fetchFn, token, repo, common, head)
-  const theirsFiles = (await changed(fetchFn, token, repo, common, main)).files
+  // The trees of the three commits, whole: the compare API lists at most 300 files, and what it leaves out would be lost in the merge.
+  const git = new Repo(token, repo, baseBranch, fetchFn)
+  const [commonTree, headTree, mainTree] = await Promise.all([git.treeOf(common), git.treeOf(head), git.treeOf(main)])
+  const mineSide = { files: diffTrees(commonTree, headTree) }
+  const theirsFiles = diffTrees(commonTree, mainTree)
 
-  const paths = (files: Changed[]) => files.flatMap((f) => [f.filename, ...(f.previous_filename ? [f.previous_filename] : [])])
+  const paths = (files: ChangedFile[]) => files.flatMap((f) => [f.filename, ...(f.previous_filename ? [f.previous_filename] : [])])
   const entries = [...new Set([...paths(theirsFiles), ...paths(mineSide.files)])].filter((p) => ENTRY_PATH.test(p)).sort()
   const blobs = await readBlobs(token, repo, [...entries.map((p) => `${common}:${p}`), ...entries.map((p) => `${head}:${p}`), ...entries.map((p) => `${main}:${p}`)], fetchFn)
   const texts = (offset: number): Record<string, string | undefined> => Object.fromEntries(entries.map((p, i) => [p, blobs[offset * entries.length + i]?.text]))
@@ -70,6 +70,8 @@ export async function updateSubmission(token: string, repo: string, branch: stri
     if (ENTRY_PATH.test(f.filename) || theirNames.has(f.filename)) continue
     tree.push({ path: f.filename, mode: '100644', type: 'blob', sha: f.status === 'removed' ? null : f.sha })
   }
+  const lost = lostFiles({ head: headTree, common: commonTree, main: mainTree, tree: tree as { path: string; sha?: null }[], removed })
+  if (lost.length > 0) throw new Refused(`Der Abgleich würde ${lost.length} Dateien der Fassung verlieren (zum Beispiel ${lost[0]}). Es wurde nichts geändert.`, 409)
   const commitOfMain = await call<{ tree: { sha: string } }>(fetchFn, token, 'GET', `/repos/${repo}/git/commits/${main}`)
   const made = await call<{ sha: string }>(fetchFn, token, 'POST', `/repos/${repo}/git/trees`, { base_tree: commitOfMain.tree.sha, tree })
   const commit = await call<{ sha: string }>(fetchFn, token, 'POST', `/repos/${repo}/git/commits`, { message: `Stand von ${baseBranch} übernommen`, tree: made.sha, parents: [head, main] })
