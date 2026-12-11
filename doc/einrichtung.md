@@ -141,3 +141,16 @@ Die Fotos (Repo `photos`, Ruby, Pages-Projekt `schnackenburg-photos`) und die Pr
 ### Vorschau pro Pull Request
 
 Der Job `previews` (validate.yml) baut für einen Pull Request des Datenrepos die Artefakte und die seines Basisbranches und startet die Clients, die ein abweichendes Artefakt lesen, mit `ref` `pr/<Nummer>`. Die Artefakte des Pull Requests (`calendar.json`, `news.json`) liegen auf dem Branch `previews` (`pr/<Nummer>/`); `index.json` wird nur für den Vergleich gebaut und nicht abgelegt, getrennt von `artifacts`; `previews-cleanup` entfernt sie, wenn der Pull Request geschlossen wird (dafür muss `closed` unter `pull_request` in der validate.yml des Datenrepos stehen, siehe templates/validate.yml). Der Client deployt auf einen eigenen Branch-Alias und schreibt die Adresse als Kommentar in den Pull Request. Ändert ein Pull Request nichts an dem, was ein Client liest, gibt es keine Vorschau.
+
+## id
+
+Anmeldung für alle Seiten (Repo `id`, Worker + D1). Pro Umgebung (`dev` → `id.dev.schnackenburg.de`, `production` → `id.schnackenburg.de`), einmalig:
+
+1. Datenbank: `npx wrangler d1 create schnackenburg-id-<umgebung>`; die ausgegebene `database_id` in `wrangler.toml` unter `[[env.<umgebung>.d1_databases]]` eintragen.
+2. Schlüssel: `npm run generate-key`; die Ausgabe (JSON) als Secret: `npx wrangler secret put JWT_PRIVATE_KEY --env <umgebung>`. Pro Umgebung ein eigener Schlüssel.
+3. Brevo: API-Key als Secret `BREVO_API_KEY` (`npx wrangler secret put BREVO_API_KEY --env <umgebung>`). Absender `anmeldung@id.schnackenburg.de` (Domain ist in Brevo authentifiziert).
+4. Pages-Projekt: `npx wrangler pages project create schnackenburg-id-<umgebung> --production-branch main`.
+5. Deploy: `npm run deploy:<umgebung>` (Migrationen, Worker, Pages mit der Function, die an den Worker weiterleitet).
+6. DNS (DNSimple): CNAME `id` bzw. `id.dev` auf `schnackenburg-id-<umgebung>.pages.dev`, danach die Domain im Pages-Projekt als Custom Domain hinzufügen.
+
+Wer sich anmelden darf: `ALLOWED_EMAIL_DOMAINS` und `ALLOWED_EMAILS` in `wrangler.toml` (beide leer: jeder).
