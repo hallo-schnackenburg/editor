@@ -814,6 +814,7 @@ export const MODEL = {
       "id": "ulid",
       "subtypes": {
         "album": "Album",
+        "personal": "Persönlicher Ordner",
         "collection": "Sammlung",
         "news": "Neuigkeiten"
       },
@@ -841,6 +842,16 @@ export const MODEL = {
             "thing": "Dinge"
           },
           "description": "What the folder holds: contents, objects or the entries of one entity type. Set when the folder is made."
+        },
+        "owner": {
+          "label": "Besitzer:in",
+          "kind": "ref",
+          "required": false,
+          "ref": [
+            "person"
+          ],
+          "single": true,
+          "description": "Whose it is: the pictures in an album or personal folder are made by its owner, unless a picture says otherwise. Found by walking up the folders."
         },
         "name": {
           "label": "Name",
@@ -1152,7 +1163,7 @@ export const MODEL = {
             "cc_by_nc": "CC BY-NC 4.0",
             "cc0": "Gemeinfrei (CC0)"
           },
-          "description": "What others may do with it. No default: somebody has to choose."
+          "description": "What others may do with it. Optional: without one, all rights are reserved."
         },
         "notes": {
           "label": "Notizen",

@@ -32,7 +32,7 @@ describe('contents.yaml', () => {
     expect(kinds('person')).not.toHaveProperty('description')
     expect(MODEL.types.place.fields.kind.options).toMatchObject({ locality: 'Ort', building: 'Gebäude' })
     expect(MODEL.types.place.fields.parent).toMatchObject({ kind: 'ref', single: true })
-    expect(kinds('folder')).toEqual({ of: 'choice', name: 'string', parent: 'ref', description: 'string', note: 'string', ai_context: 'string' })
+    expect(kinds('folder')).toEqual({ of: 'choice', name: 'string', parent: 'ref', owner: 'ref', description: 'string', note: 'string', ai_context: 'string' })
     for (const type of ['person', 'organization', 'thing', 'content', 'object'] as const) expect(MODEL.types[type].fields.parent).toMatchObject({ kind: 'ref', ref: ['folder'], single: true })
     // An event lies in a folder, or in an event as a part of it.
     expect(MODEL.types.event.fields.parent).toMatchObject({ kind: 'ref', ref: ['folder', 'event'], single: true })

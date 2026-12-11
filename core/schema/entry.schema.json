@@ -1026,6 +1026,7 @@
         "subtype": {
           "enum": [
             "album",
+            "personal",
             "collection",
             "news"
           ]
@@ -1044,6 +1045,11 @@
             "event",
             "thing"
           ]
+        },
+        "owner": {
+          "description": "Id of: person.",
+          "type": "string",
+          "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
         },
         "name": {
           "type": "string",

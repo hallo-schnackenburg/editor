@@ -343,7 +343,7 @@ types:
     label: Ordner
     dir: folders
     id: ulid
-    subtypes: { album: Album, collection: Sammlung, news: Neuigkeiten }
+    subtypes: { album: Album, personal: Persönlicher Ordner, collection: Sammlung, news: Neuigkeiten }
     fields:
       parent:
         label: In
@@ -356,6 +356,11 @@ types:
         description: "What the folder holds: contents, objects or the entries of one entity type. Set when the folder is made."
         schema: { enum: [content, object, person, organization, event, thing] }
         options: { content: Inhalte, object: Objekte, person: Personen, organization: Organisationen, event: Ereignisse, thing: Dinge }
+      owner:
+        label: Besitzer:in
+        description: "Whose it is: the pictures in an album or personal folder are made by its owner, unless a picture says otherwise. Found by walking up the folders."
+        ref: [person]
+        single: true
       name:
         label: Name
         required: true
@@ -536,7 +541,7 @@ types:
         schema: { type: string }
       license:
         label: Lizenz
-        description: "What others may do with it. No default: somebody has to choose."
+        description: "What others may do with it. Optional: without one, all rights are reserved."
         schema: { enum: [all_rights, commune, cc_by, cc_by_sa, cc_by_nc, cc0] }
         options:
           all_rights: Alle Rechte vorbehalten
