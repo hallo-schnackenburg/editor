@@ -1,4 +1,4 @@
-// A stand-in for the server: the example entries of core's tests, kept in memory (gone on reload). With `npm run dev:fake`
+// A stand-in for the server: the example entries of core's tests, kept in memory (gone on reload). With `npm run local:fake`
 // the editor can be tried without GitHub, the Worker and a sign-in. It works as the Worker does: a submission is a branch and
 // a pull request, saving checks what it saves, a draft is submitted, accepted (squashed into main) or closed.
 // Somebody else (bernd) has a submission waiting, so there is something to look at in the list of submissions.

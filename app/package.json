@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "dev:fake": "vite --mode fake",
+    "local": "vite",
+    "local:fake": "vite --mode fake",
     "build": "vite build",
     "deploy:staging": "vite build --mode staging && cp wrangler.staging.toml wrangler.toml && wrangler pages deploy dist --project-name contents-editor-staging; rm -f wrangler.toml",
     "deploy:production": "vite build --mode production && cp wrangler.production.toml wrangler.toml && wrangler pages deploy dist --project-name contents-editor-production; rm -f wrangler.toml",

@@ -12,13 +12,13 @@
     "test": "npm test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "generate": "npm run generate --workspace core",
-    "dev:worker": "npm run dev --workspace worker",
+    "local:worker": "npm run local --workspace worker",
     "deploy:staging": "npm run deploy:staging --workspace worker",
     "deploy:production": "npm run deploy:production --workspace worker",
-    "dev": "npm run dev --workspace app",
-    "dev:fake": "npm run dev:fake --workspace app",
+    "local": "npm run local --workspace app",
+    "local:fake": "npm run local:fake --workspace app",
     "build": "npm run build --workspace app",
-    "dev:browser": "npm run dev --workspace browser",
+    "local:browser": "npm run local --workspace browser",
     "build:browser": "npm run build --workspace browser"
   }
 }

@@ -1,6 +1,6 @@
 // Makes sure an environment's bucket exists and lets the browser app upload to it. Run from worker/:
-//   node --experimental-strip-types scripts/provision-bucket.mjs <local|staging|production>
-// Safe to run again. The bucket and the app's address come from wrangler.toml (or .secrets/dev for local),
+//   node --experimental-strip-types scripts/provision-bucket.mjs <local|dev|staging|production>
+// Safe to run again. The bucket and the app's address come from wrangler.toml (or .secrets/local for local),
 // the keys from .secrets/<environment>; see environment.mjs. It creates the bucket if it is missing
 // and replaces all CORS rules of the bucket. It prints only statuses, never the keys.
 // The keys themselves (and the Hetzner project they belong to) are made in the Hetzner console.
@@ -16,7 +16,7 @@ try {
   console.error(error.message)
   process.exit(1)
 }
-const { name, config, origin } = environment
+const { name, config, origins } = environment
 
 const bucketStatus = async () => (await fetch(await presign(config, { method: 'HEAD', key: '', expires: 300 }), { method: 'HEAD' })).status
 const short = async (res) => (await res.text()).replace(/\s+/g, ' ').slice(0, 300)
@@ -45,8 +45,8 @@ if (status === 200) {
   process.exit(1)
 }
 
-// 2. CORS: browsers may upload (PUT) and read (GET/HEAD) from the app's address.
-const rule = `<AllowedOrigin>${origin}</AllowedOrigin>`
+// 2. CORS: browsers may upload (PUT) and read (GET/HEAD) from the app's address and from the photo sites.
+const rule = origins.map((o) => `<AllowedOrigin>${o}</AllowedOrigin>`).join('')
 const methods = '<AllowedMethod>PUT</AllowedMethod><AllowedMethod>GET</AllowedMethod><AllowedMethod>HEAD</AllowedMethod>'
 const wrap = (inner) => `<CORSConfiguration><CORSRule>${inner}</CORSRule></CORSConfiguration>`
 
@@ -65,7 +65,7 @@ for (const [label, xml] of variants) {
   }
   const url = await presign(config, { method: 'PUT', key: '', expires: 300, headers, query: { cors: '' } })
   const res = await fetch(url, { method: 'PUT', headers, body: xml })
-  console.log(`${res.ok ? 'ok  ' : 'FAIL'} PutBucketCors ${label} for ${origin} - status ${res.status}`)
+  console.log(`${res.ok ? 'ok  ' : 'FAIL'} PutBucketCors ${label} for ${origins.join(', ')} - status ${res.status}`)
   if (res.ok) {
     ok = true
     break

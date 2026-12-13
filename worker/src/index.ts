@@ -10,6 +10,7 @@
 //   POST /label/unify            makes the titles of a series that name one motif in different words say it the same way (label.ts).
 //   POST /label/rewrite          changes texts (titles, captions, ...) of several entries as asked, without looking at the pictures (label.ts).
 //   POST /chat                   passes a chat message to the model and returns tool calls; the Anthropic key stays here (chat.ts).
+//   /photos/*     the pictures API for the people of the sign-in service: upload, list, change, remove their own pictures (photos.ts).
 //   GET /live                    a WebSocket on which the browser hears that something changed (hub.ts).
 //
 // NOT YET THERE: a limit per person for the chat (until then the spending cap is set in the Anthropic workspace).
@@ -27,10 +28,11 @@ import { handleStaged } from './staged.js'
 import type { Auth } from './session.js'
 import { handleActivity } from './activity-api.js'
 import { handleHook } from './webhook.js'
+import { handlePhotos, type PhotosEnv } from './photos.js'
 
 export { Hub } from './hub.js'
 
-export interface Env extends AuthEnv, ChatEnv, UploadEnv {
+export interface Env extends AuthEnv, ChatEnv, UploadEnv, PhotosEnv {
   ALLOWED_ORIGIN?: string
   /** The secret of the GitHub App's webhook. */
   WEBHOOK_SECRET?: string
@@ -66,6 +68,10 @@ export async function handle(request: Request, env: Env, fetchFn: typeof fetch =
 
   const hook = await handleHook(request, route, env)
   if (hook) return hook
+
+  // The pictures API is for the people of the sign-in service (id_token), not for the editor's GitHub sessions.
+  const photos = await handlePhotos(request, route, env, fetchFn)
+  if (photos) return photos
 
   // Everything else is for a signed-in person only. A renewed token goes back to the browser as a new cookie.
   // (A WebSocket cannot carry one, and needs no token: its session is only read.)

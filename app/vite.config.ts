@@ -5,7 +5,7 @@ import { defineConfig, type Plugin } from 'vite'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 
 /**
- * The demo database (../demo, made by `npm run generate-demo` in core) as one module for `dev:fake`: path to text.
+ * The demo database (../demo, made by `npm run generate-demo` in core) as one module for `local:fake`: path to text.
  * import.meta.glob would skip the .folder.yaml files, because they start with a dot.
  */
 function demoSeed(): Plugin {
@@ -38,7 +38,7 @@ export default defineConfig({
     // same-origin cookie. Deployed, the same mapping is a Pages Function in front of the Worker.
     // `ws` lets the live connection (/api/live) through too.
     proxy: { '/api': { target: 'http://localhost:8788', ws: true } },
-    // `npm run dev:fake` shows the example entries of core's tests.
+    // `npm run local:fake` shows the example entries of core's tests.
     fs: { allow: ['..'] },
   },
 })

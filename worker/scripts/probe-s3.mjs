@@ -7,7 +7,8 @@ import { createHash } from 'node:crypto'
 import { presign } from '../src/s3.ts'
 import { loadEnvironment } from './environment.mjs'
 
-const { config, origin } = loadEnvironment(process.argv[2] ?? 'local')
+const { config, origins } = loadEnvironment(process.argv[2] ?? 'local')
+const origin = origins[0]
 
 const key = 'probe/hello.txt'
 const body = 'Stadtarchiv probe\n'

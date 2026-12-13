@@ -74,14 +74,14 @@ lesen, annehmen, verwerfen und kommentieren. Die KI führt dabei nichts selbst a
   Kommentieren, Änderung zurücknehmen), bereitet sie nur vor: im Chat erscheint eine Frage mit Knopf, und erst der Klick führt es aus.
   Es gelten die Regeln der Oberfläche (eine Fassung mit fehlgeschlagener Prüfung lässt sich auch hier nicht annehmen).
 
-Im Demo (`npm run dev:fake`) antwortet eine Attrappe, die „Beschreibung: …“, „öffne …“, „speichern“, „einreichen“ und „löschen“ kennt.
+Im Demo (`npm run local:fake`) antwortet eine Attrappe, die „Beschreibung: …“, „öffne …“, „speichern“, „einreichen“ und „löschen“ kennt.
 
 ## 5. Lokal
 
 ```
-npm run dev:worker   # Terminal 1: Worker auf Port 8788
-npm run dev          # Terminal 2: die App auf Port 5174
-npm run dev:fake     # ohne GitHub: Beispieldaten im Speicher, bernd hat eine eingereichte Fassung
+npm run local:worker  # Terminal 1: Worker auf Port 8788
+npm run local          # Terminal 2: die App auf Port 5174
+npm run local:fake     # ohne GitHub: Beispieldaten im Speicher, bernd hat eine eingereichte Fassung
 ```
 
 Der alte Branch `edit/<login>` aus der ersten Version wird nicht mehr benutzt und kann gelöscht werden.
@@ -102,7 +102,7 @@ Die Liste ist am Tag des Builds abgeschnitten. Deshalb baut `calendar` zusätzli
 
 `browser/` ist eine reine Leseanwendung (Svelte 5, `@sqlite.org/sqlite-wasm`): Suche, Filter (Sammlung, Zeit, Ort, Person), Trefferliste mit Vorschaubildern, Detailansicht mit Lightbox. Der Zustand steht in der Adresse. Sie lädt `entries.sqlite` einmal ganz (der Browser behält die Datei im Cache) und fragt sie lokal ab.
 
-- Entwicklung: `DB_FILE=<Pfad zu entries.sqlite> npm run dev:browser` (die Datei erzeugt `npm run build-sqlite --workspace @editor/core -- <Datenrepo> <Ausgabe>`); Bilder kommen von `VITE_FILES_BASE` (Standard `/files/`, davor wird der Pfad aus `files` gehängt).
+- Entwicklung: `DB_FILE=<Pfad zu entries.sqlite> npm run local:browser` (die Datei erzeugt `npm run build-sqlite --workspace @editor/core -- <Datenrepo> <Ausgabe>`); Bilder kommen von `VITE_FILES_BASE` (Standard `/files/`, davor wird der Pfad aus `files` gehängt).
 - Bauen: `npm run build:browser`; `entries.sqlite` (Branch `artifacts` des Datenrepos) wird neben `index.html` ausgeliefert, App und Datenbank liegen so unter derselben Adresse (Cloudflare Pages).
 
 ### Archivbrowser veröffentlichen
@@ -154,3 +154,29 @@ Anmeldung für alle Seiten (Repo `id`, Worker + D1). Pro Umgebung (`dev` → `id
 6. DNS (DNSimple): CNAME `id` bzw. `id.dev` auf `schnackenburg-id-<umgebung>.pages.dev`, danach die Domain im Pages-Projekt als Custom Domain hinzufügen.
 
 Wer sich anmelden darf: `ALLOWED_EMAIL_DOMAINS` und `ALLOWED_EMAILS` in `wrangler.toml` (beide leer: jeder).
+
+## Fotos hochladen (Konten von id)
+
+Wer sich über `id` anmeldet, lädt auf `photos` Fotos hoch (Seite „Meine Fotos“). Der Worker des Editors nimmt das an (`/api/photos/*`, `worker/src/photos.ts`),
+prüft das Token von `id` und schreibt als GitHub App direkt nach `main` des Datenrepos, in den eigenen Ordner der Person. Pro Umgebung, hier `dev`:
+
+1. **Schlüssel der GitHub App:** GitHub → Settings → Developer settings → GitHub Apps → (App von dev) → *Private keys* → *Generate a private key* (lädt eine `.pem` herunter).
+   Im Ordner `worker/`: `npx wrangler secret put GITHUB_APP_PRIVATE_KEY --env dev < ~/Downloads/<name>.pem`. Die App muss in `database-dev` installiert sein (Contents: Read & write, wie in Abschnitt 1).
+2. **`main` freigeben (nur wenn `main` geschützt ist):** Ist `main` des Datenrepos durch ein Ruleset geschützt (Settings → Rules → Rulesets → *Bypass list* → *Add bypass* → die GitHub App → *Always allow*)
+   oder durch eine klassische Regel (Settings → Branches → Regel → *Allow specified actors to bypass required pull requests*), muss die App dort ausgenommen werden; sonst schreibt sie nicht direkt nach `main`.
+   Alle anderen müssen weiter über Fassungen gehen. `database-dev` ist ungeschützt, dort entfällt der Schritt.
+3. **Speicher-Schlüssel für den Worker:** im Ordner `worker/`
+   ```
+   for key in S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY; do grep "^$key=" .secrets/local | cut -d= -f2- | tr -d '\n\r ' | npx wrangler secret put "$key" --env dev; done
+   ```
+4. **CORS des Speichers** (die Foto-Seite lädt direkt dorthin hoch): `node --experimental-strip-types scripts/provision-bucket.mjs dev`. Das ersetzt die Regeln des Buckets
+   durch die Adressen des Editors (lokal) und der Foto-Seiten (`PHOTOS_ORIGINS` in `wrangler.toml`).
+5. **Worker ausliefern:** `npm run deploy:dev` (in `worker/`). Der Worker muss vor der Foto-Seite da sein, die an ihn gebunden ist.
+6. **Pages-Projekt der Foto-Seite:** `npx wrangler pages project create schnackenburg-photos-dev --production-branch main`; dann im Dashboard (Custom domains)
+   `fotos.dev.schnackenburg.de` eintragen und in DNSimple den CNAME `fotos.dev` → `schnackenburg-photos-dev.pages.dev` anlegen. Jede Umgebung hat ein eigenes Projekt, weil eine eigene Domain
+   nur auf den Hauptzweig eines Projekts zeigen kann und das Cookie von `id` nur auf Adressen unter `schnackenburg.de` gilt.
+7. **Foto-Seite bauen:** den Workflow `build` in `photos` mit Quelle `hallo-schnackenburg/database-dev` starten. Die Variable `FILES_BASE_URL` muss auf den Bucket der Daten zeigen
+   (für dev `https://schnackenburg-database-dev.nbg1.your-objectstorage.com`), sonst fehlen die Bilder.
+
+`id` erlaubt der Foto-Seite den Zugriff über `ALLOWED_ORIGINS` (`https://*.dev.schnackenburg.de`); der Cookie-Name und die Domain stehen in dessen `wrangler.toml`.
+

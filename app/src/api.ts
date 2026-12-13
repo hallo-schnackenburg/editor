@@ -201,7 +201,7 @@ export class HttpApi implements Api {
     try {
       return await fetch(`${this.base}${path}`, init)
     } catch {
-      throw new Error('Der Server ist nicht erreichbar. Läuft der Worker (npm run dev:worker)?')
+      throw new Error('Der Server ist nicht erreichbar. Läuft der Worker (npm run local:worker)?')
     }
   }
 

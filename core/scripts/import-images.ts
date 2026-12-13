@@ -46,7 +46,7 @@ export const bucketUploader = (config: S3Config, fetchFn: typeof fetch = fetch):
   return 'uploaded'
 }
 
-/** The settings of the bucket from a secrets file of the worker (`worker/.secrets/dev`). */
+/** The settings of the bucket from a secrets file of the worker (`worker/.secrets/local`). */
 export function bucketConfig(secrets: string): S3Config {
   const env = Object.fromEntries(secrets.split('\n').flatMap((line) => (/^\s*[A-Z0-9_]+\s*=/.test(line) ? [[line.slice(0, line.indexOf('=')).trim(), line.slice(line.indexOf('=') + 1).trim().replace(/^["']|["']$/g, '')]] : [])))
   const missing = ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'].filter((k) => !env[k])
