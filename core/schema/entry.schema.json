@@ -1051,6 +1051,18 @@
           "type": "string",
           "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
         },
+        "upload": {
+          "type": "boolean"
+        },
+        "upload_until": {
+          "type": "string",
+          "format": "date"
+        },
+        "upload_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
         "name": {
           "type": "string",
           "minLength": 1

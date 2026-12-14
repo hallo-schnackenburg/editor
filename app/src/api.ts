@@ -128,6 +128,8 @@ export interface Api {
   changeStaged(change: StagedChange): Promise<{ files: StagedItem[]; duplicates: Record<string, string> }>
   /** Puts a file (and its pictures) into the object store; only what is not there yet is sent. */
   upload(file: File, entry: FileEntry, onProgress: (fraction: number) => void, pictures?: Variants): Promise<UploadResult>
+  /** The link to give out for an album (made by the Worker, which has the secret), or null if it cannot make one. */
+  albumLink(id: string, version: string): Promise<string | null>
   /** Null if nobody is signed in. */
   me(): Promise<User | null>
   /** The entries of a submission's branch (of the base branch without one, or while the submission has no branch yet). */
@@ -223,6 +225,11 @@ export class HttpApi implements Api {
   async changeStaged(change: StagedChange): Promise<{ files: StagedItem[]; duplicates: Record<string, string> }> {
     const answer = await this.send<{ files: StagedItem[]; duplicates?: Record<string, string> }>('POST', '/repo/staged', change)
     return { files: answer.files, duplicates: answer.duplicates ?? {} }
+  }
+
+  async albumLink(id: string, version: string): Promise<string | null> {
+    const response = await this.call(`/album-link?id=${encodeURIComponent(id)}&version=${encodeURIComponent(version)}`)
+    return response.status === 503 ? null : (await this.json<{ link: string }>(response)).link
   }
 
   async me(): Promise<User | null> {

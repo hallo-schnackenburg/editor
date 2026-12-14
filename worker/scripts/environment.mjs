@@ -12,7 +12,7 @@ export const ENVIRONMENTS = ['local', 'dev', 'staging', 'production']
 
 const root = new URL('../', import.meta.url)
 
-function readVarsFile(name) {
+export function readVarsFile(name) {
   let text
   try {
     text = readFileSync(new URL(name, root), 'utf8')

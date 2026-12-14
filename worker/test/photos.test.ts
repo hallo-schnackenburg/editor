@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { forgetAppTokens } from '../src/app-token.js'
 import { forgetKeys } from '../src/id-token.js'
 import { forgetIndexes } from '../src/index-read.js'
-import { derivedId, toYaml } from '../src/photos.js'
+import { linkToken } from '../src/photos.js'
 import { handle, type Env } from '../src/index.js'
-import { entryPath } from '@editor/core'
+import { entryPath, readObject } from '@editor/core'
 import { env as baseEnv, fakeGitHub } from './support.js'
 import { makeKey, signToken } from './id-helpers.js'
 
@@ -12,6 +12,9 @@ const ISSUER = 'https://id.schnackenburg.de'
 const ORIGIN = 'https://fotos.schnackenburg.de'
 const SUB = '01m9' + 'a'.repeat(22)
 const OTHER = '01m9' + 'b'.repeat(22)
+const ALBUM = '01m9' + 'c'.repeat(22)
+const SECRET = 'link-secret'
+const BATCH = 'f'.repeat(32)
 
 const rsa = (await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify'])) as CryptoKeyPair
 const pkcs8 = new Uint8Array(await crypto.subtle.exportKey('pkcs8', rsa.privateKey))
@@ -21,6 +24,7 @@ const key = await makeKey()
 const env: Env = {
   ...baseEnv,
   ID_ISSUER: ISSUER,
+  UPLOAD_LINK_SECRET: SECRET,
   PHOTOS_ORIGINS: ORIGIN,
   GITHUB_APP_PRIVATE_KEY: pem,
   S3_ENDPOINT: 'https://nbg1.your-objectstorage.com',
@@ -72,6 +76,11 @@ async function call(method: string, path: string, body?: unknown, options: { sub
 
 const main_ = () => gh.branches.get('main')!
 const upload = (over: Record<string, unknown> = {}) => ({ pictures: [{ title: 'Hafen', file: { ...main(sha('a')), variants: [preview(sha('a'), sha('b'))] } }], ...over })
+const albumYaml = (upload = 'upload: true\n') => `id: "${ALBUM}"\ntype: "folder:album"\nof: "object"\nname: "Lichterfest 2026"\n${upload}`
+const withAlbum = (upload?: string) => main_().set(entryPath('folder', ALBUM), albumYaml(upload))
+const batchTagOf = async (batch: string) => `_upload:${Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(batch))), (b) => b.toString(16).padStart(2, '0')).join('').slice(0, 32)}`
+const dataOf = (path: string) => readObject(main_().get(path)!)!
+const linkOf = (version = '1') => linkToken(SECRET, ALBUM, version)
 const haveBucket = (path: string, bytes: number) => inBucket.set(path, bytes)
 const ready = () => {
   haveBucket(mainPath(sha('a')), 2000)
@@ -86,14 +95,28 @@ beforeEach(() => {
 })
 
 describe('who may call', () => {
-  it('needs a token, a name and an allowed page for everything that changes something', async () => {
+  it('needs an allowed page for everything that changes something', async () => {
+    withAlbum()
+    expect((await call('POST', '/photos/album/info', { token: await linkOf() }, { origin: null })).status).toBe(403)
+    expect((await call('POST', '/photos/album/info', { token: await linkOf() }, { origin: 'https://evil.example' })).status).toBe(403)
+    expect((await call('POST', '/photos/album/info', { token: await linkOf() })).status).toBe(200)
+  })
+
+  it('needs a token and a name for the pictures of a person', async () => {
     expect((await call('GET', '/photos/mine', undefined, { cookie: null })).status).toBe(401)
     expect((await call('GET', '/photos/mine', undefined, { cookie: 'id_token=garbage' })).status).toBe(401)
     expect((await call('GET', '/photos/mine', undefined, { handle: null })).status).toBe(403)
-    expect((await call('POST', '/photos/albums', { name: 'x' }, { origin: 'https://evil.schnackenburg.de' })).status).toBe(403)
-    expect((await call('POST', '/photos/albums', { name: 'x' }, { origin: null })).status).toBe(403)
-    // nothing was written
-    expect([...main_().keys()]).toEqual([])
+  })
+
+  it('asks the sign-in service for its keys through the service binding when there is one, not over the network', async () => {
+    const asked: string[] = []
+    const withBinding: Env = { ...env, ID: { fetch: async (request: Request) => (asked.push(request.url), new Response(JSON.stringify({ keys: [key.jwk] }))) } }
+    forgetKeys()
+    const rest = world()
+    const network = (async (input: RequestInfo | URL, init?: RequestInit) => (new URL(String(input)).origin === ISSUER ? new Response('', { status: 522 }) : rest(input, init))) as typeof fetch
+    const response = await handle(new Request('http://worker/api/photos/mine', { headers: { cookie: `id_token=${await token()}`, origin: ORIGIN } }), withBinding, network)
+    expect(response.status).toBe(200)
+    expect(asked).toEqual([`${ISSUER}/.well-known/jwks.json`])
   })
 
   it('does not take the editor sessions for it', async () => {
@@ -101,150 +124,203 @@ describe('who may call', () => {
   })
 })
 
-describe('POST /photos/files', () => {
+describe('the link of an album', () => {
+  it('is made as a MAC (HMAC-SHA256 of album and version, base64url, 22 characters)', async () => {
+    expect(await linkOf('2')).toBe(`${ALBUM}.19UKZMAngRgp-ZAWQv_Mwf`)
+  })
+
+  it('opens the album it is made for, as often as it is used and by whoever has it', async () => {
+    withAlbum()
+    const first = await call('POST', '/photos/album/info', { token: await linkOf() }, { cookie: null })
+    expect(first.body.album).toEqual({ id: ALBUM, name: 'Lichterfest 2026' })
+    expect((await call('POST', '/photos/album/info', { token: await linkOf() }, { cookie: null })).status).toBe(200)
+  })
+
+  it('does not open for a wrong mac, another album, an unknown one, no secret or no album with an upload', async () => {
+    withAlbum()
+    const token = await linkOf()
+    const wrong = `${ALBUM}.${'A'.repeat(22)}`
+    for (const bad of [wrong, token.slice(0, -1), 'x', undefined, `${'01m9' + 'd'.repeat(22)}.${token.split('.')[1]}`]) {
+      expect((await call('POST', '/photos/album/info', { token: bad }, { cookie: null })).status).toBe(404)
+    }
+    withAlbum('')
+    expect((await call('POST', '/photos/album/info', { token }, { cookie: null })).status).toBe(404)
+  })
+
+  it('stops working when it is closed, after its last day, or with a new version', async () => {
+    const token = await linkOf()
+    withAlbum('upload: false\n')
+    expect((await call('POST', '/photos/album/info', { token }, { cookie: null })).status).toBe(404)
+    withAlbum('upload: true\nupload_until: "2020-01-01"\n')
+    expect((await call('POST', '/photos/album/info', { token }, { cookie: null })).status).toBe(404)
+    withAlbum('upload: true\nupload_until: "2999-12-31"\n')
+    expect((await call('POST', '/photos/album/info', { token }, { cookie: null })).status).toBe(200)
+    withAlbum('upload: true\nupload_version: "2"\n')
+    expect((await call('POST', '/photos/album/info', { token }, { cookie: null })).status).toBe(404)
+    expect((await call('POST', '/photos/album/info', { token: await linkOf('2') }, { cookie: null })).status).toBe(200)
+  })
+})
+
+describe('POST /photos/album/files', () => {
   it('signs uploads for what is not in the bucket, and only for pictures', async () => {
+    withAlbum()
+    const token = await linkOf()
     haveBucket(mainPath(sha('a')), 1)
-    const answer = await call('POST', '/photos/files', { files: [{ path: mainPath(sha('a')), mime: 'image/jpeg', bytes: 0 + 1 }, { path: previewPath(sha('a'), sha('b')), mime: 'image/jpeg', bytes: 300 }] })
+    const answer = await call('POST', '/photos/album/files', { token, files: [{ path: mainPath(sha('a')), mime: 'image/jpeg', bytes: 1 }, { path: previewPath(sha('a'), sha('b')), mime: 'image/jpeg', bytes: 300 }] }, { cookie: null })
     expect(answer.status).toBe(200)
     expect(answer.body.files[1].exists).toBe(false)
     expect(answer.body.files[1].url).toContain('X-Amz-Signature')
-    expect((await call('POST', '/photos/files', { files: [{ path: mainPath(sha('a')), mime: 'application/pdf', bytes: 5 }] })).status).toBe(400)
-    expect((await call('POST', '/photos/files', { files: [{ path: 'files/x', mime: 'image/jpeg', bytes: 5 }] })).status).toBe(400)
-    expect((await call('POST', '/photos/files', { files: [{ path: mainPath(sha('a')), mime: 'image/jpeg', bytes: 50 * 1024 ** 2 }] })).status).toBe(400)
+    expect((await call('POST', '/photos/album/files', { token, files: [{ path: mainPath(sha('a')), mime: 'application/pdf', bytes: 5 }] }, { cookie: null })).status).toBe(400)
+    expect((await call('POST', '/photos/album/files', { token, files: [{ path: 'files/x', mime: 'image/jpeg', bytes: 5 }] }, { cookie: null })).status).toBe(400)
+    expect((await call('POST', '/photos/album/files', { token, files: [{ path: mainPath(sha('a')), mime: 'image/jpeg', bytes: 50 * 1024 ** 2 }] }, { cookie: null })).status).toBe(400)
+    expect((await call('POST', '/photos/album/files', { token: 'nope', files: [] }, { cookie: null })).status).toBe(404)
   })
 })
 
-describe('POST /photos/pictures', () => {
-  it('makes the person, the personal folder and the picture at the first upload, in one commit on the base branch', async () => {
+describe('POST /photos/album/pictures', () => {
+  it('adds a picture to the album for somebody without an account, marked by the hash of their batch and by nobody', async () => {
+    withAlbum()
     ready()
-    const answer = await call('POST', '/photos/pictures', upload())
+    const answer = await call('POST', '/photos/album/pictures', upload({ token: await linkOf(), batch: BATCH }), { cookie: null })
     expect(answer.status).toBe(201)
-    const folderId = await derivedId(SUB, 'personal')
-    const person = main_().get(entryPath('person', SUB))!
-    const folder = main_().get(entryPath('folder', folderId))!
     const picture = main_().get(entryPath('object', answer.body.ids[0]))!
-    expect(person).toContain('handle: "anna"')
-    expect(person).toContain('profile: true')
-    expect(folder).toContain('type: "folder:personal"')
-    expect(folder).toContain(`owner: "${SUB}"`)
     expect(picture).toContain('type: "object:image"')
-    expect(picture).toContain(`parent: "${folderId}"`)
-    expect(picture).toContain(`path: "${mainPath(sha('a'))}"`)
+    expect(picture).toContain(`parent: "${ALBUM}"`)
+    expect(picture).toContain(`"${await batchTagOf(BATCH)}"`)
+    expect(picture).not.toContain(BATCH)
+    expect(picture).not.toContain('owner')
     expect(picture).toContain(`path: "${previewPath(sha('a'), sha('b'))}"`)
-    // acted as the App, on main
+    expect(main_().has(entryPath('person', SUB))).toBe(false)
     expect(gh.calls.some((c) => c.method === 'PATCH' && c.url.endsWith('/git/refs/heads/main'))).toBe(true)
   })
 
-  it('does not write the person and the folder again, so what was changed in them stays', async () => {
+  it('works for several people with the same link, and again and again', async () => {
+    withAlbum()
     ready()
-    await call('POST', '/photos/pictures', upload())
+    const token = await linkOf()
+    const a = await call('POST', '/photos/album/pictures', upload({ token, batch: BATCH }), { cookie: null })
+    const b = await call('POST', '/photos/album/pictures', upload({ token, batch: 'e'.repeat(32) }), { cookie: null })
+    expect([a.status, b.status]).toEqual([201, 201])
+    expect(a.body.ids[0]).not.toBe(b.body.ids[0])
+  })
+
+  it('makes the person the owner when they are signed in, and the entry of the person if there is none', async () => {
+    withAlbum()
+    ready()
+    const answer = await call('POST', '/photos/album/pictures', upload({ token: await linkOf() }))
+    expect(answer.status).toBe(201)
+    const picture = main_().get(entryPath('object', answer.body.ids[0]))!
+    expect(picture).toContain(`owner: "${SUB}"`)
+    expect(picture).toContain('"_upload"')
+    expect(picture).not.toContain('_upload:')
+    const person = main_().get(entryPath('person', SUB))!
+    expect(person).toContain('handle: "anna"')
+    expect(person).toContain('profile: true')
+  })
+
+  it('does not write the person again, so what was changed in them stays', async () => {
+    withAlbum()
+    ready()
+    const token = await linkOf()
+    await call('POST', '/photos/album/pictures', upload({ token }))
     const personPath = entryPath('person', SUB)
     main_().set(personPath, main_().get(personPath)!.replace('name: "anna"', 'name: "Anna Müller"'))
-    await call('POST', '/photos/pictures', upload())
+    await call('POST', '/photos/album/pictures', upload({ token }))
     expect(main_().get(personPath)).toContain('name: "Anna Müller"')
   })
 
-  it('wants the files to be in the bucket first', async () => {
+  it('wants a batch when nobody is signed in, the files in the bucket, and valid input', async () => {
+    withAlbum()
+    const token = await linkOf()
+    ready()
+    expect((await call('POST', '/photos/album/pictures', upload({ token }), { cookie: null })).status).toBe(400)
+    expect((await call('POST', '/photos/album/pictures', upload({ token, batch: 'short' }), { cookie: null })).status).toBe(400)
+    expect((await call('POST', '/photos/album/pictures', { token, batch: BATCH, pictures: [] }, { cookie: null })).status).toBe(400)
+    expect((await call('POST', '/photos/album/pictures', { token, batch: BATCH, pictures: [{ file: { ...main(sha('a')), mime: 'application/pdf' } }] }, { cookie: null })).status).toBe(400)
+    inBucket = new Map()
     haveBucket(mainPath(sha('a')), 2000)
-    const answer = await call('POST', '/photos/pictures', upload())
-    expect(answer.status).toBe(409)
-    expect([...main_().keys()]).toEqual([])
+    expect((await call('POST', '/photos/album/pictures', upload({ token, batch: BATCH }), { cookie: null })).status).toBe(409)
+    expect([...main_().keys()].filter((k) => k.includes('objects'))).toEqual([])
   })
 
-  it('takes the title from the file name when there is none, and refuses invalid input', async () => {
+  it('takes the title from the file name when there is none', async () => {
+    withAlbum()
     ready()
-    const unnamed = await call('POST', '/photos/pictures', { pictures: [{ file: { ...main(sha('a')), variants: [preview(sha('a'), sha('b'))] } }] })
-    expect(main_().get(entryPath('object', unnamed.body.ids[0]))).toContain('title: "Hafen"')
-    expect((await call('POST', '/photos/pictures', { pictures: [] })).status).toBe(400)
-    expect((await call('POST', '/photos/pictures', { pictures: [{ file: { ...main('zz'), sha256: 'zz' } }] })).status).toBe(400)
-    expect((await call('POST', '/photos/pictures', { pictures: [{ file: { ...main(sha('a')), mime: 'application/pdf' } }] })).status).toBe(400)
-    expect((await call('POST', '/photos/pictures', { pictures: [{ title: 'x'.repeat(500), file: main(sha('a')) }] })).status).toBe(400)
+    const answer = await call('POST', '/photos/album/pictures', { token: await linkOf(), batch: BATCH, pictures: [{ file: { ...main(sha('a')), variants: [preview(sha('a'), sha('b'))] } }] }, { cookie: null })
+    expect(main_().get(entryPath('object', answer.body.ids[0]))).toContain('title: "Hafen"')
   })
 
-  it('puts the pictures into an album of the person, and not into one of somebody else or one that is not there', async () => {
+  it('does not add to an album whose link is wrong', async () => {
+    withAlbum()
     ready()
-    const album = await call('POST', '/photos/albums', { name: 'Lichterfest' })
-    expect(album.status).toBe(201)
-    const into = await call('POST', '/photos/pictures', upload({ album: album.body.id }))
-    expect(main_().get(entryPath('object', into.body.ids[0]))).toContain(`parent: "${album.body.id}"`)
-
-    const foreign = await derivedId(OTHER, 'personal')
-    const theirs = await call('POST', '/photos/albums', { name: 'Fremd' }, { sub: OTHER, handle: 'bert' })
-    expect((await call('POST', '/photos/pictures', upload({ album: theirs.body.id }))).status).toBe(404)
-    expect((await call('POST', '/photos/pictures', upload({ album: foreign }))).status).toBe(404)
+    expect((await call('POST', '/photos/album/pictures', upload({ token: `${ALBUM}.${'A'.repeat(22)}`, batch: BATCH }), { cookie: null })).status).toBe(404)
   })
 })
 
-describe('GET /photos/mine', () => {
-  it('lists the albums and pictures of the person only', async () => {
+describe('POST /photos/claim', () => {
+  const addAnonymous = async (batch = BATCH) => {
     ready()
-    const album = await call('POST', '/photos/albums', { name: 'Lichterfest' })
-    await call('POST', '/photos/pictures', upload({ album: album.body.id }))
-    await call('POST', '/photos/pictures', upload())
-    await call('POST', '/photos/pictures', upload(), { sub: OTHER, handle: 'bert' })
-    const mine = await call('GET', '/photos/mine')
-    expect(mine.body.handle).toBe('anna')
-    expect(mine.body.albums).toEqual([{ id: album.body.id, name: 'Lichterfest' }])
-    expect(mine.body.pictures).toHaveLength(2)
-    expect(mine.body.pictures.map((p: any) => p.album).sort()).toEqual([album.body.id, null].sort())
-    expect(mine.body.pictures[0].preview).toBe(previewPath(sha('a'), sha('b')))
-    const theirs = await call('GET', '/photos/mine', undefined, { sub: OTHER, handle: 'bert' })
-    expect(theirs.body.pictures).toHaveLength(1)
-  })
-
-  it('is empty for somebody who has not uploaded anything', async () => {
-    const mine = await call('GET', '/photos/mine')
-    expect(mine.body).toEqual({ handle: 'anna', albums: [], pictures: [] })
-  })
-})
-
-describe('changing and removing', () => {
-  async function one() {
-    ready()
-    const made = await call('POST', '/photos/pictures', upload())
-    return made.body.ids[0] as string
+    return (await call('POST', '/photos/album/pictures', upload({ token: await linkOf(), batch }), { cookie: null })).body.ids[0] as string
   }
 
-  it('changes title, caption and alt text', async () => {
-    const id = await one()
-    expect((await call('PATCH', `/photos/pictures/${id}`, { title: 'Hafen im Nebel', caption: 'Morgens', alt: 'Boote' })).status).toBe(200)
-    const text = main_().get(entryPath('object', id))!
-    expect(text).toContain('Hafen im Nebel')
-    expect(text).toContain('Morgens')
-    expect(text).toContain('Boote')
+  it('makes the pictures of a batch the signed-in person’s', async () => {
+    withAlbum()
+    const id = await addAnonymous()
+    const answer = await call('POST', '/photos/claim', { batch: BATCH })
+    expect(answer.body).toEqual({ claimed: 1 })
+    expect(dataOf(entryPath('object', id)).owner).toBe(SUB)
+    expect(dataOf(entryPath('person', SUB)).handle).toBe('anna')
+  })
+
+  it('does not take what already is somebody’s, and does nothing for a batch without pictures', async () => {
+    withAlbum()
+    const id = await addAnonymous()
+    await call('POST', '/photos/claim', { batch: BATCH })
+    const other = await call('POST', '/photos/claim', { batch: BATCH }, { sub: OTHER, handle: 'berta' })
+    expect(other.body).toEqual({ claimed: 0 })
+    expect(dataOf(entryPath('object', id)).owner).toBe(SUB)
+    expect((await call('POST', '/photos/claim', { batch: 'd'.repeat(32) })).body).toEqual({ claimed: 0 })
+    expect((await call('POST', '/photos/claim', { batch: 'x' })).status).toBe(400)
+    expect((await call('POST', '/photos/claim', { batch: BATCH }, { cookie: null })).status).toBe(401)
+  })
+})
+
+describe('the pictures of a person', () => {
+  const addAs = async (sub: string, handleName: string) => {
+    ready()
+    return (await call('POST', '/photos/album/pictures', upload({ token: await linkOf() }), { sub, handle: handleName })).body.ids[0] as string
+  }
+
+  it('lists the pictures a person is the owner of, and not those of others or those that only mention them', async () => {
+    withAlbum()
+    const mine = await addAs(SUB, 'anna')
+    const theirs = await addAs(OTHER, 'berta')
+    main_().set(entryPath('object', 'about'), `id: "about"\ntype: "object:image"\ntitle: "Über Anna"\nparent: "${ALBUM}"\nabout:\n  - "${SUB}"\n`)
+    const answer = await call('GET', '/photos/mine')
+    expect(answer.status).toBe(200)
+    expect(answer.body.handle).toBe('anna')
+    expect(answer.body.pictures.map((p: any) => p.id)).toEqual([mine])
+    expect(answer.body.pictures[0]).toMatchObject({ title: 'Hafen', album: 'Lichterfest 2026', preview: previewPath(sha('a'), sha('b')) })
+    expect(theirs).not.toBe(mine)
+  })
+
+  it('changes a picture of the person: title, caption, alt text', async () => {
+    withAlbum()
+    const id = await addAs(SUB, 'anna')
+    const done = await call('PATCH', `/photos/pictures/${id}`, { title: 'Hafen am Abend', caption: 'Die Lichter', alt: 'Boote' })
+    expect(done.status).toBe(200)
+    expect(dataOf(entryPath('object', id))).toMatchObject({ title: 'Hafen am Abend', caption: 'Die Lichter', alt: 'Boote' })
     expect((await call('PATCH', `/photos/pictures/${id}`, { title: '' })).status).toBe(400)
   })
 
-  it('moves it into an album and back', async () => {
-    const id = await one()
-    const album = await call('POST', '/photos/albums', { name: 'A' })
-    await call('PATCH', `/photos/pictures/${id}`, { album: album.body.id })
-    expect(main_().get(entryPath('object', id))).toContain(album.body.id)
-    await call('PATCH', `/photos/pictures/${id}`, { album: null })
-    expect(main_().get(entryPath('object', id))).toContain(await derivedId(SUB, 'personal'))
-    expect((await call('PATCH', `/photos/pictures/${id}`, { album: await derivedId(OTHER, 'personal') })).status).toBe(404)
-  })
-
-  it('removes it', async () => {
-    const id = await one()
+  it('removes a picture of the person, and nobody else’s', async () => {
+    withAlbum()
+    const id = await addAs(SUB, 'anna')
+    const theirs = await addAs(OTHER, 'berta')
+    expect((await call('DELETE', `/photos/pictures/${theirs}`)).status).toBe(404)
+    expect((await call('PATCH', `/photos/pictures/${theirs}`, { title: 'x' })).status).toBe(404)
+    expect(main_().has(entryPath('object', theirs))).toBe(true)
     expect((await call('DELETE', `/photos/pictures/${id}`)).status).toBe(200)
     expect(main_().has(entryPath('object', id))).toBe(false)
-  })
-
-  it('does not touch what is not the person\'s own', async () => {
-    const id = await one()
-    expect((await call('PATCH', `/photos/pictures/${id}`, { title: 'Meins' }, { sub: OTHER, handle: 'bert' })).status).toBe(404)
-    expect((await call('DELETE', `/photos/pictures/${id}`, undefined, { sub: OTHER, handle: 'bert' })).status).toBe(404)
-    expect(main_().has(entryPath('object', id))).toBe(true)
-    // nor entries that are not pictures at all: the person's own entry, the editor's content
-    expect((await call('DELETE', `/photos/pictures/${SUB}`)).status).toBe(404)
-  })
-})
-
-describe('toYaml', () => {
-  it('writes what the entries need, and reads back as the same data', async () => {
-    const { parse } = await import('yaml')
-    const data = { id: 'x', title: 'Ein "Titel": mit # Zeichen', n: 5, ok: true, skipped: undefined, files: [{ a: 'b', variants: [{ k: 'v', n: 1 }], z: 'z' }], tags: ['a', 'b'] }
-    expect(parse(toYaml(data as any))).toEqual({ id: 'x', title: 'Ein "Titel": mit # Zeichen', n: 5, ok: true, files: [{ a: 'b', variants: [{ k: 'v', n: 1 }], z: 'z' }], tags: ['a', 'b'] })
   })
 })

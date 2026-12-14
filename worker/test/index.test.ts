@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { handle } from '../src/index.js'
 import { forgetIndexes } from '../src/index-read.js'
 import { env, fakeGitHub, request, signIn } from './support.js'
+import { linkToken } from '../src/photos.js'
 
 const fixture = (path: string) => readFileSync(new URL(`../../core/test/fixtures/examples/${path}`, import.meta.url), 'utf8')
 const PERSON = fixture('entities/3/k/01kb4z8m3q7xv2n5r6t9c0ep3k.yaml')
@@ -130,5 +131,24 @@ describe('several entries at once', () => {
     expect((await handle(post(cookie, { paths: ['README.md'] }), env, gh.fn)).status).toBe(400)
     expect((await handle(post(cookie, { paths: [] }), env, gh.fn)).status).toBe(400)
     expect((await handle(post(cookie, { paths: ['entities/3/k/01kb4z8m3q7xv2n5r6t9c0ep3k.yaml'], branch: 'main' }), env, gh.fn)).status).toBe(400)
+  })
+})
+
+describe('the link of an album', () => {
+  const ALBUM = '01m9' + 'c'.repeat(22)
+  const withSecret = { ...env, UPLOAD_LINK_SECRET: 'link-secret', PHOTOS_ORIGINS: 'http://localhost:4001,https://fotos.example.de' }
+
+  it('is made for the editor from the id and the version, on the address of the photo site', async () => {
+    const { gh, cookie } = await setup()
+    const answer = await (await handle(request(cookie, `/api/album-link?id=${ALBUM}&version=2`), withSecret, gh.fn)).json()
+    expect(answer).toEqual({ link: `https://fotos.example.de/hochladen/#${await linkToken('link-secret', ALBUM, '2')}` })
+    expect(((await (await handle(request(cookie, `/api/album-link?id=${ALBUM}`), withSecret, gh.fn)).json()) as any).link).toContain(await linkToken('link-secret', ALBUM, '1'))
+  })
+
+  it('is not made without the secret, for something that is no id, or for nobody who is signed in', async () => {
+    const { gh, cookie } = await setup()
+    expect((await handle(request(cookie, `/api/album-link?id=${ALBUM}`), env, gh.fn)).status).toBe(503)
+    expect((await handle(request(cookie, '/api/album-link?id=x'), withSecret, gh.fn)).status).toBe(503)
+    expect((await handle(request(undefined, `/api/album-link?id=${ALBUM}`), withSecret, gh.fn)).status).toBe(401)
   })
 })

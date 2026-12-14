@@ -853,6 +853,24 @@ export const MODEL = {
           "single": true,
           "description": "Whose it is: the pictures in an album or personal folder are made by its owner, unless a picture says otherwise. Found by walking up the folders."
         },
+        "upload": {
+          "label": "Upload-Link",
+          "kind": "boolean",
+          "required": false,
+          "description": "Only read for albums: with it on, anybody who has the link may add pictures to the album, as often as they like and as many people as they like. The link comes from the album and `upload_version`."
+        },
+        "upload_until": {
+          "label": "Link gilt bis",
+          "kind": "date",
+          "required": false,
+          "description": "The last day the link works. Without a day it does not stop."
+        },
+        "upload_version": {
+          "label": "Link-Fassung",
+          "kind": "string",
+          "required": false,
+          "description": "Another text here (1 if there is none) makes the link that was given out invalid and gives a new one."
+        },
         "name": {
           "label": "Name",
           "kind": "string",
@@ -1123,7 +1141,7 @@ export const MODEL = {
             "organization"
           ],
           "single": true,
-          "description": "Only when the original belongs to somebody other than its holder (loan, deposit)."
+          "description": "Whom the picture or original belongs to: whoever uploaded it through the photo site (set when they sign in or claim the upload), or, for a loan or deposit, the owner of the original who is not its holder. Only the owner may change or remove an uploaded picture there."
         },
         "recipient": {
           "label": "Empfänger",

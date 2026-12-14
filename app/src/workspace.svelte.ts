@@ -605,6 +605,7 @@ export class Workspace implements Host {
 
   /** Puts a file into the object store (see Api.upload). */
   upload: Api['upload'] = (...args) => this.#api.upload(...args)
+  albumLink: Api['albumLink'] = (...args) => this.#api.albumLink(...args)
 
   /** The open entry, once it is read (an entry that is known from the index only is read when it is opened). */
   selected = $derived.by(() => {

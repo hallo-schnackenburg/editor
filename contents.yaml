@@ -361,6 +361,18 @@ types:
         description: "Whose it is: the pictures in an album or personal folder are made by its owner, unless a picture says otherwise. Found by walking up the folders."
         ref: [person]
         single: true
+      upload:
+        label: Upload-Link
+        description: "Only read for albums: with it on, anybody who has the link may add pictures to the album, as often as they like and as many people as they like. The link comes from the album and `upload_version`."
+        schema: { type: boolean }
+      upload_until:
+        label: Link gilt bis
+        description: "The last day the link works. Without a day it does not stop."
+        schema: { type: string, format: date }
+      upload_version:
+        label: Link-Fassung
+        description: "Another text here (1 if there is none) makes the link that was given out invalid and gives a new one."
+        schema: { type: string, minLength: 1, maxLength: 20 }
       name:
         label: Name
         required: true
@@ -524,7 +536,7 @@ types:
           additionalProperties: false
       owner:
         label: Eigentümer
-        description: "Only when the original belongs to somebody other than its holder (loan, deposit)."
+        description: "Whom the picture or original belongs to: whoever uploaded it through the photo site (set when they sign in or claim the upload), or, for a loan or deposit, the owner of the original who is not its holder. Only the owner may change or remove an uploaded picture there."
         ref: [person, organization]
         single: true
       recipient:

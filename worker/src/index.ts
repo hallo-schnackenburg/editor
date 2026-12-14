@@ -28,7 +28,7 @@ import { handleStaged } from './staged.js'
 import type { Auth } from './session.js'
 import { handleActivity } from './activity-api.js'
 import { handleHook } from './webhook.js'
-import { handlePhotos, type PhotosEnv } from './photos.js'
+import { albumLink, handlePhotos, type PhotosEnv } from './photos.js'
 
 export { Hub } from './hub.js'
 
@@ -90,6 +90,12 @@ export async function handle(request: Request, env: Env, fetchFn: typeof fetch =
 
 async function signedRoute(request: Request, route: string, session: Auth, env: Env, fetchFn: typeof fetch): Promise<Response> {
   if (route === '/live' && request.method === 'GET') return live(request, env, session)
+  // The link of an album for the editor to show (made with the secret, which only the Worker has).
+  if (route === '/album-link' && request.method === 'GET') {
+    const query = new URL(request.url).searchParams
+    const link = await albumLink(env, query.get('id') ?? '', query.get('version') || '1')
+    return link ? json({ link }, 200, env) : json({ error: 'Der Server kann keinen Link bilden (UPLOAD_LINK_SECRET, PHOTOS_ORIGINS).' }, 503, env)
+  }
   const response =
     (await handleRepo(request, route, session, env, fetchFn)) ?? (await handleStaged(request, route, session, env, fetchFn)) ?? (await handleSubmissions(request, route, session, env, fetchFn)) ?? (await handleUpload(request, route, env, fetchFn)) ?? (await handleActivity(request, route, session, env)) ?? (await handleAssist(request, route, session, env, fetchFn)) ?? (await handlePhrase(request, route, session, env, fetchFn)) ?? (await handleLabel(request, route, session, env, fetchFn)) ?? (await handleChat(request, route, env, fetchFn))
   return response ?? json({ error: 'Not found.' }, 404, env)

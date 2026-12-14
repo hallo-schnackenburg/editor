@@ -35,14 +35,17 @@ async function keysOf(url: string, fetchFn: typeof fetch, now: number, fresh: bo
   const known = keyCache.get(url)
   if (known && !fresh && now - known.at < KEYS_FOR) return known.keys
   const response = await fetchFn(url)
-  if (!response.ok) throw new Error(`The keys could not be read (${response.status}).`)
+  if (!response.ok) throw new Error(`The keys could not be read from ${url} (${response.status}).`)
   const keys = ((await response.json()) as { keys?: Jwk[] }).keys ?? []
   keyCache.set(url, { keys, at: now })
   return keys
 }
 
 export async function verifyIdToken(token: string, env: IdEnv, fetchFn: typeof fetch, now = Date.now()): Promise<IdPerson | null> {
-  if (!env.ID_ISSUER) return null
+  if (!env.ID_ISSUER) {
+    console.warn('id token: ID_ISSUER is not set')
+    return null
+  }
   try {
     const parts = token.split('.')
     if (parts.length !== 3 || parts.some((p) => !p)) return null
@@ -53,13 +56,23 @@ export async function verifyIdToken(token: string, env: IdEnv, fetchFn: typeof f
     let jwk = (await keysOf(url, fetchFn, now, false)).find((k) => k.kid === head.kid)
     // A key that is not known yet: the service may have a new one (asked again, but not more than once per request).
     if (!jwk) jwk = (await keysOf(url, fetchFn, now, true)).find((k) => k.kid === head.kid)
-    if (!jwk) return null
+    if (!jwk) {
+      console.warn(`id token: no key ${head.kid} at ${url}`)
+      return null
+    }
     const key = await crypto.subtle.importKey('jwk', { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify'])
-    if (!(await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, fromBase64Url(signature), encoder.encode(`${header}.${payload}`)))) return null
+    if (!(await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, fromBase64Url(signature), encoder.encode(`${header}.${payload}`)))) {
+      console.warn('id token: the signature does not match')
+      return null
+    }
     const claims = JSON.parse(new TextDecoder().decode(fromBase64Url(payload))) as { iss?: unknown; sub?: unknown; exp?: unknown; handle?: unknown }
-    if (claims.iss !== env.ID_ISSUER || typeof claims.sub !== 'string' || typeof claims.exp !== 'number' || claims.exp * 1000 <= now) return null
+    if (claims.iss !== env.ID_ISSUER || typeof claims.sub !== 'string' || typeof claims.exp !== 'number' || claims.exp * 1000 <= now) {
+      console.warn(`id token: not accepted (iss ${String(claims.iss)}, expected ${env.ID_ISSUER}; exp ${String(claims.exp)})`)
+      return null
+    }
     return { sub: claims.sub, handle: typeof claims.handle === 'string' ? claims.handle : null }
-  } catch {
+  } catch (error) {
+    console.warn(`id token: ${error instanceof Error ? error.message : String(error)}`)
     return null
   }
 }

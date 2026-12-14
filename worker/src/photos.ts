@@ -1,16 +1,20 @@
-// The pictures API for the people of the sign-in service (no GitHub account): they upload pictures, look at their own and change or
-// remove them. Everything is for the person in the cookie `id_token` (id-token.ts) and for what lies in their own folder in the data.
+// The pictures API of the photo site. Two kinds of callers:
 //
-//   POST   /photos/files            {files: [{path, mime, bytes}]}: which files are not in the bucket yet, with signed URLs (as /upload does)
-//   POST   /photos/pictures         {album?, pictures: [{title?, caption?, alt?, file}]}: makes the entries (once the files are in the bucket)
-//   GET    /photos/mine             the person's albums and pictures
-//   PATCH  /photos/pictures/<id>    {title?, caption?, alt?, album?}  (album null: back to the personal folder)
-//   DELETE /photos/pictures/<id>    removes the entry (the files stay in the bucket)
-//   POST   /photos/albums           {name}: a new album in the personal folder
+//   Anybody with the upload link of an album (no account): adds pictures to that album, and nothing else.
+//     POST /photos/album/info      {token}: the album's name
+//     POST /photos/album/files     {token, files: [{path, mime, bytes}]}: which files are not in the bucket yet, with signed URLs
+//     POST /photos/album/pictures  {token, batch?, pictures: [{title?, caption?, alt?, file}]}: makes the entries (once the files are in the bucket)
+//   The link is `<album id>.<mac>`, the mac made from the album and its `upload_version` with UPLOAD_LINK_SECRET; the album has to be
+//   `upload` and not past `upload_until` (a day: the link is for a time, not for one use). Somebody who is signed in (cookie `id_token`, see id-token.ts) is the `owner` of what they add; everybody else gets a
+//   `batch`: a secret of the browser, of which only a hash stays in the data (as the internal tag `_upload:<hash>`).
 //
-// The person, their personal folder and their entries are made at the first upload. The ids are fixed: the person is the id of the
-// account, the folder is derived from it, so nothing has to be looked up to know them. Entries are committed straight to the base branch
-// as the GitHub App (app-token.ts), after the same checks the editor makes; the person can only touch what lies in their own folder.
+//   A person of the sign-in service (cookie `id_token`, with a name): their own pictures, the ones they are the `owner` of.
+//     POST   /photos/claim            {batch}: the pictures of that batch become the person's
+//     GET    /photos/mine             the person's pictures
+//     PATCH  /photos/pictures/<id>    {title?, caption?, alt?}
+//     DELETE /photos/pictures/<id>    removes the entry (the files stay in the bucket)
+//
+// Entries are committed straight to the base branch as the GitHub App (app-token.ts), after the same checks the editor makes.
 
 import { entryPath, newId, parseFilePath, readObject, setField, splitType, variantPath, originalPath, type EntryType } from '@editor/core'
 import type { IndexEntry } from '@editor/core'
@@ -26,11 +30,17 @@ import { planUpload, s3Config, type UploadEnv, type UploadItem } from './upload.
 export interface PhotosEnv extends IdEnv, AppEnv, GithubEnv, UploadEnv {
   /** The pages that may call this API (exact origins, separated by commas). */
   PHOTOS_ORIGINS?: string
+  /** The secret the upload links of the albums are made with. */
+  UPLOAD_LINK_SECRET?: string
+  /** The sign-in service as a service binding: its keys are asked there, not over the network (a Worker gets a 522 from a Pages address of the same account). */
+  ID?: { fetch(request: Request): Promise<Response> }
 }
 
 const MAX_PICTURES = 20
 export const MAX_PICTURE_BYTES = 40 * 1024 ** 2
 const MAX_LISTED = 300
+/** What an album may hold through its link: a link that gets around cannot fill the repository. */
+export const MAX_PER_ALBUM = 1000
 const EXTENSIONS: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }
 const ID = /^[0-7][0-9a-hjkmnp-tv-z]{25}$/
 const HEX64 = /^[0-9a-f]{64}$/
@@ -38,16 +48,12 @@ const CROCKFORD = '0123456789abcdefghjkmnpqrstvwxyz'
 const VARIANTS = { preview: 'preview-400', web: 'web-2000' } as const
 
 const encoder = new TextEncoder()
+const toHex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+const toBase64Url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 const answer = (body: unknown, status = 200) => {
   const response = json(body, status)
   response.headers.set('cache-control', 'no-store')
   return response
-}
-
-/** An id that is fixed by the account's: the same for the same person and purpose, valid as an entry id. */
-export async function derivedId(sub: string, purpose: string): Promise<string> {
-  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(`${purpose}:${sub}`)))
-  return Array.from(hash.slice(0, 26), (b, i) => CROCKFORD[i === 0 ? b % 8 : b % 32]).join('')
 }
 
 // --- a small YAML writer: strings are written as JSON strings (which YAML reads), nothing else is needed here ---
@@ -127,41 +133,72 @@ function readFile(raw: unknown): PictureFile {
   return { entry, items }
 }
 
-// --- the person's place in the data ---
-interface Mine {
+// --- the upload link of an album ---
+
+/** The link of an album: its id and a mac of the id and the version (another version makes the old link stop working). */
+export async function linkToken(secret: string, albumId: string, version: string): Promise<string> {
+  const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(`${albumId}:${version}`)))
+  return `${albumId}.${toBase64Url(mac).slice(0, 22)}`
+}
+
+const sameText = (a: string, b: string): boolean => {
+  if (a.length !== b.length) return false
+  let diff = 0
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
+  return diff === 0
+}
+
+/** On every picture that came in through an upload link: only those may be changed by their owner on the photo site. */
+const UPLOAD_TAG = '_upload'
+const batchTag = async (batch: string): Promise<string> => `_upload:${toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(batch)))).slice(0, 32)}`
+
+interface Context {
   token: string
   repo: string
   base: string
-  person: IdPerson & { handle: string }
-  personId: string
-  folderId: string
 }
 
 const kindOf = (entry: IndexEntry) => {
   const parts = splitType(entry.type)
   return { type: parts.type, subtype: parts.subtype ?? entry.subtype }
 }
-
 const isAlbum = (entry: IndexEntry) => kindOf(entry).type === 'folder' && kindOf(entry).subtype === 'album'
 const isPicture = (entry: IndexEntry) => kindOf(entry).type === 'object'
 
-/** The albums and pictures of the person: what lies in the personal folder, or in an album that lies in it. */
-function owned(entries: IndexEntry[], folderId: string): { albums: IndexEntry[]; pictures: IndexEntry[] } {
-  const albums = entries.filter((e) => isAlbum(e) && e.parent === folderId)
-  const inAlbums = new Set(albums.map((a) => a.id))
-  const pictures = entries.filter((e) => isPicture(e) && e.parent !== undefined && (e.parent === folderId || inAlbums.has(e.parent)))
-  return { albums, pictures }
+interface Album {
+  id: string
+  name: string
 }
 
-async function commit(mine: Mine, files: { path: string; content: string }[], removals: string[], message: string, fetchFn: typeof fetch): Promise<void> {
+/** Today's date in Schnackenburg (YYYY-MM-DD): a link is good through the whole day it ends. */
+const berlinDay = (now: Date): string => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(now)
+
+/** The album a link opens, or null: no such album, not open, a wrong mac. */
+async function albumOfLink(ctx: Context, env: PhotosEnv, token: unknown, entries: IndexEntry[], fetchFn: typeof fetch, now = new Date()): Promise<Album | null> {
+  if (typeof token !== 'string' || !env.UPLOAD_LINK_SECRET) return null
+  const [id, mac, ...rest] = token.split('.')
+  if (!id || !mac || rest.length > 0 || !ID.test(id)) return null
+  const entry = entries.find((e) => e.id === id && isAlbum(e))
+  if (!entry) return null
+  const file = await readOne(ctx.token, ctx.repo, ctx.base, undefined, entry.path, fetchFn)
+  const data = file ? readObject(file.text) : undefined
+  if (!data || data.upload !== true) return null
+  if (data.upload_until !== undefined && !(typeof data.upload_until === 'string' && berlinDay(now) <= data.upload_until)) return null
+  const version = typeof data.upload_version === 'string' && data.upload_version ? data.upload_version : '1'
+  const expected = await linkToken(env.UPLOAD_LINK_SECRET, id, version)
+  return sameText(expected, token) ? { id, name: entry.title } : null
+}
+
+async function commit(ctx: Context, files: { path: string; content: string }[], removals: string[], message: string, fetchFn: typeof fetch): Promise<void> {
   for (const file of files) {
     const issues = checkBeforeSaving(file.path, file.content)
     if (issues.length > 0) throw new Refused(`${file.path} is not valid.`, 422, issues)
   }
-  const repository = new Repo(mine.token, mine.repo, mine.base, fetchFn)
+  const repository = new Repo(ctx.token, ctx.repo, ctx.base, fetchFn)
   for (let attempt = 0; ; attempt++) {
     try {
-      await repository.save(mine.base, files, removals, message)
+      await repository.save(ctx.base, files, removals, message)
       return
     } catch (error) {
       // Somebody else was faster (another upload at the same moment): the branch is read again.
@@ -171,18 +208,11 @@ async function commit(mine: Mine, files: { path: string; content: string }[], re
   }
 }
 
-/** The files of the person and of the personal folder, if they are not in the data yet. */
-async function ensureHome(mine: Mine, fetchFn: typeof fetch): Promise<{ path: string; content: string }[]> {
-  const files: { path: string; content: string }[] = []
-  const personPath = entryPath('person', mine.personId)
-  if (!(await readOne(mine.token, mine.repo, mine.base, undefined, personPath, fetchFn))) {
-    files.push({ path: personPath, content: toYaml({ id: mine.personId, type: 'person', name: mine.person.handle, handle: mine.person.handle, profile: true }) })
-  }
-  const folderPath = entryPath('folder', mine.folderId)
-  if (!(await readOne(mine.token, mine.repo, mine.base, undefined, folderPath, fetchFn))) {
-    files.push({ path: folderPath, content: toYaml({ id: mine.folderId, type: 'folder:personal', of: 'object', name: mine.person.handle, owner: mine.personId }) })
-  }
-  return files
+/** The file of the person, if they have none in the data yet: the entry that the pictures they uploaded refer to. */
+async function ensurePerson(ctx: Context, person: IdPerson & { handle: string }, fetchFn: typeof fetch): Promise<{ path: string; content: string }[]> {
+  const path = entryPath('person', person.sub)
+  if (await readOne(ctx.token, ctx.repo, ctx.base, undefined, path, fetchFn)) return []
+  return [{ path, content: toYaml({ id: person.sub, type: 'person', name: person.handle, handle: person.handle, profile: true }) }]
 }
 
 const originAllowed = (request: Request, env: PhotosEnv): boolean => {
@@ -195,6 +225,46 @@ async function pictureIdOf(route: string): Promise<string | null> {
   return id && ID.test(id) ? id : null
 }
 
+const filesOf = (body: Record<string, unknown>) => {
+  const files = Array.isArray(body.files) ? body.files : []
+  if (files.length === 0 || files.length > 3) throw new Refused('Ungültige Dateiliste.')
+  return files.map((f: Record<string, unknown>) => {
+    const mime = typeof f?.mime === 'string' && f.mime in EXTENSIONS ? f.mime : undefined
+    if (!mime || typeof f.path !== 'string' || !parseFilePath(f.path)) throw new Refused('Ungültige Datei.')
+    return { path: f.path, mime, bytes: integer(f.bytes, 1, MAX_PICTURE_BYTES, 'Die Größe') }
+  })
+}
+
+/** The pictures of a person: what lists them in `refs` (the index), checked in the file (`owner`, and the internal tag `_upload`: a lender is the owner of an archive picture too). */
+async function picturesOf(ctx: Context, sub: string, entries: IndexEntry[], fetchFn: typeof fetch): Promise<{ entry: IndexEntry; text: string; data: Record<string, unknown> }[]> {
+  const candidates = entries.filter((e) => isPicture(e) && e.refs?.includes(sub)).slice(0, MAX_LISTED)
+  const texts = await readMany(ctx.token, ctx.repo, ctx.base, undefined, candidates.map((e) => e.path), fetchFn)
+  const byPath = new Map(texts.map((t) => [t.path, t.text]))
+  const found: { entry: IndexEntry; text: string; data: Record<string, unknown> }[] = []
+  for (const entry of candidates) {
+    const text = byPath.get(entry.path)
+    const data = text ? readObject(text) : undefined
+    if (text && data && data.owner === sub && Array.isArray(data.tags) && data.tags.includes(UPLOAD_TAG)) found.push({ entry, text, data })
+  }
+  return found
+}
+
+const previewOf = (data: Record<string, unknown>): string | undefined => {
+  const files = Array.isArray(data.files) ? (data.files as Record<string, unknown>[]) : []
+  const main = files.find((f) => f.role === 'main') ?? files[0]
+  const variants = Array.isArray(main?.variants) ? (main.variants as Record<string, unknown>[]) : []
+  const small = variants.find((v) => v.kind === 'preview') ?? variants.find((v) => v.kind === 'web')
+  return (small?.path ?? main?.path) as string | undefined
+}
+
+/** The link to give out for an album (the editor shows it): the address of the photo site (an https one if there is one) and the mac of the album and its version. */
+export async function albumLink(env: PhotosEnv, albumId: string, version: string): Promise<string | null> {
+  if (!env.UPLOAD_LINK_SECRET || !ID.test(albumId)) return null
+  const origins = (env.PHOTOS_ORIGINS ?? '').split(',').map((o) => o.trim()).filter(Boolean)
+  const origin = origins.find((o) => o.startsWith('https://')) ?? origins[0]
+  return origin ? `${origin}/hochladen/#${await linkToken(env.UPLOAD_LINK_SECRET, albumId, version)}` : null
+}
+
 export async function handlePhotos(request: Request, route: string, env: PhotosEnv, fetchFn: typeof fetch): Promise<Response | null> {
   if (!route.startsWith('/photos/')) return null
   const repo = env.DATA_REPO
@@ -203,127 +273,114 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
   // A page of another site (also another subdomain: the cookie goes to all of them) must not be able to act for the person.
   if (!['GET', 'HEAD'].includes(request.method) && !originAllowed(request, env)) return answer({ error: 'Wrong origin.' }, 403)
 
-  const person = await readIdPerson(request, env, fetchFn)
-  if (!person) return answer({ error: 'Nicht angemeldet.' }, 401)
-  if (!person.handle) return answer({ error: 'Kein Name gewählt.' }, 403)
-  if (!ID.test(person.sub)) return answer({ error: 'Ungültiges Konto.' }, 403)
+  const idFetch: typeof fetch = env.ID ? (input, init) => env.ID!.fetch(new Request(input, init)) : fetchFn
+  const person = await readIdPerson(request, env, idFetch)
+  const named = person?.handle && ID.test(person.sub) ? { ...person, handle: person.handle } : null
 
   try {
-    const mine: Mine = {
-      token: await installationToken(env, fetchFn),
-      repo,
-      base: env.BASE_BRANCH ?? 'main',
-      person: { ...person, handle: person.handle },
-      personId: person.sub,
-      folderId: await derivedId(person.sub, 'personal'),
-    }
+    const ctx: Context = { token: await installationToken(env, fetchFn), repo, base: env.BASE_BRANCH ?? 'main' }
     const storage = s3Config(env)
 
-    if (route === '/photos/files' && request.method === 'POST') {
-      if (!storage) return answer({ error: 'Der Server hat keine Speicher-Einstellungen.' }, 500)
+    // --- by the link of an album ---
+    if (route.startsWith('/photos/album/') && request.method === 'POST') {
       const data = await readBody(request)
-      const files = Array.isArray(data.files) ? data.files : []
-      if (files.length === 0 || files.length > 3) throw new Refused('Ungültige Dateiliste.')
-      const items = files.map((f: Record<string, unknown>) => {
-        const mime = typeof f?.mime === 'string' && f.mime in EXTENSIONS ? f.mime : undefined
-        if (!mime || typeof f.path !== 'string' || !parseFilePath(f.path)) throw new Refused('Ungültige Datei.')
-        return { path: f.path, mime, bytes: integer(f.bytes, 1, MAX_PICTURE_BYTES, 'Die Größe') }
-      })
-      return answer({ files: await planUpload(items, storage, fetchFn) })
+      const { entries } = await readIndex(ctx.token, ctx.repo, ctx.base, undefined, fetchFn)
+      const album = await albumOfLink(ctx, env, data.token, entries, fetchFn)
+      if (!album) throw new Refused('Der Link gilt nicht (mehr).', 404)
+
+      if (route === '/photos/album/info') return answer({ album })
+
+      if (route === '/photos/album/files') {
+        if (!storage) return answer({ error: 'Der Server hat keine Speicher-Einstellungen.' }, 500)
+        return answer({ files: await planUpload(filesOf(data), storage, fetchFn) })
+      }
+
+      if (route === '/photos/album/pictures') {
+        if (!storage) return answer({ error: 'Der Server hat keine Speicher-Einstellungen.' }, 500)
+        const given = Array.isArray(data.pictures) ? (data.pictures as Record<string, unknown>[]) : []
+        if (given.length === 0 || given.length > MAX_PICTURES) throw new Refused(`Es müssen 1 bis ${MAX_PICTURES} Fotos sein.`)
+        if (entries.filter((e) => isPicture(e) && e.parent === album.id).length + given.length > MAX_PER_ALBUM) throw new Refused('Das Album ist voll.', 409)
+        if (!named && !(typeof data.batch === 'string' && /^[0-9a-f]{32,128}$/.test(data.batch))) throw new Refused('Die Kennung des Uploads fehlt.')
+
+        const prepared = given.map((p) => ({ p, file: readFile(p?.file) }))
+        // Every file has to be in the bucket already: an entry never points at nothing.
+        const planned = await planUpload(prepared.flatMap((x) => x.file.items), storage, fetchFn)
+        if (planned.some((a) => !a.exists || ('conflict' in a && a.conflict))) throw new Refused('Eine Datei fehlt noch im Speicher.', 409)
+
+        const files = named ? await ensurePerson(ctx, named, fetchFn) : []
+        const tags = named ? [UPLOAD_TAG] : [UPLOAD_TAG, await batchTag(data.batch as string)]
+        const ids: string[] = []
+        for (const { p, file } of prepared) {
+          const id = newId()
+          ids.push(id)
+          const original = String(file.entry.original_name).replace(/\.[^.]+$/, '')
+          const title = text(p.title, 120, 'Der Titel') ?? (text(original, 120, 'Der Dateiname') || 'Foto')
+          files.push({
+            path: entryPath('object', id),
+            content: toYaml({ id, type: 'object:image', title, caption: text(p.caption, 2000, 'Die Beschreibung'), alt: text(p.alt, 500, 'Der Alternativtext'), parent: album.id, owner: named?.sub, tags, files: [file.entry] }),
+          })
+        }
+        await commit(ctx, files, [], `${ids.length === 1 ? 'Foto' : `${ids.length} Fotos`} in „${album.name}“`, fetchFn)
+        return answer({ ids }, 201)
+      }
+    }
+
+    // --- the pictures of a person ---
+    if (!person) return answer({ error: 'Nicht angemeldet.' }, 401)
+    if (!named) return answer({ error: person.handle ? 'Ungültiges Konto.' : 'Kein Name gewählt.' }, 403)
+
+    if (route === '/photos/claim' && request.method === 'POST') {
+      const data = await readBody(request)
+      if (typeof data.batch !== 'string' || !/^[0-9a-f]{32,128}$/.test(data.batch)) throw new Refused('Die Kennung des Uploads ist ungültig.')
+      const tag = await batchTag(data.batch)
+      const { entries } = await readIndex(ctx.token, ctx.repo, ctx.base, undefined, fetchFn)
+      const candidates = entries.filter((e) => isPicture(e) && e.tags?.includes(tag))
+      const texts = await readMany(ctx.token, ctx.repo, ctx.base, undefined, candidates.map((e) => e.path), fetchFn)
+      const files = await ensurePerson(ctx, named, fetchFn)
+      let claimed = 0
+      for (const { path, text: before } of texts) {
+        const old = readObject(before)
+        if (!old || old.owner !== undefined) continue
+        const result = setField(before, 'owner', named.sub, undefined)
+        if (!result.ok) continue
+        files.push({ path, content: result.text })
+        claimed++
+      }
+      if (claimed > 0) await commit(ctx, files, [], `${claimed === 1 ? 'Foto' : `${claimed} Fotos`} übernommen (${named.handle})`, fetchFn)
+      return answer({ claimed })
     }
 
     if (route === '/photos/mine' && request.method === 'GET') {
-      const { entries } = await readIndex(mine.token, mine.repo, mine.base, undefined, fetchFn)
-      const { albums, pictures } = owned(entries, mine.folderId)
-      const listed = pictures.slice(0, MAX_LISTED)
-      const texts = await readMany(mine.token, mine.repo, mine.base, undefined, listed.map((p) => p.path), fetchFn)
-      const byPath = new Map(texts.map((t) => [t.path, readObject(t.text)]))
+      const { entries } = await readIndex(ctx.token, ctx.repo, ctx.base, undefined, fetchFn)
+      const mine = await picturesOf(ctx, named.sub, entries, fetchFn)
       return answer({
-        handle: mine.person.handle,
-        albums: albums.map((a) => ({ id: a.id, name: a.title })),
-        pictures: listed.map((p) => {
-          const data = byPath.get(p.path) ?? {}
-          const files = Array.isArray(data.files) ? (data.files as Record<string, unknown>[]) : []
-          const main = files.find((f) => f.role === 'main') ?? files[0]
-          const variants = Array.isArray(main?.variants) ? (main.variants as Record<string, unknown>[]) : []
-          const small = variants.find((v) => v.kind === 'preview') ?? variants.find((v) => v.kind === 'web')
-          return {
-            id: p.id,
-            title: p.title,
-            caption: typeof data.caption === 'string' ? data.caption : undefined,
-            alt: typeof data.alt === 'string' ? data.alt : undefined,
-            album: p.parent === mine.folderId ? null : p.parent,
-            preview: (small?.path ?? main?.path) as string | undefined,
-          }
-        }),
+        handle: named.handle,
+        pictures: mine.map(({ entry, data }) => ({
+          id: entry.id,
+          title: entry.title,
+          caption: typeof data.caption === 'string' ? data.caption : undefined,
+          alt: typeof data.alt === 'string' ? data.alt : undefined,
+          album: entries.find((e) => e.id === entry.parent)?.title,
+          preview: previewOf(data),
+        })),
       })
-    }
-
-    if (route === '/photos/albums' && request.method === 'POST') {
-      const data = await readBody(request)
-      const name = text(data.name, 120, 'Der Name')
-      if (!name) throw new Refused('Der Name fehlt.')
-      const id = newId()
-      const files = [...(await ensureHome(mine, fetchFn)), { path: entryPath('folder', id), content: toYaml({ id, type: 'folder:album', of: 'object', name, parent: mine.folderId }) }]
-      await commit(mine, files, [], `Album „${name}“ von ${mine.person.handle}`, fetchFn)
-      return answer({ id, name }, 201)
-    }
-
-    if (route === '/photos/pictures' && request.method === 'POST') {
-      if (!storage) return answer({ error: 'Der Server hat keine Speicher-Einstellungen.' }, 500)
-      const data = await readBody(request)
-      const given = Array.isArray(data.pictures) ? (data.pictures as Record<string, unknown>[]) : []
-      if (given.length === 0 || given.length > MAX_PICTURES) throw new Refused(`Es müssen 1 bis ${MAX_PICTURES} Fotos sein.`)
-
-      let parent = mine.folderId
-      if (data.album !== undefined && data.album !== null) {
-        const album = typeof data.album === 'string' && ID.test(data.album) ? data.album : undefined
-        const { entries } = await readIndex(mine.token, mine.repo, mine.base, undefined, fetchFn)
-        if (!album || !owned(entries, mine.folderId).albums.some((a) => a.id === album)) throw new Refused('Das Album gibt es nicht.', 404)
-        parent = album
-      }
-
-      const prepared = given.map((p) => ({ p, file: readFile(p?.file) }))
-      // Every file has to be in the bucket already: an entry never points at nothing.
-      const items = prepared.flatMap((x) => x.file.items)
-      const planned = await planUpload(items, storage, fetchFn)
-      if (planned.some((a) => !a.exists || ('conflict' in a && a.conflict))) throw new Refused('Eine Datei fehlt noch im Speicher.', 409)
-
-      const files = await ensureHome(mine, fetchFn)
-      const ids: string[] = []
-      for (const { p, file } of prepared) {
-        const id = newId()
-        ids.push(id)
-        const original = String(file.entry.original_name).replace(/\.[^.]+$/, '')
-        const title = text(p.title, 120, 'Der Titel') ?? (text(original, 120, 'Der Dateiname') || 'Foto')
-        files.push({
-          path: entryPath('object', id),
-          content: toYaml({ id, type: 'object:image', title, caption: text(p.caption, 2000, 'Die Beschreibung'), alt: text(p.alt, 500, 'Der Alternativtext'), parent, files: [file.entry] }),
-        })
-      }
-      await commit(mine, files, [], `${ids.length === 1 ? 'Foto' : `${ids.length} Fotos`} von ${mine.person.handle}`, fetchFn)
-      return answer({ ids }, 201)
     }
 
     const id = await pictureIdOf(route)
     if (id && (request.method === 'PATCH' || request.method === 'DELETE')) {
-      const { entries } = await readIndex(mine.token, mine.repo, mine.base, undefined, fetchFn)
-      const { albums, pictures } = owned(entries, mine.folderId)
-      const picture = pictures.find((p) => p.id === id)
+      const { entries } = await readIndex(ctx.token, ctx.repo, ctx.base, undefined, fetchFn)
+      const picture = (await picturesOf(ctx, named.sub, entries, fetchFn)).find((p) => p.entry.id === id)
       if (!picture) throw new Refused('Das Foto gibt es nicht.', 404)
 
       if (request.method === 'DELETE') {
-        await commit(mine, [], [picture.path], `Foto entfernt (${mine.person.handle})`, fetchFn)
+        await commit(ctx, [], [picture.entry.path], `Foto entfernt (${named.handle})`, fetchFn)
         return answer({ id })
       }
 
       const data = await readBody(request)
-      const current = await readOne(mine.token, mine.repo, mine.base, undefined, picture.path, fetchFn)
-      if (!current) throw new Refused('Das Foto gibt es nicht.', 404)
-      const before = readObject(current.text) ?? {}
-      let updated = current.text
+      let updated = picture.text
       const change = (field: string, value: unknown) => {
-        const result = setField(updated, field, value, before[field])
+        const result = setField(updated, field, value, picture.data[field])
         if (!result.ok) throw new Refused('Das Foto wurde zwischenzeitlich geändert.', 409)
         updated = result.text
       }
@@ -334,12 +391,7 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
       }
       if ('caption' in data) change('caption', text(data.caption, 2000, 'Die Beschreibung') ?? '')
       if ('alt' in data) change('alt', text(data.alt, 500, 'Der Alternativtext') ?? '')
-      if ('album' in data) {
-        const target = data.album === null ? mine.folderId : typeof data.album === 'string' && albums.some((a) => a.id === data.album) ? data.album : undefined
-        if (!target) throw new Refused('Das Album gibt es nicht.', 404)
-        change('parent', target)
-      }
-      if (updated !== current.text) await commit(mine, [{ path: picture.path, content: updated }], [], `Foto geändert (${mine.person.handle})`, fetchFn)
+      if (updated !== picture.text) await commit(ctx, [{ path: picture.entry.path, content: updated }], [], `Foto geändert (${named.handle})`, fetchFn)
       return answer({ id })
     }
   } catch (error) {

@@ -155,28 +155,38 @@ Anmeldung für alle Seiten (Repo `id`, Worker + D1). Pro Umgebung (`dev` → `id
 
 Wer sich anmelden darf: `ALLOWED_EMAIL_DOMAINS` und `ALLOWED_EMAILS` in `wrangler.toml` (beide leer: jeder).
 
-## Fotos hochladen (Konten von id)
+## Fotos hochladen (Upload-Links der Alben)
 
-Wer sich über `id` anmeldet, lädt auf `photos` Fotos hoch (Seite „Meine Fotos“). Der Worker des Editors nimmt das an (`/api/photos/*`, `worker/src/photos.ts`),
-prüft das Token von `id` und schreibt als GitHub App direkt nach `main` des Datenrepos, in den eigenen Ordner der Person. Pro Umgebung, hier `dev`:
+Alben sind Ordner mit dem Subtyp Album (am besten unter einem Top-Level-Ordner „Alben“). Zu einem Album gehört ein **Upload-Link**: Wer ihn hat, lädt Fotos in dieses Album hoch, ohne Konto,
+beliebig oft und mit beliebig vielen Leuten, bis er abläuft oder gesperrt wird. Die Seite zum Hochladen liegt in `photos` unter `/hochladen/#<Schlüssel>`. Der Worker des Editors nimmt die Bilder an
+(`/api/photos/album/*`, `worker/src/photos.ts`) und schreibt als GitHub App direkt nach `main` des Datenrepos. Wer beim Hochladen angemeldet ist, wird `owner` (Eigentümer) der Bilder; alle anderen
+können sie später übernehmen („Als Meine Fotos speichern“, dann `/mein/`). Pro Umgebung, hier `dev`:
 
-1. **Schlüssel der GitHub App:** GitHub → Settings → Developer settings → GitHub Apps → (App von dev) → *Private keys* → *Generate a private key* (lädt eine `.pem` herunter).
+**Link eines Albums**
+1. Im Editor beim Album *Upload-Link* einschalten. Ohne das gibt es keinen Link. *Link gilt bis* ist der letzte Tag, an dem er gilt (ohne Datum gilt er unbegrenzt). Ein anderer Text bei *Link-Fassung* macht den bisherigen Link
+   ungültig. Das Album ist öffentlich; eine Beschränkung auf 1000 Bilder pro Album gilt immer.
+2. Link ausgeben: Der Link steht im Album-Formular unter *Link-Fassung* (zum Kopieren). Der Teil nach `#` bleibt im Browser und geht nicht an einen Server.
+
+**Einrichtung**
+1. **Link-Schlüssel:** Erzeuge ihn mit `openssl rand -base64 32` und trage ihn in `worker/.secrets/local` als `UPLOAD_LINK_SECRET=<Wert>` ein. Setze ihn im Worker:
+   `echo -n "<Wert>" | npx wrangler secret put UPLOAD_LINK_SECRET --env dev`. Ändert sich der Schlüssel, gelten alle Links nicht mehr.
+2. **Schlüssel der GitHub App:** GitHub → Settings → Developer settings → GitHub Apps → Contents Editor (dev) → *Credentials* → *Key pairs* → neuen Schlüssel erzeugen (lädt eine `.pem` herunter).
    Im Ordner `worker/`: `npx wrangler secret put GITHUB_APP_PRIVATE_KEY --env dev < ~/Downloads/<name>.pem`. Die App muss in `database-dev` installiert sein (Contents: Read & write, wie in Abschnitt 1).
-2. **`main` freigeben (nur wenn `main` geschützt ist):** Ist `main` des Datenrepos durch ein Ruleset geschützt (Settings → Rules → Rulesets → *Bypass list* → *Add bypass* → die GitHub App → *Always allow*)
+3. **`main` freigeben (nur wenn `main` geschützt ist):** Ist `main` des Datenrepos durch ein Ruleset geschützt (Settings → Rules → Rulesets → *Bypass list* → *Add bypass* → die GitHub App → *Always allow*)
    oder durch eine klassische Regel (Settings → Branches → Regel → *Allow specified actors to bypass required pull requests*), muss die App dort ausgenommen werden; sonst schreibt sie nicht direkt nach `main`.
    Alle anderen müssen weiter über Fassungen gehen. `database-dev` ist ungeschützt, dort entfällt der Schritt.
-3. **Speicher-Schlüssel für den Worker:** im Ordner `worker/`
+4. **Speicher-Schlüssel für den Worker:** im Ordner `worker/`
    ```
    for key in S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY; do grep "^$key=" .secrets/local | cut -d= -f2- | tr -d '\n\r ' | npx wrangler secret put "$key" --env dev; done
    ```
-4. **CORS des Speichers** (die Foto-Seite lädt direkt dorthin hoch): `node --experimental-strip-types scripts/provision-bucket.mjs dev`. Das ersetzt die Regeln des Buckets
+5. **CORS des Speichers** (die Foto-Seite lädt direkt dorthin hoch): `node --experimental-strip-types scripts/provision-bucket.mjs dev`. Das ersetzt die Regeln des Buckets
    durch die Adressen des Editors (lokal) und der Foto-Seiten (`PHOTOS_ORIGINS` in `wrangler.toml`).
-5. **Worker ausliefern:** `npm run deploy:dev` (in `worker/`). Der Worker muss vor der Foto-Seite da sein, die an ihn gebunden ist.
-6. **Pages-Projekt der Foto-Seite:** `npx wrangler pages project create schnackenburg-photos-dev --production-branch main`; dann im Dashboard (Custom domains)
-   `fotos.dev.schnackenburg.de` eintragen und in DNSimple den CNAME `fotos.dev` → `schnackenburg-photos-dev.pages.dev` anlegen. Jede Umgebung hat ein eigenes Projekt, weil eine eigene Domain
+6. **Worker ausliefern:** `npm run deploy:dev` (in `worker/`). Der Worker muss vor der Foto-Seite da sein, die an ihn gebunden ist. Die Schlüssel von `id` holt der Worker über die Service-Binding `ID`
+   (`schnackenburg-id-worker-<umgebung>`, in `wrangler.toml`), nicht über das Netz: Von der Domain und von `pages.dev` bekommt er Status 522. Der Worker von `id` muss vorher ausgeliefert sein.
+7. **Pages-Projekt der Foto-Seite:** `npx wrangler pages project create schnackenburg-photos-dev --production-branch main`; dann im Dashboard (Custom domains)
+   `fotos.dev.schnackenburg.de` eintragen und in DNSimple den CNAME `fotos.dev` → `schnackenburg-photos-dev.pages.dev` anlegen. Dasselbe für die Profilseiten: Projekt `schnackenburg-me-dev`, Domain `ich.dev.schnackenburg.de`, CNAME `ich.dev` → `schnackenburg-me-dev.pages.dev`. Jede Umgebung hat ein eigenes Projekt, weil eine eigene Domain
    nur auf den Hauptzweig eines Projekts zeigen kann und das Cookie von `id` nur auf Adressen unter `schnackenburg.de` gilt.
-7. **Foto-Seite bauen:** den Workflow `build` in `photos` mit Quelle `hallo-schnackenburg/database-dev` starten. Die Variable `FILES_BASE_URL` muss auf den Bucket der Daten zeigen
+8. **Foto-Seite bauen:** den Workflow `build` in `photos` mit Quelle `hallo-schnackenburg/database-dev` starten. Die Variable `FILES_BASE_URL` muss auf den Bucket der Daten zeigen
    (für dev `https://schnackenburg-database-dev.nbg1.your-objectstorage.com`), sonst fehlen die Bilder.
 
 `id` erlaubt der Foto-Seite den Zugriff über `ALLOWED_ORIGINS` (`https://*.dev.schnackenburg.de`); der Cookie-Name und die Domain stehen in dessen `wrangler.toml`.
-

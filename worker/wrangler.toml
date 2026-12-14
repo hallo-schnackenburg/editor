@@ -39,6 +39,11 @@ class_name = "Hub"
 tag = "v1"
 new_sqlite_classes = ["Hub"]
 
+# The keys of the sign-in service are asked through this binding: a Worker gets a 522 from its address (custom domain or pages.dev).
+[[env.dev.services]]
+binding = "ID"
+service = "schnackenburg-id-worker-dev"
+
 [env.dev.vars]
 ALLOWED_ORIGIN = "http://localhost:5174"
 GITHUB_CLIENT_ID = "Iv23lihikqQGyDW2EpVN"
