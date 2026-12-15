@@ -176,22 +176,36 @@ interface Album {
 /** Today's date in Schnackenburg (YYYY-MM-DD): a link is good through the whole day it ends. */
 const berlinDay = (now: Date): string => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(now)
 
-/** The album a link opens, or null: no such album, not open, a wrong mac. */
-async function albumOfLink(ctx: Context, env: PhotosEnv, token: unknown, entries: IndexEntry[], fetchFn: typeof fetch, now = new Date()): Promise<Album | null> {
-  if (typeof token !== 'string' || !env.UPLOAD_LINK_SECRET) return null
+/** The album a link opens. Why a link does not work is told: whoever has it knows it, and can ask for another one. */
+async function albumOfLink(ctx: Context, env: PhotosEnv, token: unknown, entries: IndexEntry[], fetchFn: typeof fetch, now = new Date()): Promise<Album> {
+  const invalid = () => new Refused('Der Link ist ungültig.', 404)
+  if (typeof token !== 'string' || !env.UPLOAD_LINK_SECRET) throw invalid()
   const [id, mac, ...rest] = token.split('.')
-  if (!id || !mac || rest.length > 0 || !ID.test(id)) return null
+  if (!id || !mac || rest.length > 0 || !ID.test(id)) throw invalid()
+  const fits = async (version: string) => sameText(await linkToken(env.UPLOAD_LINK_SECRET!, id, version), token)
+
   const entry = entries.find((e) => e.id === id && isAlbum(e))
-  if (!entry) return null
+  // An album that is not on the base branch (yet) says so, whatever the mac: there is nothing to check it against.
+  if (!entry) {
+    const other = entries.find((e) => e.id === id)
+    console.warn(`upload link: no album ${id} in the index${other ? `, but an entry of type "${other.type}"${other.subtype ? ` subtype "${other.subtype}"` : ''} at ${other.path}` : ' (no entry with that id at all)'}`)
+    throw new Refused('Das Album ist noch nicht veröffentlicht.', 404)
+  }
   const file = await readOne(ctx.token, ctx.repo, ctx.base, undefined, entry.path, fetchFn)
   const data = file ? readObject(file.text) : undefined
-  if (!data || data.upload !== true) return null
-  if (data.upload_until !== undefined && !(typeof data.upload_until === 'string' && berlinDay(now) <= data.upload_until)) return null
-  const links = Array.isArray(data.upload_links) ? (data.upload_links as Record<string, unknown>[]) : []
-  const last = links.at(-1)?.version
-  const version = typeof last === 'string' && last ? last : '1'
-  const expected = await linkToken(env.UPLOAD_LINK_SECRET, id, version)
-  return sameText(expected, token) ? { id, name: entry.title, version } : null
+  if (!data) throw invalid()
+
+  const versions = (Array.isArray(data.upload_links) ? (data.upload_links as Record<string, unknown>[]) : []).map((l) => l?.version).filter((v): v is string => typeof v === 'string' && v !== '')
+  const version = versions.at(-1) ?? '1'
+  if (await fits(version)) {
+    if (data.upload !== true) throw new Refused('Das Hochladen ist beendet.', 404)
+    if (data.upload_until !== undefined && !(typeof data.upload_until === 'string' && berlinDay(now) <= data.upload_until)) throw new Refused('Der Link ist abgelaufen.', 404)
+    return { id, name: entry.title, version }
+  }
+  for (const earlier of versions.slice(0, -1)) if (await fits(earlier)) throw new Refused('Der Link wurde erneuert.', 404)
+  // For the log only: what the album on the base branch has, to compare with the link.
+  console.warn(`upload link: the mac fits none of the link versions of the album ${id} on ${ctx.base} of ${ctx.repo}: ${JSON.stringify(versions.length > 0 ? versions : ['1 (none recorded)'])}, upload ${String(data.upload)}`)
+  throw invalid()
 }
 
 async function commit(ctx: Context, files: { path: string; content: string }[], removals: string[], message: string, fetchFn: typeof fetch): Promise<void> {
@@ -239,9 +253,17 @@ const filesOf = (body: Record<string, unknown>) => {
   })
 }
 
+/** Pictures a person removed a moment ago: the index and the blobs of GitHub may still show them for a few seconds, and then they are not listed. */
+const removed = new Map<string, number>()
+const REMOVED_FOR = 5 * 60 * 1000
+const wasRemoved = (repo: string, path: string, now = Date.now()): boolean => {
+  for (const [key, at] of removed) if (now - at > REMOVED_FOR) removed.delete(key)
+  return removed.has(`${repo}:${path}`)
+}
+
 /** The pictures of a person: what lists them in `refs` (the index), checked in the file (`owner`, and the internal tag `_upload`: a lender is the owner of an archive picture too). */
 async function picturesOf(ctx: Context, sub: string, entries: IndexEntry[], fetchFn: typeof fetch): Promise<{ entry: IndexEntry; text: string; data: Record<string, unknown> }[]> {
-  const candidates = entries.filter((e) => isPicture(e) && e.refs?.includes(sub)).slice(0, MAX_LISTED)
+  const candidates = entries.filter((e) => isPicture(e) && e.refs?.includes(sub) && !wasRemoved(ctx.repo, e.path)).slice(0, MAX_LISTED)
   const texts = await readMany(ctx.token, ctx.repo, ctx.base, undefined, candidates.map((e) => e.path), fetchFn)
   const byPath = new Map(texts.map((t) => [t.path, t.text]))
   const found: { entry: IndexEntry; text: string; data: Record<string, unknown> }[] = []
@@ -260,6 +282,16 @@ const previewOf = (data: Record<string, unknown>): string | undefined => {
   const small = variants.find((v) => v.kind === 'preview') ?? variants.find((v) => v.kind === 'web')
   return (small?.path ?? main?.path) as string | undefined
 }
+
+/** A picture as the page of a person lists it. */
+const summary = (entries: IndexEntry[], entry: IndexEntry, data: Record<string, unknown>) => ({
+  id: entry.id,
+  title: entry.title,
+  caption: typeof data.caption === 'string' ? data.caption : undefined,
+  alt: typeof data.alt === 'string' ? data.alt : undefined,
+  album: entries.find((e) => e.id === entry.parent)?.title,
+  preview: previewOf(data),
+})
 
 /** The link to give out for an album (the editor shows it): the address of the photo site (an https one if there is one) and the mac of the album and its version. */
 export async function albumLink(env: PhotosEnv, albumId: string, version: string): Promise<string | null> {
@@ -289,8 +321,10 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
     if (route.startsWith('/photos/album/') && request.method === 'POST') {
       const data = await readBody(request)
       const { entries } = await readIndex(ctx.token, ctx.repo, ctx.base, undefined, fetchFn)
-      const album = await albumOfLink(ctx, env, data.token, entries, fetchFn)
-      if (!album) throw new Refused('Der Link gilt nicht (mehr).', 404)
+      const album = await albumOfLink(ctx, env, data.token, entries, fetchFn).catch((error: unknown) => {
+        if (error instanceof Refused) console.warn(`upload link: ${error.message} (${ctx.repo}, ${ctx.base}, ${entries.length} entries in the index)`)
+        throw error
+      })
 
       if (route === '/photos/album/info') return answer({ album: { id: album.id, name: album.name } })
 
@@ -341,17 +375,20 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
       const candidates = entries.filter((e) => isPicture(e) && e.tags?.includes(tag))
       const texts = await readMany(ctx.token, ctx.repo, ctx.base, undefined, candidates.map((e) => e.path), fetchFn)
       const files = await ensurePerson(ctx, named, fetchFn)
-      let claimed = 0
+      const taken: ReturnType<typeof summary>[] = []
       for (const { path, text: before } of texts) {
         const old = readObject(before)
         if (!old || old.owner !== undefined) continue
         const result = setField(before, 'owner', named.sub, undefined)
         if (!result.ok) continue
         files.push({ path, content: result.text })
-        claimed++
+        const entry = candidates.find((e) => e.path === path)
+        if (entry) taken.push(summary(entries, entry, old))
       }
+      const claimed = taken.length
       if (claimed > 0) await commit(ctx, files, [], `${claimed === 1 ? 'Foto' : `${claimed} Fotos`} übernommen (${named.handle})`, fetchFn)
-      return answer({ claimed })
+      // The index may still show the old state for a moment: the pictures that were taken over are told here, so the page has them at once.
+      return answer({ claimed, pictures: taken })
     }
 
     if (route === '/photos/mine' && request.method === 'GET') {
@@ -359,14 +396,7 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
       const mine = await picturesOf(ctx, named.sub, entries, fetchFn)
       return answer({
         handle: named.handle,
-        pictures: mine.map(({ entry, data }) => ({
-          id: entry.id,
-          title: entry.title,
-          caption: typeof data.caption === 'string' ? data.caption : undefined,
-          alt: typeof data.alt === 'string' ? data.alt : undefined,
-          album: entries.find((e) => e.id === entry.parent)?.title,
-          preview: previewOf(data),
-        })),
+        pictures: mine.map(({ entry, data }) => summary(entries, entry, data)),
       })
     }
 
@@ -378,6 +408,7 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
 
       if (request.method === 'DELETE') {
         await commit(ctx, [], [picture.entry.path], `Foto entfernt (${named.handle})`, fetchFn)
+        removed.set(`${ctx.repo}:${picture.entry.path}`, Date.now())
         return answer({ id })
       }
 

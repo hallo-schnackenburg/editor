@@ -67,7 +67,7 @@
     if (ws.selectedPath) ws.assistant.seen(ws.selectedPath)
   })
   $effect(() => {
-    ws.formOpen = !!creating || (!!selected && !!model && editingPath === selected.path && ws.editable)
+    ws.formOpen = !!creating || (!!selected && (!!model || !selected.data) && editingPath === selected.path && ws.editable)
     return () => (ws.formOpen = false)
   })
   /** The form stays as it is while its entry is renamed (and keeps the focus where it is going), and starts afresh for another entry. */
@@ -476,7 +476,7 @@
       <SubmissionDetail {ws} onopen={look} />
     {:else if creating}
       {#key creating}<NewForm {ws} context={creating} oncancel={() => (creating = undefined)} ondone={(path) => { creating = undefined; editingPath = path; editingKey++ }} />{/key}
-    {:else if selected && model && editingPath === selected.path && ws.editable}
+    {:else if selected && (model || !selected.data) && editingPath === selected.path && ws.editable}
       {#key editingKey}<EntryForm {ws} ondone={() => (editingPath = undefined)} />{/key}
     {:else if selected && model}
       <article>

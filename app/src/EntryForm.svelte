@@ -56,6 +56,8 @@
   // Of a type with kinds: the subtypes of the kind. Of a place: the rank, for the kinds that have one (localities).
   const subtypesFor = (kind: string): Record<string, string> => kinds?.[kind]?.subtypes ?? (type === 'place' ? placeSubtypes(kind) : {})
   const subtypes = $derived(subtypesFor(String(data('kind'))))
+  // A folder has its subtype of its own: the app makes the folder of news, and personal folders are not offered.
+  const subtypeOptions = $derived(type === 'folder' ? Object.fromEntries(Object.entries((model as { subtypes?: Record<string, string> } | undefined)?.subtypes ?? {}).filter(([value]) => value !== 'news' && value !== 'personal')) : subtypes)
   // A place opened without a kind, or an old Ortsteil (kind "district"): the helper looks at it at once.
   $effect(() => {
     const kind = data('kind')
@@ -259,6 +261,9 @@
         {#if !(field as { hidden?: boolean }).hidden && !(type === 'folder' && name === 'of') && !(type === 'event' && (name === 'schedule' || name === 'rule') && data('recurring') !== true) && !(type === 'event' && name === 'within' && !host) && !(name === 'parent' && !data(name) && type !== 'folder') && !(type === 'event' && ['recurring', 'schedule', 'rule', 'dates'].includes(name) && host) && applies(field) && !(name === 'files' && noFiles) && !(type === 'folder' && name === 'upload_until' && data('upload') !== true) && !(type === 'folder' && name === 'upload_links')}
         {#if name === 'kind' && Object.keys(subtypes).length > 0}
           <div class="pair">{@render box(name, field, kind)}{@render subtype()}</div>
+        {:else if type === 'folder' && name === 'name' && data('subtype') !== 'news'}
+          {@render box(name, field, kind)}
+          {@render subtype()}
         {:else}
           {@render box(name, field, kind)}
         {/if}
@@ -360,7 +365,7 @@
             <label for="f-subtype">Untertyp</label>
             <select id="f-subtype" value={data('subtype') ?? ''} onchange={(event) => setSubtype(event.currentTarget.value)}>
               <option value="">–</option>
-              {#each Object.entries(subtypes) as [value, label]}<option {value}>{label}</option>{/each}
+              {#each Object.entries(subtypeOptions) as [value, label]}<option {value}>{label}</option>{/each}
             </select>
             {#each all.filter((i) => i.path === '/subtype') as issue}<div class="issue">{issueText(issue.message)}</div>{/each}
           </div>

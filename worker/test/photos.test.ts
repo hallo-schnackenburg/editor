@@ -136,28 +136,40 @@ describe('the link of an album', () => {
     expect((await call('POST', '/photos/album/info', { token: await linkOf() }, { cookie: null })).status).toBe(200)
   })
 
-  it('does not open for a wrong mac, another album, an unknown one, no secret or no album with an upload', async () => {
+  const refused = async (token: unknown) => {
+    const answer = await call('POST', '/photos/album/info', { token }, { cookie: null })
+    return [answer.status, answer.body.error]
+  }
+
+  it('does not open for a wrong mac or something that is no link, and says it is invalid', async () => {
     withAlbum()
     const token = await linkOf()
     const wrong = `${ALBUM}.${'A'.repeat(22)}`
-    for (const bad of [wrong, token.slice(0, -1), 'x', undefined, `${'01m9' + 'd'.repeat(22)}.${token.split('.')[1]}`]) {
-      expect((await call('POST', '/photos/album/info', { token: bad }, { cookie: null })).status).toBe(404)
+    for (const bad of [wrong, token.slice(0, -1), 'x', undefined]) {
+      expect(await refused(bad)).toEqual([404, 'Der Link ist ungültig.'])
     }
-    withAlbum('')
-    expect((await call('POST', '/photos/album/info', { token }, { cookie: null })).status).toBe(404)
   })
 
-  it('stops working when it is closed, after its last day, or with a new version', async () => {
+  it('says that the album is not there yet when it is not on main, whatever the mac', async () => {
+    const other = '01m9' + 'd'.repeat(22)
+    expect(await refused(await linkToken(SECRET, other, '1'))).toEqual([404, 'Das Album ist noch nicht veröffentlicht.'])
+    expect(await refused(await linkToken(SECRET, other, '2'))).toEqual([404, 'Das Album ist noch nicht veröffentlicht.'])
+  })
+
+  it('says why a link stopped working: ended, after its last day, or renewed', async () => {
     const token = await linkOf()
+    withAlbum('')
+    expect(await refused(token)).toEqual([404, 'Das Hochladen ist beendet.'])
     withAlbum('upload: false\n')
-    expect((await call('POST', '/photos/album/info', { token }, { cookie: null })).status).toBe(404)
+    expect(await refused(token)).toEqual([404, 'Das Hochladen ist beendet.'])
     withAlbum('upload: true\nupload_until: "2020-01-01"\n')
-    expect((await call('POST', '/photos/album/info', { token }, { cookie: null })).status).toBe(404)
+    expect(await refused(token)).toEqual([404, 'Der Link ist abgelaufen.'])
     withAlbum('upload: true\nupload_until: "2999-12-31"\n')
     expect((await call('POST', '/photos/album/info', { token }, { cookie: null })).status).toBe(200)
     withAlbum('upload: true\nupload_links:\n  - version: "1"\n    ended: "2026-12-15"\n  - version: "2"\n    from: "2026-12-15"\n    by: sven\n')
-    expect((await call('POST', '/photos/album/info', { token }, { cookie: null })).status).toBe(404)
+    expect(await refused(token)).toEqual([404, 'Der Link wurde erneuert.'])
     expect((await call('POST', '/photos/album/info', { token: await linkOf('2') }, { cookie: null })).status).toBe(200)
+    expect(await refused(await linkOf('3'))).toEqual([404, 'Der Link ist ungültig.'])
   })
 })
 
@@ -268,7 +280,8 @@ describe('POST /photos/claim', () => {
     withAlbum()
     const id = await addAnonymous()
     const answer = await call('POST', '/photos/claim', { batch: BATCH })
-    expect(answer.body).toEqual({ claimed: 1 })
+    expect(answer.body.claimed).toBe(1)
+    expect(answer.body.pictures.map((p: { id: string }) => p.id)).toEqual([id])
     expect(dataOf(entryPath('object', id)).owner).toBe(SUB)
     expect(dataOf(entryPath('person', SUB)).handle).toBe('anna')
   })
@@ -278,9 +291,9 @@ describe('POST /photos/claim', () => {
     const id = await addAnonymous()
     await call('POST', '/photos/claim', { batch: BATCH })
     const other = await call('POST', '/photos/claim', { batch: BATCH }, { sub: OTHER, handle: 'berta' })
-    expect(other.body).toEqual({ claimed: 0 })
+    expect(other.body).toEqual({ claimed: 0, pictures: [] })
     expect(dataOf(entryPath('object', id)).owner).toBe(SUB)
-    expect((await call('POST', '/photos/claim', { batch: 'd'.repeat(32) })).body).toEqual({ claimed: 0 })
+    expect((await call('POST', '/photos/claim', { batch: 'd'.repeat(32) })).body).toEqual({ claimed: 0, pictures: [] })
     expect((await call('POST', '/photos/claim', { batch: 'x' })).status).toBe(400)
     expect((await call('POST', '/photos/claim', { batch: BATCH }, { cookie: null })).status).toBe(401)
   })

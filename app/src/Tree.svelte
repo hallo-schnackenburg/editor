@@ -554,7 +554,7 @@
   {@const aimed = isFolder(e) ? { folder: e } : eventTarget(e)}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="row" class:folder={isFolder(e)} class:made={made?.(e)} class:active={selected === e.path} style:--indent="{depth * 14 + 4}px" class:picked={picked.has(e.path)} class:dragging={faded.includes(e.path)} data-path={e.path} onpointerdown={(ev) => movableOf(e) && press(ev, e.path)} ondragover={(ev) => hover(ev, e.path, aimed, e, undefined, () => (openGroups[id] = true))} ondragenter={(ev) => dragging && ev.preventDefault()} ondragleave={() => over === e.path && setOver(null)} ondrop={(ev) => drop(ev, aimed, e)}>
-    <button class="entry" style:padding-left="{depth * 14 + 4}px" onclick={(ev) => modified(ev, e.path) || pickGroup(e)} aria-expanded={groupOpen(id)}>
+    <button class="entry" style:padding-left="{depth * 14 + 20}px" onclick={(ev) => modified(ev, e.path) || pickGroup(e)} aria-expanded={groupOpen(id)}>
       <span class="what"><span class="line"><span class="t">{titleOf(e)}</span>{#if repeating?.(e)}<svg class="clock" viewBox="0 0 16 16" width="10" height="10" role="img" aria-label="Wiederkehrend"><title>Wiederkehrend</title><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="M8 4.5V8l2.5 1.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>{/if}</span></span>
       
     </button>
@@ -574,7 +574,7 @@
   {@const target = targetOf(node)}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="row" class:made={!!own && made?.(own)} class:active={(own && selected === own.path) || heading === node.path} style:--indent="{depth * 14 + 4}px" class:picked={!!own && picked.has(own.path)} class:dragging={!!own && faded.includes(own.path)} data-path={own?.path} data-heading={own ? undefined : node.path} onpointerdown={(ev) => own && movableOf(own) && press(ev, own.path)} ondragover={(e) => hover(e, node.path, target, own, node)} ondragenter={(ev) => dragging && ev.preventDefault()} ondragleave={() => over === node.path && setOver(null)} ondrop={(e) => drop(e, target, own)}>
-    <button class={own ? 'entry' : 'folder'} style:padding-left="{depth * 14 + 4}px" onclick={(ev) => (own && modified(ev, own.path)) || pick(node)} aria-expanded={isOpen(node.path)}>
+    <button class={own ? 'entry' : 'folder'} style:padding-left="{depth * 14 + 20}px" onclick={(ev) => (own && modified(ev, own.path)) || pick(node)} aria-expanded={isOpen(node.path)}>
       <span class="what"><span class="t">{shortName(labelOf(node), parentLabel)}</span></span>
       
     </button>
@@ -593,7 +593,7 @@
   {@const target = holds(e) ? { parent: e } : eventTarget(e)}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="row" class:made={made?.(e)} class:active={selected === e.path} style:--indent="{depth * 14 + 4}px" class:picked={picked.has(e.path)} class:dragging={faded.includes(e.path)} data-path={e.path} onpointerdown={(ev) => movableOf(e) && press(ev, e.path)} ondragover={(ev) => hover(ev, e.path, target, e)} ondragenter={(ev) => dragging && ev.preventDefault()} ondragleave={() => over === e.path && setOver(null)} ondrop={(ev) => drop(ev, target, e)}>
-    <button class="entry" style:padding-left="{depth * 14 + 4}px" onclick={(ev) => modified(ev, e.path) || onselect(e.path)}>
+    <button class="entry" style:padding-left="{depth * 14 + 20}px" onclick={(ev) => modified(ev, e.path) || onselect(e.path)}>
       <span class="what">
         <span class="line">
           <span class="t" class:planned={scheduled(e)} class:broken={!e.data} title={scheduled(e) ? 'Noch nicht veröffentlicht: erscheint erst später im Newsfeed' : undefined}>{e.data ? shortName(titleOf(e), parentLabel) : e.path.split('/').pop()}</span>
@@ -616,7 +616,7 @@
   {#if (trees[kind].byId.size > 0 && (!needle || total > 0 || rootsOf(kind).length > 0)) || !needle}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="row" class:active={heading === info.path} data-heading={info.path} ondragover={(ev) => hover(ev, kind, top, undefined, undefined, () => (opened[info.path] = true))} ondragenter={(ev) => dragging && ev.preventDefault()} ondragleave={() => over === kind && setOver(null)} ondrop={(ev) => drop(ev, top, undefined)}>
-      <button class="folder" style:padding-left="{info.depth * 14 + 4}px" onclick={() => head(info.path)} aria-expanded={isOpen(info.path)}>
+      <button class="folder" style:padding-left="{info.depth * 14 + 20}px" onclick={() => head(info.path)} aria-expanded={isOpen(info.path)}>
         <span class="what"><span class="t">{info.title}</span></span>
       </button>
       {@render makers(kind, undefined, info.title)}
@@ -632,7 +632,7 @@
 
 <div class="tree" bind:this={treeEl} use:arrowList={{ selector: '.row > button.entry, .row > button.folder', current: '.row.active', select: selectOnly, back: closeParent }}>
   <div class="row" class:active={heading === 'entities'} data-heading="entities">
-    <button class="folder" style:padding-left="4px" onclick={() => head('entities')} aria-expanded={isOpen('entities')}>
+    <button class="folder" style:padding-left="20px" onclick={() => head('entities')} aria-expanded={isOpen('entities')}>
       <span class="what"><span class="t">Entitäten</span></span>
     </button>
     <button class="num" tabindex="-1" aria-hidden="true" onclick={() => head('entities')}>{entitiesCount}</button>
@@ -650,7 +650,7 @@
   {@render section('object')}
   {#if brokenEntries.length > 0}
     <div class="row" class:active={heading === 'broken'} data-heading="broken">
-      <button class="folder" style:padding-left="4px" onclick={() => head('broken')} aria-expanded={isOpen('broken')}>
+      <button class="folder" style:padding-left="20px" onclick={() => head('broken')} aria-expanded={isOpen('broken')}>
         <span class="what"><span class="t broken">Defekt</span></span>
       </button>
       <button class="num" tabindex="-1" aria-hidden="true" onclick={() => head('broken')}>{brokenEntries.length}</button>
@@ -670,6 +670,9 @@
   :global(html.tree-moving) .row:hover > .plus { opacity: 0; }
   .tree { padding: 4px 6px 12px; overflow: auto; flex: 1; min-height: 0; }
   .row { display: flex; align-items: center; border-radius: 6px; }
+  /* A row that opens and closes has a small arrow in the 12px before its name (all rows have 20px before their name, so the arrow keeps a distance of 8px to the edge of the row). */
+  .row > button[aria-expanded]::before { content: ''; flex: none; box-sizing: border-box; width: 5px; height: 5px; margin: 0 -1px 0 -12px; border-right: 1.5px solid color-mix(in srgb, var(--muted) 65%, transparent); border-bottom: 1.5px solid color-mix(in srgb, var(--muted) 65%, transparent); transform: translateY(-1px) rotate(-45deg); align-self: center; }
+  .row > button[aria-expanded='true']::before { transform: translateY(-2px) rotate(45deg); }
   .row.made { background: rgba(236, 214, 70, 0.16); }
   .row.active, .row.picked { background: var(--accent-wash); color: var(--accent); }
   /* The cursor keys on a folder row: it looks selected like an entry, and the entry that is open gives way to it. The row shows the focus, not a ring. */

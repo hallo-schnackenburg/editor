@@ -19,7 +19,7 @@ const places = [
 function rows(filter: string, entries = places): string[] {
   const { body } = render(Tree, { props: { entries, filter, onselect: () => {} } })
   const row = /<button class="(\w+)[^"]*"[^>]*style="padding-left: (\d+)px;"[^>]*>(.*?)<\/button>(.*?)<\/div>/g
-  return [...body.matchAll(row)].map((m) => `${' '.repeat((Number(m[2]) - 4) / 14)}${`${m[3].replace(/<[^>]+>/g, ' ')} ${/class="num[^"]*"[^>]*>(\d+)/.exec(m[4])?.[1] ?? ''}`.replace(/\s+/g, ' ').trim()}`)
+  return [...body.matchAll(row)].map((m) => `${' '.repeat((Number(m[2]) - 20) / 14)}${`${m[3].replace(/<[^>]+>/g, ' ')} ${/class="num[^"]*"[^>]*>(\d+)/.exec(m[4])?.[1] ?? ''}`.replace(/\s+/g, ' ').trim()}`)
 }
 
 /** The contexts the "+" buttons hand over, by the title of the row: render with a collector that is called for every button. */
