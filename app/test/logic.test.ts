@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ID, uid } from './ids.js'
 import { entryPath } from '@editor/core'
-import { sortedTags, autoAddress, inheritedPostalCode, kindFromName, similarEntries, findHolder, fullName, holderOf, parseAddress, streetKey, describeIssue, issueText, nextDates, nextOf, occurrenceText, weekdayOfDay, scheduleOf, whenText, fieldOfIssue, groups, idOf, namesOf, isDirty, issuesOf, makeEntry, newEntry, setRole, setValue, titleOf, typeOf, withText, shortName, newContextFor, newContextIn, newContextBelow, excludedTargets, migrated, moveOf, movedFile, renumbered, folderIndex, isFolder, type Entry } from '../src/logic.js'
+import { activeLinkVersion, renewedLinks, sortedTags, autoAddress, inheritedPostalCode, kindFromName, similarEntries, findHolder, fullName, holderOf, parseAddress, streetKey, describeIssue, issueText, nextDates, nextOf, occurrenceText, weekdayOfDay, scheduleOf, whenText, fieldOfIssue, groups, idOf, namesOf, isDirty, issuesOf, makeEntry, newEntry, setRole, setValue, titleOf, typeOf, withText, shortName, newContextFor, newContextIn, newContextBelow, excludedTargets, migrated, moveOf, movedFile, renumbered, folderIndex, isFolder, type Entry } from '../src/logic.js'
 
 const ROOT = new URL('../../core/test/fixtures/examples/', import.meta.url).pathname
 const walk = (dir: string): string[] => readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? walk(join(dir, n)) : [join(dir, n)]))
@@ -636,5 +636,22 @@ describe('the folder of news', () => {
     expect(newContextIn('content', news)).toEqual({ type: 'content', parent: 'n', kind: 'news' })
     expect(newContextIn('content', plain)).toEqual({ type: 'content', parent: 'p' })
     expect(newContextIn('content', news, true)).toEqual({ type: 'folder', of: 'content', parent: 'n' })
+  })
+})
+
+describe('the links of an album', () => {
+  it('has the version 1 until a link was renewed, then the one of the last entry', () => {
+    expect(activeLinkVersion([])).toBe('1')
+    expect(activeLinkVersion([{ version: '1' }, { version: 'k3x9' }])).toBe('k3x9')
+  })
+
+  it('adds the first renewal after the link that was there before anything was recorded', () => {
+    expect(renewedLinks([], 'k3x9', '2026-12-15', 'sven')).toEqual([{ version: '1', ended: '2026-12-15' }, { version: 'k3x9', from: '2026-12-15', by: 'sven' }])
+  })
+
+  it('ends the last link and adds the new one, and leaves the earlier ones as they are', () => {
+    const before = [{ version: '1', ended: '2026-12-10' }, { version: 'a1', from: '2026-12-10', by: 'anna' }]
+    expect(renewedLinks(before, 'b2', '2026-12-15')).toEqual([{ version: '1', ended: '2026-12-10' }, { version: 'a1', from: '2026-12-10', by: 'anna', ended: '2026-12-15' }, { version: 'b2', from: '2026-12-15' }])
+    expect(before).toHaveLength(2)
   })
 })

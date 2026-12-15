@@ -412,6 +412,36 @@
         "additionalProperties": false
       }
     },
+    "upload_links": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20,
+            "pattern": "^[0-9a-z]+$"
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "by": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ended": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
     "links": {
       "type": "array",
       "items": {
@@ -1046,10 +1076,9 @@
             "thing"
           ]
         },
-        "owner": {
-          "description": "Id of: person.",
+        "name": {
           "type": "string",
-          "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
+          "minLength": 1
         },
         "upload": {
           "type": "boolean"
@@ -1058,17 +1087,8 @@
           "type": "string",
           "format": "date"
         },
-        "upload_version": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 20
-        },
-        "name": {
-          "type": "string",
-          "minLength": 1
-        },
-        "description": {
-          "type": "string"
+        "upload_links": {
+          "$ref": "#/$defs/upload_links"
         },
         "note": {
           "type": "string"

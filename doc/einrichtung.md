@@ -163,9 +163,9 @@ beliebig oft und mit beliebig vielen Leuten, bis er abläuft oder gesperrt wird.
 können sie später übernehmen („Als Meine Fotos speichern“, dann `/mein/`). Pro Umgebung, hier `dev`:
 
 **Link eines Albums**
-1. Im Editor beim Album *Upload-Link* einschalten. Ohne das gibt es keinen Link. *Link gilt bis* ist der letzte Tag, an dem er gilt (ohne Datum gilt er unbegrenzt). Ein anderer Text bei *Link-Fassung* macht den bisherigen Link
-   ungültig. Das Album ist öffentlich; eine Beschränkung auf 1000 Bilder pro Album gilt immer.
-2. Link ausgeben: Der Link steht im Album-Formular unter *Link-Fassung* (zum Kopieren). Der Teil nach `#` bleibt im Browser und geht nicht an einen Server.
+1. Im Editor beim Album *Upload Link* einschalten. Ohne das gibt es keinen Link. *Link gilt bis* ist der letzte Tag, an dem er gilt (ohne Datum gilt er unbegrenzt). Der Knopf *Link erneuern* macht den bisherigen Link ungültig (die früheren Links bleiben mit Zeitraum und Login in der Liste, und jedes Bild trägt den internen Tag `_link:<Fassung>` des Links, über den es kam)
+   und gibt einen neuen. Das Album ist öffentlich; eine Beschränkung auf 1000 Bilder pro Album gilt immer.
+2. Link ausgeben: Der Link steht im Album-Formular (zum Kopieren). Der Teil nach `#` bleibt im Browser und geht nicht an einen Server.
 
 **Einrichtung**
 1. **Link-Schlüssel:** Erzeuge ihn mit `openssl rand -base64 32` und trage ihn in `worker/.secrets/local` als `UPLOAD_LINK_SECRET=<Wert>` ein. Setze ihn im Worker:

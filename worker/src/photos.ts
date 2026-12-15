@@ -4,7 +4,7 @@
 //     POST /photos/album/info      {token}: the album's name
 //     POST /photos/album/files     {token, files: [{path, mime, bytes}]}: which files are not in the bucket yet, with signed URLs
 //     POST /photos/album/pictures  {token, batch?, pictures: [{title?, caption?, alt?, file}]}: makes the entries (once the files are in the bucket)
-//   The link is `<album id>.<mac>`, the mac made from the album and its `upload_version` with UPLOAD_LINK_SECRET; the album has to be
+//   The link is `<album id>.<mac>`, the mac made from the album and the version of its last `upload_links` with UPLOAD_LINK_SECRET; the album has to be
 //   `upload` and not past `upload_until` (a day: the link is for a time, not for one use). Somebody who is signed in (cookie `id_token`, see id-token.ts) is the `owner` of what they add; everybody else gets a
 //   `batch`: a secret of the browser, of which only a hash stays in the data (as the internal tag `_upload:<hash>`).
 //
@@ -135,7 +135,7 @@ function readFile(raw: unknown): PictureFile {
 
 // --- the upload link of an album ---
 
-/** The link of an album: its id and a mac of the id and the version (another version makes the old link stop working). */
+/** The link of an album: its id and a mac of the id and the version (a new last entry in `upload_links` makes the old link stop working). */
 export async function linkToken(secret: string, albumId: string, version: string): Promise<string> {
   const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
   const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(`${albumId}:${version}`)))
@@ -169,6 +169,8 @@ const isPicture = (entry: IndexEntry) => kindOf(entry).type === 'object'
 interface Album {
   id: string
   name: string
+  /** Of the link that opened it: the last of `upload_links` (1 while there is none). */
+  version: string
 }
 
 /** Today's date in Schnackenburg (YYYY-MM-DD): a link is good through the whole day it ends. */
@@ -185,9 +187,11 @@ async function albumOfLink(ctx: Context, env: PhotosEnv, token: unknown, entries
   const data = file ? readObject(file.text) : undefined
   if (!data || data.upload !== true) return null
   if (data.upload_until !== undefined && !(typeof data.upload_until === 'string' && berlinDay(now) <= data.upload_until)) return null
-  const version = typeof data.upload_version === 'string' && data.upload_version ? data.upload_version : '1'
+  const links = Array.isArray(data.upload_links) ? (data.upload_links as Record<string, unknown>[]) : []
+  const last = links.at(-1)?.version
+  const version = typeof last === 'string' && last ? last : '1'
   const expected = await linkToken(env.UPLOAD_LINK_SECRET, id, version)
-  return sameText(expected, token) ? { id, name: entry.title } : null
+  return sameText(expected, token) ? { id, name: entry.title, version } : null
 }
 
 async function commit(ctx: Context, files: { path: string; content: string }[], removals: string[], message: string, fetchFn: typeof fetch): Promise<void> {
@@ -288,7 +292,7 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
       const album = await albumOfLink(ctx, env, data.token, entries, fetchFn)
       if (!album) throw new Refused('Der Link gilt nicht (mehr).', 404)
 
-      if (route === '/photos/album/info') return answer({ album })
+      if (route === '/photos/album/info') return answer({ album: { id: album.id, name: album.name } })
 
       if (route === '/photos/album/files') {
         if (!storage) return answer({ error: 'Der Server hat keine Speicher-Einstellungen.' }, 500)
@@ -308,7 +312,7 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
         if (planned.some((a) => !a.exists || ('conflict' in a && a.conflict))) throw new Refused('Eine Datei fehlt noch im Speicher.', 409)
 
         const files = named ? await ensurePerson(ctx, named, fetchFn) : []
-        const tags = named ? [UPLOAD_TAG] : [UPLOAD_TAG, await batchTag(data.batch as string)]
+        const tags = [UPLOAD_TAG, `_link:${album.version}`, ...(named ? [] : [await batchTag(data.batch as string)])]
         const ids: string[] = []
         for (const { p, file } of prepared) {
           const id = newId()

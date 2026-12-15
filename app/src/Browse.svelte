@@ -5,7 +5,7 @@
   import { fieldChanges } from './diff.js'
   import { untrack } from 'svelte'
   import { MODEL, TEXT_ROLES, berlinLocal, derivedRelations, functionText, kindSpec, rolesOf, periodText, relationLabel, type EntryType, type FunctionRef } from '@editor/core'
-  import { hostOf, idOf, isFolder, nextDates, nextOf, occurrenceText, parentIdOf, refsIn, shownTitle, sortedTags, titleOf, typeOf, weekdayOfDay, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
+  import { hostOf, idOf, isFolder, newLinkVersion, renewedLinks, setValue, nextDates, nextOf, occurrenceText, parentIdOf, refsIn, shownTitle, sortedTags, titleOf, typeOf, weekdayOfDay, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
   import { ruleText } from './ruletext.js'
   import { renderMarkdown } from './markdown.js'
   import { bucketPreview } from './viewer.js'
@@ -14,6 +14,7 @@
   import Splitter from './Splitter.svelte'
   import LogPane from './LogPane.svelte'
   import EntryForm from './EntryForm.svelte'
+  import UploadLinks from './UploadLinks.svelte'
   import NewForm from './NewForm.svelte'
   import LeaveDialog from './LeaveDialog.svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'
@@ -23,6 +24,16 @@
   import Tree from './Tree.svelte'
   import { formatRoute, parseRoute, sameStep, type Route } from './route.js'
   import type { Workspace } from './workspace.svelte.js'
+
+  /** A new link for an album, put into the version at once (the old one stops working when the version is accepted). */
+  async function renewUploadLink(entry: Entry) {
+    const links = Array.isArray(entry.data?.upload_links) ? entry.data.upload_links : []
+    ws.edit(setValue(entry, 'upload_links', 'uploadlinks', renewedLinks(links, newLinkVersion(), berlinToday, ws.user?.login)))
+    await ws.finish(undefined, { wait: false })
+  }
+
+  // The day in Berlin, as the Worker counts it: an upload link does not work after its last day.
+  const berlinToday = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date())
 
   let { ws }: { ws: Workspace } = $props()
 
@@ -512,6 +523,14 @@
             {@const value = selected.data?.[name]}
             {#if (field as { hidden?: boolean }).hidden}
               <!-- shown with the references it belongs to -->
+            {:else if name === 'upload_links'}
+              <!-- shown in the row of the upload link -->
+            {:else if name === 'upload'}
+              <!-- The links of the album take the place of the flag. -->
+              {#if value === true || (Array.isArray(selected.data?.upload_links) && selected.data.upload_links.length > 0)}
+                <dt>{field.label}</dt>
+                <dd><UploadLinks id={idOf(selected)} links={Array.isArray(selected.data?.upload_links) ? selected.data.upload_links : []} working={value === true && !(typeof selected.data?.upload_until === 'string' && selected.data.upload_until < berlinToday)} load={(id, version) => ws.albumLink(id, version)} renew={ws.editable ? () => renewUploadLink(selected) : undefined} /></dd>
+              {/if}
             {:else if field.kind === 'group' && value && typeof value === 'object' && !Array.isArray(value)}
               <!-- A field made of parts: every part is a row of its own, the part's label in front (Von, Ort). -->
               {#each Object.entries((field as { parts?: Record<string, { label: string; kind: string }> }).parts ?? {}) as [part, spec]}

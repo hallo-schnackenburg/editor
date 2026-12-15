@@ -166,6 +166,7 @@ export function kindOf(spec) {
   const s = spec.schema
   if (Array.isArray(s.enum)) return 'choice'
   if (s.$ref === '#/$defs/links') return 'links'
+  if (s.$ref === '#/$defs/upload_links') return 'uploadlinks'
   if (s.$ref === '#/$defs/tags') return 'tags'
   if (s.$ref === '#/$defs/names') return 'names'
   if (s.$ref === '#/$defs/former_places' || s.$ref === '#/$defs/former_owners') return 'former'

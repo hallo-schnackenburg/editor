@@ -356,31 +356,22 @@ types:
         description: "What the folder holds: contents, objects or the entries of one entity type. Set when the folder is made."
         schema: { enum: [content, object, person, organization, event, thing] }
         options: { content: Inhalte, object: Objekte, person: Personen, organization: Organisationen, event: Ereignisse, thing: Dinge }
-      owner:
-        label: Besitzer:in
-        description: "Whose it is: the pictures in an album or personal folder are made by its owner, unless a picture says otherwise. Found by walking up the folders."
-        ref: [person]
-        single: true
+      name:
+        label: Name
+        required: true
+        schema: { type: string, minLength: 1 }
       upload:
-        label: Upload-Link
-        description: "Only read for albums: with it on, anybody who has the link may add pictures to the album, as often as they like and as many people as they like. The link comes from the album and `upload_version`."
+        label: Upload Link
+        description: "Only read for albums: with it on, anybody who has the link may add pictures to the album, as often as they like and as many people as they like. The link comes from the album and the last of `upload_links`."
         schema: { type: boolean }
       upload_until:
         label: Link gilt bis
         description: "The last day the link works. Without a day it does not stop."
         schema: { type: string, format: date }
-      upload_version:
-        label: Link-Fassung
-        description: "Another text here (1 if there is none) makes the link that was given out invalid and gives a new one."
-        schema: { type: string, minLength: 1, maxLength: 20 }
-      name:
-        label: Name
-        required: true
-        schema: { type: string, minLength: 1 }
-      description:
-        label: Beschreibung
-        multiline: true
-        schema: { type: string }
+      upload_links:
+        label: Link
+        description: "The links that were given out for the album, oldest first: the last one is the one that works. Each has a `version` (what the link is made from, with the id of the album), when it was made (`from`) and by whom (`by`), and when it was replaced by the next one (`ended`). Only read for albums with `upload` on."
+        schema: { $ref: '#/$defs/upload_links' }
       note:
         label: Anmerkungen
         multiline: true
@@ -742,6 +733,17 @@ defs:
       properties:
         with: { label: Eigentümer, ref: [person, organization], single: true }
         period: { label: Zeitraum, $ref: '#/$defs/period' }
+      additionalProperties: false
+  upload_links:
+    type: array
+    items:
+      type: object
+      required: [version]
+      properties:
+        version: { type: string, minLength: 1, maxLength: 20, pattern: '^[0-9a-z]+$' }
+        from: { type: string, format: date }
+        by: { type: string, minLength: 1 }
+        ended: { type: string, format: date }
       additionalProperties: false
   links:
     type: array

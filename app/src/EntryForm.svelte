@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount, setContext, untrack } from 'svelte'
-  import UploadLink from './UploadLink.svelte'
   import { REF_CREATE } from './refcreate.js'
   import { ENTER_DONE, noNewline } from './text.js'
   import { MODEL, berlinLocal, fromBerlinLocal, placeSubtypes, setField, type EntryType, type FunctionRef, type TextRole } from '@editor/core'
@@ -44,8 +43,6 @@
   const editable = $derived(ws.editable)
 
   const data = (name: string): any => entry.data?.[name]
-  // The day in Berlin, as the Worker counts it: a link does not work after its last day.
-  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date())
   // What a kind of object decides: the fields that apply (`applies`), and the subtypes it has.
   type Part = { label: string; kind: string; ref?: readonly string[]; single?: boolean }
   const partsOf = (field: unknown) => Object.entries((field as { parts?: Record<string, Part> }).parts ?? {})
@@ -259,14 +256,11 @@
     <fieldset class="fields" disabled={!editable} use:finishing>
       {#each fieldsInOrder as [name, field] (name)}
         {@const kind = field.kind as FieldKind}
-        {#if !(field as { hidden?: boolean }).hidden && !(type === 'folder' && name === 'of') && !(type === 'event' && (name === 'schedule' || name === 'rule') && data('recurring') !== true) && !(type === 'event' && name === 'within' && !host) && !(name === 'parent' && !data(name) && type !== 'folder') && !(type === 'event' && ['recurring', 'schedule', 'rule', 'dates'].includes(name) && host) && applies(field) && !(name === 'files' && noFiles)}
+        {#if !(field as { hidden?: boolean }).hidden && !(type === 'folder' && name === 'of') && !(type === 'event' && (name === 'schedule' || name === 'rule') && data('recurring') !== true) && !(type === 'event' && name === 'within' && !host) && !(name === 'parent' && !data(name) && type !== 'folder') && !(type === 'event' && ['recurring', 'schedule', 'rule', 'dates'].includes(name) && host) && applies(field) && !(name === 'files' && noFiles) && !(type === 'folder' && name === 'upload_until' && data('upload') !== true) && !(type === 'folder' && name === 'upload_links')}
         {#if name === 'kind' && Object.keys(subtypes).length > 0}
           <div class="pair">{@render box(name, field, kind)}{@render subtype()}</div>
         {:else}
           {@render box(name, field, kind)}
-        {/if}
-        {#if name === 'upload_version' && data('upload') === true && typeof data('id') === 'string' && !(typeof data('upload_until') === 'string' && data('upload_until') < today)}
-          <UploadLink id={data('id')} version={String(data('upload_version') || '1')} load={(id, version) => ws.albumLink(id, version)} />
         {/if}
         {/if}
       {/each}

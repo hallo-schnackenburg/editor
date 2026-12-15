@@ -431,9 +431,8 @@ export class Labeling {
       tags: Array.isArray(entry.data?.tags) ? (entry.data!.tags as unknown[]).filter((t): t is string => typeof t === 'string') : [],
     }
     const series = this.total > 1 ? { total: this.total, titles: seriesTitles([...this.#titles].filter(([p]) => p !== path).map(([, t]) => t)) } : undefined
-    // What is known about the group the picture lies in (its description) and the KI-Kontext of its folders and of what it refers to holds for it.
-    const folder = this.ws.entries.find((e) => isFolder(e) && idOf(e) === entry.data?.parent)
-    const groupFacts = [...(typeof folder?.data?.description === 'string' && folder.data.description.trim() ? [folder.data.description.trim().slice(0, 600)] : []), ...(await this.#aiContext(entry))]
+    // The KI-Kontext of the folders of the picture and of what it refers to holds for it.
+    const groupFacts = await this.#aiContext(entry)
     const asked = performance.now()
     const answer = await agent.label!({ ...current, series, hint: [...new Set([...groupFacts, ...this.hints, ...extra])].join('\n') || undefined, notes: text('notes'), description: current.description || undefined, date: current.date || undefined, subtype: current.subtype || undefined, subtypes: Object.keys(subtypes).length > 0 ? subtypes : undefined, object: otherFields(entry), contexts, known, image }, signal)
     this.#timing.model.push(performance.now() - asked)

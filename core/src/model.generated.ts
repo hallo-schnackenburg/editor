@@ -843,21 +843,16 @@ export const MODEL = {
           },
           "description": "What the folder holds: contents, objects or the entries of one entity type. Set when the folder is made."
         },
-        "owner": {
-          "label": "Besitzer:in",
-          "kind": "ref",
-          "required": false,
-          "ref": [
-            "person"
-          ],
-          "single": true,
-          "description": "Whose it is: the pictures in an album or personal folder are made by its owner, unless a picture says otherwise. Found by walking up the folders."
+        "name": {
+          "label": "Name",
+          "kind": "string",
+          "required": true
         },
         "upload": {
-          "label": "Upload-Link",
+          "label": "Upload Link",
           "kind": "boolean",
           "required": false,
-          "description": "Only read for albums: with it on, anybody who has the link may add pictures to the album, as often as they like and as many people as they like. The link comes from the album and `upload_version`."
+          "description": "Only read for albums: with it on, anybody who has the link may add pictures to the album, as often as they like and as many people as they like. The link comes from the album and the last of `upload_links`."
         },
         "upload_until": {
           "label": "Link gilt bis",
@@ -865,22 +860,11 @@ export const MODEL = {
           "required": false,
           "description": "The last day the link works. Without a day it does not stop."
         },
-        "upload_version": {
-          "label": "Link-Fassung",
-          "kind": "string",
+        "upload_links": {
+          "label": "Link",
+          "kind": "uploadlinks",
           "required": false,
-          "description": "Another text here (1 if there is none) makes the link that was given out invalid and gives a new one."
-        },
-        "name": {
-          "label": "Name",
-          "kind": "string",
-          "required": true
-        },
-        "description": {
-          "label": "Beschreibung",
-          "kind": "string",
-          "required": false,
-          "multiline": true
+          "description": "The links that were given out for the album, oldest first: the last one is the one that works. Each has a `version` (what the link is made from, with the id of the album), when it was made (`from`) and by whom (`by`), and when it was replaced by the next one (`ended`). Only read for albums with `upload` on."
         },
         "note": {
           "label": "Anmerkungen",

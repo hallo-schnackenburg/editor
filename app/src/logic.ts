@@ -180,7 +180,7 @@ export function groups(entries: Entry[], filter = ''): { type: EntryType; label:
     .filter((g) => g.entries.length > 0)
 }
 
-export type FieldKind = 'string' | 'choice' | 'boolean' | 'date' | 'datetime' | 'ref' | 'links' | 'tags' | 'location' | 'dates' | 'rule' | 'within' | 'text' | 'files' | 'group' | 'relations' | 'names' | 'former' | 'other'
+export type FieldKind = 'string' | 'choice' | 'boolean' | 'date' | 'datetime' | 'ref' | 'links' | 'tags' | 'location' | 'dates' | 'rule' | 'within' | 'text' | 'files' | 'group' | 'relations' | 'names' | 'former' | 'uploadlinks' | 'other'
 
 /** One relation of an entry, read as a sentence: its kind (`kind`, of the catalog; or `role`, free text), the counterpart (`with`, none for "Kneipe"), when, from where. */
 export interface Relation {
@@ -274,6 +274,7 @@ export function setValue(entry: Entry, field: string, kind: FieldKind, value: un
     const list = (value as { with?: unknown; period?: unknown }[]).filter((r) => typeof r.with === 'string' && r.with !== '').map((r) => ({ with: r.with, ...(typeof r.period === 'string' && r.period ? { period: r.period } : {}) }))
     v = list.length > 0 ? list : undefined
   }
+  if (kind === 'uploadlinks') v = (value as unknown[]).length > 0 ? value : undefined
   if (kind === 'boolean' && value === false) v = undefined
   if (kind === 'files' && (value as unknown[]).length === 0) v = undefined
   if (kind === 'group') {
@@ -811,3 +812,26 @@ export function weekdayOfDay(entry: Entry, entries: Entry[], day: number): strin
 }
 
 export { parseAddress, streetKey }
+
+/** A link that was given out for an album (`upload_links`): `version` is what it is made from; the last one of the list is the one that works. */
+export interface UploadLinkRecord {
+  version: string
+  from?: string
+  by?: string
+  ended?: string
+}
+
+/** The version of a new link: random, short, of lower-case letters and digits. */
+export const newLinkVersion = (): string => Math.random().toString(36).slice(2, 10).padEnd(8, '0')
+
+/** The version of the link that works: the last one of the list (1 while nothing was recorded). */
+export const activeLinkVersion = (links: UploadLinkRecord[]): string => links.at(-1)?.version ?? '1'
+
+/**
+ * The list with a new link at its end: the one that worked until now is marked as ended today (a link of the first kind, made before anything was
+ * recorded, has the version 1 and is added first).
+ */
+export function renewedLinks(links: UploadLinkRecord[], version: string, today: string, by?: string): UploadLinkRecord[] {
+  const before = links.length > 0 ? links : [{ version: '1' }]
+  return [...before.slice(0, -1), { ...before[before.length - 1], ended: today }, { version, from: today, ...(by ? { by } : {}) }]
+}
