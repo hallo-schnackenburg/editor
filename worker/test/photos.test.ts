@@ -80,7 +80,7 @@ const albumYaml = (upload = 'upload: true\n') => `id: "${ALBUM}"\ntype: "folder:
 const withAlbum = (upload?: string) => main_().set(entryPath('folder', ALBUM), albumYaml(upload))
 const batchTagOf = async (batch: string) => `_upload:${Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(batch))), (b) => b.toString(16).padStart(2, '0')).join('').slice(0, 32)}`
 const dataOf = (path: string) => readObject(main_().get(path)!)!
-const linkOf = (version = '1') => linkToken(SECRET, ALBUM, version)
+const linkOf = (version = '1') => linkToken(SECRET, ALBUM, version, 'Lichterfest 2026')
 const haveBucket = (path: string, bytes: number) => inBucket.set(path, bytes)
 const ready = () => {
   haveBucket(mainPath(sha('a')), 2000)
@@ -125,8 +125,25 @@ describe('who may call', () => {
 })
 
 describe('the link of an album', () => {
-  it('is made as a MAC (HMAC-SHA256 of album and version, base64url, 22 characters)', async () => {
-    expect(await linkOf('2')).toBe(`${ALBUM}.19UKZMAngRgp-ZAWQv_Mwf`)
+  it('is the name of the album and a code of four letters (the first bytes of the HMAC-SHA256 of album and version)', async () => {
+    expect(await linkOf('2')).toBe('lichterfest-2026-86mh')
+    expect(await linkToken(SECRET, ALBUM, '2')).toBe('86mh')
+    expect(await linkToken(SECRET, ALBUM, '2', 'Größe & Ärger!')).toBe('groesse-aerger-86mh')
+  })
+
+  it('opens the album whatever stands in front of the code, and whatever its case', async () => {
+    withAlbum()
+    for (const token of ['kx2c', 'anything-kx2c', 'LICHTERFEST-2026-KX2C']) {
+      expect((await call('POST', '/photos/album/info', { token }, { cookie: null })).body.album.name).toBe('Lichterfest 2026')
+    }
+  })
+
+  it('stops somebody who keeps trying codes', async () => {
+    withAlbum()
+    forgetIndexes()
+    const attempt = () => handle(new Request('http://worker/api/photos/album/info', { method: 'POST', headers: { 'content-type': 'application/json', origin: ORIGIN, 'cf-connecting-ip': '203.0.113.7' }, body: JSON.stringify({ token: 'zzzz' }) }), env, world())
+    for (let i = 0; i < 20; i++) expect((await attempt()).status).toBe(404)
+    expect((await attempt()).status).toBe(429)
   })
 
   it('opens the album it is made for, as often as it is used and by whoever has it', async () => {
@@ -144,16 +161,16 @@ describe('the link of an album', () => {
   it('does not open for a wrong mac or something that is no link, and says it is invalid', async () => {
     withAlbum()
     const token = await linkOf()
-    const wrong = `${ALBUM}.${'A'.repeat(22)}`
-    for (const bad of [wrong, token.slice(0, -1), 'x', undefined]) {
-      expect(await refused(bad)).toEqual([404, 'Der Link ist ungültig.'])
+    const wrong = `lichterfest-2026-${token.endsWith('aaaa') ? 'bbbb' : 'aaaa'}`
+    for (const bad of [wrong, token.slice(0, -1), 'x', 'lichterfest-2026.kx2c', undefined]) {
+      expect(await refused(bad)).toEqual([404, 'Der Link ist leider ungültig.'])
     }
   })
 
-  it('says that the album is not there yet when it is not on main, whatever the mac', async () => {
+  it('does not open an album that is not on main', async () => {
     const other = '01m9' + 'd'.repeat(22)
-    expect(await refused(await linkToken(SECRET, other, '1'))).toEqual([404, 'Das Album ist noch nicht veröffentlicht.'])
-    expect(await refused(await linkToken(SECRET, other, '2'))).toEqual([404, 'Das Album ist noch nicht veröffentlicht.'])
+    expect(await refused(await linkToken(SECRET, other, '1', 'Anderes'))).toEqual([404, 'Der Link ist leider ungültig.'])
+    expect(await refused(await linkToken(SECRET, other, '2', 'Anderes'))).toEqual([404, 'Der Link ist leider ungültig.'])
   })
 
   it('says why a link stopped working: ended, after its last day, or renewed', async () => {
@@ -169,7 +186,7 @@ describe('the link of an album', () => {
     withAlbum('upload: true\nupload_links:\n  - version: "1"\n    ended: "2026-12-15"\n  - version: "2"\n    from: "2026-12-15"\n    by: sven\n')
     expect(await refused(token)).toEqual([404, 'Der Link wurde erneuert.'])
     expect((await call('POST', '/photos/album/info', { token: await linkOf('2') }, { cookie: null })).status).toBe(200)
-    expect(await refused(await linkOf('3'))).toEqual([404, 'Der Link ist ungültig.'])
+    expect(await refused(await linkOf('3'))).toEqual([404, 'Der Link ist leider ungültig.'])
   })
 })
 
@@ -266,7 +283,45 @@ describe('POST /photos/album/pictures', () => {
   it('does not add to an album whose link is wrong', async () => {
     withAlbum()
     ready()
-    expect((await call('POST', '/photos/album/pictures', upload({ token: `${ALBUM}.${'A'.repeat(22)}`, batch: BATCH }), { cookie: null })).status).toBe(404)
+    expect((await call('POST', '/photos/album/pictures', upload({ token: 'lichterfest-2026-zzzz', batch: BATCH }), { cookie: null })).status).toBe(404)
+  })
+})
+
+describe('POST /photos/album/mine', () => {
+  it('lists what this browser and this person put into the album, and nothing else', async () => {
+    withAlbum()
+    ready()
+    const anonymous = (await call('POST', '/photos/album/pictures', upload({ token: await linkOf(), batch: BATCH }), { cookie: null })).body.ids[0] as string
+    const other = (await call('POST', '/photos/album/pictures', upload({ token: await linkOf(), batch: 'e'.repeat(32) }), { cookie: null })).body.ids[0] as string
+    const own = (await call('POST', '/photos/album/pictures', upload({ token: await linkOf() }))).body.ids[0] as string
+    const batch = await call('POST', '/photos/album/mine', { token: await linkOf(), batch: BATCH }, { cookie: null })
+    expect(batch.body.pictures.map((p: { id: string }) => p.id)).toEqual([anonymous])
+    expect(batch.body.pictures[0].preview).toContain('preview-400')
+    const person = await call('POST', '/photos/album/mine', { token: await linkOf() })
+    expect(person.body.pictures.map((p: { id: string }) => p.id)).toEqual([own])
+    expect(other).not.toBe(anonymous)
+    expect((await call('POST', '/photos/album/mine', { token: 'x.y' }, { cookie: null })).status).toBe(404)
+  })
+})
+
+describe('the open editors are told', () => {
+  it('hears of a change to a picture at once', async () => {
+    withAlbum()
+    ready()
+    const sent: unknown[] = []
+    const hubbed = { ...env, HUB: { idFromName: () => 'hub', get: () => ({ fetch: async (request: Request) => (sent.push(JSON.parse(await request.text())), new Response(null, { status: 204 })) }) } } as unknown as Env
+    forgetIndexes()
+    const id = (await call('POST', '/photos/album/pictures', upload({ token: await linkOf(), batch: BATCH }))).body.ids[0] as string
+    const before = sent.length
+    forgetIndexes()
+    const answer = await handle(
+      new Request(`http://worker/api/photos/pictures/${id}`, { method: 'PATCH', headers: { 'content-type': 'application/json', origin: ORIGIN, cookie: `id_token=${await token()}` }, body: JSON.stringify({ title: 'Neu' }) }),
+      hubbed,
+      world(),
+    )
+    expect(answer.status).toBeLessThan(300)
+    expect(sent.length).toBeGreaterThan(before)
+    expect(sent.at(-1)).toMatchObject({ type: 'push', ref: 'refs/heads/main' })
   })
 })
 

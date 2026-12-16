@@ -93,7 +93,7 @@ async function signedRoute(request: Request, route: string, session: Auth, env: 
   // The link of an album for the editor to show (made with the secret, which only the Worker has).
   if (route === '/album-link' && request.method === 'GET') {
     const query = new URL(request.url).searchParams
-    const link = await albumLink(env, query.get('id') ?? '', query.get('version') || '1')
+    const link = await albumLink(env, query.get('id') ?? '', query.get('version') || '1', query.get('name') ?? '')
     return link ? json({ link }, 200, env) : json({ error: 'Der Server kann keinen Link bilden (UPLOAD_LINK_SECRET, PHOTOS_ORIGINS).' }, 503, env)
   }
   const response =

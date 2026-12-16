@@ -142,6 +142,7 @@ describe('the link of an album', () => {
     const { gh, cookie } = await setup()
     const answer = await (await handle(request(cookie, `/api/album-link?id=${ALBUM}&version=2`), withSecret, gh.fn)).json()
     expect(answer).toEqual({ link: `https://fotos.example.de/hochladen/#${await linkToken('link-secret', ALBUM, '2')}` })
+    expect(((await (await handle(request(cookie, `/api/album-link?id=${ALBUM}&version=2&name=${encodeURIComponent('Lichterfest 2026')}`), withSecret, gh.fn)).json()) as any).link).toBe(`https://fotos.example.de/hochladen/#${await linkToken('link-secret', ALBUM, '2', 'Lichterfest 2026')}`)
     expect(((await (await handle(request(cookie, `/api/album-link?id=${ALBUM}`), withSecret, gh.fn)).json()) as any).link).toContain(await linkToken('link-secret', ALBUM, '1'))
   })
 

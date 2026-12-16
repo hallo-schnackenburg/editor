@@ -85,8 +85,8 @@ export class FakeApi implements Api {
     return found
   }
 
-  async albumLink(id: string, version: string): Promise<string | null> {
-    return `http://localhost:4001/hochladen/#${id}.${version}`
+  async albumLink(id: string, version: string, name = ''): Promise<string | null> {
+    return `http://localhost:4001/hochladen/#${name ? `${name.toLowerCase()}-` : ''}${id.slice(-4)}${version}`
   }
 
   async me(): Promise<User> {

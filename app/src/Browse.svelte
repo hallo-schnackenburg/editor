@@ -529,7 +529,7 @@
               <!-- The links of the album take the place of the flag. -->
               {#if value === true || (Array.isArray(selected.data?.upload_links) && selected.data.upload_links.length > 0)}
                 <dt>{field.label}</dt>
-                <dd><UploadLinks id={idOf(selected)} links={Array.isArray(selected.data?.upload_links) ? selected.data.upload_links : []} working={value === true && !(typeof selected.data?.upload_until === 'string' && selected.data.upload_until < berlinToday)} load={(id, version) => ws.albumLink(id, version)} renew={ws.editable ? () => renewUploadLink(selected) : undefined} /></dd>
+                <dd><UploadLinks id={idOf(selected)} links={Array.isArray(selected.data?.upload_links) ? selected.data.upload_links : []} working={value === true && !(typeof selected.data?.upload_until === 'string' && selected.data.upload_until < berlinToday)} load={(id, version) => ws.albumLink(id, version, titleOf(selected))} renew={ws.editable ? () => renewUploadLink(selected) : undefined} /></dd>
               {/if}
             {:else if field.kind === 'group' && value && typeof value === 'object' && !Array.isArray(value)}
               <!-- A field made of parts: every part is a row of its own, the part's label in front (Von, Ort). -->

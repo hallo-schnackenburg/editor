@@ -4,7 +4,8 @@
 //     POST /photos/album/info      {token}: the album's name
 //     POST /photos/album/files     {token, files: [{path, mime, bytes}]}: which files are not in the bucket yet, with signed URLs
 //     POST /photos/album/pictures  {token, batch?, pictures: [{title?, caption?, alt?, file}]}: makes the entries (once the files are in the bucket)
-//   The link is `<album id>.<mac>`, the mac made from the album and the version of its last `upload_links` with UPLOAD_LINK_SECRET; the album has to be
+//   The link is `<name of the album>-<code>`, the code (4 letters) made from the album and the version of its last `upload_links` with UPLOAD_LINK_SECRET and found among
+//   the albums (the name is only for the eye); the album has to be
 //   `upload` and not past `upload_until` (a day: the link is for a time, not for one use). Somebody who is signed in (cookie `id_token`, see id-token.ts) is the `owner` of what they add; everybody else gets a
 //   `batch`: a secret of the browser, of which only a hash stays in the data (as the internal tag `_upload:<hash>`).
 //
@@ -16,6 +17,7 @@
 //
 // Entries are committed straight to the base branch as the GitHub App (app-token.ts), after the same checks the editor makes.
 
+import { hubOf, type HubNamespace } from './hub.js'
 import { entryPath, newId, parseFilePath, readObject, setField, splitType, variantPath, originalPath, type EntryType } from '@editor/core'
 import type { IndexEntry } from '@editor/core'
 import { installationToken, type AppEnv } from './app-token.js'
@@ -34,6 +36,8 @@ export interface PhotosEnv extends IdEnv, AppEnv, GithubEnv, UploadEnv {
   UPLOAD_LINK_SECRET?: string
   /** The sign-in service as a service binding: its keys are asked there, not over the network (a Worker gets a 522 from a Pages address of the same account). */
   ID?: { fetch(request: Request): Promise<Response> }
+  /** The hub that tells the open editors that the database changed (the webhook of GitHub does the same, but does not reach a Worker that runs locally). */
+  HUB?: HubNamespace
 }
 
 const MAX_PICTURES = 20
@@ -135,11 +139,39 @@ function readFile(raw: unknown): PictureFile {
 
 // --- the upload link of an album ---
 
-/** The link of an album: its id and a mac of the id and the version (a new last entry in `upload_links` makes the old link stop working). */
-export async function linkToken(secret: string, albumId: string, version: string): Promise<string> {
+/** The letters of the code of a link: lowercase, without the ones that look alike (no i, l, o, 0, 1). */
+const CODE_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789'
+const CODE_LENGTH = 4
+const LINK = /^(?:[a-z0-9-]*-)?([a-hjkmnp-z2-9]{4})$/
+
+/** The name of an album as it stands in front of the code: only for the eye, it is not checked. */
+export function linkSlug(name: string): string {
+  const plain = name.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+  return plain.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30).replace(/-+$/, '')
+}
+
+/** The code of an album and a version of its link (a new last entry in `upload_links` makes the old code stop working). */
+async function linkCode(secret: string, albumId: string, version: string): Promise<string> {
   const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
   const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(`${albumId}:${version}`)))
-  return `${albumId}.${toBase64Url(mac).slice(0, 22)}`
+  return Array.from(mac.slice(0, CODE_LENGTH), (byte) => CODE_CHARS[byte % CODE_CHARS.length]).join('')
+}
+
+/** The link of an album: its name (for the eye) and the code. */
+export async function linkToken(secret: string, albumId: string, version: string, name = ''): Promise<string> {
+  const code = await linkCode(secret, albumId, version)
+  const slug = linkSlug(name)
+  return slug ? `${slug}-${code}` : code
+}
+
+// Somebody who keeps trying codes is stopped for a while (per Worker instance: a brake, not a lock).
+const FAILURES = new Map<string, number[]>()
+const MAX_FAILURES = 20
+const FAILURE_WINDOW_MS = 10 * 60 * 1000
+const recentFailures = (who: string, now: number): number[] => {
+  const recent = (FAILURES.get(who) ?? []).filter((t) => now - t < FAILURE_WINDOW_MS)
+  recent.length > 0 ? FAILURES.set(who, recent) : FAILURES.delete(who)
+  return recent
 }
 
 const sameText = (a: string, b: string): boolean => {
@@ -157,6 +189,8 @@ interface Context {
   token: string
   repo: string
   base: string
+  /** Tells the open editors that the base branch moved to this commit. */
+  tell?: (head: string) => Promise<void>
 }
 
 const kindOf = (entry: IndexEntry) => {
@@ -178,34 +212,35 @@ const berlinDay = (now: Date): string => new Intl.DateTimeFormat('sv-SE', { time
 
 /** The album a link opens. Why a link does not work is told: whoever has it knows it, and can ask for another one. */
 async function albumOfLink(ctx: Context, env: PhotosEnv, token: unknown, entries: IndexEntry[], fetchFn: typeof fetch, now = new Date()): Promise<Album> {
-  const invalid = () => new Refused('Der Link ist ungültig.', 404)
-  if (typeof token !== 'string' || !env.UPLOAD_LINK_SECRET) throw invalid()
-  const [id, mac, ...rest] = token.split('.')
-  if (!id || !mac || rest.length > 0 || !ID.test(id)) throw invalid()
-  const fits = async (version: string) => sameText(await linkToken(env.UPLOAD_LINK_SECRET!, id, version), token)
+  const invalid = () => new Refused('Der Link ist leider ungültig.', 404)
+  const match = typeof token === 'string' && env.UPLOAD_LINK_SECRET ? LINK.exec(token.toLowerCase()) : null
+  if (!match) throw invalid()
+  const code = match[1]
+  const slug = match[0].slice(0, -CODE_LENGTH - 1)
 
-  const entry = entries.find((e) => e.id === id && isAlbum(e))
-  // An album that is not on the base branch (yet) says so, whatever the mac: there is nothing to check it against.
-  if (!entry) {
-    const other = entries.find((e) => e.id === id)
-    console.warn(`upload link: no album ${id} in the index${other ? `, but an entry of type "${other.type}"${other.subtype ? ` subtype "${other.subtype}"` : ''} at ${other.path}` : ' (no entry with that id at all)'}`)
-    throw new Refused('Das Album ist noch nicht veröffentlicht.', 404)
+  // The code does not say which album: it is tried against all albums (few), by the versions of their links.
+  const albums = entries.filter(isAlbum)
+  const texts = new Map((await readMany(ctx.token, ctx.repo, ctx.base, undefined, albums.map((e) => e.path), fetchFn)).map((t) => [t.path, t.text]))
+  const current: { entry: IndexEntry; data: Record<string, unknown>; version: string }[] = []
+  let renewed = false
+  for (const entry of albums) {
+    const data = texts.has(entry.path) ? readObject(texts.get(entry.path)!) : undefined
+    if (!data) continue
+    const versions = (Array.isArray(data.upload_links) ? (data.upload_links as Record<string, unknown>[]) : []).map((l) => l?.version).filter((v): v is string => typeof v === 'string' && v !== '')
+    const version = versions.at(-1) ?? '1'
+    if (sameText(await linkCode(env.UPLOAD_LINK_SECRET!, entry.id, version), code)) current.push({ entry, data, version })
+    else for (const earlier of versions.slice(0, -1)) if (sameText(await linkCode(env.UPLOAD_LINK_SECRET!, entry.id, earlier), code)) renewed = true
   }
-  const file = await readOne(ctx.token, ctx.repo, ctx.base, undefined, entry.path, fetchFn)
-  const data = file ? readObject(file.text) : undefined
-  if (!data) throw invalid()
-
-  const versions = (Array.isArray(data.upload_links) ? (data.upload_links as Record<string, unknown>[]) : []).map((l) => l?.version).filter((v): v is string => typeof v === 'string' && v !== '')
-  const version = versions.at(-1) ?? '1'
-  if (await fits(version)) {
-    if (data.upload !== true) throw new Refused('Das Hochladen ist beendet.', 404)
-    if (data.upload_until !== undefined && !(typeof data.upload_until === 'string' && berlinDay(now) <= data.upload_until)) throw new Refused('Der Link ist abgelaufen.', 404)
-    return { id, name: entry.title, version }
+  const found = current.length > 1 ? current.filter((c) => linkSlug(c.entry.title) === slug) : current
+  if (found.length !== 1) {
+    if (found.length === 0 && renewed) throw new Refused('Der Link wurde erneuert.', 404)
+    console.warn(`upload link: the code fits ${current.length} of ${albums.length} albums on ${ctx.base} of ${ctx.repo}`)
+    throw invalid()
   }
-  for (const earlier of versions.slice(0, -1)) if (await fits(earlier)) throw new Refused('Der Link wurde erneuert.', 404)
-  // For the log only: what the album on the base branch has, to compare with the link.
-  console.warn(`upload link: the mac fits none of the link versions of the album ${id} on ${ctx.base} of ${ctx.repo}: ${JSON.stringify(versions.length > 0 ? versions : ['1 (none recorded)'])}, upload ${String(data.upload)}`)
-  throw invalid()
+  const { entry, data, version } = found[0]
+  if (data.upload !== true) throw new Refused('Das Hochladen ist beendet.', 404)
+  if (data.upload_until !== undefined && !(typeof data.upload_until === 'string' && berlinDay(now) <= data.upload_until)) throw new Refused('Der Link ist abgelaufen.', 404)
+  return { id: entry.id, name: entry.title, version }
 }
 
 async function commit(ctx: Context, files: { path: string; content: string }[], removals: string[], message: string, fetchFn: typeof fetch): Promise<void> {
@@ -216,7 +251,8 @@ async function commit(ctx: Context, files: { path: string; content: string }[], 
   const repository = new Repo(ctx.token, ctx.repo, ctx.base, fetchFn)
   for (let attempt = 0; ; attempt++) {
     try {
-      await repository.save(ctx.base, files, removals, message)
+      const head = await repository.save(ctx.base, files, removals, message)
+      if (head) await ctx.tell?.(head).catch(() => {})
       return
     } catch (error) {
       // Somebody else was faster (another upload at the same moment): the branch is read again.
@@ -293,12 +329,12 @@ const summary = (entries: IndexEntry[], entry: IndexEntry, data: Record<string, 
   preview: previewOf(data),
 })
 
-/** The link to give out for an album (the editor shows it): the address of the photo site (an https one if there is one) and the mac of the album and its version. */
-export async function albumLink(env: PhotosEnv, albumId: string, version: string): Promise<string | null> {
+/** The link to give out for an album (the editor shows it): the address of the photo site (an https one if there is one), the name of the album and the code of the album and its version. */
+export async function albumLink(env: PhotosEnv, albumId: string, version: string, name = ''): Promise<string | null> {
   if (!env.UPLOAD_LINK_SECRET || !ID.test(albumId)) return null
   const origins = (env.PHOTOS_ORIGINS ?? '').split(',').map((o) => o.trim()).filter(Boolean)
   const origin = origins.find((o) => o.startsWith('https://')) ?? origins[0]
-  return origin ? `${origin}/hochladen/#${await linkToken(env.UPLOAD_LINK_SECRET, albumId, version)}` : null
+  return origin ? `${origin}/hochladen/#${await linkToken(env.UPLOAD_LINK_SECRET, albumId, version, name)}` : null
 }
 
 export async function handlePhotos(request: Request, route: string, env: PhotosEnv, fetchFn: typeof fetch): Promise<Response | null> {
@@ -314,19 +350,42 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
   const named = person?.handle && ID.test(person.sub) ? { ...person, handle: person.handle } : null
 
   try {
-    const ctx: Context = { token: await installationToken(env, fetchFn), repo, base: env.BASE_BRANCH ?? 'main' }
+    const base = env.BASE_BRANCH ?? 'main'
+    const hub = env.HUB
+    const tell = hub ? async (head: string) => void (await hubOf(hub).fetch(new Request('http://hub/notify', { method: 'POST', body: JSON.stringify({ type: 'push', ref: `refs/heads/${base}`, head }) }))) : undefined
+    const ctx: Context = { token: await installationToken(env, fetchFn), repo, base, tell }
     const storage = s3Config(env)
 
     // --- by the link of an album ---
     if (route.startsWith('/photos/album/') && request.method === 'POST') {
       const data = await readBody(request)
       const { entries } = await readIndex(ctx.token, ctx.repo, ctx.base, undefined, fetchFn)
+      const who = request.headers.get('cf-connecting-ip') ?? ''
+      if (who && recentFailures(who, Date.now()).length >= MAX_FAILURES) throw new Refused('Zu viele Versuche. Bitte später noch einmal.', 429)
       const album = await albumOfLink(ctx, env, data.token, entries, fetchFn).catch((error: unknown) => {
+        if (who && error instanceof Refused && error.status === 404 && error.message === 'Der Link ist leider ungültig.') FAILURES.set(who, [...recentFailures(who, Date.now()), Date.now()])
         if (error instanceof Refused) console.warn(`upload link: ${error.message} (${ctx.repo}, ${ctx.base}, ${entries.length} entries in the index)`)
         throw error
       })
 
       if (route === '/photos/album/info') return answer({ album: { id: album.id, name: album.name } })
+
+      // The pictures this browser (its batch) or this person put into the album: the page shows them again after a reload.
+      if (route === '/photos/album/mine') {
+        const tag = typeof data.batch === 'string' && /^[0-9a-f]{32,128}$/.test(data.batch) ? await batchTag(data.batch) : undefined
+        const candidates = entries
+          .filter((e) => isPicture(e) && e.parent === album.id && !wasRemoved(ctx.repo, e.path) && ((tag && e.tags?.includes(tag)) || (named && e.refs?.includes(named.sub))))
+          .sort((x, y) => (x.id < y.id ? 1 : -1))
+          .slice(0, MAX_LISTED)
+        const texts = new Map((await readMany(ctx.token, ctx.repo, ctx.base, undefined, candidates.map((e) => e.path), fetchFn)).map((t) => [t.path, t.text]))
+        const pictures = candidates.flatMap((entry) => {
+          const data = texts.has(entry.path) ? readObject(texts.get(entry.path)!) : undefined
+          const tags = Array.isArray(data?.tags) ? (data!.tags as unknown[]) : []
+          const own = (tag !== undefined && tags.includes(tag)) || (!!named && data?.owner === named.sub)
+          return data && own && tags.includes(UPLOAD_TAG) ? [{ id: entry.id, preview: previewOf(data) }] : []
+        })
+        return answer({ pictures })
+      }
 
       if (route === '/photos/album/files') {
         if (!storage) return answer({ error: 'Der Server hat keine Speicher-Einstellungen.' }, 500)
