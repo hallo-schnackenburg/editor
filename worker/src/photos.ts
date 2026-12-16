@@ -319,6 +319,21 @@ const previewOf = (data: Record<string, unknown>): string | undefined => {
   return (small?.path ?? main?.path) as string | undefined
 }
 
+/** The size of the picture itself, for the rows of the pages (they keep the proportions before the picture is there). */
+const sizeOf = (data: Record<string, unknown>): { width?: number; height?: number } => {
+  const files = Array.isArray(data.files) ? (data.files as Record<string, unknown>[]) : []
+  const main = files.find((f) => f.role === 'main') ?? files[0]
+  return typeof main?.width === 'number' && typeof main?.height === 'number' ? { width: main.width, height: main.height } : {}
+}
+
+/** The picture in the size for a lightbox: the web version, else the picture itself. */
+const webOf = (data: Record<string, unknown>): string | undefined => {
+  const files = Array.isArray(data.files) ? (data.files as Record<string, unknown>[]) : []
+  const main = files.find((f) => f.role === 'main') ?? files[0]
+  const variants = Array.isArray(main?.variants) ? (main.variants as Record<string, unknown>[]) : []
+  return ((variants.find((v) => v.kind === 'web') ?? main)?.path) as string | undefined
+}
+
 /** A picture as the page of a person lists it. */
 const summary = (entries: IndexEntry[], entry: IndexEntry, data: Record<string, unknown>) => ({
   id: entry.id,
@@ -327,6 +342,8 @@ const summary = (entries: IndexEntry[], entry: IndexEntry, data: Record<string, 
   alt: typeof data.alt === 'string' ? data.alt : undefined,
   album: entries.find((e) => e.id === entry.parent)?.title,
   preview: previewOf(data),
+  web: webOf(data),
+  ...sizeOf(data),
 })
 
 /** The link to give out for an album (the editor shows it): the address of the photo site (an https one if there is one), the name of the album and the code of the album and its version. */
@@ -382,7 +399,7 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
           const data = texts.has(entry.path) ? readObject(texts.get(entry.path)!) : undefined
           const tags = Array.isArray(data?.tags) ? (data!.tags as unknown[]) : []
           const own = (tag !== undefined && tags.includes(tag)) || (!!named && data?.owner === named.sub)
-          return data && own && tags.includes(UPLOAD_TAG) ? [{ id: entry.id, preview: previewOf(data) }] : []
+          return data && own && tags.includes(UPLOAD_TAG) ? [{ id: entry.id, preview: previewOf(data), web: webOf(data), ...sizeOf(data) }] : []
         })
         return answer({ pictures })
       }
