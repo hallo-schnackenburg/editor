@@ -3,6 +3,7 @@
 //   Anybody with the upload link of an album (no account): adds pictures to that album, and nothing else.
 //     POST /photos/album/info      {token}: the album's name
 //     POST /photos/album/files     {token, files: [{path, mime, bytes}]}: which files are not in the bucket yet, with signed URLs
+//     POST /photos/album/remove    {token, batch?, id}: takes out a picture that this browser or this person put into the album
 //     POST /photos/album/pictures  {token, batch?, pictures: [{title?, caption?, alt?, file}]}: makes the entries (once the files are in the bucket)
 //   The link is `<name of the album>-<code>`, the code (4 letters) made from the album and the version of its last `upload_links` with UPLOAD_LINK_SECRET and found among
 //   the albums (the name is only for the eye); the album has to be
@@ -12,7 +13,7 @@
 //   A person of the sign-in service (cookie `id_token`, with a name): their own pictures, the ones they are the `owner` of.
 //     POST   /photos/claim            {batch}: the pictures of that batch become the person's
 //     GET    /photos/mine             the person's pictures
-//     PATCH  /photos/pictures/<id>    {title?, caption?, alt?}
+//     PATCH  /photos/pictures/<id>    {title?, caption?, alt?, license?}
 //     DELETE /photos/pictures/<id>    removes the entry (the files stay in the bucket)
 //
 // Entries are committed straight to the base branch as the GitHub App (app-token.ts), after the same checks the editor makes.
@@ -334,12 +335,17 @@ const webOf = (data: Record<string, unknown>): string | undefined => {
   return ((variants.find((v) => v.kind === 'web') ?? main)?.path) as string | undefined
 }
 
+/** The licenses a picture can have (the enum of `license` in the schema); new pictures get the first CC one. */
+const LICENSES = ['all_rights', 'commune', 'cc_by', 'cc_by_sa', 'cc_by_nc', 'cc0']
+const DEFAULT_LICENSE = 'cc_by'
+
 /** A picture as the page of a person lists it. */
 const summary = (entries: IndexEntry[], entry: IndexEntry, data: Record<string, unknown>) => ({
   id: entry.id,
-  title: entry.title,
+  title: typeof data.title === 'string' && data.title ? data.title : entry.title,
   caption: typeof data.caption === 'string' ? data.caption : undefined,
   alt: typeof data.alt === 'string' ? data.alt : undefined,
+  license: typeof data.license === 'string' ? data.license : undefined,
   album: entries.find((e) => e.id === entry.parent)?.title,
   preview: previewOf(data),
   web: webOf(data),
@@ -404,6 +410,20 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
         return answer({ pictures })
       }
 
+      // A picture that went up by mistake: whoever put it there (this browser or this person) can take it out again.
+      if (route === '/photos/album/remove') {
+        const target = typeof data.id === 'string' && ID.test(data.id) ? entries.find((e) => e.id === data.id && isPicture(e) && e.parent === album.id) : undefined
+        const tag = typeof data.batch === 'string' && /^[0-9a-f]{32,128}$/.test(data.batch) ? await batchTag(data.batch) : undefined
+        const found = target && !wasRemoved(ctx.repo, target.path) ? (await readMany(ctx.token, ctx.repo, ctx.base, undefined, [target.path], fetchFn))[0] : undefined
+        const object = found ? readObject(found.text) : undefined
+        const tags = Array.isArray(object?.tags) ? (object!.tags as unknown[]) : []
+        const own = (tag !== undefined && tags.includes(tag)) || (!!named && object?.owner === named.sub)
+        if (!target || !object || !own || !tags.includes(UPLOAD_TAG)) throw new Refused('Das Foto gibt es nicht.', 404)
+        await commit(ctx, [], [target.path], `Foto entfernt in „${album.name}“`, fetchFn)
+        removed.set(`${ctx.repo}:${target.path}`, Date.now())
+        return answer({ id: target.id })
+      }
+
       if (route === '/photos/album/files') {
         if (!storage) return answer({ error: 'Der Server hat keine Speicher-Einstellungen.' }, 500)
         return answer({ files: await planUpload(filesOf(data), storage, fetchFn) })
@@ -431,7 +451,7 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
           const title = text(p.title, 120, 'Der Titel') ?? (text(original, 120, 'Der Dateiname') || 'Foto')
           files.push({
             path: entryPath('object', id),
-            content: toYaml({ id, type: 'object:image', title, caption: text(p.caption, 2000, 'Die Beschreibung'), alt: text(p.alt, 500, 'Der Alternativtext'), parent: album.id, owner: named?.sub, tags, files: [file.entry] }),
+            content: toYaml({ id, type: 'object:image', title, caption: text(p.caption, 2000, 'Die Beschreibung'), alt: text(p.alt, 500, 'Der Alternativtext'), license: DEFAULT_LICENSE, parent: album.id, owner: named?.sub, tags, files: [file.entry] }),
           })
         }
         await commit(ctx, files, [], `${ids.length === 1 ? 'Foto' : `${ids.length} Fotos`} in „${album.name}“`, fetchFn)
@@ -502,6 +522,10 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
       }
       if ('caption' in data) change('caption', text(data.caption, 2000, 'Die Beschreibung') ?? '')
       if ('alt' in data) change('alt', text(data.alt, 500, 'Der Alternativtext') ?? '')
+      if ('license' in data) {
+        if (typeof data.license !== 'string' || !LICENSES.includes(data.license)) throw new Refused('Die Lizenz ist ungültig.')
+        change('license', data.license)
+      }
       if (updated !== picture.text) await commit(ctx, [{ path: picture.entry.path, content: updated }], [], `Foto geändert (${named.handle})`, fetchFn)
       return answer({ id })
     }

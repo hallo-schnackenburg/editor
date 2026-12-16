@@ -304,6 +304,34 @@ describe('POST /photos/album/mine', () => {
   })
 })
 
+describe('POST /photos/album/remove', () => {
+  it('takes a picture out again for whoever put it there, and for nobody else', async () => {
+    withAlbum()
+    ready()
+    const token = await linkOf()
+    const anonymous = (await call('POST', '/photos/album/pictures', upload({ token, batch: BATCH }), { cookie: null })).body.ids[0] as string
+    const own = (await call('POST', '/photos/album/pictures', upload({ token }))).body.ids[0] as string
+    expect((await call('POST', '/photos/album/remove', { token, id: anonymous }, { cookie: null })).status).toBe(404)
+    expect((await call('POST', '/photos/album/remove', { token, id: anonymous, batch: 'e'.repeat(32) }, { cookie: null })).status).toBe(404)
+    expect((await call('POST', '/photos/album/remove', { token, id: own }, { cookie: null })).status).toBe(404)
+    expect((await call('POST', '/photos/album/remove', { token, id: anonymous, batch: BATCH }, { cookie: null })).status).toBe(200)
+    expect(main_().has(entryPath('object', anonymous))).toBe(false)
+    expect((await call('POST', '/photos/album/remove', { token, id: anonymous, batch: BATCH }, { cookie: null })).status).toBe(404)
+    expect((await call('POST', '/photos/album/remove', { token, id: own })).status).toBe(200)
+    expect(main_().has(entryPath('object', own))).toBe(false)
+    expect((await call('POST', '/photos/album/mine', { token, batch: BATCH }, { cookie: null })).body.pictures).toEqual([])
+  })
+
+  it('does not remove what is no picture of this album, or with a wrong link', async () => {
+    withAlbum()
+    ready()
+    const token = await linkOf()
+    expect((await call('POST', '/photos/album/remove', { token, id: ALBUM, batch: BATCH }, { cookie: null })).status).toBe(404)
+    expect((await call('POST', '/photos/album/remove', { token: 'x.y', id: 'a'.repeat(20), batch: BATCH }, { cookie: null })).status).toBe(404)
+    expect(main_().has(entryPath('folder', ALBUM))).toBe(true)
+  })
+})
+
 describe('the open editors are told', () => {
   it('hears of a change to a picture at once', async () => {
     withAlbum()
@@ -380,6 +408,15 @@ describe('the pictures of a person', () => {
     expect(done.status).toBe(200)
     expect(dataOf(entryPath('object', id))).toMatchObject({ title: 'Hafen am Abend', caption: 'Die Lichter', alt: 'Boote' })
     expect((await call('PATCH', `/photos/pictures/${id}`, { title: '' })).status).toBe(400)
+  })
+
+  it('changes the license of a picture, only to a known one; new pictures start with CC BY', async () => {
+    withAlbum()
+    const id = await addAs(SUB, 'anna')
+    expect(dataOf(entryPath('object', id))).toMatchObject({ license: 'cc_by' })
+    expect((await call('PATCH', `/photos/pictures/${id}`, { license: 'cc0' })).status).toBe(200)
+    expect(dataOf(entryPath('object', id))).toMatchObject({ license: 'cc0' })
+    expect((await call('PATCH', `/photos/pictures/${id}`, { license: 'wtfpl' })).status).toBe(400)
   })
 
   it('removes a picture of the person, and nobody else’s', async () => {

@@ -155,6 +155,8 @@ Anmeldung für alle Seiten (Repo `id`, Worker + D1). Pro Umgebung (`dev` → `id
 
 Wer sich anmelden darf: `ALLOWED_EMAIL_DOMAINS` und `ALLOWED_EMAILS` in `wrangler.toml` (beide leer: jeder).
 
+Helfer (Anmelden helfen für Menschen ohne E-Mail-Adresse, Seite `/helfen`): `HELPER_EMAILS` in `wrangler.toml` (Adressen, mit Komma getrennt). `INVITE_RETURN` ist die Adresse, auf die eine betreute Person nach dem Link kommt (zum Beispiel die Seite „Meine Fotos“ der Foto-Seite); sie muss zu `ALLOWED_ORIGINS` passen.
+
 ## Fotos hochladen (Upload-Links der Alben)
 
 Alben sind Ordner mit dem Subtyp Album (am besten unter einem Top-Level-Ordner „Alben“). Zu einem Album gehört ein **Upload-Link**: Wer ihn hat, lädt Fotos in dieses Album hoch, ohne Konto,
