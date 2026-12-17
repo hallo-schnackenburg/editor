@@ -14,7 +14,12 @@ beforeEach(() => forgetKeys())
 describe('verifyIdToken', () => {
   it('accepts a token of the service and says who it is', async () => {
     const key = await makeKey()
-    expect(await verifyIdToken(await signToken(key, claims()), env, keysFetch(key.jwk), NOW)).toEqual({ sub: 'abc', handle: 'anna' })
+    expect(await verifyIdToken(await signToken(key, claims()), env, keysFetch(key.jwk), NOW)).toEqual({ sub: 'abc', handle: 'anna', name: null })
+  })
+
+  it('carries the name of the person when it has one', async () => {
+    const key = await makeKey()
+    expect((await verifyIdToken(await signToken(key, claims({ name: 'Anna Müller' })), env, keysFetch(key.jwk), NOW))?.name).toBe('Anna Müller')
   })
 
   it('does not need a handle', async () => {
@@ -58,7 +63,7 @@ describe('verifyIdToken', () => {
     const request = new Request('https://x', { headers: { cookie: `other=1; id_token=${await signToken(key, claims({ exp: 1 }))}` } })
     // A fresh one is valid for an hour from the real clock.
     const fresh = await signToken(key, claims({ exp: Math.floor(Date.now() / 1000) + 3600 }))
-    expect(await readIdPerson(new Request('https://x', { headers: { cookie: `id_token=${fresh}` } }), env, keysFetch(key.jwk))).toEqual({ sub: 'abc', handle: 'anna' })
+    expect(await readIdPerson(new Request('https://x', { headers: { cookie: `id_token=${fresh}` } }), env, keysFetch(key.jwk))).toEqual({ sub: 'abc', handle: 'anna', name: null })
     expect(await readIdPerson(request, env, keysFetch(key.jwk))).toBeNull()
     expect(await readIdPerson(new Request('https://x'), env, keysFetch(key.jwk))).toBeNull()
   })

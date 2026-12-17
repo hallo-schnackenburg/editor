@@ -263,11 +263,17 @@ async function commit(ctx: Context, files: { path: string; content: string }[], 
   }
 }
 
-/** The file of the person, if they have none in the data yet: the entry that the pictures they uploaded refer to. */
+/** The file of the person: made when there is none (the entry that the pictures they uploaded refer to), and its name follows the name the person has in the sign-in service. Only the name, the handle and the mark of a profile go into the data. */
 async function ensurePerson(ctx: Context, person: IdPerson & { handle: string }, fetchFn: typeof fetch): Promise<{ path: string; content: string }[]> {
   const path = entryPath('person', person.sub)
-  if (await readOne(ctx.token, ctx.repo, ctx.base, undefined, path, fetchFn)) return []
-  return [{ path, content: toYaml({ id: person.sub, type: 'person', name: person.handle, handle: person.handle, profile: true }) }]
+  const name = person.name ?? person.handle
+  const existing = await readOne(ctx.token, ctx.repo, ctx.base, undefined, path, fetchFn)
+  if (!existing) return [{ path, content: toYaml({ id: person.sub, type: 'person', name, handle: person.handle, profile: true }) }]
+  if (!person.name) return []
+  const current = readObject(existing.text)?.name
+  if (current === person.name) return []
+  const result = setField(existing.text, 'name', person.name, current)
+  return result.ok ? [{ path, content: result.text }] : []
 }
 
 const originAllowed = (request: Request, env: PhotosEnv): boolean => {

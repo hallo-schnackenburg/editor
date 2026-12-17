@@ -58,17 +58,17 @@ function world(): typeof fetch {
   }) as unknown as typeof fetch
 }
 
-async function token(sub = SUB, handleName: string | null = 'anna') {
+async function token(sub = SUB, handleName: string | null = 'anna', name: string | null = null) {
   const exp = Math.floor(Date.now() / 1000) + 3600
-  return signToken(key, { iss: ISSUER, sub, iat: exp - 3600, exp, ...(handleName ? { handle: handleName } : {}) })
+  return signToken(key, { iss: ISSUER, sub, iat: exp - 3600, exp, ...(handleName ? { handle: handleName } : {}), ...(name ? { name } : {}) })
 }
 
-async function call(method: string, path: string, body?: unknown, options: { sub?: string; handle?: string | null; origin?: string | null; cookie?: string | null } = {}) {
+async function call(method: string, path: string, body?: unknown, options: { sub?: string; handle?: string | null; name?: string | null; origin?: string | null; cookie?: string | null } = {}) {
   forgetIndexes()
   const headers: Record<string, string> = { 'content-type': 'application/json' }
   const origin = options.origin === undefined ? ORIGIN : options.origin
   if (origin) headers.origin = origin
-  const cookie = options.cookie === undefined ? `id_token=${await token(options.sub, options.handle)}` : options.cookie
+  const cookie = options.cookie === undefined ? `id_token=${await token(options.sub, options.handle, options.name)}` : options.cookie
   if (cookie) headers.cookie = cookie
   const response = await handle(new Request(`http://worker/api${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }), env, world())
   return { status: response.status, body: (await response.json()) as any }
@@ -366,8 +366,22 @@ describe('POST /photos/claim', () => {
     expect(answer.body.claimed).toBe(1)
     expect(answer.body.pictures.map((p: { id: string }) => p.id)).toEqual([id])
     expect(dataOf(entryPath('object', id)).owner).toBe(SUB)
-    expect(dataOf(entryPath('person', SUB)).handle).toBe('anna')
-  })
+  expect(dataOf(entryPath('person', SUB)).handle).toBe('anna')
+  // without a name from the sign-in service the person file falls back to the handle
+  expect(dataOf(entryPath('person', SUB)).name).toBe('anna')
+})
+
+it('writes the real name into the person file, and follows a change of it; nothing else of the profile goes there', async () => {
+  withAlbum()
+  await addAnonymous()
+  await call('POST', '/photos/claim', { batch: BATCH }, { name: 'Anna Müller' })
+  expect(dataOf(entryPath('person', SUB)).name).toBe('Anna Müller')
+  expect(main_().get(entryPath('person', SUB))).not.toMatch(/phone|email|last_seen/)
+  await addAnonymous()
+  await call('POST', '/photos/claim', { batch: BATCH }, { name: 'Anna Meier' })
+  expect(dataOf(entryPath('person', SUB)).name).toBe('Anna Meier')
+  expect(dataOf(entryPath('person', SUB)).handle).toBe('anna')
+})
 
   it('does not take what already is somebody’s, and does nothing for a batch without pictures', async () => {
     withAlbum()

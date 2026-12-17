@@ -13,6 +13,8 @@ export interface IdPerson {
   sub: string
   /** The name the person chose; null until they did. */
   handle: string | null
+  /** The name of the person as they gave it; null until they did. */
+  name: string | null
 }
 
 interface Jwk {
@@ -65,12 +67,12 @@ export async function verifyIdToken(token: string, env: IdEnv, fetchFn: typeof f
       console.warn('id token: the signature does not match')
       return null
     }
-    const claims = JSON.parse(new TextDecoder().decode(fromBase64Url(payload))) as { iss?: unknown; sub?: unknown; exp?: unknown; handle?: unknown }
+    const claims = JSON.parse(new TextDecoder().decode(fromBase64Url(payload))) as { iss?: unknown; sub?: unknown; exp?: unknown; handle?: unknown; name?: unknown }
     if (claims.iss !== env.ID_ISSUER || typeof claims.sub !== 'string' || typeof claims.exp !== 'number' || claims.exp * 1000 <= now) {
       console.warn(`id token: not accepted (iss ${String(claims.iss)}, expected ${env.ID_ISSUER}; exp ${String(claims.exp)})`)
       return null
     }
-    return { sub: claims.sub, handle: typeof claims.handle === 'string' ? claims.handle : null }
+    return { sub: claims.sub, handle: typeof claims.handle === 'string' ? claims.handle : null, name: typeof claims.name === 'string' && claims.name ? claims.name : null }
   } catch (error) {
     console.warn(`id token: ${error instanceof Error ? error.message : String(error)}`)
     return null
