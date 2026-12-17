@@ -210,7 +210,7 @@ export function modelOf(model) {
         subtypes: subtypesOf(t),
         ...(t.subtype_kinds ? { subtypeKinds: t.subtype_kinds } : {}),
         ...(t.kind_roles ? { kindRoles: t.kind_roles } : {}),
-        fields: Object.fromEntries(Object.entries(t.fields ?? {}).map(([name, f]) => [name, { label: f.label, kind: kindOf(f), required: Boolean(f.required), ...(f.ref ? { ref: f.ref } : {}), ...(f.max ? { max: f.max } : {}), ...(f.single ? { single: true } : {}), ...(f.options ? { options: f.options } : {}), ...(f.description ? { description: f.description } : {}), ...(f.multiline ? { multiline: true } : {}), ...(f.hidden ? { hidden: true } : {}), ...(f.applies ? { applies: f.applies } : {}), ...(['group', 'relations', 'former'].includes(kindOf(f)) ? { parts: partsOf(f, model) } : {}) }])),
+        fields: Object.fromEntries(Object.entries(t.fields ?? {}).map(([name, f]) => [name, { label: f.label, kind: kindOf(f), required: Boolean(f.required), ...(f.ref ? { ref: f.ref } : {}), ...(f.max ? { max: f.max } : {}), ...(f.single ? { single: true } : {}), ...(f.options ? { options: f.options } : {}), ...(f.description ? { description: f.description } : {}), ...(f.multiline ? { multiline: true } : {}), ...(f.hidden ? { hidden: true } : {}), ...(f.readonly ? { readonly: true } : {}), ...(f.applies ? { applies: f.applies } : {}), ...(['group', 'relations', 'former'].includes(kindOf(f)) ? { parts: partsOf(f, model) } : {}) }])),
         ...(t.kinds ? { kinds: Object.fromEntries(Object.entries(t.kinds).map(([kind, k]) => [kind, { label: k.label, subtypes: k.subtypes, files: k.files, ...(k.parents ? { parents: k.parents } : {}) }])) } : {}),
       },
     ]),

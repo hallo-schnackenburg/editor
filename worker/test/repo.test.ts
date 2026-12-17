@@ -203,6 +203,32 @@ describe('committing several entries at once', () => {
   const NEW = 'id: 01m8yr78b83bqy7jxhfs8fgfaa\ntype: place\nname: Feuerwehrhaus\n'
   const commit = (cookie: string, data: Record<string, unknown>) => request(cookie, '/api/repo/commit', { method: 'POST', body: JSON.stringify({ branch: BRANCH, name: 'Umbenennung', ...data }) })
 
+const ANNA = 'id: 01m8yr78b83bqy7jxhfs8fgfbb\ntype: person\nname: Anna Müller\nprofile: true\n'
+const ANNA_PATH = 'entities/b/b/01m8yr78b83bqy7jxhfs8fgfbb.yaml'
+
+it('makes the handle of a person with a public profile from the name, once', async () => {
+  const { gh, cookie } = await setup()
+  await handle(commit(cookie, { writes: [{ path: ANNA_PATH, text: ANNA }] }), env, gh.fn)
+  const saved = gh.branches.get(BRANCH)!.get(ANNA_PATH)!
+  expect(saved).toContain('handle: anna-mueller')
+  expect(saved).toContain('profile: true')
+})
+
+it('keeps the handle that the stored version has, also when the form sends none', async () => {
+  const { gh, cookie } = await setup()
+  gh.branches.get('main')!.set(ANNA_PATH, `${ANNA}handle: anna-mueller\n`)
+  await handle(commit(cookie, { writes: [{ path: ANNA_PATH, text: ANNA.replace('Anna Müller', 'Anna Meier') }] }), env, gh.fn)
+  const saved = gh.branches.get(BRANCH)!.get(ANNA_PATH)!
+  expect(saved).toContain('handle: anna-mueller')
+  expect(saved).toContain('Anna Meier')
+})
+
+it('makes no handle for a person without a public profile', async () => {
+  const { gh, cookie } = await setup()
+  await handle(commit(cookie, { writes: [{ path: ANNA_PATH, text: ANNA.replace('profile: true\n', '') }] }), env, gh.fn)
+  expect(gh.branches.get(BRANCH)!.get(ANNA_PATH)!).not.toContain('handle')
+})
+
   it('moves files and rewrites others in one commit on the branch, and opens the draft pull request', async () => {
     const { gh, cookie } = await setup()
     const response = await handle(commit(cookie, { writes: [{ path: 'entities/a/a/01m8yr78b83bqy7jxhfs8fgfaa.yaml', text: NEW }], removals: ['entities/3/k/01kb4z8m3q7xv2n5r6t9c0ep3k.yaml'] }), env, gh.fn)

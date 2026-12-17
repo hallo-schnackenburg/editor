@@ -15,7 +15,7 @@
 // base branch and opens the pull request as a draft, with the name the person gave the submission as its title.
 // Nothing invalid is written: an entry has to pass the checks of core (schema, path, files, text) first.
 
-import { checkPath, isSubmissionBranch, readObject, validateEntryYaml, type Issue } from '@editor/core'
+import { checkPath, isSubmissionBranch, readObject, settleHandle, validateEntryYaml, type Issue } from '@editor/core'
 import { ENTRY_PATH, Refused, ensureBranch, failure, headOf, json, readBody, refPath } from './common.js'
 import { call } from './github.js'
 import { Repo } from './repository.js'
@@ -53,6 +53,40 @@ export function checkBeforeSaving(path: string, text: string): Issue[] {
   const object = readObject(text)
   if (!object) return validateEntryYaml(text)
   return checkPath(path, object)
+}
+
+/**
+ * The persons among the files that are written: a handle that the stored version has stays, and a person with a public profile gets one made of the
+ * name (see `settleHandle`). What the handles of the others are is read only when one is needed.
+ */
+export async function settlePersons(files: { path: string; text: string }[], session: Auth, repo: string, base: string, branch: string, fetchFn: typeof fetch): Promise<{ path: string; text: string }[]> {
+  if (!files.some((f) => readObject(f.text)?.type === 'person')) return files
+  let taken: Set<string> | undefined
+  const takenHandles = async (): Promise<Set<string>> => {
+    if (taken) return taken
+    const { entries } = await readIndex(session.access, repo, base, undefined, fetchFn)
+    const texts = await readMany(session.access, repo, base, undefined, entries.filter((e) => e.type === 'person').map((e) => e.path), fetchFn)
+    taken = new Set(texts.flatMap((t) => (typeof readObject(t.text)?.handle === 'string' ? [String(readObject(t.text)!.handle)] : [])))
+    for (const f of files) {
+      const handle = readObject(f.text)?.handle
+      if (typeof handle === 'string') taken.add(handle)
+    }
+    return taken
+  }
+  const settled: { path: string; text: string }[] = []
+  for (const file of files) {
+    if (readObject(file.text)?.type !== 'person') {
+      settled.push(file)
+      continue
+    }
+    const before = (await readOne(session.access, repo, base, branch, file.path, fetchFn))?.text
+    const wants = readObject(file.text)?.profile === true && !readObject(file.text)?.handle && !(before && readObject(before)?.handle)
+    const text = settleHandle(file.text, { before, taken: wants ? await takenHandles() : new Set() })
+    const made = readObject(text)?.handle
+    if (taken && typeof made === 'string') taken.add(made)
+    settled.push({ path: file.path, text })
+  }
+  return settled
 }
 
 const contentsUrl = (repo: string, path: string) => `/repos/${repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}`
@@ -126,9 +160,10 @@ export async function handleRepo(request: Request, route: string, session: Auth,
       const issues = checkBeforeSaving(path, data.text)
       if (issues.length > 0) throw new Refused('The entry is not valid.', 422, issues)
       const prepared = await prepare(data, session, repo, base, fetchFn)
+      const [settled] = await settlePersons([{ path, text: data.text }], session, repo, base, prepared.branch, fetchFn)
       const saved = await call<{ content: { sha: string }; commit: { sha: string } }>(fetchFn, session.access, 'PUT', contentsUrl(repo, path), {
         message: message(data.message, `${typeof data.sha === 'string' ? 'Update' : 'Add'} ${path}`),
-        content: btoa(String.fromCharCode(...new TextEncoder().encode(data.text))),
+        content: btoa(String.fromCharCode(...new TextEncoder().encode(settled.text))),
         branch: prepared.branch,
         ...(typeof data.sha === 'string' ? { sha: data.sha } : {}),
       })
@@ -153,8 +188,9 @@ export async function handleRepo(request: Request, route: string, session: Auth,
       if (new Set([...files.map((f) => f.path), ...gone]).size !== files.length + gone.length) throw new Refused('A path is there twice.')
       const prepared = await prepare(data, session, repo, base, fetchFn, false)
       const repository = new Repo(session.access, repo, base, fetchFn)
+      const settled = await settlePersons(files, session, repo, base, prepared.branch, fetchFn)
       // One commit; the branch is made from the base if it is not there yet. Nothing differs (everything written is there already): no commit.
-      const commit = await repository.save(prepared.branch, files.map((f) => ({ path: f.path, content: f.text })), gone, message(data.message, `Update ${files.length + gone.length} entries`), undefined, { head: prepared.head })
+      const commit = await repository.save(prepared.branch, settled.map((f) => ({ path: f.path, content: f.text })), gone, message(data.message, `Update ${files.length + gone.length} entries`), undefined, { head: prepared.head })
       return json({ ...(commit ? { commit } : {}), branch: prepared.branch, pull: await afterCommit(prepared, repository) })
     }
 

@@ -269,11 +269,18 @@ async function ensurePerson(ctx: Context, person: IdPerson & { handle: string },
   const name = person.name ?? person.handle
   const existing = await readOne(ctx.token, ctx.repo, ctx.base, undefined, path, fetchFn)
   if (!existing) return [{ path, content: toYaml({ id: person.sub, type: 'person', name, handle: person.handle, profile: true }) }]
-  if (!person.name) return []
-  const current = readObject(existing.text)?.name
-  if (current === person.name) return []
-  const result = setField(existing.text, 'name', person.name, current)
-  return result.ok ? [{ path, content: result.text }] : []
+// What is missing or out of date: the handle (the address of the person's page), and the name as the sign-in service has it.
+const data = readObject(existing.text)
+let text = existing.text
+if (!data?.handle) {
+  const result = setField(text, 'handle', person.handle, data?.handle)
+  if (result.ok) text = result.text
+}
+if (person.name && data?.name !== person.name) {
+  const result = setField(text, 'name', person.name, data?.name)
+  if (result.ok) text = result.text
+}
+return text === existing.text ? [] : [{ path, content: text }]
 }
 
 const originAllowed = (request: Request, env: PhotosEnv): boolean => {

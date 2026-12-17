@@ -258,7 +258,7 @@
     <fieldset class="fields" disabled={!editable} use:finishing>
       {#each fieldsInOrder as [name, field] (name)}
         {@const kind = field.kind as FieldKind}
-        {#if !(field as { hidden?: boolean }).hidden && !(type === 'folder' && name === 'of') && !(type === 'event' && (name === 'schedule' || name === 'rule') && data('recurring') !== true) && !(type === 'event' && name === 'within' && !host) && !(name === 'parent' && !data(name) && type !== 'folder') && !(type === 'event' && ['recurring', 'schedule', 'rule', 'dates'].includes(name) && host) && applies(field) && !(name === 'files' && noFiles) && !(type === 'folder' && name === 'upload_until' && data('upload') !== true) && !(type === 'folder' && name === 'upload_links')}
+        {#if !(field as { hidden?: boolean }).hidden && !((field as { readonly?: boolean }).readonly && !data(name)) && !(type === 'folder' && name === 'of') && !(type === 'event' && (name === 'schedule' || name === 'rule') && data('recurring') !== true) && !(type === 'event' && name === 'within' && !host) && !(name === 'parent' && !data(name) && type !== 'folder') && !(type === 'event' && ['recurring', 'schedule', 'rule', 'dates'].includes(name) && host) && applies(field) && !(name === 'files' && noFiles) && !(type === 'folder' && name === 'upload_until' && data('upload') !== true) && !(type === 'folder' && name === 'upload_links')}
         {#if name === 'kind' && Object.keys(subtypes).length > 0}
           <div class="pair">{@render box(name, field, kind)}{@render subtype()}</div>
         {:else if type === 'folder' && name === 'name' && data('subtype') !== 'news'}
@@ -283,7 +283,9 @@
       <label for={`f-${name}`}>{field.label}{#if field.required}<span class="req" title="Pflichtfeld"> *</span>{/if}{#if looking && kind !== 'string' && kind !== 'location'}<span class="label-dots"><Dots /></span>{/if}{#if made}<button type="button" class="spark" title={`Vom Assistenten eingetragen${made.source ? ` (${made.source})` : ''}: zurücknehmen`} aria-label="Eintrag des Assistenten zurücknehmen" onclick={() => ws.assistant.undo(entry.path, name)}>✦</button>{/if}</label>
     {/if}
     {#if !collapsible.has(name) || isOpen(name)}
-    {#if kind === 'string' && (field as { multiline?: boolean }).multiline}
+    {#if (field as { readonly?: boolean }).readonly}
+      <div class="static" id={`f-${name}`}>{data(name)}</div>
+    {:else if kind === 'string' && (field as { multiline?: boolean }).multiline}
       <textarea id={`f-${name}`} rows="5" value={data(name) ?? ''} oninput={(event) => set(name, kind, event.currentTarget.value)}></textarea>
     {:else if kind === 'string'}
       <div class="ctl">
@@ -398,6 +400,7 @@
   .field.names { margin-top: -10px; }
   .pair { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
   .fold { border: 0; background: none; padding: 0; font-weight: 600; color: inherit; }
+  .static { padding: 0.3rem 0; color: var(--muted); overflow-wrap: anywhere; }
   .field > label { display: block; font-weight: 600; margin-bottom: 4px; }
   .req { color: var(--bad); }
   .fixed { padding: 6px 0; }

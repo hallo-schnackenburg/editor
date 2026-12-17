@@ -55,7 +55,8 @@ export const MODEL = {
           "label": "Profiladresse",
           "kind": "string",
           "required": false,
-          "description": "The name in the address of the public profile (ich.schnackenburg.de/<handle>): lower case letters, digits and hyphens. Unique; chosen by the person; it does not change."
+          "description": "The name in the address of the public profile (ich.schnackenburg.de/<handle>): lower case letters, digits and hyphens. Unique; made of the name when the person gets a public profile; it does not change and is not edited by hand.",
+          "readonly": true
         },
         "profile": {
           "label": "Öffentliches Profil",
