@@ -19,7 +19,7 @@ import { Assistant } from './assistant.svelte.js'
 const MAX_STEPS = 8
 import { carryOut, type ChatMessage } from './chat.js'
 import { ApiError, PENDING, SignedOut, type Api, type StagedChange, type RemoteEntry, type Submission, type SubmissionItem, type SubmissionRef, type Comment, type Listener, type News, type User } from './api.js'
-import { autoAddress, planAddresses, idOf, migrated, setValue, withFile, describeIssue, isMarker, issuesOf, makeEntry, makeStub, marker, nameFieldOf, newEntry, parentIdOf, planRemoval, refsIn, shownTitle, titleOf, typeOf, withText, type Entry, type ParentMove } from './logic.js'
+import { autoAddress, planAddresses, idOf, migrated, setValue, withFile, describeIssue, isMarker, issuesOf, makeEntry, makeStub, marker, nameFieldOf, newEntry, parentIdOf, planRemoval, planRemovalOf, refsIn, shownTitle, titleOf, typeOf, withText, type Entry, type ParentMove } from './logic.js'
 import { blobSha } from './blob-sha.js'
 import { prepareFile, type FileEntry } from './prepare.js'
 import { MemoryTextStore, type TextStore } from './texts.js'
@@ -1909,6 +1909,26 @@ export class Workspace implements Host {
       await this.#combine(group[0].path, group.slice(1).map((e) => e.path))
     }
     return true
+  }
+
+  /** The references that lead to no entry, by the id they name: who refers to it. Not a reason to refuse anything, a problem to resolve. */
+  get danglingRefs(): { id: string; referrers: Entry[] }[] {
+    if (this.loading) return []
+    const known = new Set(this.entries.map((e) => idOf(e)))
+    const missing = new Map<string, Entry[]>()
+    for (const e of this.entries) for (const id of refsIn(e)) if (!known.has(id)) missing.set(id, [...(missing.get(id) ?? []), e])
+    return [...missing].map(([id, referrers]) => ({ id, referrers })).sort((a, b) => titleOf(a.referrers[0]!).localeCompare(titleOf(b.referrers[0]!), 'de'))
+  }
+
+  /** Takes the references to an entry that does not exist out of the entries that name it (saved at once). */
+  async dropReference(id: string): Promise<boolean> {
+    if (!this.editable) return false
+    await this.#currentBase()
+    await this.ensure(this.entries.filter((e) => refsIn(e).includes(id)).map((e) => e.path))
+    const changed = new Map(planRemovalOf(id, undefined, this.entries).map((c) => [c.before.path, c.after]))
+    if (changed.size === 0) return false
+    this.entries = this.entries.map((e) => changed.get(e.path) ?? e)
+    return this.sync({ wait: false })
   }
 
   /** How many other entries refer to an entry (deleting it takes the references out of them). */

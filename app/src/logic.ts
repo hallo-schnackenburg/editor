@@ -733,7 +733,15 @@ export const nameFieldOf = (type: EntryType): 'name' | 'title' => ('name' in MOD
 export function planRemoval(entry: Entry, all: Entry[]): { before: Entry; after: Entry }[] {
   const type = typeOf(entry)
   if (!type) return []
-  const id = idOf(entry)
+  return planRemovalOf(idOf(entry), type, all, entry)
+}
+
+/**
+ * The references to an id taken out of the other entries, whether the entry itself is still there or not. Without a `type` (the entry is gone,
+ * only the reference is left) it goes out of every field that refers to anything.
+ */
+export function planRemovalOf(id: string, type: EntryType | undefined, all: Entry[], entry?: Entry): { before: Entry; after: Entry }[] {
+  const takes = (spec: { ref?: readonly string[] }) => (type ? !!spec.ref?.includes(type) : !!spec.ref)
   const changes: { before: Entry; after: Entry }[] = []
   for (const other of all) {
     const own = typeOf(other)
@@ -746,7 +754,7 @@ export function planRemoval(entry: Entry, all: Entry[]): { before: Entry; after:
         if (typeof group !== 'object' || group === null || Array.isArray(group)) continue
         const copy: Record<string, unknown> = { ...(group as Record<string, unknown>) }
         for (const [name, part] of Object.entries(spec.parts)) {
-          if (!part.ref?.includes(type)) continue
+          if (!takes(part)) continue
           const inner = copy[name]
           if (Array.isArray(inner) && inner.includes(id)) {
             const rest = inner.filter((v) => v !== id)
@@ -768,7 +776,7 @@ export function planRemoval(entry: Entry, all: Entry[]): { before: Entry; after:
         if (result.ok) text = result.text
         continue
       }
-      if (!spec.ref?.includes(type)) continue
+      if (!takes(spec)) continue
       const value = other.data[field]
       const has = Array.isArray(value) ? value.includes(id) : value === id
       if (!has) continue

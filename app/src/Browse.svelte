@@ -13,7 +13,7 @@
   import Chat from './Chat.svelte'
   import Splitter from './Splitter.svelte'
   import LogPane from './LogPane.svelte'
-  import DuplicatesPane from './DuplicatesPane.svelte'
+  import ProblemsPane from './ProblemsPane.svelte'
   import EntryForm from './EntryForm.svelte'
   import UploadLinks from './UploadLinks.svelte'
   import NewForm from './NewForm.svelte'
@@ -91,10 +91,10 @@
     ws.select(path)
   }
   /** The right column while corrections are open: the corrections, or the versions (the list of the submissions). */
-  let sideTab = $state<'corrections' | 'versions' | 'files' | 'duplicates'>('versions')
-  const duplicateCount = $derived(ws.duplicateGroups.length)
+  let sideTab = $state<'corrections' | 'versions' | 'files' | 'problems'>('versions')
+  const problemCount = $derived(ws.duplicateGroups.length + ws.danglingRefs.length)
   $effect(() => {
-    if (duplicateCount === 0) untrack(() => sideTab === 'duplicates' && (sideTab = 'versions'))
+    if (problemCount === 0) untrack(() => sideTab === 'problems' && (sideTab = 'versions'))
   })
   $effect(() => {
     if (ws.labeling.open) untrack(() => (sideTab = 'corrections'))
@@ -717,7 +717,7 @@
       {#if ws.labeling.open}<button role="tab" aria-selected={sideTab === 'corrections'} class:on={sideTab === 'corrections'} onclick={() => (sideTab = 'corrections')}>Hübschen <span class="n">{ws.labeling.items.length}</span></button>{/if}
       <button role="tab" aria-selected={sideTab === 'versions'} class:on={sideTab === 'versions'} onclick={() => (sideTab = 'versions')}>Fassungen</button>
       <button role="tab" aria-selected={sideTab === 'files'} class:on={sideTab === 'files'} onclick={() => (sideTab = 'files')}>Dateien{#if ws.listed.length > 0} <span class="n">{ws.listed.length}</span>{/if}</button>
-      {#if duplicateCount > 0}<button role="tab" aria-selected={sideTab === 'duplicates'} class:on={sideTab === 'duplicates'} onclick={() => (sideTab = 'duplicates')}>Duplikate <span class="n">{duplicateCount}</span></button>{/if}
+      {#if problemCount > 0}<button role="tab" aria-selected={sideTab === 'problems'} class:on={sideTab === 'problems'} onclick={() => (sideTab = 'problems')}>Probleme <span class="n">{problemCount}</span></button>{/if}
       {#if sideTab === 'files'}
         <label class="add" title="Dateien hinzufügen" aria-label="Dateien hinzufügen">
           +
@@ -730,8 +730,8 @@
       <LabelReview {ws} onopen={pick} />
     {:else if sideTab === 'files'}
       <StagedPane {ws} />
-    {:else if sideTab === 'duplicates'}
-      <DuplicatesPane {ws} onopen={look} />
+    {:else if sideTab === 'problems'}
+      <ProblemsPane {ws} onopen={look} />
     {:else}
       <SubmissionsPane {ws} onopen={() => (creating = undefined)} onlook={look} />
     {/if}
