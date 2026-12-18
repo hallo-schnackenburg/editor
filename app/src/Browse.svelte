@@ -717,7 +717,7 @@
       {#if ws.labeling.open}<button role="tab" aria-selected={sideTab === 'corrections'} class:on={sideTab === 'corrections'} onclick={() => (sideTab = 'corrections')}>Hübschen <span class="n">{ws.labeling.items.length}</span></button>{/if}
       <button role="tab" aria-selected={sideTab === 'versions'} class:on={sideTab === 'versions'} onclick={() => (sideTab = 'versions')}>Fassungen</button>
       <button role="tab" aria-selected={sideTab === 'files'} class:on={sideTab === 'files'} onclick={() => (sideTab = 'files')}>Dateien{#if ws.listed.length > 0} <span class="n">{ws.listed.length}</span>{/if}</button>
-      {#if problemCount > 0}<button role="tab" aria-selected={sideTab === 'problems'} class:on={sideTab === 'problems'} onclick={() => (sideTab = 'problems')}>Probleme <span class="n">{problemCount}</span></button>{/if}
+      {#if problemCount > 0}<button role="tab" aria-selected={sideTab === 'problems'} class:on={sideTab === 'problems'} onclick={() => (sideTab = 'problems')}>Klären <span class="n">{problemCount}</span></button>{/if}
       {#if sideTab === 'files'}
         <label class="add" title="Dateien hinzufügen" aria-label="Dateien hinzufügen">
           +
