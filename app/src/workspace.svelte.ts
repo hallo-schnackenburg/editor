@@ -10,7 +10,7 @@ import { bucketPreview } from './viewer.js'
 // what the active branch differs from the base branch in. Another submission is chosen with `switchTo`, which asks about what is not
 // saved. The screens only show all this and call these methods.
 
-import { MODEL, MODEL_ID, eventChanges, eventStanding, keepsText, plainNews, mergeObject, newsOf, readValue, setField, setText, submissionBranch, type Choice, type EntryType, type EventChange, type NewsDraft, type IndexEntry as Line, type Issue } from '@editor/core'
+import { MODEL, MODEL_ID, absorb, replaceRefs, uniqueKey, eventChanges, eventStanding, keepsText, plainNews, mergeObject, newsOf, readValue, setField, setText, submissionBranch, type Choice, type EntryType, type EventChange, type NewsDraft, type IndexEntry as Line, type Issue } from '@editor/core'
 import type { TreeConflict } from '@editor/core'
 import { ASSIST_VERSION_NEEDED, type Agent, type AppState, type IndexEntry, type TrailStep } from './agent.js'
 import { Assistant } from './assistant.svelte.js'
@@ -1796,6 +1796,40 @@ export class Workspace implements Host {
     return this.sync({ wait: false })
   }
 
+  /** The other entries that are the same thing as this one (same type and name, and for a place the same place above): made twice, see core/src/unique.ts. */
+  duplicatesOf(entry: Entry): Entry[] {
+    const key = entry.data ? uniqueKey(entry.data) : undefined
+    return key ? this.entries.filter((e) => e !== entry && e.data && uniqueKey(e.data) === key) : []
+  }
+
+  /**
+   * Makes the entries at `gonePaths` one with the entry at `keepPath`: what they refer to and what refers to them leads to the one that stays, what only
+   * they have is taken over, and they are deleted. Saved at once.
+   */
+  async mergeInto(keepPath: string, gonePaths: string[]): Promise<boolean> {
+    if (!this.editable || gonePaths.length === 0 || gonePaths.includes(keepPath)) return false
+    const find = (path: string) => this.entries.find((e) => e.path === path)
+    const first = [keepPath, ...gonePaths].map(find)
+    if (first.some((e) => !e)) return false
+    await this.ensure([keepPath, ...gonePaths, ...first.flatMap((e) => (e && e !== find(keepPath) ? this.#referrers(e) : []))])
+    const keep = find(keepPath)!
+    const gone = gonePaths.map((p) => find(p)!)
+    const goneIds = gone.map((e) => idOf(e))
+    const keepId = idOf(keep)
+    let keepText = keep.text
+    for (const g of gone) keepText = absorb(keepText, g.text)
+    const changed = new Map<string, string>()
+    for (const e of this.entries) {
+      if (gonePaths.includes(e.path) || !e.data) continue
+      let text = e.path === keepPath ? keepText : e.text
+      for (const id of goneIds) text = replaceRefs(text, id, keepId)
+      if (text !== e.text) changed.set(e.path, text)
+    }
+    this.entries = this.entries.filter((e) => !gonePaths.includes(e.path)).map((e) => (changed.has(e.path) ? withText(e, changed.get(e.path)!) : e))
+    if (this.selected && gonePaths.includes(this.selected.path)) this.select(keepPath)
+    return this.sync({ wait: false })
+  }
+
   /** How many other entries refer to an entry (deleting it takes the references out of them). */
   referencesTo(path: string): number {
     const entry = this.entries.find((e) => e.path === path)
@@ -2003,6 +2037,11 @@ export class Workspace implements Host {
       if (result.state === 'updated') {
         this.journal.info('Fassung', `Stand der Hauptfassung übernommen${result.merged > 0 ? ` (${result.merged} ${result.merged === 1 ? 'Eintrag' : 'Einträge'} zusammengeführt)` : ''}${result.cleaned > 0 ? `, Verweise auf gelöschte Einträge entfernt in ${result.cleaned}` : ''}.`)
         await this.reload()
+      } else if (result.state === 'current') await this.review.news()
+      // GitHub works out again whether the branch can be merged only when it is asked, and may still answer with the old state for a moment: asked again a few times.
+      for (let again = 0; again < 3 && this.review.conflict; again++) {
+        await new Promise((resolve) => setTimeout(resolve, 2000))
+        await this.review.news()
       }
     } catch (error) {
       if (error instanceof SignedOut) this.signedOut()

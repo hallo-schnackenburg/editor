@@ -77,6 +77,16 @@ describe('looking at a submission', () => {
     expect(review.detail?.submission.number).not.toBe(1)
   })
 
+  it('knows a conflict with the main version', async () => {
+    const { api, review } = await started()
+    const detail = await api.submission(1)
+    await review.select(1)
+    expect(review.conflict).toBe(false)
+    api.submission = async () => ({ ...detail, conflict: true })
+    await review.select(1)
+    expect(review.conflict).toBe(true)
+  })
+
   it('cannot be accepted while the check fails or an entry is not valid', async () => {
     const { api, review } = await started()
     const detail = await api.submission(1)

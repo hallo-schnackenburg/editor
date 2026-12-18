@@ -85,6 +85,9 @@ export class Review {
     return found
   })
 
+  /** The open submission conflicts with the main version: it has to be brought up to date before it can be accepted. */
+  conflict = $derived(this.detail?.conflict === true)
+
   /** Why the open submission cannot be accepted, if it cannot. */
   blocked = $derived(this.blockReason(this.detail))
 
@@ -175,6 +178,8 @@ export class Review {
         this.error = error instanceof ApiError ? error.message : (error as Error).message
         // The server may know better than we did (accepted elsewhere meanwhile): look again.
         await this.#host.loadSubmissions().catch(() => undefined)
+        // A refused acceptance may be a conflict: the submission is read again, so that it shows (GitHub has worked it out by now).
+        if (action === 'merge' && this.selected === submission.number) await this.#reload(submission.number, { quiet: true }).catch(() => undefined)
       }
       return false
     } finally {

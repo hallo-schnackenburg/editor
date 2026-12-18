@@ -54,6 +54,29 @@ describe('the list', () => {
   })
 })
 
+describe('a conflict with the main version', () => {
+  it('is told with the submission, when GitHub knows it', async () => {
+    const s = await started()
+    s.gh.pulls[0].draft = false
+    expect((await get(s, '/1')).body.conflict).toBeUndefined()
+    s.gh.pulls[0].mergeable = true
+    expect((await get(s, '/1')).body.conflict).toBe(false)
+    s.gh.pulls[0].mergeable = false
+    expect((await get(s, '/1')).body.conflict).toBe(true)
+  })
+
+  it('is the reason when accepting is refused', async () => {
+    const s = await started()
+    s.gh.pulls[0].draft = false
+    s.gh.pulls[0].mergeable = false
+    s.gh.options.protect = true
+    s.gh.options.checks = 'failure'
+    const { status, body } = await post(s, '/1/merge')
+    expect(status).toBe(409)
+    expect(body.error).toBe('Die Fassung konfligiert mit der Hauptfassung.')
+  })
+})
+
 describe('one submission', () => {
   it('shows what it adds, changes and removes, before and after', async () => {
     const s = await started()

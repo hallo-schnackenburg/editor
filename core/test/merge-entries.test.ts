@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest'
+import { parse } from 'yaml'
+import { absorb, replaceRefs } from '../src/index.js'
+
+const A = '01kb4z8m3q7xv2n5r6t9c0d1aa'
+const B = '01kb4z8m3q7xv2n5r6t9c0d1bb'
+const C = '01kb4z8m3q7xv2n5r6t9c0d1cc'
+
+describe('replaceRefs', () => {
+  it('leads the references to the entry that stays, each id once', () => {
+    const text = `id: ${C}\ntype: event\nname: Fest\nplaces:\n  - ${A}\n  - ${B}\norganizers:\n  - ${A}\n`
+    const data = parse(replaceRefs(text, A, B))
+    expect(data.places).toEqual([B])
+    expect(data.organizers).toEqual([B])
+  })
+
+  it('does the same for a parent, a relation and the function a person is named in', () => {
+    const place = parse(replaceRefs(`id: ${C}\ntype: place\nkind: street\nname: Dorfstraße\nparent: ${A}\n`, A, B))
+    expect(place.parent).toBe(B)
+    const text = `id: ${C}\ntype: person\nname: Anna\nrelations:\n  - kind: member\n    with: ${A}\n`
+    expect(parse(replaceRefs(text, A, B)).relations[0].with).toBe(B)
+  })
+
+  it('leaves a text alone that does not refer to it', () => {
+    const text = `id: ${C}\ntype: event\nname: Fest\nplaces:\n  - ${B}\n`
+    expect(replaceRefs(text, A, B)).toBe(text)
+  })
+})
+
+describe('absorb', () => {
+  it('takes over what the other has and this one has not, and the items of lists', () => {
+    const keep = `id: ${A}\ntype: place\nkind: locality\nname: Niedersachsen\ntags:\n  - land\n`
+    const gone = `id: ${B}\ntype: place\nkind: locality\nname: Niedersachsen\naddress: Hannover\ntags:\n  - land\n  - nord\n`
+    const data = parse(absorb(keep, gone))
+    expect(data.id).toBe(A)
+    expect(data.address).toBe('Hannover')
+    expect(data.tags).toEqual(['land', 'nord'])
+  })
+
+  it('keeps a single value that both have', () => {
+    const keep = `id: ${A}\ntype: place\nkind: locality\nname: X\naddress: eins\n`
+    const gone = `id: ${B}\ntype: place\nkind: locality\nname: X\naddress: zwei\n`
+    expect(parse(absorb(keep, gone)).address).toBe('eins')
+  })
+})

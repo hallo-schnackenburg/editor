@@ -34,6 +34,27 @@ describe('validateRepo', () => {
     expect(problems[0].issues.map((i) => i.message).join(' ')).toMatch(/is also used by entities\/3\/k\//)
   })
 
+  it('finds the same person, organization or place made twice, and each one names the other', () => {
+    const erika = files().find((f) => f.path === entryPath('person', EX['erika-mustermann']))!
+    const copy = entryPath('person', uid('zweite-erika'))
+    const text = erika.text.replace(`id: ${EX['erika-mustermann']}`, `id: ${uid('zweite-erika')}`).replace(/^name: .*$/m, (line) => line.toUpperCase().replace('NAME:', 'name:') + ' ')
+    const problems = validateRepo([...files(), { path: copy, text }])
+    expect(problems.map((p) => p.path).sort()).toEqual([erika.path, copy].sort())
+    expect(problems[0].issues[0].message).toMatch(/exists more than once/)
+  })
+
+  it('tells places apart by the place they lie in, and leaves events alone', () => {
+    const place = (name: string, parent?: string) => ({ id: uid(name + (parent ?? '')), text: (id: string) => `id: ${id}\ntype: place\nkind: locality\nname: ${name}\n${parent ? `parent: ${parent}\n` : ''}` })
+    const a = place('Marktplatz', uid('ort-a'))
+    const b = place('Marktplatz', uid('ort-b'))
+    const rows = [a, b].map((p) => ({ path: entryPath('place', p.id), text: p.text(p.id) }))
+    const duplicates = (list: { path: string; text: string }[]) => validateRepo(list).flatMap((p) => p.issues).filter((i) => /exists more than once/.test(i.message))
+    expect(duplicates(rows)).toEqual([])
+    const same = place('Marktplatz', uid('ort-a')) // same name, same parent: the same id by construction, so give it another one
+    const other = uid('marktplatz-doppelt')
+    expect(duplicates([...rows, { path: entryPath('place', other), text: same.text(other) }])).toHaveLength(2)
+  })
+
   it('refuses a file in our folders that is not the path of an entry, and leaves the rest of the repository alone', () => {
     const problems = validateRepo([
       ...files(),

@@ -36,7 +36,12 @@ export interface CalendarEvent {
   /** The last day, or the time the event ends. */
   end?: string
   note?: string
-  places: { id: string; name: string }[]
+  /** The text of the event, as written (Markdown). */
+  description?: string
+  places: { id: string; name: string; address?: string; location?: { lat: number; lon: number } }[]
+  /** Who holds it: the names of the persons and organisations. */
+  organizers?: { id: string; name: string }[]
+  links?: { label: string; url: string }[]
   /** The programme: the parts of the event that fall on this occurrence, earliest first. */
   parts: CalendarPart[]
 }
@@ -76,10 +81,31 @@ export function buildCalendar(files: readonly RepoFile[], today: string, generat
     return p?.type === 'event' ? p : undefined
   }
   const title = (d: Data) => String(d.name ?? d.id)
+  const coordinates = (value: unknown) => {
+    const { lat, lon } = (value ?? {}) as Data
+    return typeof lat === 'number' && typeof lon === 'number' ? { lat, lon } : undefined
+  }
   const placesOf = (d: Data) =>
     (Array.isArray(d.places) ? d.places : []).flatMap((id) => {
       const place = typeof id === 'string' ? all.get(id) : undefined
-      return place && typeof place.name === 'string' ? [{ id: String(id), name: place.name }] : []
+      return place && typeof place.name === 'string'
+        ? [{
+            id: String(id),
+            name: place.name,
+            ...(typeof place.address === 'string' && place.address ? { address: place.address } : {}),
+            ...(coordinates(place.location) ? { location: coordinates(place.location) } : {}),
+          }]
+        : []
+    })
+  const organizersOf = (d: Data) =>
+    (Array.isArray(d.organizers) ? d.organizers : []).flatMap((id) => {
+      const who = typeof id === 'string' ? all.get(id) : undefined
+      return who && typeof who.name === 'string' ? [{ id: String(id), name: who.name }] : []
+    })
+  const linksOf = (d: Data) =>
+    (Array.isArray(d.links) ? d.links : []).flatMap((link) => {
+      const { label, url } = (link ?? {}) as Data
+      return typeof label === 'string' && typeof url === 'string' ? [{ label, url }] : []
     })
 
   // The parts, with their dates (those of the event they lie in, moved to their day).
@@ -107,7 +133,10 @@ export function buildCalendar(files: readonly RepoFile[], today: string, generat
         start: o.start,
         ...(o.end ? { end: o.end } : {}),
         ...(o.note ? { note: o.note } : {}),
+        ...(typeof event.description === 'string' && event.description ? { description: event.description } : {}),
         places: placesOf(event),
+        ...(organizersOf(event).length ? { organizers: organizersOf(event) } : {}),
+        ...(linksOf(event).length ? { links: linksOf(event) } : {}),
         parts: inside.map(({ day: _day, ...part }) => part),
       })
     }

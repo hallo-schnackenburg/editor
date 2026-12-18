@@ -415,6 +415,19 @@ describe('the pictures of a person', () => {
     expect(theirs).not.toBe(mine)
   })
 
+  it('brings the file of the person up to date when the person opens their page: handle and name from the sign-in service', async () => {
+    withAlbum()
+    main_().set(entryPath('person', SUB), `id: "${SUB}"\ntype: "person"\nname: "Anna Müller"\nprofile: true\n`)
+    const answer = await call('GET', '/photos/mine', undefined, { name: 'Anna Müller' })
+    expect(answer.status).toBe(200)
+    expect(dataOf(entryPath('person', SUB)).handle).toBe('anna')
+    expect(dataOf(entryPath('person', SUB)).name).toBe('Anna Müller')
+    // nothing to write the second time
+    const before = main_().get(entryPath('person', SUB))
+    await call('GET', '/photos/mine', undefined, { name: 'Anna Müller' })
+    expect(main_().get(entryPath('person', SUB))).toBe(before)
+  })
+
   it('changes a picture of the person: title, caption, alt text', async () => {
     withAlbum()
     const id = await addAs(SUB, 'anna')

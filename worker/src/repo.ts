@@ -55,24 +55,8 @@ export function checkBeforeSaving(path: string, text: string): Issue[] {
   return checkPath(path, object)
 }
 
-/**
- * The persons among the files that are written: a handle that the stored version has stays, and a person with a public profile gets one made of the
- * name (see `settleHandle`). What the handles of the others are is read only when one is needed.
- */
+/** The persons among the files that are written: the handle that the stored version has stays (see `settleHandle`); the editor makes none. */
 export async function settlePersons(files: { path: string; text: string }[], session: Auth, repo: string, base: string, branch: string, fetchFn: typeof fetch): Promise<{ path: string; text: string }[]> {
-  if (!files.some((f) => readObject(f.text)?.type === 'person')) return files
-  let taken: Set<string> | undefined
-  const takenHandles = async (): Promise<Set<string>> => {
-    if (taken) return taken
-    const { entries } = await readIndex(session.access, repo, base, undefined, fetchFn)
-    const texts = await readMany(session.access, repo, base, undefined, entries.filter((e) => e.type === 'person').map((e) => e.path), fetchFn)
-    taken = new Set(texts.flatMap((t) => (typeof readObject(t.text)?.handle === 'string' ? [String(readObject(t.text)!.handle)] : [])))
-    for (const f of files) {
-      const handle = readObject(f.text)?.handle
-      if (typeof handle === 'string') taken.add(handle)
-    }
-    return taken
-  }
   const settled: { path: string; text: string }[] = []
   for (const file of files) {
     if (readObject(file.text)?.type !== 'person') {
@@ -80,11 +64,7 @@ export async function settlePersons(files: { path: string; text: string }[], ses
       continue
     }
     const before = (await readOne(session.access, repo, base, branch, file.path, fetchFn))?.text
-    const wants = readObject(file.text)?.profile === true && !readObject(file.text)?.handle && !(before && readObject(before)?.handle)
-    const text = settleHandle(file.text, { before, taken: wants ? await takenHandles() : new Set() })
-    const made = readObject(text)?.handle
-    if (taken && typeof made === 'string') taken.add(made)
-    settled.push({ path: file.path, text })
+    settled.push({ path: file.path, text: settleHandle(file.text, { before }) })
   }
   return settled
 }

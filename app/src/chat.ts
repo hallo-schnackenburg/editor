@@ -875,6 +875,18 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
         done(`Gelöscht: ${titleOf(entry)}${refs > 0 ? ` (${refs === 1 ? 'ein Verweis' : `${refs} Verweise`} entfernt)` : ''}`, before)
         return 'Gelöscht.'
       }
+      case 'merge_entries': {
+        const gone = which(call.entry)
+        if ('problem' in gone) return note(gone.problem), gone.problem
+        const stays = which(call.into)
+        if ('problem' in stays) return note(stays.problem), stays.problem
+        if (gone.entry.path === stays.entry.path) return 'Das ist derselbe Eintrag.'
+        const refs = ws.referencesTo(gone.entry.path)
+        const before = ws.snapshot()
+        if (!(await ws.mergeInto(stays.entry.path, [gone.entry.path]))) return note(ws.error || 'Das hat nicht geklappt.'), ws.error || 'Das hat nicht geklappt.'
+        done(`Zusammengeführt: ${titleOf(gone.entry)} → ${titleOf(stays.entry)}${refs > 0 ? ` (${refs === 1 ? 'ein Verweis' : `${refs} Verweise`} umgeleitet)` : ''}`, before)
+        return 'Zusammengeführt.'
+      }
       case 'add_context': {
         const found = which(call.entry)
         if ('problem' in found) return note(found.problem), found.problem

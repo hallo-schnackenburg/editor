@@ -5,7 +5,7 @@ const file = (id: string, body: string) => ({ path: `entities/x/${id}.yaml`, tex
 const fest = file('fest', 'type: event\nname: Schützenfest\nrecurring: true\nplaces:\n  - platz\nrule:\n  rrule: FREQ=YEARLY;BYMONTH=7;BYDAY=3FR\n  start: "2020-01-01"\n  days: 3\n')
 const antreten = file('antreten', 'type: event\nname: Antreten\nparent: fest\nwithin:\n  day: 1\n  start: "16:00"\n')
 const tanz = file('tanz', 'type: event\nname: Tanz\nparent: fest\nwithin:\n  day: 2\n  start: "20:00"\n  end: "23:30"\n')
-const platz = file('platz', 'type: place\nname: Schützenplatz\nkind: square\n')
+const platz = file('platz', 'type: place\nname: Schützenplatz\nkind: square\naddress: Marktplatz 1\nlocation:\n  lat: 53.01\n  lon: 11.05\n')
 const kranz = file('kranz', 'type: event\nname: Kranzniederlegung\ndates:\n  - start: "2027-11-14T11:00"\n  - start: "2020-11-15T11:00"\n')
 
 describe('spanFor', () => {
@@ -21,7 +21,7 @@ describe('buildCalendar', () => {
   it('has the dates of the rule in the span, a feast as one date with its days', () => {
     const feasts = calendar.events.filter((e) => e.id === 'fest')
     expect(feasts.map((e) => [e.start, e.end])).toEqual([['2026-07-17', '2026-07-19'], ['2027-07-16', '2027-07-18']])
-    expect(feasts[0].places).toEqual([{ id: 'platz', name: 'Schützenplatz' }])
+    expect(feasts[0].places).toEqual([{ id: 'platz', name: 'Schützenplatz', address: 'Marktplatz 1', location: { lat: 53.01, lon: 11.05 } }])
   })
 
   it('puts the parts under the occurrence they fall into, with the date of their day', () => {
@@ -41,6 +41,15 @@ describe('buildCalendar', () => {
   it('lists no part by itself, and only listed dates inside the span', () => {
     expect(calendar.events.some((e) => e.id === 'antreten')).toBe(false)
     expect(calendar.events.filter((e) => e.id === 'kranz').map((e) => e.start)).toEqual(['2027-11-14T11:00'])
+  })
+
+  it('has the description, the organizers and the links of an event, when it has them', () => {
+    const verein = file('verein', 'type: organization\nname: Schützengilde\n')
+    const fest2 = file('fest2', 'type: event\nname: Frühschoppen\norganizers:\n  - verein\ndescription: Mit Musik.\nlinks:\n  - label: Programm\n    url: https://example.org/p\ndates:\n  - start: "2027-05-01"\n')
+    const [event] = buildCalendar([verein, fest2], '2026-12-08', '2026-12-08T03:00:00Z').events
+    expect(event).toMatchObject({ description: 'Mit Musik.', organizers: [{ id: 'verein', name: 'Schützengilde' }], links: [{ label: 'Programm', url: 'https://example.org/p' }] })
+    expect('description' in calendar.events[0]).toBe(false)
+    expect('links' in calendar.events[0]).toBe(false)
   })
 
   it('is sorted by the start', () => {

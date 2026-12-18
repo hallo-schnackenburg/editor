@@ -35,8 +35,10 @@
   const canPropose = $derived(ws.editable && ws.draft !== undefined && ws.draft.number !== PENDING && !ws.formOpen)
 
   // Whatever was asked for belongs to the submission that was active.
+  // A number of its own: the active submission is a new object whenever the list is read again (after a refused answer, say), and that must not close the question.
+  const activeNumber = $derived(ws.active?.number)
   $effect(() => {
-    const number = ws.active?.number
+    const number = activeNumber
     asking = undefined
     renaming = false
     // The list comes back with the same version (a change of the tab): it stays as it was left. (`folded` is only written here: reading it would make this run again as soon as it is set.)
@@ -134,9 +136,17 @@
     void ws.bringUpToDate(given)
   }
 
-  async function confirm(action: 'merge' | 'close') {
-    await review.act(action, ws.active?.number)
+  // The acceptance was refused because of a conflict (the answer of the server is read again, so it is known): the question turns into the way out.
+  const conflicting = $derived(asking === 'merge' && review.conflict)
+  function update() {
     asking = undefined
+    review.error = ''
+    void ws.bringUpToDate()
+  }
+
+  async function confirm(action: 'merge' | 'close') {
+    // A refusal (a conflict, say) stays in the dialog, where it is seen; only what worked closes it.
+    if (await review.act(action, ws.active?.number)) asking = undefined
   }
 
   function startRename() {
@@ -189,10 +199,14 @@
             {:else}
               {#if submission.state === 'draft'}<button class="primary" disabled={!canPropose || (shortcut && !!review.blocked)} onclick={propose}>{shortcut ? 'Sofort annehmen' : 'Vorschlagen'}</button>{/if}
               {#if submission.state === 'submitted'}
-                <span title={review.blocked ?? ''}><button class="primary" disabled={!!review.blocked} onclick={() => (asking = 'merge')}>Annehmen</button></span>
+                {#if review.conflict}
+                  <button class="primary" onclick={() => void ws.bringUpToDate()} disabled={!made || !ws.editable || ws.updating}>{ws.updating ? 'Einen Moment ...' : 'Aktualisieren'}</button>
+                {:else}
+                  <span title={review.blocked ?? ''}><button class="primary" disabled={!!review.blocked} onclick={() => (asking = 'merge')}>Annehmen</button></span>
+                {/if}
               {/if}
               <button onclick={startRename} disabled={!made}>Umbenennen</button>
-              {#if shortcut || ws.updating}
+              {#if (shortcut || ws.updating) && !(submission.state === 'submitted' && review.conflict)}
                 <button onclick={() => void ws.bringUpToDate()} disabled={!made || !ws.editable || ws.updating}>{ws.updating ? 'Einen Moment ...' : 'Aktualisieren'}</button>
               {/if}
               <button class="danger" onclick={() => (asking = 'close')} disabled={!made}>Verwerfen</button>
@@ -207,20 +221,24 @@
 
 {#if asking}
   <ConfirmDialog
-    title={asking === 'merge' ? 'Fassung annehmen?' : 'Änderungen verwerfen?'}
-    text={`„${ws.active?.name ?? ''}“`}
-    confirm={asking === 'merge' ? 'Ja, annehmen' : 'Ja, verwerfen'}
+    title={conflicting ? 'Konflikt' : asking === 'merge' ? `Die Fassung „${ws.active?.name ?? ''}“ in die Hauptfassung übernehmen?` : 'Änderungen verwerfen?'}
+    text={conflicting ? 'Die Fassung konfligiert mit der Hauptfassung.' : asking === 'merge' ? '' : `„${ws.active?.name ?? ''}“`}
+    confirm={conflicting ? 'Aktualisieren' : asking === 'merge' ? 'Ja, übernehmen' : 'Ja, verwerfen'}
     danger={asking === 'close'}
-    busy={!!review.acting}
-    onconfirm={() => void confirm(asking!)}
-    oncancel={() => (asking = undefined)}
+    busy={!!review.acting || ws.updating}
+    error={conflicting ? '' : review.error}
+    onconfirm={() => (conflicting ? update() : void confirm(asking!))}
+    oncancel={() => {
+      asking = undefined
+      review.error = ''
+    }}
   />
 {/if}
 
 {#if acceptingNow}
   <ConfirmDialog
     title="Sofort annehmen?"
-    text={`„${named}“ wird sofort Teil der Hauptfassung, ohne Durchsicht von anderen.`}
+    text={`Die Fassung „${named}“ wird sofort Teil der Hauptfassung, ohne Durchsicht von anderen.`}
     confirm="Ja, annehmen"
     danger
     busy={accepting}

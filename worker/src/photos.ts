@@ -502,6 +502,9 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
 
     if (route === '/photos/mine' && request.method === 'GET') {
       const { entries } = await readIndex(ctx.token, ctx.repo, ctx.base, undefined, fetchFn)
+      // The file of the person (name, handle) follows the sign-in service as soon as the person opens their page.
+      const person = await ensurePerson(ctx, named, fetchFn)
+      if (person.length > 0) await commit(ctx, person, [], `Person ${named.handle}`, fetchFn)
       const mine = await picturesOf(ctx, named.sub, entries, fetchFn)
       return answer({
         handle: named.handle,

@@ -76,6 +76,8 @@ export interface SubmissionDetail {
   /** There were more entries than are shown. */
   truncated: boolean
   checks: Checks
+  /** The submission cannot be merged into the main version as it is (the same entry was changed there too); missing: not known (yet). */
+  conflict?: boolean
 }
 
 export interface Comment {

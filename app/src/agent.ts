@@ -88,6 +88,7 @@ export type ToolCall = { id?: string } & (
   | { tool: 'discard_unsaved' }
   | { tool: 'take_back'; entry: string }
   | { tool: 'delete_entry'; entry?: string }
+  | { tool: 'merge_entries'; entry: string; into?: string }
   | { tool: 'rename_entry'; entry?: string; name: string }
   | { tool: 'add_context'; entry?: string; fact: string }
   | { tool: 'submit_draft' }

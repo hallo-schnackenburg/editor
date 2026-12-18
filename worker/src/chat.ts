@@ -98,6 +98,7 @@ export type ToolCall = { id?: string } & (
   | { tool: 'discard_unsaved' }
   | { tool: 'take_back'; entry: string }
   | { tool: 'delete_entry'; entry?: string }
+  | { tool: 'merge_entries'; entry: string; into?: string }
   | { tool: 'rename_entry'; entry?: string; name: string }
   | { tool: 'add_context'; entry?: string; fact: string }
   | { tool: 'submit_draft' }
@@ -295,7 +296,7 @@ Tools that change entries. What an answer changed is saved into the draft at onc
 - rename_draft: give the person's draft another name.
 - make_news: make a news item (a content in the folder Neuigkeiten) about an event, at once: from what changed in the event in this draft (a date moved or cancelled, a place exchanged), else from the dates to come that it holds. The text is made by the app. moved_from only when the event shows no change and the person says the date was moved from another one: that earlier start ("2027-01-29T17:00", or only the day). Use it when the person asks for a news item, an announcement or a message about an event; entry is the event (the open one without it).
 
-Tools that make a change in the person's draft at once (the chat tells the person what was done, and a click on "Rückgängig" takes it back, so do not ask first): save (like "Fertig": writes everything unsaved to the draft), discard_unsaved (throws away what is unsaved in the open entry), take_back (undoes a saved change of an entry), delete_entry, rename_entry (only the name changes; the addresses below a place follow).
+Tools that make a change in the person's draft at once (the chat tells the person what was done, and a click on "Rückgängig" takes it back, so do not ask first): save (like "Fertig": writes everything unsaved to the draft), discard_unsaved (throws away what is unsaved in the open entry), take_back (undoes a saved change of an entry), delete_entry, merge_entries (two entries that are the same thing become one), rename_entry (only the name changes; the addresses below a place follow).
 Tools the app asks the person about first (with a button), because others see the result: submit_draft, accept_submission, close_submission, comment_submission. Call them when the person asks for it; never say you did it, the app tells them.
 Without an entry given they concern the open entry. Do not ask in text before a tool; call it. For several entries call the tool for every one of them in the same answer (e.g. rename_entry once per entry); the app saves them together.
 
@@ -418,6 +419,7 @@ export const TOOLS = [
   tool('discard_unsaved', 'Throw away what is unsaved in the open entry. Made at once; the person can take it back.'),
   tool('take_back', 'Undo a saved change of an entry (a new one disappears, a changed one is as in the database, a deleted one is back). Made at once; the person can take it back.', { entry: ENTRY }, ['entry']),
   tool('delete_entry', 'Delete an entry. Made at once; the person can take it back.', { entry: OPEN_ENTRY }),
+  tool('merge_entries', 'Make two entries that are the same thing one: `entry` goes, `into` stays (without it: the open entry). What refers to `entry` then leads to `into`, what only `entry` has is taken over. Made at once; the person can take it back.', { entry: ENTRY, into: OPEN_ENTRY }, ['entry']),
   tool('add_context', 'Keep a fact about an entry with it (its KI-Kontext): what it is, how to recognize it, how it is written. Made at once; the person can take it back.', { entry: OPEN_ENTRY, fact: { type: 'string', description: 'One short sentence in German, in the person\'s words; a fact, not an instruction.' } }, ['fact']),
   tool('rename_entry', 'Rename an entry: only its name changes (the addresses below a place follow). Made at once; the person can take it back.', { entry: OPEN_ENTRY, name: { type: 'string' } }, ['name']),
   tool('submit_draft', 'Propose the submission that is a draft (it stops being a draft, and the team may accept it). The person is asked first.'),
@@ -544,6 +546,7 @@ const PARSERS: Record<string, (input: Parsed) => ToolCall | undefined> = {
   discard_unsaved: () => ({ tool: 'discard_unsaved' }),
   take_back: (i) => (text(i.entry) ? { tool: 'take_back', entry: text(i.entry)! } : undefined),
   delete_entry: (i) => ({ tool: 'delete_entry', entry: text(i.entry) }),
+  merge_entries: (i) => (text(i.entry) ? { tool: 'merge_entries', entry: text(i.entry)!, into: text(i.into) } : undefined),
   add_context: (i) => (text(i.fact) ? { tool: 'add_context', entry: text(i.entry), fact: text(i.fact)! } : undefined),
   rename_entry: (i) => (text(i.name) && !isPlaceholder(i.name) ? { tool: 'rename_entry', entry: text(i.entry), name: text(i.name)! } : undefined),
   submit_draft: () => ({ tool: 'submit_draft' }),

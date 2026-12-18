@@ -302,7 +302,14 @@ export class Repo {
       await this.call('PUT', `/pulls/${number}/merge`, { merge_method: 'squash', ...(head ? { sha: head } : {}) })
     } catch (error) {
       // 405: not mergeable (checks, conflicts, rules); 409: the head moved.
-      if (error instanceof GitHubError && (error.status === 405 || error.status === 409)) throw new GitHubError(error.message, 409)
+      if (error instanceof GitHubError && error.status === 405) {
+        const info = await this.info(number).catch(() => undefined)
+        if (info?.mergeable === false) {
+          throw new GitHubError(`Die ${SUBMISSION} konfligiert mit der Hauptfassung.`, 409)
+        }
+        throw new GitHubError(error.message, 409)
+      }
+      if (error instanceof GitHubError && error.status === 409) throw new GitHubError(error.message, 409)
       throw error
     }
     return this.pull(number)

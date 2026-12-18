@@ -206,11 +206,11 @@ describe('committing several entries at once', () => {
 const ANNA = 'id: 01m8yr78b83bqy7jxhfs8fgfbb\ntype: person\nname: Anna Müller\nprofile: true\n'
 const ANNA_PATH = 'entities/b/b/01m8yr78b83bqy7jxhfs8fgfbb.yaml'
 
-it('makes the handle of a person with a public profile from the name, once', async () => {
+it('makes no handle of its own for a person with a public profile: that is for the sign-in service', async () => {
   const { gh, cookie } = await setup()
   await handle(commit(cookie, { writes: [{ path: ANNA_PATH, text: ANNA }] }), env, gh.fn)
   const saved = gh.branches.get(BRANCH)!.get(ANNA_PATH)!
-  expect(saved).toContain('handle: anna-mueller')
+  expect(saved).not.toContain('handle')
   expect(saved).toContain('profile: true')
 })
 
@@ -221,12 +221,6 @@ it('keeps the handle that the stored version has, also when the form sends none'
   const saved = gh.branches.get(BRANCH)!.get(ANNA_PATH)!
   expect(saved).toContain('handle: anna-mueller')
   expect(saved).toContain('Anna Meier')
-})
-
-it('makes no handle for a person without a public profile', async () => {
-  const { gh, cookie } = await setup()
-  await handle(commit(cookie, { writes: [{ path: ANNA_PATH, text: ANNA.replace('profile: true\n', '') }] }), env, gh.fn)
-  expect(gh.branches.get(BRANCH)!.get(ANNA_PATH)!).not.toContain('handle')
 })
 
   it('moves files and rewrites others in one commit on the branch, and opens the draft pull request', async () => {

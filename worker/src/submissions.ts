@@ -37,6 +37,8 @@ interface RawPull {
   updated_at: string
   head: { ref: string; sha: string; repo?: { full_name?: string } | null }
   base: { ref: string; sha: string }
+  /** GitHub works this out when asked: null until it has, missing where it does not tell. */
+  mergeable?: boolean | null
 }
 
 export interface Submission {
@@ -157,9 +159,15 @@ export async function handleSubmissions(request: Request, route: string, session
 
     if (action === undefined) {
       if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405)
-      const p = await pull(token, repo, number, fetchFn)
+      let p = await pull(token, repo, number, fetchFn)
+      // GitHub only starts to work out whether a pull request can be merged when it is asked: the first answer after a push is null.
+      if (p.state === 'open' && p.mergeable === null) {
+        await new Promise((resolve) => setTimeout(resolve, 1500))
+        p = await pull(token, repo, number, fetchFn)
+      }
       const [{ items, truncated }, checks] = await Promise.all([itemsOf(token, repo, p, fetchFn), checksOf(token, repo, p.head.sha, fetchFn)])
-      return json({ submission: submissionOf(p), items, truncated, checks })
+      const conflict = p.state === 'open' && typeof p.mergeable === 'boolean' ? { conflict: !p.mergeable } : {}
+      return json({ submission: submissionOf(p), items, truncated, checks, ...conflict })
     }
 
     if (action === 'comments' && commentId !== undefined) {
@@ -234,7 +242,16 @@ export async function handleSubmissions(request: Request, route: string, session
     if (action === 'merge') {
       if (state === 'draft') throw new Refused('Die Fassung ist noch ein Entwurf: erst einreichen.', 409)
       if (state !== 'submitted') throw new Refused('Diese Fassung ist schon abgeschlossen.', 409)
-      await call(fetchFn, token, 'PUT', `/repos/${repo}/pulls/${number}/merge`, { merge_method: 'squash', sha: p.head.sha })
+      try {
+        await call(fetchFn, token, 'PUT', `/repos/${repo}/pulls/${number}/merge`, { merge_method: 'squash', sha: p.head.sha })
+      } catch (error) {
+        // A refusal because the same entry was changed in the main version too: said in our words (the editor then offers to bring the submission up to date).
+        if (error instanceof GitHubError && (error.status === 405 || error.status === 409)) {
+          const now = await pull(token, repo, number, fetchFn).catch(() => undefined)
+          if (now?.mergeable === false || /merge conflicts/i.test(error.message)) throw new GitHubError('Die Fassung konfligiert mit der Hauptfassung.', 409)
+        }
+        throw error
+      }
       // The branch has done its work (best effort: a protected or already removed branch is no reason to fail).
       await call(fetchFn, token, 'DELETE', `/repos/${repo}/git/refs/heads/${refPath(p.head.ref)}`).catch(() => undefined)
       return json({ ...submissionOf(p), state: 'merged' })

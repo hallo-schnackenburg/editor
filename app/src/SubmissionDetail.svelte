@@ -111,6 +111,7 @@
           {:else}Keine automatische Prüfung.{/if}
           {#if review.blocked && review.detail.checks !== 'failure'} {review.blocked}{/if}
         </p>
+        {#if review.conflict}<p class="checks failure">✗ Die Fassung konfligiert mit der Hauptfassung.</p>{/if}
       {/if}
 
       {#each items as i (i.path)}
