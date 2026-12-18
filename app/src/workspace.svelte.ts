@@ -142,6 +142,9 @@ const REFRESH_QUIET = 2000
 const HOLD_COMMITTED = 3 * 60_000
 /** A save that is not finished (it may wait for uploads) holds its texts this long. */
 const HOLD_PENDING = 20 * 60_000
+/** "Sofort annehmen" waits this long for the automatic check, asking every few seconds. */
+const CHECK_WAIT_MS = 3 * 60_000
+const CHECK_POLL_MS = 3000
 
 /** The changes to the list are sent together when nothing more comes for this long. */
 const STAGED_DELAY = 250
@@ -1784,14 +1787,44 @@ export class Workspace implements Host {
     if (changed.size > 0) this.entries = this.entries.map((e) => changed.get(e.path) ?? e)
   }
 
+  /**
+   * Makes sure that the list of the base branch is the one of its newest commit. Who refers to an entry is found in that list: if the main version moved
+   * on and no message about it reached this editor (a connection that was lost, a page that slept), a reference would be missed and left behind.
+   * Asked for before what takes entries away or makes them one.
+   */
+  async #currentBase(): Promise<void> {
+    try {
+      const now = await this.#api.index(undefined)
+      if (now.commit === this.#known.base?.commit) return
+      this.#baseKnown = false
+      await this.load({ quiet: true })
+    } catch (error) {
+      if (error instanceof SignedOut) this.signedOut()
+      // else: the operation goes on with what is known; the check afterwards (`#dangling`) still holds
+    }
+  }
+
+  /** The entries (apart from those that are gone) that still refer to one of the ids: what must not be left behind when entries are taken away. */
+  #dangling(entries: Entry[], goneIds: string[]): Entry[] {
+    return entries.filter((e) => refsIn(e).some((id) => goneIds.includes(id)))
+  }
+
   /** Deletes the open entry (saved at once, unless it was never saved). */
   async remove(): Promise<boolean> {
+    if (!this.selected || !this.editable) return false
+    await this.#currentBase()
     const entry = this.selected
-    if (!entry || !this.editable) return false
+    if (!entry) return false
     await this.ensure(this.#referrers(entry))
     // The references to it go with it (they are changes of their own, which show in the list).
     const cleaned = new Map(planRemoval(entry, this.entries).map((c) => [c.before.path, c.after]))
-    this.entries = this.entries.filter((e) => e.path !== entry.path).map((e) => cleaned.get(e.path) ?? e)
+    const next = this.entries.filter((e) => e.path !== entry.path).map((e) => cleaned.get(e.path) ?? e)
+    const left = this.#dangling(next, [idOf(entry)])
+    if (left.length > 0) {
+      this.error = `„${titleOf(entry)}“ wird noch verwendet (${left.length === 1 ? titleOf(left[0]!) : `${left.length} Einträge`}) und wurde nicht gelöscht.`
+      return false
+    }
+    this.entries = next
     this.select(undefined)
     return this.sync({ wait: false })
   }
@@ -1833,7 +1866,9 @@ export class Workspace implements Host {
    * they have is taken over, and they are deleted. Saved at once.
    */
   async mergeInto(keepPath: string, gonePaths: string[]): Promise<boolean> {
-    if (!this.editable || !(await this.#combine(keepPath, gonePaths))) return false
+    if (!this.editable) return false
+    await this.#currentBase()
+    if (!(await this.#combine(keepPath, gonePaths))) return false
     if (this.selected && gonePaths.includes(this.selected.path)) this.select(keepPath)
     return this.sync({ wait: false })
   }
@@ -1862,7 +1897,14 @@ export class Workspace implements Host {
       for (const id of goneIds) text = replaceRefs(text, id, keepId)
       if (text !== e.text) changed.set(e.path, text)
     }
-    this.entries = this.entries.filter((e) => !gonePaths.includes(e.path)).map((e) => (changed.has(e.path) ? withText(e, changed.get(e.path)!) : e))
+    const next = this.entries.filter((e) => !gonePaths.includes(e.path)).map((e) => (changed.has(e.path) ? withText(e, changed.get(e.path)!) : e))
+    // Nothing may be left that refers to an entry that goes: that would be a reference that leads nowhere.
+    const left = this.#dangling(next, goneIds)
+    if (left.length > 0) {
+      this.error = `Zusammenführen abgebrochen: ${left.length === 1 ? `„${titleOf(left[0]!)}“ verweist` : `${left.length} Einträge verweisen`} noch auf einen Eintrag, der wegfällt.`
+      return false
+    }
+    this.entries = next
     for (const group of this.duplicateGroups.filter((g) => g.every((e) => e.data?.parent === keepId))) {
       await this.#combine(group[0].path, group.slice(1).map((e) => e.path))
     }
@@ -2020,7 +2062,41 @@ export class Workspace implements Host {
   async acceptNow(): Promise<boolean> {
     if (!(await this.submit())) return false
     const number = this.active?.number
-    return number === undefined ? false : this.review.act('merge', number)
+    if (number === undefined) return false
+    if (!(await this.#checked(number))) return false
+    return this.review.act('merge', number)
+  }
+
+  /**
+   * Waits for the automatic check of a submission that was just made (it looks at the result as a whole: the references, the entries), up to
+   * `CHECK_WAIT_MS`. Says why if it is not green; the server refuses an acceptance before that as well.
+   */
+  async #checked(number: number): Promise<boolean> {
+    this.review.error = ''
+    this.review.acting = 'merge'
+    try {
+      const until = Date.now() + CHECK_WAIT_MS
+      for (;;) {
+        const { detail } = await this.review.peek(number)
+        // 'none' right after the submission is made: the check is not registered yet.
+        if (detail.checks === 'failure') {
+          this.review.error = 'Die automatische Prüfung ist fehlgeschlagen.'
+          return false
+        }
+        if (detail.checks === 'success') return true
+        if (Date.now() > until) {
+          this.review.error = 'Die automatische Prüfung ist nicht rechtzeitig fertig geworden.'
+          return false
+        }
+        await new Promise((resolve) => setTimeout(resolve, CHECK_POLL_MS))
+      }
+    } catch (error) {
+      if (error instanceof SignedOut) this.signedOut()
+      else this.review.error = (error as Error).message
+      return false
+    } finally {
+      this.review.acting = undefined
+    }
   }
 
   /** A submission was accepted (here or elsewhere): the base branch changed, and the changes shown are the difference to it. */

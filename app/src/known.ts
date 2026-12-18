@@ -14,6 +14,8 @@ export interface Versioned {
 /** The entries of a branch (of the base branch if it is null) as the server listed them. */
 export interface Listed<T extends Versioned = IndexEntry> {
   base: string
+  /** The commit of the base branch the entries are as of (as the server said it). */
+  commit?: string
   branch: string | null
   exists: boolean
   entries: T[]

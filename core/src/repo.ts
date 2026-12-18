@@ -1,5 +1,9 @@
 // The check of a whole data repository, as the automatic check of a submission runs it: every entry for itself (shape, path,
 // files, texts), and the entries among each other (every reference leads to an entry of an allowed type, no id twice).
+//
+// Two kinds of problems: what is wrong with an entry itself (not readable, wrong shape, wrong path) is an error and fails the check; what is
+// wrong between entries (a reference into the void, a duplicate, a relation that does not match) is only a warning ("Problem"): the clients
+// get along with it, and it is cleaned up piece by piece instead of blocking everybody else's changes.
 
 import { adviseObject, checkRefs, type Lookup } from './consistency.js'
 import { checkParents } from './groups.js'
@@ -25,10 +29,11 @@ export interface RepoProblem {
 /** Where entries may be kept; a file there that is not an entry file is a mistake. Everything else in the repository is not our business. */
 const OURS = /^(?:entities|contents|objects|folders)\//
 
-/** The problems of the files of a repository, by file; none if all is well. Issues marked `warning` are incomplete, not wrong. */
+/** The problems of the files of a repository, by file; none if all is well. Issues marked `warning` are incomplete or inconsistent, not unusable. */
 export function validateRepo(files: RepoFile[]): RepoProblem[] {
   const problems = new Map<string, Issue[]>()
   const add = (path: string, issue: Issue) => problems.set(path, [...(problems.get(path) ?? []), issue])
+  const soft = (path: string, issue: Issue) => add(path, { ...issue, warning: true })
 
   const entries: { path: string; data: Record<string, unknown> }[] = []
   /** Entries that are broken still exist for the references to them: the others are not to be blamed for that. */
@@ -55,13 +60,16 @@ export function validateRepo(files: RepoFile[]): RepoProblem[] {
   for (const { path, data } of entries) {
     const id = String(data.id)
     const known = index.get(id)
-    if (known) add(path, { path: '/id', message: `id "${id}" is also used by ${known.path}` })
+    if (known) soft(path, { path: '/id', message: `id "${id}" is also used by ${known.path}` })
     else index.set(id, { type: String(data.type), path, data })
   }
   const lookup: Lookup = (id) => index.get(id)
-  for (const { path, data } of entries) for (const issue of [...checkRefs(data, lookup), ...checkParent(data, lookup), ...checkParents(data, lookup), ...checkSubtype(data), ...checkEvent(data), ...adviseObject(data), ...advisePlace(data, lookup), ...adviseRelations(data, (id) => index.get(id))]) add(path, issue)
+  for (const { path, data } of entries) {
+    for (const issue of [...checkSubtype(data), ...checkEvent(data)]) add(path, issue)
+    for (const issue of [...checkRefs(data, lookup), ...checkParent(data, lookup), ...checkParents(data, lookup), ...adviseObject(data), ...advisePlace(data, lookup), ...adviseRelations(data, (id) => index.get(id))]) soft(path, issue)
+  }
 
-  for (const [path, issues] of checkDuplicates(entries)) for (const issue of issues) add(path, issue)
+  for (const [path, issues] of checkDuplicates(entries)) for (const issue of issues) soft(path, issue)
 
   return [...problems].map(([path, issues]) => ({ path, issues })).sort((a, b) => a.path.localeCompare(b.path))
 }

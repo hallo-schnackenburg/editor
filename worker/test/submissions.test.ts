@@ -139,16 +139,42 @@ describe('submitting, accepting, closing', () => {
     expect((await post(s, '/1/merge')).status).toBe(409)
   })
 
+  it('does not accept while the automatic check fails or still runs', async () => {
+    const s = await started()
+    await post(s, '/1/submit')
+    for (const [checks, message] of [['failure', /fehlgeschlagen/], ['pending', /läuft noch/]] as const) {
+      s.gh.options.checks = checks
+      const { status, body } = await post(s, '/1/merge')
+      expect(status).toBe(409)
+      expect(body.error).toMatch(message)
+    }
+    expect(s.gh.calls.some((c) => c.method === 'PUT' && c.url.endsWith('/merge'))).toBe(false)
+    expect(s.gh.branches.has(BRANCH)).toBe(true)
+  })
+
+  it('treats a check that is not there yet as running right after a change, and as absent later', async () => {
+    const s = await started()
+    await post(s, '/1/submit')
+    s.gh.options.checks = 'none'
+    s.gh.pulls[0].updated_at = new Date().toISOString()
+    const { status, body } = await post(s, '/1/merge')
+    expect(status).toBe(409)
+    expect(body.error).toMatch(/läuft noch/)
+    s.gh.pulls[0].updated_at = '2026-01-01T00:00:00Z'
+    expect((await post(s, '/1/merge')).status).toBe(200)
+  })
+
   it('passes on GitHubs refusal when a required check is missing', async () => {
     const s = await started()
     s.gh.options.protect = true
-    s.gh.options.checks = 'failure'
+    s.gh.options.checks = 'none'
     await post(s, '/1/submit')
     const { status, body } = await post(s, '/1/merge')
     expect(status).toBe(409)
     expect(body.error).toMatch(/Required status check/)
     expect(s.gh.branches.has(BRANCH)).toBe(true)
   })
+
 
   it('closes a submission without accepting it, and removes its branch', async () => {
     const s = await started()

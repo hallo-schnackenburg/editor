@@ -21,6 +21,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - uses: actions/checkout@v5
         with:
           repository: ${{ env.EDITOR_REPO }}
@@ -29,11 +31,23 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: .editor/package-lock.json
       - name: Install the check
-        run: npm install --workspace @editor/core --include-workspace-root
+        run: npm install --workspace @editor/core --include-workspace-root --no-audit --no-fund --prefer-offline
         working-directory: .editor
+      # What is wrong with an entry itself fails the check, what is wrong between entries is a warning (a problem to resolve later). On a
+      # pull request only the files it changes can fail it: an error somewhere else must not stop a change that has nothing to do with it.
       - name: Check the entries
-        run: npm run validate-repo --workspace @editor/core -- "$GITHUB_WORKSPACE"
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            git -C "$GITHUB_WORKSPACE" diff --name-only --diff-filter=d "origin/$BASE...HEAD" > "$RUNNER_TEMP/changed.txt"
+            npm run validate-repo --workspace @editor/core -- "$GITHUB_WORKSPACE" --changed "$RUNNER_TEMP/changed.txt"
+          else
+            npm run validate-repo --workspace @editor/core -- "$GITHUB_WORKSPACE"
+          fi
         working-directory: .editor
 
   # What is made from the valid state of the base branch: the index of the entries (a line per file, core/src/index-build.ts) and a bundle of all

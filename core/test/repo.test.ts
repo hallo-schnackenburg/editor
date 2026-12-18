@@ -26,6 +26,20 @@ describe('validateRepo', () => {
     expect(problem.issues.map((i) => i.message)).toEqual([`"${nowhere}" does not exist`, expect.stringMatching(/01kb4z8m3q7xv2n5r6t9c0d1ae/)])
   })
 
+  it('only warns about what is wrong between entries, and fails on what is wrong with an entry', () => {
+    const nowhere = uid('gibts-nicht')
+    const path = entryPath('content', EX['osterfeuer-tradition'])
+    const dangling = files().map((f) => (f.path === path ? { ...f, text: f.text.replace(`about: [${EX.osterfeuer}, ${EX['feuerwehr-schnackenburg']}]`, `about: [${EX.osterfeuer}, ${nowhere}]`) } : f))
+    const issues = validateRepo(dangling).flatMap((p) => p.issues)
+    expect(issues.length).toBeGreaterThan(0)
+    expect(issues.every((i) => i.warning)).toBe(true)
+    const erika = files().find((f) => f.path === entryPath('person', EX['erika-mustermann']))!
+    const twice = validateRepo([...files(), { path: `entities/3/k/${uid('zweite-erika')}.yaml`, text: erika.text }]).flatMap((p) => p.issues)
+    expect(twice.filter((i) => /is also used by/.test(i.message)).every((i) => i.warning)).toBe(true)
+    const shape = validateRepo(files().map((f) => (f.path === erika.path ? { ...f, text: `id: ${EX['erika-mustermann']}\ntype: person\n` } : f))).flatMap((p) => p.issues)
+    expect(shape.some((i) => !i.warning)).toBe(true)
+  })
+
   it('finds an id that is used twice', () => {
     const erika = files().find((f) => f.path === entryPath('person', EX['erika-mustermann']))!
     const copy = `entities/3/k/${uid('zweite-erika')}.yaml`

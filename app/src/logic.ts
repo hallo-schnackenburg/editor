@@ -739,7 +739,26 @@ export function planRemoval(entry: Entry, all: Entry[]): { before: Entry; after:
     const own = typeOf(other)
     if (other === entry || !own || !other.data) continue
     let text = other.text
-    for (const [field, spec] of Object.entries(MODEL.types[own].fields) as [string, { ref?: readonly string[]; kind?: string }][]) {
+    for (const [field, spec] of Object.entries(MODEL.types[own].fields) as [string, { ref?: readonly string[]; kind?: string; parts?: Record<string, { ref?: readonly string[] }> }][]) {
+      // A group of fields with references of their own (`origin.by`, `original.holder`): taken out of it; a group that is empty then goes.
+      if (spec.parts && spec.kind !== 'relations' && spec.kind !== 'former') {
+        const group = other.data[field]
+        if (typeof group !== 'object' || group === null || Array.isArray(group)) continue
+        const copy: Record<string, unknown> = { ...(group as Record<string, unknown>) }
+        for (const [name, part] of Object.entries(spec.parts)) {
+          if (!part.ref?.includes(type)) continue
+          const inner = copy[name]
+          if (Array.isArray(inner) && inner.includes(id)) {
+            const rest = inner.filter((v) => v !== id)
+            if (rest.length > 0) copy[name] = rest
+            else delete copy[name]
+          } else if (inner === id) delete copy[name]
+        }
+        if (JSON.stringify(copy) === JSON.stringify(group)) continue
+        const result = setField(text, field, Object.keys(copy).length > 0 ? copy : undefined, group)
+        if (result.ok) text = result.text
+        continue
+      }
       if (spec.kind === 'relations' || spec.kind === 'former') {
         const list = other.data[field]
         if (!Array.isArray(list)) continue

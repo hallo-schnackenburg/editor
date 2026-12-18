@@ -24,7 +24,7 @@ export function replaceRefs(text: string, from: string, to: string): string {
     doc.set(field, doc.createNode(value))
     changed = true
   }
-  for (const [field, spec] of Object.entries(MODEL.types[type as keyof typeof MODEL.types].fields) as [string, { ref?: readonly string[]; kind?: string }][]) {
+  for (const [field, spec] of Object.entries(MODEL.types[type as keyof typeof MODEL.types].fields) as [string, { ref?: readonly string[]; kind?: string; parts?: Record<string, { ref?: readonly string[] }> }][]) {
     const value = data[field]
     if (spec.kind === 'relations' || spec.kind === 'former') {
       if (!Array.isArray(value)) continue
@@ -36,6 +36,19 @@ export function replaceRefs(text: string, from: string, to: string): string {
         return copy
       })
       if (JSON.stringify(next) !== JSON.stringify(value)) set(field, next)
+      continue
+    }
+    // A group of fields with references of their own (`origin.by`, `original.holder`): the same, one level down.
+    const parts = spec.kind === 'relations' || spec.kind === 'former' ? undefined : spec.parts
+    if (parts && isObj(value)) {
+      const copy: Obj = { ...value }
+      for (const [name, part] of Object.entries(parts)) {
+        const inner = copy[name]
+        if (!part.ref) continue
+        if (Array.isArray(inner) && inner.includes(from)) copy[name] = dedupe(inner.map(swap))
+        else if (inner === from) copy[name] = to
+      }
+      if (JSON.stringify(copy) !== JSON.stringify(value)) set(field, copy)
       continue
     }
     if (!spec.ref) continue

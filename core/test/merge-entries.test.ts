@@ -21,6 +21,13 @@ describe('replaceRefs', () => {
     expect(parse(replaceRefs(text, A, B)).relations[0].with).toBe(B)
   })
 
+  it('leads the references in a group of fields too (origin.by, origin.place, original.holder)', () => {
+    const text = `id: ${C}\ntype: object\nkind: image\nsubtype: photo\ntitle: Bild\norigin:\n  by: [${A}, ${B}]\n  place: ${A}\noriginal:\n  holder: ${A}\n`
+    const data = parse(replaceRefs(text, A, B))
+    expect(data.origin).toEqual({ by: [B], place: B })
+    expect(data.original).toEqual({ holder: B })
+  })
+
   it('leaves a text alone that does not refer to it', () => {
     const text = `id: ${C}\ntype: event\nname: Fest\nplaces:\n  - ${B}\n`
     expect(replaceRefs(text, A, B)).toBe(text)

@@ -109,7 +109,7 @@
           {:else if review.detail.checks === 'failure'}✗ Die automatische Prüfung ist fehlgeschlagen.
           {:else if review.detail.checks === 'pending'}… Die automatische Prüfung läuft noch.
           {:else}Keine automatische Prüfung.{/if}
-          {#if review.blocked && review.detail.checks !== 'failure'} {review.blocked}{/if}
+          {#if review.blocked && review.detail.checks !== 'failure' && review.detail.checks !== 'pending'} {review.blocked}{/if}
         </p>
         {#if review.conflict}<p class="checks failure">✗ Die Fassung konfligiert mit der Hauptfassung.</p>{/if}
       {/if}

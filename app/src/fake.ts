@@ -52,6 +52,8 @@ export class FakeApi implements Api {
   }
 
   private main: Files
+  /** How many times the automatic check of a submission still says that it runs (the tests of "sofort annehmen"). */
+  holdChecks = 0
   private branches = new Map<string, Files>()
   private pulls: Pull[] = []
   private listeners = new Set<(news?: News) => void>()
@@ -182,7 +184,7 @@ export class FakeApi implements Api {
       if (was === is) continue
       items.push({ path, kind: was === undefined ? 'added' : is === undefined ? 'removed' : 'modified', ...(was !== undefined ? { before: was } : {}), ...(is !== undefined ? { after: is } : {}) })
     }
-    return { submission: this.withHead(p.submission), items, truncated: false, checks: items.every((i) => !i.after || validateEntryYaml(i.after).length === 0) ? 'success' : 'failure' }
+    return { submission: this.withHead(p.submission), items, truncated: false, checks: this.holdChecks > 0 && this.holdChecks-- ? 'pending' : items.every((i) => !i.after || validateEntryYaml(i.after).length === 0) ? 'success' : 'failure' }
   }
 
   private touch(p: Pull, state: Submission['state']): void {
