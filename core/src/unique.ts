@@ -20,21 +20,79 @@ export function uniqueKey(data: Data): string | undefined {
   return `${type}\u0000${type === 'place' ? (parentOf(data) ?? '') : ''}\u0000${name}`
 }
 
-/** The entries that share their key with another one, by path: each one names the others. */
-export function checkDuplicates(entries: { path: string; data: Data }[]): Map<string, Issue[]> {
-  const groups = new Map<string, { path: string; data: Data }[]>()
-  for (const entry of entries) {
-    const key = uniqueKey(entry.data)
-    if (key) groups.set(key, [...(groups.get(key) ?? []), entry])
+const plain = (text: string): string =>
+  text
+    .toLocaleLowerCase('de')
+    .replace(/str\.(?=\s|$)/g, 'straße')
+    .replace(/[.,;:'"()\-–]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+/** Names that are the same after case, punctuation and "Str." are taken away, or one of which holds the other ("Grenzlandmuseum" in "Grenzlandmuseum Schnackenburg"). */
+export function similarNames(a: string, b: string): boolean {
+  const [x, y] = [plain(a), plain(b)]
+  if (!x || !y) return false
+  if (x === y) return true
+  const [short, long] = x.length <= y.length ? [x, y] : [y, x]
+  return short.length >= 4 && long.includes(short)
+}
+
+export interface DuplicateGroup<T> {
+  members: T[]
+  /** True when not all of them share the key (they are the same place by name and address, in different places). */
+  byAddress: boolean
+}
+
+/**
+ * The entries that are the same thing: those with one key (uniqueKey), and places of similar names with one address, wherever they lie. An id used
+ * twice is a mistake of its own (see validateRepo) and does not count as two things.
+ */
+export function duplicateGroups<T extends { path: string; data: Data }>(entries: T[]): DuplicateGroup<T>[] {
+  const seen = new Set<unknown>()
+  const list = entries.filter((e) => !seen.has(e.data.id) && !!seen.add(e.data.id))
+  const root = list.map((_, i) => i)
+  const find = (i: number): number => (root[i] === i ? i : (root[i] = find(root[i]!)))
+  const join = (i: number, j: number) => void (root[find(i)] = find(j))
+  const byKey = new Map<string, number>()
+  list.forEach((e, i) => {
+    const key = uniqueKey(e.data)
+    if (!key) return
+    if (byKey.has(key)) join(i, byKey.get(key)!)
+    else byKey.set(key, i)
+  })
+  // Places with an address, by the address as it is compared; only those at one address are compared by name.
+  const byAddress = new Map<string, number[]>()
+  list.forEach((e, i) => {
+    if (String(e.data.type).split(':')[0] !== 'place' || typeof e.data.name !== 'string' || typeof e.data.address !== 'string') return
+    const address = plain(e.data.address)
+    if (address) byAddress.set(address, [...(byAddress.get(address) ?? []), i])
+  })
+  for (const places of byAddress.values()) {
+    for (const [n, i] of places.entries()) {
+      for (const j of places.slice(n + 1)) if (similarNames(String(list[i]!.data.name), String(list[j]!.data.name))) join(i, j)
+    }
   }
+  const groups = new Map<number, T[]>()
+  list.forEach((e, i) => {
+    if (e.data.type === undefined) return
+    const r = find(i)
+    groups.set(r, [...(groups.get(r) ?? []), e])
+  })
+  return [...groups.values()]
+    .filter((members) => members.length > 1)
+    .map((members) => ({ members, byAddress: new Set(members.map((e) => uniqueKey(e.data))).size > 1 }))
+}
+
+/** The entries that are the same thing as another one, by path: each one names the others. */
+export function checkDuplicates(entries: { path: string; data: Data }[]): Map<string, Issue[]> {
   const found = new Map<string, Issue[]>()
-  for (const all of groups.values()) {
-    // An id used twice is a mistake of its own (see validateRepo): it is not counted as two things.
-    const group = all.filter((e, i) => all.findIndex((x) => x.data.id === e.data.id) === i)
-    if (group.length < 2) continue
+  for (const { members: group, byAddress } of duplicateGroups(entries)) {
     for (const entry of group) {
       const others = group.filter((e) => e !== entry).map((e) => e.path).sort()
-      found.set(entry.path, [{ path: '/name', message: `"${String(entry.data.name)}" exists more than once (also ${others.join(', ')}): merge the entries, or tell them apart by the name` }])
+      const message = byAddress
+        ? `"${String(entry.data.name)}" is the same place as ${others.join(', ')} (same address): merge the entries`
+        : `"${String(entry.data.name)}" exists more than once (also ${others.join(', ')}): merge the entries, or tell them apart by the name`
+      found.set(entry.path, [{ path: '/name', message }])
     }
   }
   return found

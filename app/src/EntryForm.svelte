@@ -208,11 +208,9 @@
     if (await ws.finish(undefined, { wait: false })) ondone()
   }
 
-  let merging = $state(false)
   const duplicates = $derived(ws.duplicatesOf(entry))
 
   async function merge() {
-    merging = false
     if (await ws.mergeInto(entry.path, duplicates.map((e) => e.path))) ondone()
   }
 
@@ -236,7 +234,7 @@
     <div class="head-side">
     <div class="actions">
       <button onclick={discard}>{dirty ? 'Verwerfen' : 'Abbrechen'}</button>
-      {#if duplicates.length > 0}<button onclick={() => (merging = true)} disabled={!editable}>Zusammenführen</button>{/if}
+      {#if duplicates.length > 0}<button onclick={merge} disabled={!editable}>Zusammenführen</button>{/if}
       <button class="danger" onclick={() => (deleting = true)} disabled={!editable}>Löschen</button>
       <button class="primary" onclick={done} disabled={!dirty || !editable}>Speichern</button>
     </div>
@@ -381,15 +379,6 @@
             {#each all.filter((i) => i.path === '/subtype') as issue}<div class="issue">{issueText(issue.message)}</div>{/each}
           </div>
         {/snippet}
-
-{#if merging}
-  <ConfirmDialog
-    title="„{titleOf(entry)}“ mit {duplicates.length === 1 ? 'dem Eintrag' : `${duplicates.length} Einträgen`} gleichen Namens zusammenführen?"
-    confirm="Zusammenführen"
-    onconfirm={merge}
-    oncancel={() => (merging = false)}
-  />
-{/if}
 
 {#if deleting}
   <ConfirmDialog

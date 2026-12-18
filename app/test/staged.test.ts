@@ -72,8 +72,9 @@ describe('staged files', () => {
     const again = await started(api)
     await vi.waitFor(() => expect(again.staged).toHaveLength(1))
     expect(again.staged[0]).toMatchObject({ name: 'a.tif', object: '01OBJECT' })
-    // its object is not known here (it was never saved): the file is free again
-    expect(again.stagedTarget.map((s) => s.name)).toEqual(['a.tif'])
+    // its object is not known here (it was never saved): the file is free again, but not picked: the chat is not about it
+    expect(again.free.map((s) => s.name)).toEqual(['a.tif'])
+    expect(again.stagedTarget).toEqual([])
   })
 
   it('are taken off the list when they are taken out', async () => {

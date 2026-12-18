@@ -25,6 +25,8 @@ APP_URL = "http://localhost:5174"
 # The pictures API (photos.ts): the sign-in service (its address is the issuer of the tokens) and the pages that may call it.
 ID_ISSUER = "http://localhost:8790"
 PHOTOS_ORIGINS = "http://localhost:4001"
+# The pages that may send suggestions (suggestions.ts): the calendar and the news.
+SUGGEST_ORIGINS = "http://localhost:4002,http://localhost:4003"
 
 # Deployed for the test sites of the photos (Pages project schnackenburg-photos, its deployments of the data of database-dev): only the pictures API
 # is used, through the service binding of that project; the editor itself is not served from here (no GitHub sign-in secrets).
@@ -54,6 +56,7 @@ S3_BUCKET = "schnackenburg-database-dev"
 APP_URL = "http://localhost:5174"
 ID_ISSUER = "https://id.dev.schnackenburg.de"
 PHOTOS_ORIGINS = "https://fotos.dev.schnackenburg.de"
+SUGGEST_ORIGINS = "https://kalender.dev.schnackenburg.de,https://news.dev.schnackenburg.de"
 
 [env.staging]
 workers_dev = false

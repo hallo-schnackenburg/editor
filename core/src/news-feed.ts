@@ -2,6 +2,7 @@
 // newest first, with the people it names (authors, mentions) and the function a person is named in. CI writes it as news.json for the clients
 // (scripts/build-news.ts); a news item with a moment still to come is not in it until that moment.
 
+import { buildCalendar, type CalendarEvent } from './calendar.js'
 import { functionText, type FunctionRef } from './relations.js'
 import { readObject } from './yaml/read.js'
 import type { RepoFile } from './repo.js'
@@ -27,6 +28,8 @@ export interface NewsItem {
   authors: NewsRef[]
   /** What the item is about (`about`), other than its authors. */
   mentions: NewsRef[]
+  /** The events the item is about, as the calendar has them (the next date of each, or the last one when all are past): times, places with coordinates, organizers, note, programme, links. */
+  events?: CalendarEvent[]
 }
 
 export interface News {
@@ -55,6 +58,14 @@ export function buildNews(files: RepoFile[], now: Date = new Date()): News {
     const label = fn ? functionText(fn, entry).label : ''
     return { id, ...(text(entry.type) ? { type: text(entry.type) } : {}), name: text(entry.name) ?? text(entry.title) ?? id, ...(label ? { function: label } : {}) }
   }
+  // The dates of the events (the calendar's span: this year and the next): an item shows the next date of an event it is about.
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(now)
+  const dates = new Map<string, CalendarEvent[]>()
+  for (const event of buildCalendar(files, today, now.toISOString()).events) dates.set(event.id, [...(dates.get(event.id) ?? []), event])
+  const nextDate = (id: string): CalendarEvent | undefined => {
+    const all = dates.get(id)
+    return all ? (all.find((e) => (e.end ?? e.start).slice(0, 10) >= today) ?? all[all.length - 1]) : undefined
+  }
   const items: (NewsItem & { at: number })[] = []
   for (const [id, data] of entries) {
     if (data.type !== 'content' || data.kind !== 'news') continue
@@ -65,7 +76,8 @@ export function buildNews(files: RepoFile[], now: Date = new Date()): News {
     const byAuthor = new Set(authors.map((a) => a.id))
     const mentions = ids(data.about).filter((a) => !byAuthor.has(a)).flatMap((a) => ref(a, data.as) ?? [])
     const body = isObj(data.text) ? text(data.text.body) : undefined
-    items.push({ id, title: text(data.title) ?? id, published_at: published, text: (body ?? '').trim(), authors, mentions, at })
+    const events = ids(data.about).flatMap((a) => nextDate(a) ?? [])
+    items.push({ id, title: text(data.title) ?? id, published_at: published, text: (body ?? '').trim(), authors, mentions, ...(events.length ? { events } : {}), at })
   }
   items.sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : 1))
   return { version: 1, generated: now.toISOString(), items: items.map(({ at: _at, ...item }) => item) }

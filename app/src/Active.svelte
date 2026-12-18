@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { authorLabel } from '@editor/core'
   import type { SubmissionState } from './api.js'
   import type { Workspace } from './workspace.svelte.js'
 
@@ -13,7 +14,7 @@
   {#if active}
     <strong>{active.name}</strong>
     <span class="state">{STATE[active.state]}</span>
-    <span class="owner">{active.author}</span>
+    <span class="owner">{authorLabel(active.author)}</span>
   {:else}
     <strong>Hauptfassung</strong>
   {/if}

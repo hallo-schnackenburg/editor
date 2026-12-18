@@ -15,6 +15,8 @@
 //     GET    /photos/mine             the person's pictures
 //     PATCH  /photos/pictures/<id>    {title?, caption?, alt?, license?}
 //     DELETE /photos/pictures/<id>    removes the entry (the files stay in the bucket)
+//     POST   /photos/files            {files: [{path, mime, bytes}]}: which files are not in the bucket yet, with signed URLs
+//     POST   /photos/pictures         {pictures: [{title?, caption?, alt?, file}]}: makes the entries in the person's own stream (once the files are in the bucket)
 //
 // Entries are committed straight to the base branch as the GitHub App (app-token.ts), after the same checks the editor makes.
 
@@ -46,6 +48,8 @@ export const MAX_PICTURE_BYTES = 40 * 1024 ** 2
 const MAX_LISTED = 300
 /** What an album may hold through its link: a link that gets around cannot fill the repository. */
 export const MAX_PER_ALBUM = 1000
+/** What a person may keep in their own stream. */
+export const MAX_PER_PERSON = 5000
 const EXTENSIONS: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }
 const ID = /^[0-7][0-9a-hjkmnp-tv-z]{25}$/
 const HEX64 = /^[0-9a-f]{64}$/
@@ -510,6 +514,38 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
         handle: named.handle,
         pictures: mine.map(({ entry, data }) => summary(entries, entry, data)),
       })
+    }
+
+    // Pictures the person puts into their own stream: the files go to the bucket by signed URLs, then the entries are made (as in an album, but without one).
+    if (route === '/photos/files' && request.method === 'POST') {
+      if (!storage) return answer({ error: 'Der Server hat keine Speicher-Einstellungen.' }, 500)
+      return answer({ files: await planUpload(filesOf(await readBody(request)), storage, fetchFn) })
+    }
+
+    if (route === '/photos/pictures' && request.method === 'POST') {
+      if (!storage) return answer({ error: 'Der Server hat keine Speicher-Einstellungen.' }, 500)
+      const data = await readBody(request)
+      const given = Array.isArray(data.pictures) ? (data.pictures as Record<string, unknown>[]) : []
+      if (given.length === 0 || given.length > MAX_PICTURES) throw new Refused(`Es müssen 1 bis ${MAX_PICTURES} Fotos sein.`)
+      const { entries } = await readIndex(ctx.token, ctx.repo, ctx.base, undefined, fetchFn)
+      if (entries.filter((e) => isPicture(e) && e.refs?.includes(named.sub)).length + given.length > MAX_PER_PERSON) throw new Refused('Du hast die Höchstzahl an Fotos erreicht.', 409)
+      const prepared = given.map((p) => ({ p, file: readFile(p?.file) }))
+      const planned = await planUpload(prepared.flatMap((x) => x.file.items), storage, fetchFn)
+      if (planned.some((a) => !a.exists || ('conflict' in a && a.conflict))) throw new Refused('Eine Datei fehlt noch im Speicher.', 409)
+      const files = await ensurePerson(ctx, named, fetchFn)
+      const ids: string[] = []
+      for (const { p, file } of prepared) {
+        const id = newId()
+        ids.push(id)
+        const original = String(file.entry.original_name).replace(/\.[^.]+$/, '')
+        const title = text(p.title, 120, 'Der Titel') ?? (text(original, 120, 'Der Dateiname') || 'Foto')
+        files.push({
+          path: entryPath('object', id),
+          content: toYaml({ id, type: 'object:image', title, caption: text(p.caption, 2000, 'Die Beschreibung'), alt: text(p.alt, 500, 'Der Alternativtext'), license: DEFAULT_LICENSE, owner: named.sub, tags: [UPLOAD_TAG], files: [file.entry] }),
+        })
+      }
+      await commit(ctx, files, [], `${ids.length === 1 ? 'Foto' : `${ids.length} Fotos`} (${named.handle})`, fetchFn)
+      return answer({ ids }, 201)
     }
 
     const id = await pictureIdOf(route)

@@ -4,7 +4,7 @@
   import type { Workspace } from './workspace.svelte.js'
   import { PENDING, type Submission } from './api.js'
   import { arrowList } from './keys.js'
-  import { MODEL, type Choice, type TreeConflict } from '@editor/core'
+  import { MODEL, authorLabel, type Choice, type TreeConflict } from '@editor/core'
   import { idOf, typeOf } from './logic.js'
 
   // The submissions that can still be changed, in one list, and the database (the main branch) above them. A click makes one the one
@@ -184,7 +184,7 @@
       <li class:open={current} class:expanded={current && !ws.review.folded}>
         <button class="card" data-number={submission.number} aria-expanded={current && !ws.review.folded} onclick={() => void pick(submission)}>
           <span class="name">{submission.name}</span>
-          <span class="meta muted"><span>{submission.author} · {when(submission.updated)}</span>{#if submission.state === 'draft'}<span class="draft">Entwurf</span>{/if}</span>
+          <span class="meta muted"><span>{authorLabel(submission.author)} · {when(submission.updated)}</span>{#if submission.state === 'draft'}<span class="draft">Entwurf</span>{/if}</span>
         </button>
         {#if current}<button class="diffs" class:on={review.detailOpen} aria-pressed={review.detailOpen} onclick={() => (review.detailOpen = !review.detailOpen)}>Diffs</button>{/if}
         {#if current && !ws.review.folded}

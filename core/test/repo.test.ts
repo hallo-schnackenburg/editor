@@ -43,6 +43,19 @@ describe('validateRepo', () => {
     expect(problems[0].issues[0].message).toMatch(/exists more than once/)
   })
 
+  it('finds a place made twice in different places when the names are alike and the address is the same', () => {
+    const place = (name: string, address: string, parent?: string) => {
+      const id = uid(name + address + (parent ?? ''))
+      return { path: entryPath('place', id), text: `id: ${id}\ntype: place\nkind: building\nname: ${name}\naddress: ${address}\n${parent ? `parent: ${parent}\n` : ''}` }
+    }
+    const lonely = place('Grenzlandmuseum', 'Am Markt 4, 29493 Schnackenburg')
+    const below = place('Grenzlandmuseum Schnackenburg', 'am markt 4,  29493 Schnackenburg', uid('am-markt'))
+    const other = place('Grenzlandmuseum', 'Am Markt 5, 29493 Schnackenburg', uid('am-markt'))
+    const found = validateRepo([lonely, below, other]).flatMap((p) => p.issues).filter((i) => /same place/.test(i.message))
+    expect(found).toHaveLength(2)
+    expect(validateRepo([lonely, other]).flatMap((p) => p.issues).filter((i) => /same place|more than once/.test(i.message))).toEqual([])
+  })
+
   it('tells places apart by the place they lie in, and leaves events alone', () => {
     const place = (name: string, parent?: string) => ({ id: uid(name + (parent ?? '')), text: (id: string) => `id: ${id}\ntype: place\nkind: locality\nname: ${name}\n${parent ? `parent: ${parent}\n` : ''}` })
     const a = place('Marktplatz', uid('ort-a'))

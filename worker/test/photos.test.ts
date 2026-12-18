@@ -457,3 +457,31 @@ describe('the pictures of a person', () => {
     expect(main_().has(entryPath('object', id))).toBe(false)
   })
 })
+
+describe('the own stream: POST /photos/files and /photos/pictures', () => {
+  it('needs a person with a handle, and the files in the bucket first', async () => {
+    expect((await call('POST', '/photos/pictures', upload(), { cookie: null })).status).toBe(401)
+    expect((await call('POST', '/photos/files', { files: [{ path: mainPath(sha('a')), mime: 'image/jpeg', bytes: 2000 }] }, { handle: null })).status).toBe(403)
+    const missing = await call('POST', '/photos/pictures', upload())
+    expect(missing.status).toBe(409)
+  })
+
+  it('makes the entries of the person, without an album, that the person can change and see in their list', async () => {
+    ready()
+    const made = await call('POST', '/photos/pictures', { pictures: [{ title: 'Hafen', caption: 'Am Abend', file: { ...main(sha('a')), variants: [preview(sha('a'), sha('b'))] } }] })
+    expect(made.status).toBe(201)
+    const [id] = made.body.ids
+    const data = dataOf(entryPath('object', id))
+    expect(data).toMatchObject({ title: 'Hafen', caption: 'Am Abend', owner: SUB, license: 'cc_by' })
+    expect(data.parent).toBeUndefined()
+    expect(data.tags).toEqual(['_upload'])
+    const mine = await call('GET', '/photos/mine')
+    expect(mine.body.pictures.map((p: { id: string }) => p.id)).toEqual([id])
+  })
+
+  it('takes the file name as the title when there is none', async () => {
+    ready()
+    const made = await call('POST', '/photos/pictures', upload({ pictures: [{ file: { ...main(sha('a')), variants: [preview(sha('a'), sha('b'))] } }] }))
+    expect(dataOf(entryPath('object', made.body.ids[0])).title).toBe('Hafen')
+  })
+})

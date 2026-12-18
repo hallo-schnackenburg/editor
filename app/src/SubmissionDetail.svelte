@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { linkify } from '@editor/core'
+  import { authorLabel, linkify } from '@editor/core'
   import { fieldChanges, lineDiff } from './diff.js'
   import { idOf, makeEntry, titleOf } from './logic.js'
   import { tick } from 'svelte'
@@ -91,7 +91,7 @@
     <header>
       <div>
         <h1>{submission.name}</h1>
-        <div class="muted">{submission.author} · {when(submission.updated)}{#if submission.state === 'draft'}{' · '}Entwurf{/if}</div>
+        <div class="muted">{authorLabel(submission.author)} · {when(submission.updated)}{#if submission.state === 'draft'}{' · '}Entwurf{/if}</div>
       </div>
       <div class="actions">
         <button class:on={!yaml} onclick={() => (yaml = false)}>Felder</button>

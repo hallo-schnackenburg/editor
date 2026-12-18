@@ -10,7 +10,7 @@ import { bucketPreview } from './viewer.js'
 // what the active branch differs from the base branch in. Another submission is chosen with `switchTo`, which asks about what is not
 // saved. The screens only show all this and call these methods.
 
-import { MODEL, MODEL_ID, absorb, replaceRefs, uniqueKey, eventChanges, eventStanding, keepsText, plainNews, mergeObject, newsOf, readValue, setField, setText, submissionBranch, type Choice, type EntryType, type EventChange, type NewsDraft, type IndexEntry as Line, type Issue } from '@editor/core'
+import { MODEL, MODEL_ID, absorb, duplicateGroups, replaceRefs, eventChanges, eventStanding, keepsText, plainNews, mergeObject, newsOf, readValue, setField, setText, submissionBranch, type Choice, type EntryType, type EventChange, type NewsDraft, type IndexEntry as Line, type Issue } from '@editor/core'
 import type { TreeConflict } from '@editor/core'
 import { ASSIST_VERSION_NEEDED, type Agent, type AppState, type IndexEntry, type TrailStep } from './agent.js'
 import { Assistant } from './assistant.svelte.js'
@@ -232,6 +232,8 @@ export class Workspace implements Host {
   openForm = $state<string>()
   /** A form for making or editing an entry is open (set by the screen): handing in waits until it is closed. */
   formOpen = $state(false)
+  /** The entry whose form is open (set by the screen): what is changed in it stays in the form, unsaved, until "Speichern"; every other change is saved at once. */
+  formPath = $state<string>()
 
   readonly review: Review
   readonly #api: Api
@@ -349,9 +351,6 @@ export class Workspace implements Host {
         return { ...(have ?? { id: ++this.#stagedId, fraction: 1 }), name: item.name, added: item.added, sha256: item.entry.sha256 as string, entry: item.entry, exif: item.exif ?? have?.exif, registered: true, object: item.object, error: undefined }
       })
       this.staged = [...listed, ...this.staged.filter((s) => !s.registered && (!s.sha256 || !listed.some((l) => l.sha256 === s.sha256)))]
-      // Files that were already on the list when the page was opened are picked once, like files that are put in.
-      const fresh = listed.filter((l) => !known.has(l.sha256!)).map((l) => l.id)
-      if (fresh.length > 0) this.picked = [...this.picked, ...fresh]
     } catch (error) {
       this.#fail(error)
     }
@@ -799,7 +798,7 @@ export class Workspace implements Host {
   /** What an address says, as the place the person was at. */
   #routeView(route: Route): View {
     const named = route.submission === undefined ? undefined : this.submissions.find((c) => c.number === route.submission && isOpen(c))
-    return { branch: named?.branch ?? null, detailOpen: route.submission !== undefined && route.view === 'details', path: route.view === 'entry' || route.view === 'edit' || route.view === 'yaml' ? route.path : undefined }
+    return { branch: named?.branch ?? null, detailOpen: false, path: route.view === 'entry' || route.view === 'edit' || route.view === 'yaml' ? route.path : undefined }
   }
 
   /** The submission that is worked on shows its details (as when it was chosen), also when the page was loaded again. */
@@ -1332,7 +1331,7 @@ export class Workspace implements Host {
    * says whether it worked. Without, it returns as soon as what was typed counts as saved here: the commit follows in the background,
    * and if it fails, that is taken back (the entries are unsaved again, `error` says why).
    */
-  async sync({ wait = true, only }: { wait?: boolean; only?: ReadonlySet<string> } = {}): Promise<boolean> {
+  async sync({ wait = true, only, withForm = false }: { wait?: boolean; only?: ReadonlySet<string>; withForm?: boolean } = {}): Promise<boolean> {
     // A save is on its way (or waits to be tried again): what comes in now goes out with the next one, all of it in one commit.
     if (!wait && !only && (this.#pending > 0 || this.#retryTimer)) {
       this.#saveAgain = true
@@ -1342,7 +1341,7 @@ export class Workspace implements Host {
       this.#cancelRetry()
       await this.#queue
     }
-    const job = this.#plan(only)
+    const job = this.#plan(only, withForm)
     if (job === 'refused') return false
     if (job === 'none') {
       if (!only) this.saveFailed = false
@@ -1422,9 +1421,10 @@ export class Workspace implements Host {
   }
 
   /** What a save writes, and what the editor looks like once it counts as saved. 'none': nothing to write; 'refused': it cannot be written (`error` says why). */
-  #plan(only?: ReadonlySet<string>): Job | 'none' | 'refused' {
+  #plan(only?: ReadonlySet<string>, withForm = false): Job | 'none' | 'refused' {
     if (!this.editable) return 'refused'
-    const writes = this.entries.filter((e) => this.#saved.get(e.path) !== e.text && (!only || only.has(e.path)))
+    // What is changed in the open form is only saved by the form itself (finish).
+    const writes = this.entries.filter((e) => this.#saved.get(e.path) !== e.text && (!only || only.has(e.path)) && (withForm || e.path !== this.formPath))
     const removals = [...this.#saved.keys()].filter((p) => !this.entries.some((e) => e.path === p) && (!only || only.has(p)))
     if (writes.length === 0 && removals.length === 0) return 'none'
     const bad = writes.find((e) => !e.data)
@@ -1442,8 +1442,8 @@ export class Workspace implements Host {
     // From now on the texts count as written here: a reload while the save is on its way must not bring back older ones (no version known yet).
     for (const w of job.writes) this.#committed.set(w.path, { sha: undefined, text: w.text, at: Date.now(), branch: job.ref.branch })
     if (job.made) this.#hold(job.ref)
-    if (only) {
-      // Only these are counted as saved; what else is unsaved stays so.
+    if (only || (!withForm && this.formPath !== undefined)) {
+      // Only these are counted as saved; what else is unsaved stays so (the open form's entry, for one).
       const next = new Map(this.#saved)
       for (const w of job.writes) next.set(w.path, w.text)
       for (const p of removals) next.delete(p)
@@ -1595,7 +1595,7 @@ export class Workspace implements Host {
     const news = offer
     // `sync: false`: the caller saves everything together afterwards.
     if (options.sync === false) return true
-    const saved = await this.sync(options)
+    const saved = await this.sync({ ...options, withForm: true })
     if (saved && news) this.select(news)
     return saved
   }
@@ -1796,10 +1796,36 @@ export class Workspace implements Host {
     return this.sync({ wait: false })
   }
 
-  /** The other entries that are the same thing as this one (same type and name, and for a place the same place above): made twice, see core/src/unique.ts. */
+  /** The other entries that are the same thing as this one: same type and name (and for a place the same place above), or a place of a like name at the same address. See core/src/unique.ts. */
   duplicatesOf(entry: Entry): Entry[] {
-    const key = entry.data ? uniqueKey(entry.data) : undefined
-    return key ? this.entries.filter((e) => e !== entry && e.data && uniqueKey(e.data) === key) : []
+    return this.duplicateGroups.find((g) => g.some((e) => e.path === entry.path))?.filter((e) => e.path !== entry.path) ?? []
+  }
+
+  /** The groups as they were last worked out, for the entries as `#duplicateKey` tells them apart: not worked out again for every keystroke. */
+  #duplicates: { key: string; groups: Entry[][] } | undefined
+
+  /** The entries that exist more than once, in groups. In a group the entry that stays comes first: the one most others refer to, then the one that lies in a place, then the older one. */
+  get duplicateGroups(): Entry[][] {
+    // Only what decides who is the same thing counts: typing in other fields does not change the groups.
+    let key = ''
+    for (const e of this.entries) {
+      const d = e.data
+      key += d ? `${e.path}\u0000${d.id ?? ''}\u0000${d.type ?? ''}\u0000${d.name ?? ''}\u0000${d.parent ?? ''}\u0000${d.address ?? ''}\u0001` : `${e.path}\u0001`
+    }
+    if (this.#duplicates?.key === key) return this.#duplicates.groups
+    const groups = this.#duplicateGroupsNow()
+    this.#duplicates = { key, groups }
+    return groups
+  }
+
+  #duplicateGroupsNow(): Entry[][] {
+    const withData = this.entries.filter((e): e is Entry & { data: Record<string, unknown> } => e.data !== undefined)
+    const refs = new Map<string, number>()
+    for (const e of this.entries) for (const id of refsIn(e)) refs.set(id, (refs.get(id) ?? 0) + 1)
+    const weight = (e: Entry) => refs.get(idOf(e)) ?? 0
+    return duplicateGroups(withData)
+      .map((g) => [...g.members].sort((a, b) => weight(b) - weight(a) || Number(!!b.data?.parent) - Number(!!a.data?.parent) || idOf(a).localeCompare(idOf(b))) as Entry[])
+      .sort((a, b) => titleOf(a[0]).localeCompare(titleOf(b[0]), 'de'))
   }
 
   /**
@@ -1807,7 +1833,18 @@ export class Workspace implements Host {
    * they have is taken over, and they are deleted. Saved at once.
    */
   async mergeInto(keepPath: string, gonePaths: string[]): Promise<boolean> {
-    if (!this.editable || gonePaths.length === 0 || gonePaths.includes(keepPath)) return false
+    if (!this.editable || !(await this.#combine(keepPath, gonePaths))) return false
+    if (this.selected && gonePaths.includes(this.selected.path)) this.select(keepPath)
+    return this.sync({ wait: false })
+  }
+
+  /**
+   * The merge itself, without saving. What was below the entries that went is now below the one that stays, and if it was there twice (same type and
+   * name) it is merged as well, all the way down.
+   */
+  async #combine(keepPath: string, gonePaths: string[]): Promise<boolean> {
+    this.#duplicates = undefined // the references change, and with them who is kept
+    if (gonePaths.length === 0 || gonePaths.includes(keepPath)) return false
     const find = (path: string) => this.entries.find((e) => e.path === path)
     const first = [keepPath, ...gonePaths].map(find)
     if (first.some((e) => !e)) return false
@@ -1826,8 +1863,10 @@ export class Workspace implements Host {
       if (text !== e.text) changed.set(e.path, text)
     }
     this.entries = this.entries.filter((e) => !gonePaths.includes(e.path)).map((e) => (changed.has(e.path) ? withText(e, changed.get(e.path)!) : e))
-    if (this.selected && gonePaths.includes(this.selected.path)) this.select(keepPath)
-    return this.sync({ wait: false })
+    for (const group of this.duplicateGroups.filter((g) => g.every((e) => e.data?.parent === keepId))) {
+      await this.#combine(group[0].path, group.slice(1).map((e) => e.path))
+    }
+    return true
   }
 
   /** How many other entries refer to an entry (deleting it takes the references out of them). */

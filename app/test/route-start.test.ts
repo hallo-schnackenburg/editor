@@ -16,10 +16,10 @@ async function startedAt(route: Route | undefined) {
 }
 
 describe('starting at an address', () => {
-  it('shows the details of the submission it names', async () => {
+  it('selects the submission it names but never opens its details: only the button does', async () => {
     const ws = await startedAt({ submission: 1, view: 'details', focus: FEUERWEHR })
     expect(ws.branch).toBe(BERND)
-    expect(ws.review.detailOpen).toBe(true)
+    expect(ws.review.detailOpen).toBe(false)
     expect(ws.review.focus).toBe(FEUERWEHR)
     expect(ws.started).toBe(true)
   })

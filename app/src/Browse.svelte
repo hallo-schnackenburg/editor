@@ -13,6 +13,7 @@
   import Chat from './Chat.svelte'
   import Splitter from './Splitter.svelte'
   import LogPane from './LogPane.svelte'
+  import DuplicatesPane from './DuplicatesPane.svelte'
   import EntryForm from './EntryForm.svelte'
   import UploadLinks from './UploadLinks.svelte'
   import NewForm from './NewForm.svelte'
@@ -68,7 +69,11 @@
   })
   $effect(() => {
     ws.formOpen = !!creating || (!!selected && (!!model || !selected.data) && editingPath === selected.path && ws.editable)
-    return () => (ws.formOpen = false)
+    ws.formPath = ws.formOpen ? selected?.path : undefined
+    return () => {
+      ws.formOpen = false
+      ws.formPath = undefined
+    }
   })
   /** The form stays as it is while its entry is renamed (and keeps the focus where it is going), and starts afresh for another entry. */
   let editingKey = $state(0)
@@ -86,7 +91,11 @@
     ws.select(path)
   }
   /** The right column while corrections are open: the corrections, or the versions (the list of the submissions). */
-  let sideTab = $state<'corrections' | 'versions' | 'files'>('versions')
+  let sideTab = $state<'corrections' | 'versions' | 'files' | 'duplicates'>('versions')
+  const duplicateCount = $derived(ws.duplicateGroups.length)
+  $effect(() => {
+    if (duplicateCount === 0) untrack(() => sideTab === 'duplicates' && (sideTab = 'versions'))
+  })
   $effect(() => {
     if (ws.labeling.open) untrack(() => (sideTab = 'corrections'))
     else untrack(() => sideTab === 'corrections' && (sideTab = 'versions'))
@@ -94,6 +103,10 @@
   // Files that are put in are shown at once.
   $effect(() => {
     if (ws.dropped > 0) untrack(() => (sideTab = 'files'))
+  })
+  // The files in the chat are the ones picked in the pane: they leave the chat when the pane is closed.
+  $effect(() => {
+    if (sideTab !== 'files') untrack(() => (ws.picked = []))
   })
   const pick = (path: string | undefined) => {
     if (path !== ws.selectedPath) leave(() => show(path))
@@ -205,7 +218,7 @@
     } else if (route.view === 'details' && ws.branch !== undefined) {
       creating = undefined
       editingPath = undefined
-      ws.review.detailOpen = true
+      // An address never opens the details (diffs): only the button "Diffs" does.
       ws.review.focus = route.focus
     } else {
       creating = undefined
@@ -491,6 +504,7 @@
             <button class:on={yamlPath === selected.path} onclick={() => (yamlPath = yamlPath === selected.path ? undefined : selected.path)}>YAML</button>
             {#if ws.editable && ws.labeling.available && labelPaths.length > 0}<button onclick={() => void ws.labeling.run(labelPaths)} disabled={ws.labeling.running}>Hübschen</button>{/if}
             {#if ws.editable && typeOf(selected) === 'event' && ws.newsChangesOf(selected).length > 0}<button onclick={() => void ws.makeNews(selected.path)}>Neuigkeit</button>{/if}
+            {#if ws.editable && ws.duplicatesOf(selected).length > 0}<button onclick={() => void ws.mergeInto(selected.path, ws.duplicatesOf(selected).map((e) => e.path))}>Zusammenführen</button>{/if}
             {#if changedHere.length > 0}<button class:on={changesOpen} aria-pressed={changesOpen} onclick={() => (changesOpen = !changesOpen)}>Diff</button>{/if}
             {#if ws.editable}<button class="primary" onclick={() => edit(selected.path)}>Bearbeiten</button>{/if}
           </div>
@@ -703,6 +717,7 @@
       {#if ws.labeling.open}<button role="tab" aria-selected={sideTab === 'corrections'} class:on={sideTab === 'corrections'} onclick={() => (sideTab = 'corrections')}>Hübschen <span class="n">{ws.labeling.items.length}</span></button>{/if}
       <button role="tab" aria-selected={sideTab === 'versions'} class:on={sideTab === 'versions'} onclick={() => (sideTab = 'versions')}>Fassungen</button>
       <button role="tab" aria-selected={sideTab === 'files'} class:on={sideTab === 'files'} onclick={() => (sideTab = 'files')}>Dateien{#if ws.listed.length > 0} <span class="n">{ws.listed.length}</span>{/if}</button>
+      {#if duplicateCount > 0}<button role="tab" aria-selected={sideTab === 'duplicates'} class:on={sideTab === 'duplicates'} onclick={() => (sideTab = 'duplicates')}>Duplikate <span class="n">{duplicateCount}</span></button>{/if}
       {#if sideTab === 'files'}
         <label class="add" title="Dateien hinzufügen" aria-label="Dateien hinzufügen">
           +
@@ -715,6 +730,8 @@
       <LabelReview {ws} onopen={pick} />
     {:else if sideTab === 'files'}
       <StagedPane {ws} />
+    {:else if sideTab === 'duplicates'}
+      <DuplicatesPane {ws} onopen={look} />
     {:else}
       <SubmissionsPane {ws} onopen={() => (creating = undefined)} onlook={look} />
     {/if}
