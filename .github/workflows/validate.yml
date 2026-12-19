@@ -1,5 +1,5 @@
 # The automatic check of the data repositories (database-production, database-dev, the archive repositories): every entry for itself,
-# the entries among each other (references, ids), and on pushes to the base branch (and every night) the artifacts made from them: the index and
+# the entries among each other (references, ids), and on pushes to the base branch (and by hand) the artifacts made from them: the index and
 # the bundle for the editor, the calendar for the website, the published news (core/src/news-feed.ts).
 # A reusable workflow: the data repositories call it with templates/validate.yml and need no change when this one changes.
 #
@@ -53,11 +53,12 @@ jobs:
   # What is made from the valid state of the base branch: the index of the entries (a line per file, core/src/index-build.ts) and a bundle of all
   # their texts (the editor loads the index instead of every file, and the bundle once), and the calendar of the events (core/src/calendar.ts,
   # for the website). Kept as the single commit of the branch `artifacts` (replaced every time, no history). It runs after every push to the
-  # base branch and every 15 minutes, because the span of the calendar moves with the day and a news item appears when its time has come. A client
+  # base branch and when it is started by hand (gh workflow run validate.yml -R <owner>/<repository>). There is no schedule: the clients that depend
+  # on the time (news, calendar) build themselves on a schedule of their own. A client
   # that reads an artifact that changed is started after that (consumers.yaml).
   artifacts:
     needs: validate
-    if: github.event_name == 'push' || github.event_name == 'schedule'
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -252,7 +253,7 @@ jobs:
   # the variable FILES_BASE of the data repository, or the production bucket. Needs the same secrets as the calendar preview.
   browser:
     needs: artifacts
-    if: (github.event_name == 'push' || github.event_name == 'schedule') && endsWith(github.repository, '/database-production')
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && endsWith(github.repository, '/database-production')
     runs-on: ubuntu-latest
     permissions:
       contents: read

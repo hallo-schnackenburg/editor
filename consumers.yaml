@@ -12,7 +12,7 @@ consumers:
     reads: [entries.sqlite]
   - repo: hallo-schnackenburg/website
     workflow: build.yml
-    reads: [index.json, calendar.json]
+    reads: [entries.sqlite]
   - repo: hallo-schnackenburg/photos
     workflow: build.yml
-    reads: [index.json]
+    reads: [entries.sqlite]

@@ -12,9 +12,9 @@ on:
     types: [opened, synchronize, reopened, closed]
   push:
     branches: [main]
-  # Every 15 minutes: the calendar moves with the day and a news item appears when its time has come (the job `artifacts` makes them again).
-  schedule:
-    - cron: '*/15 * * * *'
+  # By hand (gh workflow run validate.yml -R <owner>/<repository>): the job `artifacts` makes the artifacts again, e.g. after the schema of the
+  # database changed. There is no schedule: time-dependent clients (news, calendar) build themselves on a schedule of their own.
+  workflow_dispatch:
 
 # The called workflow may only have the permissions given here: the jobs `artifacts` and `previews` write the branches `artifacts` and `previews`,
 # the job `browser-preview` writes the comment with the preview of the archive browser (secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID,

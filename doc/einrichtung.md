@@ -90,7 +90,7 @@ Der alte Branch `edit/<login>` aus der ersten Version wird nicht mehr benutzt un
 
 Der Workflow hat einen zweiten Job `artifacts`. Er läuft nach jedem Push auf `main`, nachdem die Prüfung grün war, und jede Nacht. Er macht aus den Einträgen vier Dateien: `index.json` (eine Zeile pro Datei), `entries.ndjson.gz` (die Texte aller Einträge, gepackt; der Editor lädt sie einmal beim ersten Start) und `calendar.json` (alle Termine der Ereignisse vom 1. Januar des laufenden Jahres bis zum Ende des Jahres danach, für die Website) und `entries.sqlite` (SQLite-Datenbank mit Einträgen, Verweisen, Schlagwörtern, Texten, Dateien und Volltextsuche, für Clients, die das ganze Archiv befragen, etwa den Archivbrowser; ohne interne Felder). Sie liegen als einziger Commit auf dem Branch `artifacts` des Datenrepos (wird jedes Mal ersetzt). Der Job braucht nur das mitgelieferte Token (`contents: write`). Ist `main` durch Branch-Schutz gesperrt, gilt das nicht für den Branch `artifacts`; ein Schutz darauf wäre zu lassen.
 
-Der nächtliche Lauf steht in `validate.yml` des Datenrepos (`schedule`, siehe `templates/validate.yml`), weil Zeitpläne nur im aufrufenden Workflow gelten. Den alten Branch `index` kann man löschen, sobald `artifacts` einmal erzeugt wurde.
+Das Datenrepo hat keinen Zeitplan: Der Lauf startet bei einem Push auf den Basis-Branch oder von Hand (`gh workflow run validate.yml -R hallo-schnackenburg/database-dev`, `workflow_dispatch` in `templates/validate.yml`), zum Beispiel nach einer Änderung des Datenbankschemas. Den alten Branch `index` kann man löschen, sobald `artifacts` einmal erzeugt wurde.
 
 ## Kalender
 
@@ -118,11 +118,11 @@ Die Bilder kommen aus dem öffentlichen Bucket: die Variable `FILES_BASE` des Da
 
 A client (consumer) is made from an artifact of the branch `artifacts` of a data repository (`news.json`, `calendar.json`). It lives in a repository of its own and has a workflow `build.yml` with the inputs `source` (the data repository) and `ref` (`main` or `pr/<number>`). `consumers.yaml` in this repository lists the clients and what each reads.
 
-The job `artifacts` (.github/workflows/validate.yml) compares the new artifacts with those of the branch `artifacts` (without the time they were made) and starts the workflow of every client that reads one that changed. It runs on every push to the base branch and every 15 minutes (a news item with a time still to come appears in `news.json` when that time has come).
+The job `artifacts` (.github/workflows/validate.yml) compares the new artifacts with those of the branch `artifacts` (without the time they were made) and starts the workflow of every client that reads one that changed. It runs on every push to the base branch and when started by hand (`gh workflow run validate.yml -R <owner>/<repository>`); there is no schedule. The clients that depend on the time build themselves on a schedule of their own (`news` hourly, `calendar` and `website` every night).
 
 The start needs a token for the client repositories. It is made for each run by the GitHub App "Build and Deployment Dispatch" (owner: the organization; webhook off; repository permissions Actions and Pull requests: read and write, Metadata: read-only; installed on the data repositories and the clients; "Only on this account"). Its App ID and private key are the organization secrets `DISPATCH_APP_ID` and `DISPATCH_APP_PRIVATE_KEY` (visible to the same repositories). Without the secret the job only skips the start.
 
-A new client: its repository with `.github/workflows/build.yml` (`on: workflow_dispatch` with `source` and `ref`), the App installed on it, an entry in `consumers.yaml`. The data repositories take the schedule of the job from `templates/validate.yml` (every 15 minutes): copy it again when it changed.
+A new client: its repository with `.github/workflows/build.yml` (`on: workflow_dispatch` with `source` and `ref`), the App installed on it, an entry in `consumers.yaml`. The data repositories take their trigger from `templates/validate.yml` (push, pull request, by hand): copy it again when it changed.
 
 ## Workflow der Datenrepos aktuell halten
 
