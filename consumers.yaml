@@ -9,7 +9,7 @@ consumers:
     reads: [entries.sqlite]
   - repo: hallo-schnackenburg/calendar
     workflow: build.yml
-    reads: [calendar.json]
+    reads: [entries.sqlite]
   - repo: hallo-schnackenburg/website
     workflow: build.yml
     reads: [index.json, calendar.json]
