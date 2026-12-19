@@ -1,5 +1,5 @@
 #!/bin/bash
-# Usage, from worker/: bash .secrets/upload-secrets.sh staging|production
+# Usage, from worker/: bash .secrets/upload-secrets.sh dev|production
 # Puts the secrets of .secrets/<env> into the deployed Worker of that environment.
 
 env=$1

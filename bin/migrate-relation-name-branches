@@ -5,7 +5,7 @@
 #
 # Without --write nothing changes: it lists every branch with the number of files it would change. With --write each branch gets one commit
 # ("Offices"); with --push as well the commit is pushed to the branch (a plain push, never forced). Default repo directories:
-# ../database/dev, ../database/staging, ../database/production. Default branches: main, submission/*, edit/*.
+# ../database/dev, ../database/production. Default branches: main, submission/*, edit/*.
 #
 # Every branch is checked out in a temporary worktree, so your working tree and your local branches stay as they are. Run it for main and for
 # the open branches in one go: the change is the same on both sides, so merging a migrated branch into a migrated main has nothing to
@@ -28,7 +28,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 [ $push -eq 1 ] && [ $write -eq 0 ] && { echo "--push needs --write" >&2; exit 1; }
-[ ${#repos[@]} -eq 0 ] && repos=("$here/../database/dev" "$here/../database/staging" "$here/../database/production")
+[ ${#repos[@]} -eq 0 ] && repos=("$here/../database/dev" "$here/../database/production")
 
 tmp=""
 repo=""

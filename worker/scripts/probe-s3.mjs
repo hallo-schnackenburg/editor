@@ -1,5 +1,5 @@
 // Checks what an environment's bucket supports. Run from worker/:
-//   node --experimental-strip-types scripts/probe-s3.mjs [local|staging|production]
+//   node --experimental-strip-types scripts/probe-s3.mjs [local|dev|production]
 // Reads the settings like provision-bucket.mjs (see environment.mjs) and prints only statuses, never
 // the keys. It writes and deletes one small object under probe/.
 

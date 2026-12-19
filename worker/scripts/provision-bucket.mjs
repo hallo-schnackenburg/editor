@@ -1,5 +1,5 @@
 // Makes sure an environment's bucket exists and lets the browser app upload to it. Run from worker/:
-//   node --experimental-strip-types scripts/provision-bucket.mjs <local|dev|staging|production>
+//   node --experimental-strip-types scripts/provision-bucket.mjs <local|dev|production>
 // Safe to run again. The bucket and the app's address come from wrangler.toml (or .secrets/local for local),
 // the keys from .secrets/<environment>; see environment.mjs. It creates the bucket if it is missing
 // and replaces all CORS rules of the bucket. It prints only statuses, never the keys.

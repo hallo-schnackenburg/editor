@@ -3,7 +3,7 @@
 Eine Fassung ist ein Branch `submission/<login>/<name>` mit einem Pull Request. Der Editor legt beides beim ersten
 Speichern an (der PR als Entwurf). Übernommen wird per Squash-Merge nach `main`. Wer das darf, entscheidet GitHub.
 
-## 1. GitHub App (je dev, staging, production)
+## 1. GitHub App (je dev, production)
 
 **Repository-Rechte** (Settings der App → Permissions & events):
 
@@ -22,17 +22,16 @@ dazu unter „Subscribe to events“: Pull request, Push, Issue comment, Pull re
 | Umgebung | Webhook URL |
 |---|---|
 | dev | `https://<tunnel>/hook/github` (der Tunnel zeigt auf den Worker, Port 8788) |
-| staging | `https://contents-editor-staging.schnackenburg.de/api/hook/github` |
 | production | `https://contents-editor.schnackenburg.de/api/hook/github` |
 
 Derselbe Wert kommt als `WEBHOOK_SECRET` in `worker/.secrets/<umgebung>` (Vorlage: `worker/.secrets/example`).
-Für staging und production: `bash .secrets/upload-secrets.sh staging` (bzw. `production`) im Ordner `worker/`.
+Für dev und production: `bash .secrets/upload-secrets.sh dev` (bzw. `production`) im Ordner `worker/`.
 
 Ohne Webhook funktioniert alles, die Oberfläche fragt dann nur einmal pro Minute nach (der Punkt oben rechts ist grau).
 
 ## 2. Prüfung in den Datenrepos
 
-`templates/validate.yml` nach `.github/workflows/validate.yml` kopieren, in `database-production`, `database-staging` und
+`templates/validate.yml` nach `.github/workflows/validate.yml` kopieren, in `database-production` und
 `database-dev` (nur einmal: die Vorlage ruft den Workflow aus dem Editor-Repo auf, `.github/workflows/validate.yml`
 dort; was geprüft und gebaut wird, ändert sich also an einer Stelle). Die Prüfung läuft bei jedem Pull Request und prüft
 jeden Eintrag und die Verweise der Einträge untereinander (`npm run validate-repo -- <Ordner>` im Editor-Repo macht
@@ -94,7 +93,7 @@ Der nächtliche Lauf steht in `validate.yml` des Datenrepos (`schedule`, siehe `
 
 ## Kalender
 
-Der Kalender ist ein Client von `calendar.json` (siehe unten): das Repo `calendar` (Ruby, wie `news`) baut daraus eine Seite für das Telefon (alle kommenden Termine nach Monat, das Programm eines Termins darunter) und den Feed `kalender.ics`. Er liegt auf Cloudflare Pages im Projekt `schnackenburg-calendar` (`npx wrangler pages project create schnackenburg-calendar --production-branch main`), mit denselben Branch-Regeln wie die Neuigkeiten: `database-production` → `main`, `database-dev` → `dev`, `database-staging` → `staging`, ein Pull Request → `pr-<Nummer>-<dev|staging|production>`. Nur die Seite aus den Produktionsdaten ist für Suchmaschinen offen, alles andere ist gesperrt (geheim ist es nicht). Der Link zur Vorschau steht als Kommentar im Pull Request; ändert der Pull Request nichts an `calendar.json`, gibt es keine Vorschau. Vorschauen bleiben im Projekt liegen; alte lassen sich im Dashboard unter *Workers & Pages → schnackenburg-calendar → Deployments* löschen.
+Der Kalender ist ein Client von `calendar.json` (siehe unten): das Repo `calendar` (Ruby, wie `news`) baut daraus eine Seite für das Telefon (alle kommenden Termine nach Monat, das Programm eines Termins darunter) und den Feed `kalender.ics`. Er liegt auf Cloudflare Pages im Projekt `schnackenburg-calendar` (`npx wrangler pages project create schnackenburg-calendar --production-branch main`), mit denselben Branch-Regeln wie die Neuigkeiten: `database-production` → `main`, `database-dev` → `dev`, ein Pull Request → `pr-<Nummer>-<dev|production>`. Nur die Seite aus den Produktionsdaten ist für Suchmaschinen offen, alles andere ist gesperrt (geheim ist es nicht). Der Link zur Vorschau steht als Kommentar im Pull Request; ändert der Pull Request nichts an `calendar.json`, gibt es keine Vorschau. Vorschauen bleiben im Projekt liegen; alte lassen sich im Dashboard unter *Workers & Pages → schnackenburg-calendar → Deployments* löschen.
 
 Die Liste ist am Tag des Builds abgeschnitten. Deshalb baut `calendar` zusätzlich jede Nacht neu (`schedule` in seinem `build.yml`): aus dem Datenrepo, das in der Repository-Variable `SCHEDULE_SOURCE` steht (Settings → Secrets and variables → Actions → Variables). Ist sie nicht gesetzt, gilt `database-production`; solange dieses Repo nicht benutzt wird, schlägt der Nacht-Lauf deshalb jede Nacht fehl, absichtlich, damit es nicht vergessen wird. Secrets: `CLOUDFLARE_API_TOKEN` und `CLOUDFLARE_ACCOUNT_ID` (Token mit *Account · Cloudflare Pages · Edit*) sowie `DISPATCH_APP_ID` und `DISPATCH_APP_PRIVATE_KEY` für den Kommentar, jeweils als Organisations-Secrets für das Repo freigegeben.
 
@@ -112,7 +111,7 @@ Der Workflow hat zwei Jobs dafür, mit denselben Secrets wie die Kalender-Vorsch
 - `browser`: nur im Repo `database-production`, nach jedem Lauf von `artifacts` (Push auf `main` und nachts). Baut den Browser, legt `entries.sqlite` vom Branch `artifacts` daneben und veröffentlicht ihn als Branch `main` des Pages-Projekts `schnackenburg-archiv` (`schnackenburg-archiv.pages.dev`).
 - `browser-preview`: bei Pull Requests, die Einträge ändern, in jedem Datenrepo. Erzeugt die Datenbank aus dem Stand des Pull Requests und veröffentlicht sie unter `archiv-<Nummer>-<Repo>.schnackenburg-archiv.pages.dev` (für Suchmaschinen gesperrt). Der Link steht als Kommentar im Pull Request.
 
-Die Bilder kommen aus dem öffentlichen Bucket: die Variable `FILES_BASE` des Datenrepos (Settings → Secrets and variables → Actions → Variables), sonst `https://schnackenburg-archiv-production.nbg1.your-objectstorage.com/`.
+Die Bilder kommen aus dem öffentlichen Bucket: die Variable `FILES_BASE` des Datenrepos (Settings → Secrets and variables → Actions → Variables), sonst `https://schnackenburg-database-production.nbg1.your-objectstorage.com/`.
 
 ## Clients: the GitHub App and the builds they get
 

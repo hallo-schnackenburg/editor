@@ -2,9 +2,9 @@ name = "contents-editor-worker"
 main = "src/index.ts"
 compatibility_date = "2026-09-01"
 
-# The top level is local development (`npm run local` here, the app on port 5174). `staging` and `production` are
-# deployed with `npm run deploy:staging` / `deploy:production`; their names get the environment appended
-# (contents-editor-worker-staging), and the Pages project's service binding points to that name.
+# The top level is local development (`npm run local` here, the app on port 5174). `dev` and `production` are
+# deployed with `npm run deploy:dev` / `deploy:production`; their names get the environment appended
+# (contents-editor-worker-dev), and the Pages project's service binding points to that name.
 # Secrets (ANTHROPIC_API_KEY, GITHUB_CLIENT_SECRET, SESSION_SECRET, WEBHOOK_SECRET) are not here: .secrets/<env> locally, `wrangler secret put` deployed.
 # The hub (src/hub.ts) tells every open browser that something changed. Bindings and migrations are not inherited by
 # [env.*]: every environment declares its own.
@@ -58,26 +58,6 @@ ID_ISSUER = "https://id.dev.schnackenburg.de"
 PHOTOS_ORIGINS = "https://fotos.dev.schnackenburg.de"
 SUGGEST_ORIGINS = "https://kalender.dev.schnackenburg.de,https://news.dev.schnackenburg.de"
 
-[env.staging]
-workers_dev = false
-
-[[env.staging.durable_objects.bindings]]
-name = "HUB"
-class_name = "Hub"
-
-[[env.staging.migrations]]
-tag = "v1"
-new_sqlite_classes = ["Hub"]
-
-[env.staging.vars]
-ALLOWED_ORIGIN = "https://contents-editor-staging.schnackenburg.de"
-GITHUB_CLIENT_ID = "Iv23liiUWm26f6FBQQ9O"
-DATA_REPO = "hallo-schnackenburg/database-staging"
-BASE_BRANCH = "main"
-S3_ENDPOINT = "https://nbg1.your-objectstorage.com"
-S3_BUCKET = "schnackenburg-archiv-staging"
-APP_URL = "https://contents-editor-staging.schnackenburg.de"
-
 [env.production]
 workers_dev = false
 
@@ -95,5 +75,5 @@ GITHUB_CLIENT_ID = "Iv23licDc1FQiWBGaARJ"
 DATA_REPO = "hallo-schnackenburg/database-production"
 BASE_BRANCH = "main"
 S3_ENDPOINT = "https://nbg1.your-objectstorage.com"
-S3_BUCKET = "schnackenburg-archiv-production"
+S3_BUCKET = "schnackenburg-database-production"
 APP_URL = "https://contents-editor.schnackenburg.de"

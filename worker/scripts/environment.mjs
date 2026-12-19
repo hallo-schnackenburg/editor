@@ -1,14 +1,14 @@
 // Where one environment's bucket settings come from, so the scripts in this folder agree on it:
 //   local                 S3_* from .secrets/local; the app's address from the top-level [vars] of wrangler.toml
-//   dev                   like staging and production, but the bucket is the one local also uses (so both give the same CORS rules)
-//   staging, production   S3_ENDPOINT, S3_BUCKET and APP_URL from [env.<name>.vars] of wrangler.toml;
+//   dev                   like production, but the bucket is the one local also uses (so both give the same CORS rules)
+//   dev, production       S3_ENDPOINT, S3_BUCKET and APP_URL from [env.<name>.vars] of wrangler.toml;
 //                         the keys (S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY) from .secrets/<name>
 // The .secrets/ files are not in git. The deployed Worker gets the same keys as Cloudflare secrets.
 
 import { readFileSync } from 'node:fs'
 import { parse } from 'smol-toml'
 
-export const ENVIRONMENTS = ['local', 'dev', 'staging', 'production']
+export const ENVIRONMENTS = ['local', 'dev', 'production']
 
 const root = new URL('../', import.meta.url)
 
