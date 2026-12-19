@@ -1,7 +1,7 @@
 // The prompts the person sent to the chat, kept in the browser: cursor up and down go back and forth through them like in a shell, and a search
 // (ctrl-r) finds an older one by a part of its words.
 
-const KEY = 'contents-editor:prompts'
+const KEY = 'editor:prompts'
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>
 

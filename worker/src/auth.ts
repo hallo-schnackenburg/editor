@@ -14,7 +14,7 @@ import { SESSION_DAYS, challengeOf, randomToken, readCookie, seal, setCookie, un
 
 export interface AuthEnv extends GithubEnv, UploadEnv {
   SESSION_SECRET?: string
-  /** Where the app is reached from outside, e.g. https://contents-editor.schnackenburg.de (no slash at the end). */
+  /** Where the app is reached from outside, e.g. https://editor.schnackenburg.de (no slash at the end). */
   APP_URL?: string
 }
 

@@ -232,7 +232,7 @@ export function fixObjects(repo: string, log: (line: string) => void = () => {})
 const realFetch =
   (site: string): Fetcher =>
   async (url) => {
-    const response = await fetch(url, { headers: { referer: `${site}/`, 'user-agent': 'Mozilla/5.0 (compatible; contents-import)' } })
+    const response = await fetch(url, { headers: { referer: `${site}/`, 'user-agent': 'Mozilla/5.0 (compatible; editor-import)' } })
     if (!response.ok) throw new Error(`${url}: ${response.status}`)
     return { bytes: new Uint8Array(await response.arrayBuffer()), mime: (response.headers.get('content-type') ?? '').split(';')[0] }
   }

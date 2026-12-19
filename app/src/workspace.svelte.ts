@@ -71,9 +71,9 @@ const texts = (entries: { path: string; text: string }[]): Map<string, string> =
 /** How many entries are read in one request. */
 const READ_BATCH = 100
 
-const VIEW_KEY = 'contents-editor:view'
+const VIEW_KEY = 'editor:view'
 /** The texts that are typed and not on the server yet (also what is on its way), kept in the browser: a reload does not lose them. */
-const UNSAVED_KEY = 'contents-editor:unsaved'
+const UNSAVED_KEY = 'editor:unsaved'
 
 interface Kept {
   login: string

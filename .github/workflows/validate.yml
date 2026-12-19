@@ -173,6 +173,7 @@ jobs:
             npm run --silent build-index --workspace @editor/core -- "$data" "$side" "$RUNNER_TEMP/$side"
             npm run --silent build-calendar --workspace @editor/core -- "$data" "$RUNNER_TEMP/$side"
             npm run --silent build-news --workspace @editor/core -- "$data" "$RUNNER_TEMP/$side" "$now"
+            npm run --silent build-sqlite --workspace @editor/core -- "$data" "$RUNNER_TEMP/$side" "$side" > /dev/null
           done
           npm run --silent consumers-changed --workspace @editor/core -- "$GITHUB_WORKSPACE/.editor/consumers.yaml" "$RUNNER_TEMP/base" "$RUNNER_TEMP/head" > "$RUNNER_TEMP/changed.txt"
           cat "$RUNNER_TEMP/changed.txt"
@@ -187,7 +188,7 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           rm -rf "pr/$NUMBER"
           # index.json only serves the comparison above: the clients that read it take the data of the pull request itself
-          if [ -s "$RUNNER_TEMP/changed.txt" ]; then mkdir -p "pr/$NUMBER"; cp "$RUNNER_TEMP/head/calendar.json" "$RUNNER_TEMP/head/news.json" "pr/$NUMBER/"; fi
+          if [ -s "$RUNNER_TEMP/changed.txt" ]; then mkdir -p "pr/$NUMBER"; cp "$RUNNER_TEMP/head/calendar.json" "$RUNNER_TEMP/head/news.json" "$RUNNER_TEMP/head/entries.sqlite" "pr/$NUMBER/"; fi
           git add -A
           git diff --cached --quiet && exit 0
           git commit --quiet --message "Artifacts of pull request $NUMBER"

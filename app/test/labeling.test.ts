@@ -284,7 +284,7 @@ describe('the run', () => {
   describe('after a reload', () => {
     const store = new Map<string, string>()
     // What the workspace keeps of unsaved texts is not the concern here.
-    const kept = () => [...store.keys()].filter((k) => k !== 'contents-editor:unsaved').length
+    const kept = () => [...store.keys()].filter((k) => k !== 'editor:unsaved').length
     const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) }
 
     it('takes back the proposals, also when their entry has changed meanwhile (they are entered already)', async () => {

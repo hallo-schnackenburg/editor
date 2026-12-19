@@ -1,6 +1,6 @@
 // Where one environment's bucket settings come from, so the scripts in this folder agree on it:
 //   local                 S3_* from .secrets/local; the app's address from the top-level [vars] of wrangler.toml
-//   dev                   like production, but the bucket is the one local also uses (so both give the same CORS rules)
+//   dev                   like production; its bucket is the one local also uses (so both give the same CORS rules)
 //   dev, production       S3_ENDPOINT, S3_BUCKET and APP_URL from [env.<name>.vars] of wrangler.toml;
 //                         the keys (S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY) from .secrets/<name>
 // The .secrets/ files are not in git. The deployed Worker gets the same keys as Cloudflare secrets.
@@ -40,8 +40,7 @@ export function loadEnvironment(name) {
     const env = toml.env?.[name]
     if (!env?.vars) throw new Error(`wrangler.toml has no [env.${name}.vars]`)
     // The bucket and the address come from wrangler.toml only; the keys file cannot redirect them.
-    // dev uses the bucket of local, so it has no keys file of its own
-    vars = { ...readVarsFile(`.secrets/${name === 'dev' ? 'local' : name}`), ...env.vars }
+    vars = { ...readVarsFile(`.secrets/${name}`), ...env.vars }
   }
 
   const config = {

@@ -201,7 +201,7 @@ export function pickHit<T extends { lat?: string; lon?: string; name?: string; d
 export async function locate(query: string, fetchFn: typeof fetch, near?: { lat: number; lon: number }, placesOnly = false): Promise<{ lat: number; lon: number; name: string; postcode?: string } | undefined> {
   const params = new URLSearchParams({ q: query, format: 'jsonv2', limit: '5', addressdetails: '1', 'accept-language': 'de', viewbox: viewboxOf(near), bounded: '1' })
   try {
-    const response = await fetchFn(`https://nominatim.openstreetmap.org/search?${params}`, { headers: { 'user-agent': 'contents-editor (schnackenburg.de)', accept: 'application/json' } })
+    const response = await fetchFn(`https://nominatim.openstreetmap.org/search?${params}`, { headers: { 'user-agent': 'editor (schnackenburg.de)', accept: 'application/json' } })
     if (!response.ok) return undefined
     let found = ((await response.json()) as { display_name?: string; lat?: string; lon?: string; category?: string; address?: { postcode?: string } }[]).filter((f) => f.lat && f.lon)
     // The same choice as for the kind: where there are places among the hits, only those count.
@@ -222,7 +222,7 @@ export async function locate(query: string, fetchFn: typeof fetch, near?: { lat:
 export async function reverseAddress(lat: number, lon: number, fetchFn: typeof fetch): Promise<string | undefined> {
   const params = new URLSearchParams({ lat: String(lat), lon: String(lon), format: 'jsonv2', zoom: '18', addressdetails: '1', 'accept-language': 'de' })
   try {
-    const response = await fetchFn(`https://nominatim.openstreetmap.org/reverse?${params}`, { headers: { 'user-agent': 'contents-editor (schnackenburg.de)', accept: 'application/json' } })
+    const response = await fetchFn(`https://nominatim.openstreetmap.org/reverse?${params}`, { headers: { 'user-agent': 'editor (schnackenburg.de)', accept: 'application/json' } })
     if (!response.ok) return undefined
     const { address } = (await response.json()) as { address?: Record<string, string> }
     const road = address?.road
@@ -240,7 +240,7 @@ const fold = (text: string): string => text.normalize('NFKD').replace(/[\u0300-\
 /** The German Wikipedia article of exactly this name, if there is one that fits: a place must lie near Schnackenburg, an organization's article must mention it. */
 export async function wikipedia(name: string, type: string, fetchFn: typeof fetch): Promise<{ label: string; url: string; title: string; extract?: string } | undefined> {
   try {
-    const response = await fetchFn(`https://de.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(name.trim().replace(/ /g, '_'))}`, { headers: { 'user-agent': 'contents-editor (schnackenburg.de)', accept: 'application/json' } })
+    const response = await fetchFn(`https://de.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(name.trim().replace(/ /g, '_'))}`, { headers: { 'user-agent': 'editor (schnackenburg.de)', accept: 'application/json' } })
     if (!response.ok) return undefined
     const page = (await response.json()) as { type?: string; title?: string; extract?: string; coordinates?: { lat: number; lon: number }; content_urls?: { desktop?: { page?: string } } }
     const url = page.content_urls?.desktop?.page

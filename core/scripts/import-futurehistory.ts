@@ -400,12 +400,12 @@ export async function importFutureHistory(
 }
 
 const getJson = async <T>(url: string): Promise<T> => {
-  const response = await fetch(url, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; contents-import)' } })
+  const response = await fetch(url, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; editor-import)' } })
   if (!response.ok) throw new Error(`${url}: ${response.status}`)
   return (await response.json()) as T
 }
 const realFetch: Fetcher = async (url) => {
-  const response = await fetch(url, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; contents-import)' } })
+  const response = await fetch(url, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; editor-import)' } })
   if (!response.ok) throw new Error(`${url}: ${response.status}`)
   return { bytes: new Uint8Array(await response.arrayBuffer()), mime: (response.headers.get('content-type') ?? '').split(';')[0] }
 }

@@ -12,7 +12,7 @@
   let { api, agent }: { api: Api; agent?: Agent } = $props()
   const ws = new Workspace(untrack(() => api), untrack(() => agent), defaultStore(), defaultTextStore())
   // The address decides where the person starts. GitHub sends the browser back to the bare address after the sign-in: the one from before is kept for that.
-  const REMEMBERED = 'contents-editor:address'
+  const REMEMBERED = 'editor:address'
   try {
     if (location.hash.length > 1) sessionStorage.setItem(REMEMBERED, location.hash)
   } catch {

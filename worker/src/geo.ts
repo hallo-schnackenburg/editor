@@ -2,7 +2,7 @@
 // code, the German Wikipedia article). All of it is a pure function of the answers of the services, which are cached for a month, so
 // the same name gives the same result again and the services are asked as little as possible.
 
-const AGENT = { 'user-agent': 'contents-editor (schnackenburg.de)', accept: 'application/json' }
+const AGENT = { 'user-agent': 'editor (schnackenburg.de)', accept: 'application/json' }
 const TTL = 60 * 60 * 24 * 30
 
 /** A GET through the cache of the edge (where there is one): a service answers a given question once a month. */

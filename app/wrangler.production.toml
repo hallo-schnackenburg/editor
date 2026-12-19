@@ -1,6 +1,6 @@
 # The Pages project for production: the built app (dist/) plus the Function in functions/api/.
 # Deployed with `npm run deploy:production --workspace app`.
-name = "contents-editor-production"
+name = "editor-production"
 pages_build_output_dir = "./dist"
 compatibility_date = "2026-09-01"
 
@@ -8,4 +8,4 @@ compatibility_date = "2026-09-01"
 # The Worker has to be deployed first.
 [[services]]
 binding = "WORKER"
-service = "contents-editor-worker-production"
+service = "editor-worker-production"

@@ -12,6 +12,7 @@ Speichern an (der PR als Entwurf). Übernommen wird per Squash-Merge nach `main`
 | Contents | Read & write | Einträge lesen und speichern, Branch anlegen und nach dem Übernehmen löschen |
 | Pull requests | Read & write | Fassungen anlegen, einreichen, übernehmen, verwerfen, kommentieren |
 | Checks | Read-only | Stand der automatischen Prüfung anzeigen |
+| Issues | Read-only | nur damit das Ereignis „Issue comment“ wählbar ist (Kommentare an einem PR) |
 | Metadata | Read-only | (immer) |
 
 Nach einer Änderung der Rechte muss jede Person die App neu bestätigen (GitHub zeigt es beim nächsten Anmelden).
@@ -22,10 +23,10 @@ dazu unter „Subscribe to events“: Pull request, Push, Issue comment, Pull re
 | Umgebung | Webhook URL |
 |---|---|
 | dev | `https://<tunnel>/hook/github` (der Tunnel zeigt auf den Worker, Port 8788) |
-| production | `https://contents-editor.schnackenburg.de/api/hook/github` |
+| production | `https://editor.schnackenburg.de/api/hook/github` |
 
 Derselbe Wert kommt als `WEBHOOK_SECRET` in `worker/.secrets/<umgebung>` (Vorlage: `worker/.secrets/example`).
-Für dev und production: `bash .secrets/upload-secrets.sh dev` (bzw. `production`) im Ordner `worker/`.
+Hochgeladen wird mit `bin/infra apply --env dev` (bzw. `production`) im Ordner `infra`: Es lädt hoch, was dem Worker fehlt.
 
 Ohne Webhook funktioniert alles, die Oberfläche fragt dann nur einmal pro Minute nach (der Punkt oben rechts ist grau).
 
@@ -133,9 +134,9 @@ Einmalig: eine zweite GitHub App (Organisation → Settings → Developer settin
 
 Die Website (Repo `website`, Ruby) ist ein Client wie `news` und `calendar`, liest aber den ganzen Datenbestand und nicht nur eine Datei: `build.yml` holt sich die Daten per `git clone` aus dem Datenrepo (`ref=main`: Branch `main`; `ref=pr/<Nr>`: Kopf des Pull Requests über `pull/<Nr>/head`) und `calendar.json` aus dem Branch `artifacts` bzw. `previews`. Gestartet wird sie, wenn sich `index.json` (ändert sich bei jeder Änderung an einer Datei, ohne den Commit, aus dem sie gemacht wurde) oder `calendar.json` ändert, bei Pull Requests vom Job `previews`, und jede Nacht (die Termine sind am Tag des Builds abgeschnitten; Quelle wie beim Kalender: `SCHEDULE_SOURCE`, sonst `database-production`, und bis dahin schlägt der Nacht-Lauf absichtlich fehl).
 
-Einmalig: das Pages-Projekt (`npx wrangler pages project create schnackenburg-website --production-branch main`), im Repo `website` die Variable `FILES_BASE_URL` (öffentliche Adresse des Buckets, `https://<Bucket>.<Endpunkt>`), optional `BASE_URL` (die Adresse der Seite, solange es nicht schnackenburg.de ist), die vier Secrets für das Repo freigeben (Cloudflare und `DISPATCH_…`) und die App für `website` installieren. Vorschauen und alles außer den Produktionsdaten sind für Suchmaschinen gesperrt (`NOINDEX`).
+Einmalig: das Pages-Projekt (`npx wrangler pages project create schnackenburg-website-production --production-branch main` (und `schnackenburg-website-dev` für dev`), im Repo `website` die Variable `FILES_BASE_URL` (öffentliche Adresse des Buckets, `https://<Bucket>.<Endpunkt>`), optional `BASE_URL` (die Adresse der Seite, solange es nicht schnackenburg.de ist), die vier Secrets für das Repo freigeben (Cloudflare und `DISPATCH_…`) und die App für `website` installieren. Vorschauen und alles außer den Produktionsdaten sind für Suchmaschinen gesperrt (`NOINDEX`).
 
-Die Foto-Seite (Repo `photos`, Ruby, Pages-Projekt `schnackenburg-photos`) ist ein Client wie die Website und lesen `index.json`. `photos` zeigt Alben und ihre Bilder: ein Album ist ein Ordner von Objekten mit dem Untertyp Album (frei stehend oder im persönlichen Ordner einer Person, Untertyp „Persönlicher Ordner", mit Besitzer:in); alles in einem Album ist öffentlich, Bilder außerhalb von Alben nicht. Urheber:in eines Bildes ist `origin.by`, sonst der Besitzer des Albums oder des Ordners darüber; die Lizenz ist optional (ohne: alle Rechte vorbehalten). Jede Person mit `handle` hat dort eine eigene Seite (`/~/<handle>/`) mit ihren Bildern. Einrichtung wie bei der Website: Pages-Projekt anlegen, `FILES_BASE_URL` und die Secrets im jeweiligen Repo (oder in der Organisation) setzen, die App für `photos` installieren. Eine Nacht-Ausführung gibt es nicht.
+Die Foto-Seite (Repo `photos`, Ruby, Pages-Projekt `schnackenburg-photos-production`) ist ein Client wie die Website und lesen `index.json`. `photos` zeigt Alben und ihre Bilder: ein Album ist ein Ordner von Objekten mit dem Untertyp Album (frei stehend oder im persönlichen Ordner einer Person, Untertyp „Persönlicher Ordner", mit Besitzer:in); alles in einem Album ist öffentlich, Bilder außerhalb von Alben nicht. Urheber:in eines Bildes ist `origin.by`, sonst der Besitzer des Albums oder des Ordners darüber; die Lizenz ist optional (ohne: alle Rechte vorbehalten). Jede Person mit `handle` hat dort eine eigene Seite (`/~/<handle>/`) mit ihren Bildern. Einrichtung wie bei der Website: Pages-Projekt anlegen, `FILES_BASE_URL` und die Secrets im jeweiligen Repo (oder in der Organisation) setzen, die App für `photos` installieren. Eine Nacht-Ausführung gibt es nicht.
 
 ### Vorschau pro Pull Request
 
@@ -147,7 +148,7 @@ Anmeldung für alle Seiten (Repo `id`, Worker + D1). Pro Umgebung (`dev` → `id
 
 1. Datenbank: `npx wrangler d1 create schnackenburg-id-<umgebung>`; die ausgegebene `database_id` in `wrangler.toml` unter `[[env.<umgebung>.d1_databases]]` eintragen.
 2. Schlüssel: `npm run generate-key`; die Ausgabe (JSON) als Secret: `npx wrangler secret put JWT_PRIVATE_KEY --env <umgebung>`. Pro Umgebung ein eigener Schlüssel.
-3. Brevo: API-Key als Secret `BREVO_API_KEY` (`npx wrangler secret put BREVO_API_KEY --env <umgebung>`). Absender `anmeldung@id.schnackenburg.de` (Domain ist in Brevo authentifiziert).
+3. Brevo: API-Key als Secret `BREVO_API_KEY` (`npx wrangler secret put BREVO_API_KEY --env <umgebung>`). Absender `anmeldung@mail.schnackenburg.de` (die Domain `mail.schnackenburg.de` muss in Brevo authentifiziert sein; `id.schnackenburg.de` bleibt ein reiner Pages-Host).
 4. Pages-Projekt: `npx wrangler pages project create schnackenburg-id-<umgebung> --production-branch main`.
 5. Deploy: `npm run deploy:<umgebung>` (Migrationen, Worker, Pages mit der Function, die an den Worker weiterleitet).
 6. DNS (DNSimple): CNAME `id` bzw. `id.dev` auf `schnackenburg-id-<umgebung>.pages.dev`, danach die Domain im Pages-Projekt als Custom Domain hinzufügen.
@@ -171,16 +172,14 @@ können sie später übernehmen („Als Meine Fotos speichern“, dann `/mein/`)
 **Einrichtung**
 1. **Link-Schlüssel:** Erzeuge ihn mit `openssl rand -base64 32` und trage ihn in `worker/.secrets/local` als `UPLOAD_LINK_SECRET=<Wert>` ein. Setze ihn im Worker:
    `echo -n "<Wert>" | npx wrangler secret put UPLOAD_LINK_SECRET --env dev`. Ändert sich der Schlüssel, gelten alle Links nicht mehr.
-2. **Schlüssel der GitHub App:** GitHub → Settings → Developer settings → GitHub Apps → Contents Editor (dev) → *Credentials* → *Key pairs* → neuen Schlüssel erzeugen (lädt eine `.pem` herunter).
+2. **Schlüssel der GitHub App:** GitHub → Settings → Developer settings → GitHub Apps → Schnackenburg Editor (dev) → *Credentials* → *Key pairs* → neuen Schlüssel erzeugen (lädt eine `.pem` herunter).
    Im Ordner `worker/`: `npx wrangler secret put GITHUB_APP_PRIVATE_KEY --env dev < ~/Downloads/<name>.pem`. Die App muss in `database-dev` installiert sein (Contents: Read & write, wie in Abschnitt 1).
 3. **`main` freigeben (nur wenn `main` geschützt ist):** Ist `main` des Datenrepos durch ein Ruleset geschützt (Settings → Rules → Rulesets → *Bypass list* → *Add bypass* → die GitHub App → *Always allow*)
    oder durch eine klassische Regel (Settings → Branches → Regel → *Allow specified actors to bypass required pull requests*), muss die App dort ausgenommen werden; sonst schreibt sie nicht direkt nach `main`.
    Alle anderen müssen weiter über Fassungen gehen. `database-dev` ist ungeschützt, dort entfällt der Schritt.
-4. **Speicher-Schlüssel für den Worker:** im Ordner `worker/`
-   ```
-   for key in S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY; do grep "^$key=" .secrets/local | cut -d= -f2- | tr -d '\n\r ' | npx wrangler secret put "$key" --env dev; done
-   ```
-5. **CORS des Speichers** (die Foto-Seite lädt direkt dorthin hoch): `node --experimental-strip-types scripts/provision-bucket.mjs dev`. Das ersetzt die Regeln des Buckets
+4. **Speicher-Schlüssel für den Worker:** Trage `S3_ACCESS_KEY_ID` und `S3_SECRET_ACCESS_KEY` in `worker/.secrets/dev` ein (dieselben Werte wie in `.secrets/local`),
+   dann im Ordner `infra`: `bin/infra apply --env dev`
+5. **CORS des Speichers** (die Foto-Seite lädt direkt dorthin hoch): `bin/infra apply --env dev` im Ordner `infra` (legt bei Bedarf den Bucket an). Das ersetzt die Regeln des Buckets
    durch die Adressen des Editors (lokal) und der Foto-Seiten (`PHOTOS_ORIGINS` in `wrangler.toml`).
 6. **Worker ausliefern:** `npm run deploy:dev` (in `worker/`). Der Worker muss vor der Foto-Seite da sein, die an ihn gebunden ist. Die Schlüssel von `id` holt der Worker über die Service-Binding `ID`
    (`schnackenburg-id-worker-<umgebung>`, in `wrangler.toml`), nicht über das Netz: Von der Domain und von `pages.dev` bekommt er Status 522. Der Worker von `id` muss vorher ausgeliefert sein.
@@ -196,5 +195,5 @@ können sie später übernehmen („Als Meine Fotos speichern“, dann `/mein/`)
 
 Previews liegen auf `<name>.pages.dev`; dort gilt das Cookie des Anmeldedienstes (`id`) nicht. Die Clients werden in Previews mit `ID_BASE_URL=/api/dev-id` gebaut und melden sich am Worker von dev an (`worker/src/dev-login.ts`): Name und Passwort, das Cookie `dev_id_token` gilt 8 Stunden.
 
-- In `worker/.secrets/dev` die Zeile `DEV_LOGIN_PASSWORD=<Passwort>` eintragen, dann `bash .secrets/upload-secrets.sh dev` (setzt nur in dev dieses Secret).
+- In `worker/.secrets/dev` die Zeile `DEV_LOGIN_PASSWORD=<Passwort>` eintragen, dann im Ordner `infra`: `bin/infra apply --env dev` (setzt nur in dev dieses Secret).
 - In production gibt es weder `DEV_LOGIN` noch das Secret: alle Routen unter `/dev-id` antworten dort mit 404 (getestet in `worker/test/dev-login.test.ts`).

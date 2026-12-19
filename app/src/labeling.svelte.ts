@@ -118,7 +118,7 @@ export class Labeling {
   #saving: ReturnType<typeof setTimeout> | undefined
 
   #key(): string | undefined {
-    return this.ws.user ? `contents-editor:corrections:${this.ws.user.login}` : undefined
+    return this.ws.user ? `editor:corrections:${this.ws.user.login}` : undefined
   }
 
   /** What is kept: the proposals with the version of their entries they were made for. */

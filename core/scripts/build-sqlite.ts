@@ -35,10 +35,6 @@ const files: RepoFile[] = ['entities', 'contents', 'objects', 'folders'].flatMap
 })
 
 const rows = sqliteRows(files)
-if (rows.entries.length === 0) {
-  console.error(`build-sqlite: no entries found in ${root}`)
-  process.exit(1)
-}
 mkdirSync(output, { recursive: true })
 const target = join(output, 'entries.sqlite')
 writeSqlite(target, rows, { commit, generated: new Date().toISOString() })

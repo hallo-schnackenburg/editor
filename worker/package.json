@@ -9,7 +9,6 @@
     "deploy:production": "wrangler deploy --env production",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "provision-bucket": "node --experimental-strip-types scripts/provision-bucket.mjs",
     "probe-s3": "node --experimental-strip-types scripts/probe-s3.mjs"
   },
   "dependencies": {

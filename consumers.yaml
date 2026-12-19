@@ -6,7 +6,7 @@
 consumers:
   - repo: hallo-schnackenburg/news
     workflow: build.yml
-    reads: [news.json]
+    reads: [entries.sqlite]
   - repo: hallo-schnackenburg/calendar
     workflow: build.yml
     reads: [calendar.json]

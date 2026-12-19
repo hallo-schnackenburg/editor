@@ -280,14 +280,14 @@
     } else if (hash === '#/' && location.hash === '') stamp('replace', hash)
     last = route
     try {
-      sessionStorage.setItem('contents-editor:address', hash)
+      sessionStorage.setItem('editor:address', hash)
     } catch {
       // not kept
     }
   })
 
   // The sizes of the panes, which the borders between them change; kept for this browser (the storage may be missing or full).
-  const LAYOUT = 'contents-editor.layout'
+  const LAYOUT = 'editor.layout'
   const SIDE_MIN = 240
   const CENTER_MIN = 384
   const CHAT_MIN = 160

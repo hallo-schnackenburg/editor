@@ -1,4 +1,4 @@
-# Copy to .secrets/local (and dev, production) and fill in the values. Everything in .secrets/ except this file stays out of git.
+# Copy to .secrets/local, .secrets/dev and .secrets/production and fill in the values; every environment reads only its own file (dev and local may hold the same S3 keys). Everything in .secrets/ except this file stays out of git.
 
 # ANTHROPIC_API_KEY: for the chat (POST /chat). Set a spending limit in the Anthropic workspace; the model can be changed with the variable MODEL (default claude-haiku-5-5).
 ANTHROPIC_API_KEY=

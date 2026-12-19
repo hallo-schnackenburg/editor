@@ -6,7 +6,7 @@
     "local": "vite",
     "local:fake": "vite --mode fake",
     "build": "vite build",
-    "deploy:production": "vite build --mode production && cp wrangler.production.toml wrangler.toml && wrangler pages deploy dist --project-name contents-editor-production; rm -f wrangler.toml",
+    "deploy:production": "vite build --mode production && cp wrangler.production.toml wrangler.toml && wrangler pages deploy dist --project-name editor-production; rm -f wrangler.toml",
     "typecheck": "svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run"
   },

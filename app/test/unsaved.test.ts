@@ -4,7 +4,7 @@ import { FakeApi } from '../src/fake.js'
 import { Workspace } from '../src/workspace.svelte.js'
 import { PATH } from './ids.js'
 
-const KEY = 'contents-editor:unsaved'
+const KEY = 'editor:unsaved'
 
 async function started(api: FakeApi) {
   const ws = new Workspace(api)

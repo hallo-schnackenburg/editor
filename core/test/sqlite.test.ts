@@ -72,3 +72,14 @@ describe('writeSqlite', () => {
     expect(found('Meyer')).toEqual([ERIKA])
   })
 })
+
+describe('writeSqlite without entries', () => {
+  it('writes a database with the tables and no rows: a data repository without entries is not an error for its clients', () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'sqlite-empty-')), 'entries.sqlite')
+    writeSqlite(path, sqliteRows([]), { commit: 'abc' })
+    const db = new DatabaseSync(path)
+    expect(db.prepare('SELECT count(*) AS n FROM entries').get()).toEqual({ n: 0 })
+    expect(db.prepare("SELECT value FROM meta WHERE key = 'commit'").get()).toEqual({ value: 'abc' })
+    db.close()
+  })
+})

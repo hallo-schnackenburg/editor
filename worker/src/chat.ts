@@ -589,7 +589,7 @@ async function searchPlaces(query: string, anywhere: boolean, fetchFn: typeof fe
     params.set('bounded', '1')
   }
   try {
-    const response = await fetchFn(`https://nominatim.openstreetmap.org/search?${params}`, { headers: { 'user-agent': 'contents-editor (schnackenburg.de)', accept: 'application/json' } })
+    const response = await fetchFn(`https://nominatim.openstreetmap.org/search?${params}`, { headers: { 'user-agent': 'editor (schnackenburg.de)', accept: 'application/json' } })
     if (!response.ok) return undefined
     return ((await response.json()) as Match[]).filter((f) => f.lat && f.lon)
   } catch {
