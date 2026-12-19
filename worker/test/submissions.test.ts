@@ -139,28 +139,42 @@ describe('submitting, accepting, closing', () => {
     expect((await post(s, '/1/merge')).status).toBe(409)
   })
 
-  it('does not accept while the automatic check fails or still runs', async () => {
+  it('does not wait for the check on GitHub: a failing or running check holds nothing back', async () => {
+    for (const checks of ['failure', 'pending', 'none'] as const) {
+      const s = await started()
+      await post(s, '/1/submit')
+      s.gh.options.checks = checks
+      s.gh.pulls[0].updated_at = new Date().toISOString()
+      expect((await post(s, '/1/merge')).status).toBe(200)
+    }
+  })
+
+  it('accepts a suggestion while the main version holds an entry with a reference to nothing (what stopped a date from being accepted)', async () => {
+    const s = await started()
+    const news = 'contents/a/d/01m8yr78b83bqy7jxhfs8fgfad.yaml'
+    s.gh.branches.get('main')!.set(news, 'id: 01m8yr78b83bqy7jxhfs8fgfad\ntype: content:news\ntitle: Galerie\nauthors:\n  - 01m8yr78b83bqy7jxhfs8fgfzz\npublished_at: 2026-12-18T15:00:00+01:00\ntext:\n  body: |\n    Text.\n')
+    s.gh.branches.get(BRANCH)!.set(news, s.gh.branches.get('main')!.get(news)!)
+    await post(s, '/1/submit')
+    s.gh.options.checks = 'failure'
+    expect((await post(s, '/1/merge')).status).toBe(200)
+    expect(s.gh.branches.get('main')!.get('entities/a/c/01m8yr78b83bqy7jxhfs8fgfac.yaml')).toBe(PLACE)
+  })
+
+  it('refuses an entry that is wrong in itself, and says which', async () => {
     const s = await started()
     await post(s, '/1/submit')
-    for (const [checks, message] of [['failure', /fehlgeschlagen/], ['pending', /läuft noch/]] as const) {
-      s.gh.options.checks = checks
-      const { status, body } = await post(s, '/1/merge')
-      expect(status).toBe(409)
-      expect(body.error).toMatch(message)
-    }
+    s.gh.branches.get(BRANCH)!.set('entities/a/c/01m8yr78b83bqy7jxhfs8fgfac.yaml', 'id: 01m8yr78b83bqy7jxhfs8fgfac\ntype: place\n')
+    const { status, body } = await post(s, '/1/merge')
+    expect(status).toBe(409)
+    expect(body.error).toMatch(/ungültige Einträge: entities\/a\/c\/01m8yr78b83bqy7jxhfs8fgfac\.yaml/)
     expect(s.gh.calls.some((c) => c.method === 'PUT' && c.url.endsWith('/merge'))).toBe(false)
     expect(s.gh.branches.has(BRANCH)).toBe(true)
   })
 
-  it('treats a check that is not there yet as running right after a change, and as absent later', async () => {
+  it('accepts what is only wrong between entries (a reference to nothing)', async () => {
     const s = await started()
     await post(s, '/1/submit')
-    s.gh.options.checks = 'none'
-    s.gh.pulls[0].updated_at = new Date().toISOString()
-    const { status, body } = await post(s, '/1/merge')
-    expect(status).toBe(409)
-    expect(body.error).toMatch(/läuft noch/)
-    s.gh.pulls[0].updated_at = '2026-01-01T00:00:00Z'
+    s.gh.branches.get(BRANCH)!.set('entities/a/c/01m8yr78b83bqy7jxhfs8fgfac.yaml', PLACE + 'parent: 01m8yr78b83bqy7jxhfs8fgfzz\n')
     expect((await post(s, '/1/merge')).status).toBe(200)
   })
 

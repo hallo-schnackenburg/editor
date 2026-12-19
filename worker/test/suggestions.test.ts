@@ -38,14 +38,14 @@ async function token(sub = SUB, name: string | null = 'Anna Beispiel', handleNam
   return signToken(key, { iss: ISSUER, sub, iat: exp - 3600, exp, ...(handleName ? { handle: handleName } : {}), ...(name ? { name } : {}) })
 }
 
-async function suggest(body: unknown, options: { sub?: string; name?: string | null; handle?: string | null; origin?: string | null; cookie?: string | null } = {}) {
+async function suggest(body: unknown, options: { kind?: string; sub?: string; name?: string | null; handle?: string | null; origin?: string | null; cookie?: string | null } = {}) {
   forgetIndexes()
   const headers: Record<string, string> = { 'content-type': 'application/json' }
   const origin = options.origin === undefined ? ORIGIN : options.origin
   if (origin) headers.origin = origin
   const cookie = options.cookie === undefined ? `id_token=${await token(options.sub, options.name, options.handle)}` : options.cookie
   if (cookie) headers.cookie = cookie
-  const response = await handle(new Request('http://worker/api/suggestions/event', { method: 'POST', headers, body: JSON.stringify(body) }), env, world())
+  const response = await handle(new Request(`http://worker/api/suggestions/${options.kind ?? 'event'}`, { method: 'POST', headers, body: JSON.stringify(body) }), env, world())
   return { status: response.status, body: (await response.json()) as any }
 }
 
@@ -77,7 +77,7 @@ describe('who may suggest', () => {
 describe('a suggested event', () => {
   it('becomes a submission that is waiting for review, in the name of the person, and changes nothing on main', async () => {
     const before = new Map(gh.branches.get('main')!)
-    const { status, body } = await suggest(event({ end: '2027-04-04', places: [{ id: PLATZ }], organizers: [{ id: STADT }], note: 'Handschuhe mitbringen', description: 'Wir putzen.\n\nBis mittags.', links: [{ label: 'Mehr', url: 'https://example.test/putz' }] }))
+    const { status, body } = await suggest(event({ end: '2027-04-04', places: [{ id: PLATZ }], organizers: [{ id: STADT }], description: 'Wir putzen.\n\nBis mittags.' }))
     expect(status).toBe(200)
     expect(body.name).toBe('Neuer Termin (Anna Beispiel): Frühjahrsputz')
     expect(gh.branches.get('main')).toEqual(before)
@@ -88,7 +88,7 @@ describe('a suggested event', () => {
     expect(gh.pulls[0]).toMatchObject({ title: 'Neuer Termin (Anna Beispiel): Frühjahrsputz', draft: false, state: 'open', head: { ref: branch } })
 
     const [made] = dataIn(branch, 'event')
-    expect(made).toMatchObject({ name: 'Frühjahrsputz', dates: [{ start: '2027-04-03T10:00', end: '2027-04-04' }], places: [PLATZ], organizers: [STADT], note: 'Handschuhe mitbringen', description: 'Wir putzen.\n\nBis mittags.', links: [{ label: 'Mehr', url: 'https://example.test/putz' }] })
+    expect(made).toMatchObject({ name: 'Frühjahrsputz', dates: [{ start: '2027-04-03T10:00', end: '2027-04-04' }], places: [PLATZ], organizers: [STADT], description: 'Wir putzen.\n\nBis mittags.' })
   })
 
   it('uses the entry of the same name for a typed place or organizer, and makes one entry for a name that is typed twice', async () => {
@@ -117,7 +117,6 @@ describe('a suggested event', () => {
     await refused(event({ organizers: [{ id: PLATZ }] }), 404)
     await refused(event({ places: [{ id: 'nope' }] }))
     await refused(event({ places: [{ name: 'a' }, { name: 'b' }, { name: 'c' }, { name: 'd' }] }))
-    await refused(event({ links: [{ url: 'javascript:alert(1)' }] }))
     await refused(event({ title: 'x'.repeat(101) }))
     expect(submissions()).toEqual([])
     expect(gh.pulls).toEqual([])
@@ -139,5 +138,40 @@ describe('a suggested event', () => {
     await suggest(event())
     await suggest(event())
     expect(new Set(submissions()).size).toBe(2)
+  })
+})
+
+describe('a suggested piece of news', () => {
+  const news = (over: Record<string, unknown> = {}) => ({ title: 'Neue Bank am Hafen', text: 'Die Bank steht.\n\nSetzt euch.', ...over })
+
+  it('becomes a submission with the person as author (a new person entry, as there is none of that name), and changes nothing on main', async () => {
+    const before = new Map(gh.branches.get('main')!)
+    const { status, body } = await suggest(news(), { kind: 'news' })
+    expect(status).toBe(200)
+    expect(body.name).toBe('Neue Neuigkeit (Anna Beispiel): Neue Bank am Hafen')
+    expect(gh.branches.get('main')).toEqual(before)
+    const [branch] = submissions()
+    expect(authorOf(branch)).toBe(`id-${SUB}`)
+    const [made] = dataIn(branch, 'content')
+    const [person] = dataIn(branch, 'person')
+    expect(person).toMatchObject({ name: 'Anna Beispiel' })
+    expect(made).toMatchObject({ kind: 'news', title: 'Neue Bank am Hafen', text: { body: 'Die Bank steht.\n\nSetzt euch.' }, authors: [person.id] })
+    expect(made.published_at).toBeUndefined()
+  })
+
+  it('takes the person entry of that name if there is one', async () => {
+    const ANNA = '01m9' + 'e'.repeat(22)
+    gh.branches.get('main')!.set(entryPath('person', ANNA), `id: ${ANNA}\ntype: person\nname: Anna Beispiel\n`)
+    expect((await suggest(news(), { kind: 'news' })).status).toBe(200)
+    const [branch] = submissions()
+    expect(dataIn(branch, 'person').map((p) => p.id)).toEqual([ANNA])
+    expect(dataIn(branch, 'content')[0].authors).toEqual([ANNA])
+  })
+
+  it('needs a title and a text', async () => {
+    expect((await suggest(news({ title: '' }), { kind: 'news' })).status).toBe(400)
+    expect((await suggest(news({ text: '  ' }), { kind: 'news' })).status).toBe(400)
+    expect((await suggest(news({ text: 'x'.repeat(4001) }), { kind: 'news' })).status).toBe(400)
+    expect(submissions()).toEqual([])
   })
 })

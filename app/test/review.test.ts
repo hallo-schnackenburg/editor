@@ -87,12 +87,12 @@ describe('looking at a submission', () => {
     expect(review.conflict).toBe(true)
   })
 
-  it('cannot be accepted while the check fails or an entry is not valid', async () => {
+  it('cannot be accepted when an entry is not valid, but a failing check on GitHub holds nothing back', async () => {
     const { api, review } = await started()
     const detail = await api.submission(1)
     api.submission = async () => ({ ...detail, checks: 'failure' })
     await review.select(1)
-    expect(review.blocked).toMatch(/Prüfung ist fehlgeschlagen/)
+    expect(review.blocked).toBeUndefined()
     api.submission = async () => ({ ...detail, items: [{ path: 'entities/people/x.yaml', kind: 'added', after: 'id: x\ntype: person\n' }] })
     await review.select(1)
     expect(review.blocked).toMatch(/nicht gültig/)

@@ -14,7 +14,7 @@
 //
 // There are no roles of our own: GitHub decides who may do what (collaborators, branch protection, required checks).
 
-import { authorOf, isSubmissionBranch } from '@editor/core'
+import { authorOf, isSubmissionBranch, validateRepo } from '@editor/core'
 import { ENTRY_PATH, Refused, failure, json, readBlobs, readBody, refPath } from './common.js'
 import { GitHubError, call } from './github.js'
 import { Repo } from './repository.js'
@@ -126,9 +126,6 @@ async function itemsRead(token: string, repo: string, p: RawPull, fetchFn: typeo
     truncated: items.length > shown.length,
   }
 }
-
-/** How long after the last change of a pull request a missing check still counts as "not started yet" (GitHub registers it a few seconds after a push). */
-const CHECKS_START_MS = 90_000
 
 async function checksOf(token: string, repo: string, sha: string, fetchFn: typeof fetch): Promise<Checks> {
   try {
@@ -245,11 +242,13 @@ export async function handleSubmissions(request: Request, route: string, session
     if (action === 'merge') {
       if (state === 'draft') throw new Refused('Die Fassung ist noch ein Entwurf: erst einreichen.', 409)
       if (state !== 'submitted') throw new Refused('Diese Fassung ist schon abgeschlossen.', 409)
-      // The automatic check looks at the result (the references, the entries): it is waited for, however quickly the submission was made.
       if (p.mergeable === false) throw new GitHubError('Die Fassung konfligiert mit der Hauptfassung.', 409)
-      const checks = await checksOf(token, repo, p.head.sha, fetchFn)
-      if (checks === 'failure') throw new Refused('Die automatische Prüfung ist fehlgeschlagen.', 409)
-      if (checks === 'pending' || (checks === 'none' && Date.now() - Date.parse(p.updated_at) < CHECKS_START_MS)) throw new Refused('Die automatische Prüfung läuft noch.', 409)
+      // What is wrong with an entry itself is checked here, at once, and not by a run on GitHub that somebody has to wait for: what is wrong
+      // between entries (a reference to nothing, a duplicate) is a problem to clear up later and holds nothing back.
+      const { items } = await itemsOf(token, repo, p, fetchFn)
+      const broken = validateRepo(items.filter((i) => i.after !== undefined).map((i) => ({ path: i.path, text: i.after! })))
+        .flatMap((r) => r.issues.filter((i) => !i.warning).map((i) => ({ path: r.path, issue: i })))
+      if (broken.length > 0) throw new Refused(`Die Fassung enthält ungültige Einträge: ${broken[0]!.path}${broken[0]!.issue.path === '/' ? '' : broken[0]!.issue.path}: ${broken[0]!.issue.message}`, 409)
       try {
         await call(fetchFn, token, 'PUT', `/repos/${repo}/pulls/${number}/merge`, { merge_method: 'squash', sha: p.head.sha })
       } catch (error) {

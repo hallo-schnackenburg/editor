@@ -47,6 +47,16 @@ describe('the artifacts and entries that are gone', () => {
     expect(() => buildAll(broken)).not.toThrow()
   })
 
+  it('are made if a file is not readable, or has the wrong shape: that entry is left out, the others stay', () => {
+    const all = files()
+    for (const text of [': : [', 'just a line', 'id: 1\n', 'id: 01kb4z8m3q7xv2n5r6t9c0zz97\ntype: nonsense\n', '- a\n- b\n', '']) {
+      for (const hit of all) {
+        const broken = all.map((f) => (f === hit ? { ...f, text } : f))
+        expect(() => buildAll(broken), `${hit.path} as ${JSON.stringify(text)}`).not.toThrow()
+      }
+    }
+  })
+
   it('leave out a place that is gone and keep the date', () => {
     const all = files()
     const places = examples().filter((e) => e.data.type === 'place').map((e) => String(e.data.id))

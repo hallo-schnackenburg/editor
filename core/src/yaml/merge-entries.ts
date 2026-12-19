@@ -15,8 +15,9 @@ export function replaceRefs(text: string, from: string, to: string): string {
   const doc = parseDocument(text)
   if (doc.errors.length > 0 || !isMap(doc.contents)) return text
   const data = doc.toJS() as Obj
-  const type = data.type
-  if (typeof type !== 'string' || !(type in MODEL.types)) return text
+  // The type path has subtypes (`object:image:photo`, `content:news`): the fields are those of the first part.
+  const type = typeof data.type === 'string' ? data.type.split(':')[0]! : undefined
+  if (type === undefined || !(type in MODEL.types)) return text
   const swap = (id: unknown) => (id === from ? to : id)
   const dedupe = <T>(list: T[]): T[] => list.filter((v, i) => typeof v !== 'string' || list.indexOf(v) === i)
   let changed = false

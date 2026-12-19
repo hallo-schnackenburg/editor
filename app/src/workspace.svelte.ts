@@ -142,9 +142,6 @@ const REFRESH_QUIET = 2000
 const HOLD_COMMITTED = 3 * 60_000
 /** A save that is not finished (it may wait for uploads) holds its texts this long. */
 const HOLD_PENDING = 20 * 60_000
-/** "Sofort annehmen" waits this long for the automatic check, asking every few seconds. */
-const CHECK_WAIT_MS = 3 * 60_000
-const CHECK_POLL_MS = 3000
 
 /** The changes to the list are sent together when nothing more comes for this long. */
 const STAGED_DELAY = 250
@@ -225,6 +222,8 @@ export class Workspace implements Host {
   readonly #heads = new Map<string, string>()
   /** Texts this editor committed, until the index shows them (an index that is read right after can still be older). */
   readonly #committed = new Map<string, { sha: string | undefined; text: string; at: number; branch: string }>()
+  /** Entries this editor deleted, until the index no longer lists them (an index that is read right after can still be older). */
+  readonly #deleted = new Map<string, { at: number; branch: string }>()
   /** The conversation with the assistant; it lasts as long as the page. */
   chat = $state<ChatMessage[]>([])
   /** What the assistant did, in words, with the time: the chat only says "Erledigt.". */
@@ -903,12 +902,24 @@ export class Workspace implements Host {
           expired++
         } else if (own && !typed.has(path) && own.text === c.text) keep.set(path, own)
       }
+      // An entry that was deleted here a moment ago stays gone, as long as the index still lists it.
+      const held = new Set<string>()
+      for (const [path, d] of [...this.#deleted]) {
+        if (d.branch !== from || !loaded.some((r) => r.path === path) || now - d.at > HOLD_COMMITTED || typed.has(path)) {
+          this.#deleted.delete(path)
+          continue
+        }
+        gone.add(path)
+        held.add(path)
+      }
+      if (held.size > 0) this.journal.warn('Laden', `${held.size} gelöschte Einträge: der Server zeigt sie noch, sie bleiben gelöscht.`)
       if (keep.size > 0) this.journal.warn('Laden', `${keep.size} gespeicherte Einträge: der Server zeigt noch ältere Versionen, die gespeicherten Texte bleiben stehen.`)
       if (expired > 0) this.journal.warn('Laden', `${expired} gespeicherte Einträge: der Server zeigt nach 3 Minuten noch eine andere Version, sie wird übernommen.`)
       const entries = loaded.filter((r) => !gone.has(r.path)).map((r) => typed.get(r.path) ?? keep.get(r.path) ?? this.#entryOf(r))
       for (const e of [...typed.values(), ...keep.values()]) if (!loaded.some((r) => r.path === e.path)) entries.push(e)
       const versions = this.#versions(loaded)
       for (const [path, e] of keep) versions.set(path, e.text)
+      for (const path of held) versions.delete(path) // deleted already: nothing to delete again
       this.#saved = versions
       this.entries = entries.map((e) => (typed.has(e.path) ? e : { ...e, saved: e.text }))
       void this.#migrate()
@@ -1444,6 +1455,7 @@ export class Workspace implements Host {
     this.branch = job.ref.branch
     // From now on the texts count as written here: a reload while the save is on its way must not bring back older ones (no version known yet).
     for (const w of job.writes) this.#committed.set(w.path, { sha: undefined, text: w.text, at: Date.now(), branch: job.ref.branch })
+    for (const p of removals) this.#deleted.set(p, { at: Date.now(), branch: job.ref.branch })
     if (job.made) this.#hold(job.ref)
     if (only || (!withForm && this.formPath !== undefined)) {
       // Only these are counted as saved; what else is unsaved stays so (the open form's entry, for one).
@@ -1512,6 +1524,7 @@ export class Workspace implements Host {
       this.#failedSave(error)
       this.journal.critical('Speichern', `Fehlgeschlagen: ${error instanceof Error ? error.message : String(error)} ${job.writes.length + job.removals.length} ${job.writes.length + job.removals.length === 1 ? 'Eintrag bleibt' : 'Einträge bleiben'} ungespeichert.`)
       for (const w of job.writes) if (this.#committed.get(w.path)?.text === w.text) this.#committed.delete(w.path)
+      for (const p of job.removals) this.#deleted.delete(p)
       if (job.made) this.#release()
       const before = job.before
       if (job.undo) job.undo()
@@ -2083,40 +2096,7 @@ export class Workspace implements Host {
     if (!(await this.submit())) return false
     const number = this.active?.number
     if (number === undefined) return false
-    if (!(await this.#checked(number))) return false
     return this.review.act('merge', number)
-  }
-
-  /**
-   * Waits for the automatic check of a submission that was just made (it looks at the result as a whole: the references, the entries), up to
-   * `CHECK_WAIT_MS`. Says why if it is not green; the server refuses an acceptance before that as well.
-   */
-  async #checked(number: number): Promise<boolean> {
-    this.review.error = ''
-    this.review.acting = 'merge'
-    try {
-      const until = Date.now() + CHECK_WAIT_MS
-      for (;;) {
-        const { detail } = await this.review.peek(number)
-        // 'none' right after the submission is made: the check is not registered yet.
-        if (detail.checks === 'failure') {
-          this.review.error = 'Die automatische Prüfung ist fehlgeschlagen.'
-          return false
-        }
-        if (detail.checks === 'success') return true
-        if (Date.now() > until) {
-          this.review.error = 'Die automatische Prüfung ist nicht rechtzeitig fertig geworden.'
-          return false
-        }
-        await new Promise((resolve) => setTimeout(resolve, CHECK_POLL_MS))
-      }
-    } catch (error) {
-      if (error instanceof SignedOut) this.signedOut()
-      else this.review.error = (error as Error).message
-      return false
-    } finally {
-      this.review.acting = undefined
-    }
   }
 
   /** A submission was accepted (here or elsewhere): the base branch changed, and the changes shown are the difference to it. */

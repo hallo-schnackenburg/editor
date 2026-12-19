@@ -1,6 +1,6 @@
 // What must not be left behind when entries go: the references to them, wherever they are (also in a group of fields such as `origin.by`), and
 // also where the main version got them without this editor hearing of it.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { entryPath } from '@editor/core'
 import { FakeApi } from '../src/fake.js'
 import { Workspace } from '../src/workspace.svelte.js'
@@ -45,18 +45,11 @@ describe('deleting an entry', () => {
 })
 
 describe('"sofort annehmen"', () => {
-  beforeEach(() => vi.useFakeTimers())
-  afterEach(() => vi.useRealTimers())
-
-  it('waits for the automatic check and accepts when it is through', async () => {
+  it('accepts at once, without waiting for a check on GitHub', async () => {
     const api = new FakeApi()
     const ws = await started(api)
     ws.create('place', 'Alte Fähre')
     expect(await ws.finish()).toBe(true)
-    api.holdChecks = 2
-    const done = ws.acceptNow()
-    await vi.advanceTimersByTimeAsync(10_000)
-    expect(await done).toBe(true)
-    expect(api.holdChecks).toBe(0)
+    expect(await ws.acceptNow()).toBe(true)
   })
 })

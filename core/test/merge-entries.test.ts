@@ -1,12 +1,29 @@
 import { describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
-import { absorb, replaceRefs } from '../src/index.js'
+import { absorb, readObject, refsOf, replaceRefs } from '../src/index.js'
+import { examples } from './fixtures.js'
 
 const A = '01kb4z8m3q7xv2n5r6t9c0d1aa'
 const B = '01kb4z8m3q7xv2n5r6t9c0d1bb'
 const C = '01kb4z8m3q7xv2n5r6t9c0d1cc'
 
 describe('replaceRefs', () => {
+  it('works on entries with a subtype of their type (photos, news) as on all others', () => {
+    const photo = `id: ${C}\ntype: object:image:photo\ntitle: Vortrag\nabout:\n  - ${A}\n`
+    expect(parse(replaceRefs(photo, A, B)).about).toEqual([B])
+    const news = `id: ${C}\ntype: content:news\ntitle: Neu\nauthors:\n  - ${A}\n`
+    expect(parse(replaceRefs(news, A, B)).authors).toEqual([B])
+  })
+
+  it('leaves no reference to the old id in any entry of the examples', () => {
+    for (const { path, text } of examples()) {
+      for (const id of refsOf(readObject(text))) {
+        const next = replaceRefs(text, id, 'zzzzzzzzzzzzzzzzzzzzzzzzzz')
+        expect(refsOf(readObject(next)), `${path}: ${id}`).not.toContain(id)
+      }
+    }
+  })
+
   it('leads the references to the entry that stays, each id once', () => {
     const text = `id: ${C}\ntype: event\nname: Fest\nplaces:\n  - ${A}\n  - ${B}\norganizers:\n  - ${A}\n`
     const data = parse(replaceRefs(text, A, B))

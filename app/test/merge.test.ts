@@ -80,3 +80,72 @@ describe('merging two entries that are the same thing', () => {
     expect(ws.duplicateGroups.map((g) => g.map((e) => idOf(e)))).toEqual([[b, a]])
   })
 })
+
+describe('merging, then looking at the main version and coming back', () => {
+  async function merged(settle: boolean) {
+    const ws = await started()
+    expect(await ws.mergeInto(entryPath('place', KEEP), [entryPath('place', GONE)])).toBe(true)
+    if (settle) await ws.sync()
+    const branch = ws.branch
+    return { ws, branch }
+  }
+
+  it('shows the merged state when the save is done', async () => {
+    const { ws, branch } = await merged(true)
+    expect(branch).toBeDefined()
+    await ws.switchTo(undefined)
+    expect(ws.duplicateGroups).toHaveLength(1)
+    await ws.switchTo(branch)
+    expect(ws.entries.some((e) => e.path === entryPath('place', GONE))).toBe(false)
+    expect(ws.duplicateGroups).toEqual([])
+  })
+
+  it('shows the merged state at once, without waiting for the save', async () => {
+    const { ws, branch } = await merged(false)
+    await ws.switchTo(undefined)
+    await ws.switchTo(branch ?? ws.branch)
+    expect(ws.entries.some((e) => e.path === entryPath('place', GONE))).toBe(false)
+    expect(ws.duplicateGroups).toEqual([])
+  })
+})
+
+describe('merging on a Fassung that already exists', () => {
+  it('is still merged after looking at the main version and coming back', async () => {
+    const ws = await started()
+    await ws.select(entryPath('place', KEEP))
+    ws.edit(ws.selected!.text + 'address: Hannover\n')
+    expect(await ws.finish()).toBe(true)
+    const branch = ws.branch!
+    expect(branch).toBeDefined()
+    expect(await ws.mergeInto(entryPath('place', KEEP), [entryPath('place', GONE)])).toBe(true)
+    await ws.switchTo(undefined)
+    expect(ws.duplicateGroups).toHaveLength(1)
+    await ws.switchTo(branch)
+    expect(ws.entries.some((e) => e.path === entryPath('place', GONE))).toBe(false)
+    expect(ws.duplicateGroups).toEqual([])
+    await new Promise((r) => setTimeout(r, 50))
+    expect(ws.duplicateGroups).toEqual([])
+  })
+})
+
+describe('an index that still shows the old state after a save', () => {
+  it('does not bring back an entry that was just merged away', async () => {
+    const api = new FakeApi(seed)
+    const ws = new Workspace(api)
+    ws.mirror = false
+    ws.bundleFrom = 0
+    await ws.start()
+    ws.stopLive()
+    expect(await ws.mergeInto(entryPath('place', KEEP), [entryPath('place', GONE)])).toBe(true)
+    await ws.sync()
+    const branch = ws.branch!
+    // The server answers with what the branch had before the save for a while.
+    const real = api.index.bind(api)
+    const old = await real(undefined)
+    api.index = async (b?: string) => (b === branch ? { ...old, entries: old.entries } : real(b))
+    await ws.switchTo(undefined)
+    await ws.switchTo(branch)
+    expect(ws.entries.some((e) => e.path === entryPath('place', GONE))).toBe(false)
+    expect(ws.duplicateGroups).toEqual([])
+  })
+})

@@ -2,7 +2,8 @@
 // calendar, and a submission (a Fassung: branch and pull request) is made of it for the editors to look at. Nothing reaches the data before an
 // editor accepts it.
 //
-//   POST /suggestions/event   {title, start, end?, places?: [{id} | {name}], organizers?: [{id} | {name}], note?, description?, links?: [{label, url}]}
+//   POST /suggestions/event   {title, start, end?, places?: [{id} | {name}], organizers?: [{id} | {name}], description?}
+//   POST /suggestions/news    {title, text}   (the person is the author: the person entry of that name, or a new one in the same submission)
 //
 // The branch is `submission/id-<account>/<slug>` (the login of the person is not known, only the account of the sign-in service), so the editor
 // lists it among the submissions and tells it from the ones of the editors by the `id-` in front of the author. The title of the submission says who
@@ -29,7 +30,6 @@ export interface SuggestEnv extends PhotosEnv {
 export const MAX_OPEN = 3
 const MAX_PLACES = 3
 const MAX_ORGANIZERS = 3
-const MAX_LINKS = 5
 const ID = /^[0-7][0-9a-hjkmnp-tv-z]{25}$/
 const DAY = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?$/
 const SUFFIX = 'abcdefghjkmnpqrstuvwxyz23456789'
@@ -95,23 +95,6 @@ function picks(value: unknown, max: number, what: string): Pick[] {
   })
 }
 
-function links(value: unknown): { label: string; url: string }[] {
-  if (value === undefined || value === null) return []
-  if (!Array.isArray(value) || value.length > MAX_LINKS) throw new Refused(`Höchstens ${MAX_LINKS} Links.`)
-  return value.map((item) => {
-    const { label, url } = (item ?? {}) as Record<string, unknown>
-    const address = line(url, 500, 'Die Adresse eines Links', true)!
-    let parsed: URL
-    try {
-      parsed = new URL(address)
-    } catch {
-      throw new Refused('Die Adresse eines Links ist ungültig.')
-    }
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw new Refused('Die Adresse eines Links ist ungültig.')
-    return { label: line(label, 120, 'Die Beschriftung eines Links') ?? parsed.host, url: parsed.href }
-  })
-}
-
 const originAllowed = (request: Request, env: SuggestEnv): boolean => {
   const origin = request.headers.get('origin')
   return !!origin && (env.SUGGEST_ORIGINS ?? '').split(',').map((o) => o.trim()).filter(Boolean).includes(origin)
@@ -121,7 +104,8 @@ const randomSuffix = () => Array.from(crypto.getRandomValues(new Uint8Array(4)),
 
 export async function handleSuggestions(request: Request, route: string, env: SuggestEnv, fetchFn: typeof fetch): Promise<Response | null> {
   if (!route.startsWith('/suggestions/')) return null
-  if (route !== '/suggestions/event' || request.method !== 'POST') return answer({ error: 'Not found.' }, 404)
+  const kind = route === '/suggestions/event' ? 'event' : route === '/suggestions/news' ? 'news' : undefined
+  if (!kind || request.method !== 'POST') return answer({ error: 'Not found.' }, 404)
   const repo = env.DATA_REPO
   if (!repo) return answer({ error: 'The server has no DATA_REPO.' }, 500)
   // A page of another site (also another subdomain: the cookie goes to all of them) must not be able to act for the person.
@@ -136,14 +120,14 @@ export async function handleSuggestions(request: Request, route: string, env: Su
   try {
     const data = await readBody(request)
     const title = line(data.title, 100, 'Der Titel', true)!
-    const start = moment(data.start, 'Der Beginn', true)!
-    const end = moment(data.end, 'Das Ende')
+    const start = kind === 'event' ? moment(data.start, 'Der Beginn', true)! : ''
+    const end = kind === 'event' ? moment(data.end, 'Das Ende') : undefined
     if (end && end < start) throw new Refused('Das Ende liegt vor dem Beginn.')
-    const places = picks(data.places, MAX_PLACES, 'Orte')
-    const organizers = picks(data.organizers, MAX_ORGANIZERS, 'Veranstalter')
-    const note = line(data.note, 500, 'Der Hinweis')
-    const description = paragraphs(data.description, 4000, 'Die Beschreibung')
-    const given = links(data.links)
+    const places = kind === 'event' ? picks(data.places, MAX_PLACES, 'Orte') : []
+    const organizers = kind === 'event' ? picks(data.organizers, MAX_ORGANIZERS, 'Veranstalter') : []
+    const description = kind === 'event' ? paragraphs(data.description, 4000, 'Die Beschreibung') : undefined
+    const body = kind === 'news' ? paragraphs(data.text, 4000, 'Der Text') : undefined
+    if (kind === 'news' && !body) throw new Refused('Der Text fehlt.')
 
     const base = env.BASE_BRANCH ?? 'main'
     const token = await installationToken(env, fetchFn)
@@ -168,36 +152,40 @@ export async function handleSuggestions(request: Request, route: string, env: Su
       const made = files.find((f) => normal(String(readObject(f.content)?.name)) === normal(pick.name) && types.includes(String(readObject(f.content)?.type)))
       if (made) return String(readObject(made.content)!.id)
       const id = newId()
-      files.push({ path: entryPath(make as 'place' | 'organization', id), content: toYaml({ id, type: make, name: pick.name }) })
+      files.push({ path: entryPath(make as 'place' | 'organization' | 'person', id), content: toYaml({ id, type: make, name: pick.name }) })
       return id
     }
-    const placeIds = [...new Set(places.map((p) => resolve(p, ['place'], 'place')))]
-    const organizerIds = [...new Set(organizers.map((p) => resolve(p, ['person', 'organization'], 'organization')))]
-
     const id = newId()
-    files.push({
-      path: entryPath('event', id),
-      content: toYaml({
-        id,
-        type: 'event',
-        name: title,
-        dates: [{ start, ...(end ? { end } : {}) }],
-        places: placeIds,
-        organizers: organizerIds,
-        links: given,
-        description,
-        note,
-      }),
-    })
+    if (kind === 'news') {
+      // The person who suggests it is the author: the person entry of that name, or a new one.
+      const [author] = [resolve({ name: who }, ['person'], 'person')]
+      files.push({ path: entryPath('content', id), content: toYaml({ id, type: 'content', kind: 'news', title, text: { body }, authors: [author] }) })
+    } else {
+      const placeIds = [...new Set(places.map((p) => resolve(p, ['place'], 'place')))]
+      const organizerIds = [...new Set(organizers.map((p) => resolve(p, ['person', 'organization'], 'organization')))]
+      files.push({
+        path: entryPath('event', id),
+        content: toYaml({
+          id,
+          type: 'event',
+          name: title,
+          dates: [{ start, ...(end ? { end } : {}) }],
+          places: placeIds,
+          organizers: organizerIds,
+          description,
+        }),
+      })
+    }
     for (const file of files) {
       const issues = checkBeforeSaving(file.path, file.content)
       if (issues.length > 0) throw new Refused('Der Vorschlag ist nicht gültig.', 422, issues)
     }
 
-    const name = `Neuer Termin (${who}): ${title}`.slice(0, 100)
+    const what = kind === 'news' ? 'Neue Neuigkeit' : 'Neuer Termin'
+    const name = `${what} (${who}): ${title}`.slice(0, 100)
     const branch = submissionBranch(`id-${person.sub}`, `${title.slice(0, 40)} ${randomSuffix()}`)
     const repository = new Repo(token, repo, base, fetchFn)
-    await repository.save(branch, files, [], `Vorschlag: Neuer Termin „${title}“ von ${who}`)
+    await repository.save(branch, files, [], `Vorschlag: ${what} „${title}“ von ${who}`)
     const pull = await repository.submit(branch, name, `Vorschlag von ${who} (Konto ${person.sub}).`)
     return answer({ number: pull.number, name })
   } catch (error) {
