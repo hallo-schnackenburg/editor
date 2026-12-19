@@ -46,7 +46,7 @@ describe('sqliteRows', () => {
   })
 
   it('has the references with their field, the files with their preview, and the search texts', () => {
-    expect(rows.refs).toEqual([{ from_id: FOTO, field: 'about', to_id: ERIKA, position: 0 }])
+    expect(rows.refs).toEqual([{ from_id: FOTO, field: 'about', to_id: ERIKA, position: 0, function: null }])
     expect(rows.files).toHaveLength(1)
     expect(rows.files[0]).toMatchObject({ entry: FOTO, role: 'main' })
     expect(rows.files[0]!.preview).toMatch(/\.jpg$/)
@@ -80,6 +80,40 @@ describe('writeSqlite without entries', () => {
     const db = new DatabaseSync(path)
     expect(db.prepare('SELECT count(*) AS n FROM entries').get()).toEqual({ n: 0 })
     expect(db.prepare("SELECT value FROM meta WHERE key = 'commit'").get()).toEqual({ value: 'abc' })
+    db.close()
+  })
+})
+
+describe('dates and functions', () => {
+  const MAYOR = ulid('d')
+  const NEWS = ulid('e')
+  const FEST = ulid('f')
+  const mayor = file('entities', MAYOR, 'type: person\nname: Christian Järnecke\ngender: male\nrelations:\n  - kind: office\n    with: ' + PLATZ + '\n    name: Samtgemeindebürgermeister\n')
+  const news = file(
+    'contents',
+    NEWS,
+    `type: content\nkind: news\ntitle: Frühjahrsputz\npublished_at: 2026-12-09T16:00:00+01:00\nauthors:\n  - ${MAYOR}\nas:\n  ${MAYOR}:\n    kind: office\n    with: ${PLATZ}\n    name: Samtgemeindebürgermeister\ntext:\n  body: Am 3. April.\n`,
+  )
+  const event = file('entities', FEST, `type: event\nname: Frühjahrsputz\nplaces:\n  - ${PLATZ}\ndates:\n  - start: "2027-04-03T10:00"\n`)
+  const rows = sqliteRows([place, mayor, news, event], new Date('2026-12-19T12:00:00Z'))
+
+  it('names a person by the function the entry gives them', () => {
+    expect(rows.refs.find((r) => r.from_id === NEWS && r.to_id === MAYOR)).toMatchObject({ field: 'authors', function: 'Samtgemeindebürgermeister' })
+    expect(rows.refs.find((r) => r.from_id === MAYOR)?.function).toBeNull()
+  })
+
+  it('has a row for every date of an event, with the event as the calendar has it', () => {
+    expect(rows.dates).toHaveLength(1)
+    expect(rows.dates[0]).toMatchObject({ entry: FEST, title: 'Frühjahrsputz', start: '2027-04-03T10:00', end: null })
+    expect(JSON.parse(rows.dates[0]!.data).places[0]).toMatchObject({ id: PLATZ, name: 'Schützenplatz' })
+  })
+
+  it('is written into the file', () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'sqlite-dates-')), 'entries.sqlite')
+    writeSqlite(path, rows)
+    const db = new DatabaseSync(path)
+    expect(db.prepare('SELECT entry, start FROM dates').all()).toEqual([{ entry: FEST, start: '2027-04-03T10:00' }])
+    expect(db.prepare('SELECT function FROM refs WHERE from_id = ? AND to_id = ?').get(NEWS, MAYOR)).toEqual({ function: 'Samtgemeindebürgermeister' })
     db.close()
   })
 })

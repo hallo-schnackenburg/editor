@@ -3,9 +3,11 @@
 // needs no SQLite; scripts/sqlite-write.ts puts the rows into the file. Internal fields (notes, the context for the AI, tags that start with an
 // underscore) are not in it: the file is published.
 
+import { buildCalendar } from './calendar.js'
 import { refFieldsOf } from './consistency.js'
 import { isStoredPath } from './paths.js'
 import { parsePeriod } from './period.js'
+import { functionText, type FunctionRef } from './relations.js'
 import { readObject } from './yaml/read.js'
 import type { RepoFile } from './repo.js'
 
@@ -32,7 +34,10 @@ export interface EntryRow {
 
 export interface SqliteRows {
   entries: EntryRow[]
-  refs: { from_id: string; field: string; to_id: string; position: number }[]
+  /** `function` is what the entry names the referenced person as ("Bürgermeister:in": the label of the relation, in the form of their gender), if it does. */
+  refs: { from_id: string; field: string; to_id: string; position: number; function: string | null }[]
+  /** The dates of the events: every occurrence of every event in the span of the calendar (this year and the next), with places, organizers, links and the parts of the programme. */
+  dates: { entry: string; title: string; start: string; end: string | null; note: string | null; data: string }[]
   tags: { entry: string; tag: string }[]
   texts: { entry: string; role: string; markdown: string }[]
   /** The files of an object: where they are in the store, and the small preview of a picture. */
@@ -54,9 +59,11 @@ export function yearsOf(date: string | undefined): { from: number | null; to: nu
   return { from: year(period?.from?.year, '0'), to: year(period?.to?.year, '9') }
 }
 
-export function sqliteRows(files: readonly RepoFile[]): SqliteRows {
-  const rows: SqliteRows = { entries: [], refs: [], tags: [], texts: [], files: [], search: [] }
+/** `now`: the moment the calendar span of the dates is counted from. */
+export function sqliteRows(files: readonly RepoFile[], now: Date = new Date()): SqliteRows {
+  const rows: SqliteRows = { entries: [], refs: [], dates: [], tags: [], texts: [], files: [], search: [] }
   const seen = new Set<string>()
+  const byId = new Map<string, Data>()
   for (const file of [...files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))) {
     if (!isStoredPath(file.path)) continue
     const data = readObject(file.text)
@@ -64,6 +71,7 @@ export function sqliteRows(files: readonly RepoFile[]): SqliteRows {
     const id = str(data.id) ?? file.path.slice(file.path.lastIndexOf('/') + 1).replace(/\.yaml$/, '')
     if (seen.has(id)) continue
     seen.add(id)
+    byId.set(id, data)
 
     const title = str(data.name) ?? str(data.title) ?? id
     const date = str(data.date) ?? str(data.published_at)?.slice(0, 10)
@@ -89,7 +97,7 @@ export function sqliteRows(files: readonly RepoFile[]): SqliteRows {
       data: JSON.stringify(open),
     })
 
-    refFieldsOf(data).forEach((ref, position) => rows.refs.push({ from_id: id, field: ref.field, to_id: ref.id, position }))
+    refFieldsOf(data).forEach((ref, position) => rows.refs.push({ from_id: id, field: ref.field, to_id: ref.id, position, function: null }))
     for (const tag of new Set(tags)) rows.tags.push({ entry: id, tag })
 
     // The texts: the roles of a content, and the free texts of the other entries.
@@ -109,6 +117,19 @@ export function sqliteRows(files: readonly RepoFile[]): SqliteRows {
 
     const names = (Array.isArray(data.other_names) ? data.other_names : []).flatMap((n: unknown) => (isObj(n) && typeof n.name === 'string' ? [n.name] : []))
     rows.search.push({ id, title, names: names.join(' '), tags: tags.join(' '), body: texts.map(([, markdown]) => markdown).join('\n\n') })
+  }
+
+  // What an entry names a person as: its `as` says which of the relations of the person it is.
+  for (const ref of rows.refs) {
+    const as = byId.get(ref.from_id)?.as
+    const fn = isObj(as) && isObj(as[ref.to_id]) ? (as[ref.to_id] as FunctionRef) : undefined
+    const label = fn ? functionText(fn, byId.get(ref.to_id)).label : ''
+    if (label) ref.function = label
+  }
+
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(now)
+  for (const event of buildCalendar(files, today, now.toISOString()).events) {
+    rows.dates.push({ entry: event.id, title: event.title, start: event.start, end: event.end ?? null, note: event.note ?? null, data: JSON.stringify(event) })
   }
   return rows
 }
