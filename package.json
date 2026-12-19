@@ -13,6 +13,7 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "generate": "npm run generate --workspace core",
     "local:worker": "npm run local --workspace worker",
+    "deploy:dev": "npm run deploy:dev --workspace worker",
     "deploy:staging": "npm run deploy:staging --workspace worker",
     "deploy:production": "npm run deploy:production --workspace worker",
     "local": "npm run local --workspace app",
