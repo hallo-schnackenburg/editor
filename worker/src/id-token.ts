@@ -1,7 +1,9 @@
 // Who a request is from, for the pictures API: the token that the sign-in service (id.schnackenburg.de) puts into the cookie `id_token`.
 // It is a JWT (ES256) that is checked against the public key the service publishes; nothing is asked of the service per request.
 
-export interface IdEnv {
+import { readDevPerson, type DevLoginEnv } from './dev-login.js'
+
+export interface IdEnv extends DevLoginEnv {
   /** The address of the sign-in service, e.g. https://id.schnackenburg.de: the `iss` of its tokens. */
   ID_ISSUER?: string
   /** Where its public keys are; by default `<ID_ISSUER>/.well-known/jwks.json`. */
@@ -80,10 +82,13 @@ export async function verifyIdToken(token: string, env: IdEnv, fetchFn: typeof f
 }
 
 /** The person of a request, or null: no token, an expired one, one that is not from the service. */
-export function readIdPerson(request: Request, env: IdEnv, fetchFn: typeof fetch): Promise<IdPerson | null> {
+export async function readIdPerson(request: Request, env: IdEnv, fetchFn: typeof fetch): Promise<IdPerson | null> {
+  // The sign-in of the previews (dev only; see dev-login.ts): without it being switched on, this is always null.
+  const dev = await readDevPerson(request, env)
+  if (dev) return dev
   for (const part of (request.headers.get('cookie') ?? '').split(';')) {
     const [name, ...value] = part.trim().split('=')
     if (name === 'id_token') return verifyIdToken(value.join('='), env, fetchFn)
   }
-  return Promise.resolve(null)
+  return null
 }

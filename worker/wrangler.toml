@@ -55,6 +55,8 @@ S3_ENDPOINT = "https://nbg1.your-objectstorage.com"
 S3_BUCKET = "schnackenburg-database-dev"
 APP_URL = "http://localhost:5174"
 ID_ISSUER = "https://id.dev.schnackenburg.de"
+# The sign-in of the previews of pull requests (src/dev-login.ts); needs the secret DEV_LOGIN_PASSWORD. Not in production.
+DEV_LOGIN = "on"
 PHOTOS_ORIGINS = "https://fotos.dev.schnackenburg.de"
 SUGGEST_ORIGINS = "https://kalender.dev.schnackenburg.de,https://news.dev.schnackenburg.de"
 

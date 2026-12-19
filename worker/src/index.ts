@@ -12,6 +12,7 @@
 //   POST /chat                   passes a chat message to the model and returns tool calls; the Anthropic key stays here (chat.ts).
 //   /suggestions/*  suggestions of the people of the sign-in service (a date for the calendar): each becomes a submission of its own (suggestions.ts).
 //   /photos/*     the pictures API for the people of the sign-in service: upload, list, change, remove their own pictures (photos.ts).
+//   /dev-id/*     the sign-in of the previews of pull requests (dev only: dev-login.ts).
 //   GET /live                    a WebSocket on which the browser hears that something changed (hub.ts).
 //
 // NOT YET THERE: a limit per person for the chat (until then the spending cap is set in the Anthropic workspace).
@@ -31,6 +32,7 @@ import { handleActivity } from './activity-api.js'
 import { handleHook } from './webhook.js'
 import { albumLink, handlePhotos, type PhotosEnv } from './photos.js'
 import { handleSuggestions, type SuggestEnv } from './suggestions.js'
+import { handleDevLogin } from './dev-login.js'
 
 export { Hub } from './hub.js'
 
@@ -64,6 +66,10 @@ export async function handle(request: Request, env: Env, fetchFn: typeof fetch =
       },
     })
   }
+
+  // The sign-in of the previews: only in dev (dev-login.ts), a 404 everywhere else.
+  const devLogin = await handleDevLogin(request, route, env)
+  if (devLogin) return devLogin
 
   const auth = await handleAuth(request, route, env, fetchFn)
   if (auth) return auth

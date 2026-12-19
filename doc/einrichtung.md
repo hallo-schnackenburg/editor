@@ -191,3 +191,10 @@ können sie später übernehmen („Als Meine Fotos speichern“, dann `/mein/`)
    (für dev `https://schnackenburg-database-dev.nbg1.your-objectstorage.com`), sonst fehlen die Bilder.
 
 `id` erlaubt der Foto-Seite den Zugriff über `ALLOWED_ORIGINS` (`https://*.dev.schnackenburg.de`); der Cookie-Name und die Domain stehen in dessen `wrangler.toml`.
+
+## Anmeldung in Previews (nur dev)
+
+Previews liegen auf `<name>.pages.dev`; dort gilt das Cookie des Anmeldedienstes (`id`) nicht. Die Clients werden in Previews mit `ID_BASE_URL=/api/dev-id` gebaut und melden sich am Worker von dev an (`worker/src/dev-login.ts`): Name und Passwort, das Cookie `dev_id_token` gilt 8 Stunden.
+
+- In `worker/.secrets/dev` die Zeile `DEV_LOGIN_PASSWORD=<Passwort>` eintragen, dann `bash .secrets/upload-secrets.sh dev` (setzt nur in dev dieses Secret).
+- In production gibt es weder `DEV_LOGIN` noch das Secret: alle Routen unter `/dev-id` antworten dort mit 404 (getestet in `worker/test/dev-login.test.ts`).
