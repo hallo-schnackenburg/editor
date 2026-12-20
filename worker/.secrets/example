@@ -1,20 +1,9 @@
-# Copy to .secrets/local, .secrets/dev and .secrets/production and fill in the values; every environment reads only its own file (dev and local may hold the same S3 keys). Everything in .secrets/ except this file stays out of git.
-
-# ANTHROPIC_API_KEY: for the chat (POST /chat). Set a spending limit in the Anthropic workspace; the model can be changed with the variable MODEL (default claude-haiku-5-5).
-ANTHROPIC_API_KEY=
-
-# GitHub App (client secret from the App's settings page) .
-GITHUB_CLIENT_SECRET=
-
-# SESSION_SECRET: any long random string, e.g. `openssl rand -base64 32`. Changing it signs everybody out.
+# The secrets of the central Worker, one file per environment (local, dev, production): KEY=value per line. The files are not in git.
+# `bin/infra apply --env <env>` uploads the missing ones to the deployed Worker.
+GITHUB_APP_PRIVATE_KEY=
 SESSION_SECRET=
-
-# WEBHOOK_SECRET: the secret entered in the GitHub App's webhook settings (any long random string, `openssl rand -hex 32`).
 WEBHOOK_SECRET=
-
-# The object store (Hetzner Object Storage, public bucket) for the files of objects. The browser uploads straight to it with signed URLs.
-# S3_ENDPOINT and S3_BUCKET are variables of wrangler.toml for dev and production; for local development they go here (the bucket of dev).
-S3_ENDPOINT=https://nbg1.your-objectstorage.com
-S3_BUCKET=
+UPLOAD_LINK_SECRET=
 S3_ACCESS_KEY_ID=
 S3_SECRET_ACCESS_KEY=
+DEV_LOGIN_PASSWORD=

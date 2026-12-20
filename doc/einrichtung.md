@@ -22,10 +22,10 @@ dazu unter „Subscribe to events“: Pull request, Push, Issue comment, Pull re
 
 | Umgebung | Webhook URL |
 |---|---|
-| dev | `https://<tunnel>/hook/github` (der Tunnel zeigt auf den Worker, Port 8788) |
+| dev | `https://<tunnel>/hook/github` (der Tunnel zeigt auf den zentralen Worker, Port 8789) |
 | production | `https://editor.schnackenburg.de/api/hook/github` |
 
-Derselbe Wert kommt als `WEBHOOK_SECRET` in `worker/.secrets/<umgebung>` (Vorlage: `worker/.secrets/example`).
+Derselbe Wert kommt als `WEBHOOK_SECRET` in `worker/.secrets/<umgebung>` (Vorlage: `worker/.secrets/example`). Den Webhook nimmt der zentrale Worker an (`editor/worker`); der Editor-Worker (`editor/server`) kennt ihn nicht.
 Hochgeladen wird mit `bin/infra apply --env dev` (bzw. `production`) im Ordner `infra`: Es lädt hoch, was dem Worker fehlt.
 
 Ohne Webhook funktioniert alles, die Oberfläche fragt dann nur einmal pro Minute nach (der Punkt oben rechts ist grau).
@@ -61,7 +61,7 @@ grün ist.
 ## 4. Chat
 
 Der Chat unter dem Formular fragt über den Worker (`POST /chat`) die Anthropic-API. Den Schlüssel gibt es in der Anthropic-Console;
-er kommt als `ANTHROPIC_API_KEY` in `worker/.secrets/<umgebung>` (Vorlage: `worker/.secrets/example`, Hochladen wie oben). Das Modell ist
+er kommt als `ANTHROPIC_API_KEY` in `server/.secrets/<umgebung>` (Vorlage: `server/.secrets/example`, Hochladen wie oben). Das Modell ist
 `claude-haiku-5-5`; mit der Variable `MODEL` im Worker lässt es sich ändern. **Dort ein Ausgaben-Limit setzen**: ein Limit pro Person
 gibt es noch nicht. Ohne Schlüssel antwortet der Worker mit einem Hinweis, der Rest des Editors funktioniert.
 
@@ -79,8 +79,9 @@ Im Demo (`npm run local:fake`) antwortet eine Attrappe, die „Beschreibung: …
 ## 5. Lokal
 
 ```
-npm run local:worker  # Terminal 1: Worker auf Port 8788
-npm run local          # Terminal 2: die App auf Port 5174
+npm run local:server  # Terminal 1: Worker des Editors (editor/server) auf Port 8788
+npm run local:worker  # Terminal 2: zentraler Worker (editor/worker) auf Port 8789
+npm run local          # Terminal 3: die App auf Port 5174
 npm run local:fake     # ohne GitHub: Beispieldaten im Speicher, bernd hat eine eingereichte Fassung
 ```
 
@@ -160,7 +161,7 @@ Helfer (Anmelden helfen für Menschen ohne E-Mail-Adresse, Seite `/helfen`): `HE
 ## Fotos hochladen (Upload-Links der Alben)
 
 Alben sind Ordner mit dem Subtyp Album (am besten unter einem Top-Level-Ordner „Alben“). Zu einem Album gehört ein **Upload-Link**: Wer ihn hat, lädt Fotos in dieses Album hoch, ohne Konto,
-beliebig oft und mit beliebig vielen Leuten, bis er abläuft oder gesperrt wird. Die Seite zum Hochladen liegt in `photos` unter `/hochladen/#<Schlüssel>`. Der Worker des Editors nimmt die Bilder an
+beliebig oft und mit beliebig vielen Leuten, bis er abläuft oder gesperrt wird. Die Seite zum Hochladen liegt in `photos` unter `/hochladen/#<Schlüssel>`. Der zentrale Worker nimmt die Bilder an
 (`/api/photos/album/*`, `worker/src/photos.ts`) und schreibt als GitHub App direkt nach `main` des Datenrepos. Wer beim Hochladen angemeldet ist, wird `owner` (Eigentümer) der Bilder; alle anderen
 können sie später übernehmen („Als Meine Fotos speichern“, dann `/mein/`). Pro Umgebung, hier `dev`:
 
@@ -170,19 +171,18 @@ können sie später übernehmen („Als Meine Fotos speichern“, dann `/mein/`)
 2. Link ausgeben: Der Link steht im Album-Formular (zum Kopieren). Der Teil nach `#` bleibt im Browser und geht nicht an einen Server.
 
 **Einrichtung**
-1. **Link-Schlüssel:** Erzeuge ihn mit `openssl rand -base64 32` und trage ihn in `worker/.secrets/local` als `UPLOAD_LINK_SECRET=<Wert>` ein. Setze ihn im Worker:
-   `echo -n "<Wert>" | npx wrangler secret put UPLOAD_LINK_SECRET --env dev`. Ändert sich der Schlüssel, gelten alle Links nicht mehr.
+1. **Link-Schlüssel:** Erzeuge ihn mit `openssl rand -base64 32` und trage ihn in `server/.secrets/local` und `worker/.secrets/local` als `UPLOAD_LINK_SECRET=<Wert>` ein (beide Worker brauchen denselben Wert; `bin/infra apply` macht das für dev und production selbst). Ändert sich der Schlüssel, gelten alle Links nicht mehr.
 2. **Schlüssel der GitHub App:** GitHub → Settings → Developer settings → GitHub Apps → Schnackenburg Editor (dev) → *Credentials* → *Key pairs* → neuen Schlüssel erzeugen (lädt eine `.pem` herunter).
-   Im Ordner `worker/`: `npx wrangler secret put GITHUB_APP_PRIVATE_KEY --env dev < ~/Downloads/<name>.pem`. Die App muss in `database-dev` installiert sein (Contents: Read & write, wie in Abschnitt 1).
+   Im Ordner `editor/worker/`: `npx wrangler secret put GITHUB_APP_PRIVATE_KEY --env dev < ~/Downloads/<name>.pem`. Die App muss in `database-dev` installiert sein (Contents: Read & write, wie in Abschnitt 1).
 3. **`main` freigeben (nur wenn `main` geschützt ist):** Ist `main` des Datenrepos durch ein Ruleset geschützt (Settings → Rules → Rulesets → *Bypass list* → *Add bypass* → die GitHub App → *Always allow*)
    oder durch eine klassische Regel (Settings → Branches → Regel → *Allow specified actors to bypass required pull requests*), muss die App dort ausgenommen werden; sonst schreibt sie nicht direkt nach `main`.
    Alle anderen müssen weiter über Fassungen gehen. `database-dev` ist ungeschützt, dort entfällt der Schritt.
-4. **Speicher-Schlüssel für den Worker:** Trage `S3_ACCESS_KEY_ID` und `S3_SECRET_ACCESS_KEY` in `worker/.secrets/dev` ein (dieselben Werte wie in `.secrets/local`),
+4. **Speicher-Schlüssel für den Worker:** Trage `S3_ACCESS_KEY_ID` und `S3_SECRET_ACCESS_KEY` in `server/.secrets/dev` und `worker/.secrets/dev` ein (dieselben Werte wie in `.secrets/local`),
    dann im Ordner `infra`: `bin/infra apply --env dev`
 5. **CORS des Speichers** (die Foto-Seite lädt direkt dorthin hoch): `bin/infra apply --env dev` im Ordner `infra` (legt bei Bedarf den Bucket an). Das ersetzt die Regeln des Buckets
    durch die Adressen des Editors (lokal) und der Foto-Seiten (`PHOTOS_ORIGINS` in `wrangler.toml`).
-6. **Worker ausliefern:** `npm run deploy:dev` (in `worker/`). Der Worker muss vor der Foto-Seite da sein, die an ihn gebunden ist. Die Schlüssel von `id` holt der Worker über die Service-Binding `ID`
-   (`schnackenburg-id-worker-<umgebung>`, in `wrangler.toml`), nicht über das Netz: Von der Domain und von `pages.dev` bekommt er Status 522. Der Worker von `id` muss vorher ausgeliefert sein.
+6. **Worker ausliefern:** `npm run deploy:dev` (im Ordner `editor`; liefert `server` und `worker` aus). Der zentrale Worker muss vor der Foto-Seite da sein, die an ihn gebunden ist. Die Schlüssel von `id` holt der Worker über die Service-Binding `ID`
+   (`schnackenburg-id-worker-<umgebung>`, in `wrangler.toml`), nicht über das Netz: Von der Domain und von `pages.dev` bekommt er Status 522. Der Worker von `id` muss vorher ausgeliefert sein. Die Foto-Seite ist an `schnackenburg-worker-<umgebung>` gebunden.
 7. **Pages-Projekt der Foto-Seite:** `npx wrangler pages project create schnackenburg-photos-dev --production-branch main`; dann im Dashboard (Custom domains)
    `fotos.dev.schnackenburg.de` eintragen und in DNSimple den CNAME `fotos.dev` → `schnackenburg-photos-dev.pages.dev` anlegen. Jede Umgebung hat ein eigenes Projekt, weil eine eigene Domain
    nur auf den Hauptzweig eines Projekts zeigen kann und das Cookie von `id` nur auf Adressen unter `schnackenburg.de` gilt.
@@ -193,7 +193,7 @@ können sie später übernehmen („Als Meine Fotos speichern“, dann `/mein/`)
 
 ## Anmeldung in Previews (nur dev)
 
-Previews liegen auf `<name>.pages.dev`; dort gilt das Cookie des Anmeldedienstes (`id`) nicht. Die Clients werden in Previews mit `ID_BASE_URL=/api/dev-id` gebaut und melden sich am Worker von dev an (`worker/src/dev-login.ts`): Name und Passwort, das Cookie `dev_id_token` gilt 8 Stunden.
+Previews liegen auf `<name>.pages.dev`; dort gilt das Cookie des Anmeldedienstes (`id`) nicht. Die Clients werden in Previews mit `ID_BASE_URL=/api/dev-id` gebaut und melden sich am zentralen Worker von dev an (`worker/src/dev-login.ts`): Name und Passwort, das Cookie `dev_id_token` gilt 8 Stunden.
 
 - In `worker/.secrets/dev` die Zeile `DEV_LOGIN_PASSWORD=<Passwort>` eintragen, dann im Ordner `infra`: `bin/infra apply --env dev` (setzt nur in dev dieses Secret).
 - In production gibt es weder `DEV_LOGIN` noch das Secret: alle Routen unter `/dev-id` antworten dort mit 404 (getestet in `worker/test/dev-login.test.ts`).

@@ -3,7 +3,7 @@
 //   POST /activity/seen                      {upto}: this person has read up to this id (it never moves back)
 
 import { hubOf, type HubNamespace } from './hub.js'
-import type { Auth } from './session.js'
+import type { Auth } from '@editor/lib/session'
 
 export interface ActivityEnv {
   HUB?: HubNamespace

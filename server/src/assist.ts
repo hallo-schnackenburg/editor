@@ -7,9 +7,9 @@
 import { costOf, modelOf, toolChoice } from './usage.js'
 import { MODEL, MODEL_ID, type EntryType } from '@editor/core'
 import { CHAT_TYPES, describeTypes, isPlaceholder, type ChatEnv, type IndexEntry } from './chat.js'
-import { MAX_BODY, json } from './common.js'
+import { MAX_BODY, json } from '@editor/lib/common'
 import { cachedGet, LEVEL, wikidataChain } from './geo.js'
-import type { Auth } from './session.js'
+import type { Auth } from '@editor/lib/session'
 
 export class BadAssist extends Error {}
 

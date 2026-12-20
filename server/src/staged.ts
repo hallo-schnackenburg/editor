@@ -8,14 +8,14 @@
 // `<login>.json`. Changes are applied to what is there at the moment (two devices of one person do not overwrite each other).
 
 import { assertSha256, checkFiles } from '@editor/core'
-import { GitHubError, call } from './github.js'
-import { Refused, failure, headOf, json, readBlobs, readBody } from './common.js'
-import { readIndex } from './index-read.js'
-import { Repo } from './repository.js'
-import { presign } from './s3.js'
-import { s3Config, type UploadEnv } from './upload.js'
-import type { GithubEnv } from './github.js'
-import type { Auth } from './session.js'
+import { GitHubError, call } from '@editor/lib/github'
+import { Refused, failure, headOf, json, readBlobs, readBody } from '@editor/lib/common'
+import { readIndex } from '@editor/lib/index-read'
+import { Repo } from '@editor/lib/repository'
+import { presign } from '@editor/lib/s3'
+import { s3Config, type UploadEnv } from '@editor/lib/upload'
+import type { GithubEnv } from '@editor/lib/github'
+import type { Auth } from '@editor/lib/session'
 
 export const STAGED_BRANCH = 'staged-objects'
 

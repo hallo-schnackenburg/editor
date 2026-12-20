@@ -16,13 +16,14 @@
 // Nothing invalid is written: an entry has to pass the checks of core (schema, path, files, text) first.
 
 import { checkPath, isSubmissionBranch, readObject, settleHandle, validateEntryYaml, type Issue } from '@editor/core'
-import { ENTRY_PATH, Refused, ensureBranch, failure, headOf, json, readBody, refPath } from './common.js'
-import { call } from './github.js'
-import { Repo } from './repository.js'
-import type { GithubEnv } from './github.js'
-import { readBundle, readIndex, readMany, readOne } from './index-read.js'
+import { ENTRY_PATH, Refused, ensureBranch, failure, headOf, json, readBody, refPath } from '@editor/lib/common'
+import { call } from '@editor/lib/github'
+import { Repo } from '@editor/lib/repository'
+import type { GithubEnv } from '@editor/lib/github'
+import { readBundle, readIndex, readMany, readOne } from '@editor/lib/index-read'
+import { checkBeforeSaving } from '@editor/lib/checks'
 import { pullFor } from './submissions.js'
-import type { Auth } from './session.js'
+import type { Auth } from '@editor/lib/session'
 
 type Env = GithubEnv
 
@@ -42,17 +43,6 @@ function entryPath(value: unknown): string {
 function branchOf(value: unknown): string {
   if (!isSubmissionBranch(value)) throw new Refused('Not the branch of a submission (submission/<login>/<name>).')
   return value
-}
-
-/**
- * Checks what would be written. A submission may hold unfinished entries (a name missing, a reference to nothing): that is for the
- * person to see when handing in, and for the automatic check to hold back at the merge. What is refused here: text that is not
- * YAML (the form could not open it any more), and a file that is not where its id and type say (entities/, contents/ or objects/, by the last two characters of the id).
- */
-export function checkBeforeSaving(path: string, text: string): Issue[] {
-  const object = readObject(text)
-  if (!object) return validateEntryYaml(text)
-  return checkPath(path, object)
 }
 
 /** The persons among the files that are written: the handle that the stored version has stays (see `settleHandle`); the editor makes none. */

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { handle, type Env } from '../src/index.js'
-import { MAX_FILE_BYTES } from '../src/upload.js'
+import { MAX_FILE_BYTES } from '@editor/lib/upload'
 import { env as baseEnv, fakeGitHub, signIn } from './support.js'
 
 const sha = '9f2c' + '0'.repeat(60)

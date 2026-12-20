@@ -1,4 +1,4 @@
-// Empties and deletes a bucket (Hetzner's console only deletes empty buckets). Run from worker/:
+// Empties and deletes a bucket (Hetzner's console only deletes empty buckets). Run from server/:
 //   node --experimental-strip-types scripts/delete-bucket.mjs <local|dev|production|.secrets/file> <bucket> [--yes]
 // The keys come from .secrets/<environment> (see environment.mjs), or from a file of your own in .secrets/ with S3_ACCESS_KEY_ID and
 // S3_SECRET_ACCESS_KEY (S3_ENDPOINT is https://nbg1.your-objectstorage.com without it). The Hetzner project of the keys has to be the one of the bucket.

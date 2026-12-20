@@ -4,8 +4,12 @@ name = "editor-production"
 pages_build_output_dir = "./dist"
 compatibility_date = "2026-09-01"
 
-# The Function calls the production Worker through this binding (see functions/api/[[path]].ts).
-# The Worker has to be deployed first.
+# The Function calls the Workers of production through these bindings (see functions/api/[[path]].ts).
+# The Workers have to be deployed first.
+[[services]]
+binding = "SERVER"
+service = "editor-worker-production"
+
 [[services]]
 binding = "WORKER"
-service = "editor-worker-production"
+service = "schnackenburg-worker-production"

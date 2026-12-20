@@ -1,13 +1,16 @@
-name = "editor-worker"
+name = "schnackenburg-worker"
 main = "src/index.ts"
 compatibility_date = "2026-09-01"
 
-# The top level is local development (`npm run local` here, the app on port 5174). `dev` and `production` are
-# deployed with `npm run deploy:dev` / `deploy:production`; their names get the environment appended
-# (editor-worker-dev), and the Pages project's service binding points to that name.
-# Secrets (ANTHROPIC_API_KEY, GITHUB_CLIENT_SECRET, SESSION_SECRET, WEBHOOK_SECRET) are not here: .secrets/<env> locally, `wrangler secret put` deployed.
-# The hub (src/hub.ts) tells every open browser that something changed. Bindings and migrations are not inherited by
-# [env.*]: every environment declares its own.
+# The central Worker: what every component of the data asks for and is told, not only the editor: the pictures API (photos.ts), the suggestions
+# (suggestions.ts), the webhook of GitHub and the hub that tells every open editor (webhook.ts, hub.ts), the sign-in of the previews (dev-login.ts).
+# The editor's own Worker (its sign-in, the submissions, the chat) is ../server (editor-worker).
+# The top level is local development (`npm run local:worker`, port 8789). `dev` and `production` are deployed with `npm run deploy:dev` /
+# `deploy:production`; their names get the environment appended (schnackenburg-worker-dev), and the service bindings of the Pages projects point to that name.
+# Secrets (GITHUB_APP_PRIVATE_KEY, SESSION_SECRET, WEBHOOK_SECRET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, UPLOAD_LINK_SECRET, DEV_LOGIN_PASSWORD) are not here:
+# .secrets/<env> locally, `wrangler secret put` deployed. SESSION_SECRET is the editor server's: it is only used to see who is signed in.
+# The hub (src/hub.ts) tells every open browser that something changed. Bindings and migrations are not inherited by [env.*]: every environment declares its own.
+
 [[durable_objects.bindings]]
 name = "HUB"
 class_name = "Hub"
@@ -21,17 +24,17 @@ ALLOWED_ORIGIN = "http://localhost:5174"
 GITHUB_CLIENT_ID = "Iv23lihikqQGyDW2EpVN"
 DATA_REPO = "hallo-schnackenburg/database-dev"
 BASE_BRANCH = "main"
-APP_URL = "http://localhost:5174"
 # The pictures API (photos.ts): the sign-in service (its address is the issuer of the tokens) and the pages that may call it.
 ID_ISSUER = "http://localhost:8790"
 PHOTOS_ORIGINS = "http://localhost:4001"
 # The pages that may send suggestions (suggestions.ts): the calendar and the news.
 SUGGEST_ORIGINS = "http://localhost:4002,http://localhost:4003"
 
-# Deployed for the test sites of the photos (Pages project schnackenburg-photos, its deployments of the data of database-dev): only the pictures API
-# is used, through the service binding of that project; the editor itself is not served from here (no GitHub sign-in secrets).
+# Deployed for the test sites (Pages projects of the dev data): the pictures API and the suggestions are used through the service bindings of those projects.
 [env.dev]
-workers_dev = false
+# The one Worker with an address of its own (<name>.<account>.workers.dev), only in dev: the check before production calls /health there.
+# Production is reached through the sites only.
+workers_dev = true
 
 [[env.dev.durable_objects.bindings]]
 name = "HUB"
@@ -53,7 +56,6 @@ DATA_REPO = "hallo-schnackenburg/database-dev"
 BASE_BRANCH = "main"
 S3_ENDPOINT = "https://nbg1.your-objectstorage.com"
 S3_BUCKET = "schnackenburg-database-dev"
-APP_URL = "http://localhost:5174"
 ID_ISSUER = "https://id.dev.schnackenburg.de"
 # The sign-in of the previews of pull requests (src/dev-login.ts); needs the secret DEV_LOGIN_PASSWORD. Not in production.
 DEV_LOGIN = "on"
@@ -82,7 +84,6 @@ DATA_REPO = "hallo-schnackenburg/database-production"
 BASE_BRANCH = "main"
 S3_ENDPOINT = "https://nbg1.your-objectstorage.com"
 S3_BUCKET = "schnackenburg-database-production"
-APP_URL = "https://editor.schnackenburg.de"
 ID_ISSUER = "https://id.schnackenburg.de"
 PHOTOS_ORIGINS = "https://fotos.schnackenburg.de"
 SUGGEST_ORIGINS = "https://kalender.schnackenburg.de,https://news.schnackenburg.de"

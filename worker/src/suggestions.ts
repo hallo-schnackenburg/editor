@@ -12,14 +12,15 @@
 // not as a draft; the validation of the data runs on it like on every other.
 
 import { entryPath, newId, readObject, splitType, submissionBranch } from '@editor/core'
-import { installationToken } from './app-token.js'
-import { Refused, failure, json, readBody } from './common.js'
-import { call } from './github.js'
+import { installationToken } from '@editor/lib/app-token'
+import { Refused, failure, json, readBody } from '@editor/lib/common'
+import { call } from '@editor/lib/github'
 import { readIdPerson } from './id-token.js'
-import { readIndex } from './index-read.js'
-import { toYaml, type PhotosEnv } from './photos.js'
-import { Repo } from './repository.js'
-import { checkBeforeSaving } from './repo.js'
+import { readIndex } from '@editor/lib/index-read'
+import { toYaml } from '@editor/lib/yaml'
+import type { PhotosEnv } from './photos.js'
+import { Repo } from '@editor/lib/repository'
+import { checkBeforeSaving } from '@editor/lib/checks'
 
 export interface SuggestEnv extends PhotosEnv {
   /** The pages that may send suggestions (exact origins, separated by commas). */

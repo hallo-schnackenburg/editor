@@ -3,9 +3,9 @@
 // checked here (`keepsText`): a sentence that changed in any other way is not taken, the original stays.
 
 import { keepsText } from '@editor/core'
-import { MAX_BODY, json } from './common.js'
+import { MAX_BODY, json } from '@editor/lib/common'
 import type { ChatEnv } from './chat.js'
-import type { Auth } from './session.js'
+import type { Auth } from '@editor/lib/session'
 import { costOf, modelOf, toolChoice } from './usage.js'
 
 const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)

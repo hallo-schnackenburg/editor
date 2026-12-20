@@ -8,9 +8,9 @@
 //     -> {state: 'updated', head, merged, cleaned}            the branch is at the new commit
 
 import { ENTRY_PATH, mergeTrees, type Choice, type TreeConflict } from '@editor/core'
-import { Refused, readBlobs } from './common.js'
-import { GitHubError, call } from './github.js'
-import { Repo, diffTrees, type ChangedFile } from './repository.js'
+import { Refused, readBlobs } from '@editor/lib/common'
+import { GitHubError, call } from '@editor/lib/github'
+import { Repo, diffTrees, type ChangedFile } from '@editor/lib/repository'
 
 export type Updated = { state: 'current' } | { state: 'conflicts'; conflicts: TreeConflict[] } | { state: 'updated'; head: string; merged: number; cleaned: number }
 

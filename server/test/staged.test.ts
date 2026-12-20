@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { handle } from '../src/index.js'
-import { forgetIndexes } from '../src/index-read.js'
+import { forgetIndexes } from '@editor/lib/index-read'
 import { applyChanges, STAGED_BRANCH } from '../src/staged.js'
 import { env, fakeGitHub, request, signIn } from './support.js'
 

@@ -37,7 +37,13 @@ export default defineConfig({
     // The Worker is reached below /api on the same address, so that the session cookie is an ordinary
     // same-origin cookie. Deployed, the same mapping is a Pages Function in front of the Worker.
     // `ws` lets the live connection (/api/live) through too.
-    proxy: { '/api': { target: 'http://localhost:8788', ws: true } },
+    proxy: {
+      // The live connection and the activity lines are the central Worker's (port 8789), the rest the editor's own (8788).
+      '/api/live': { target: 'http://localhost:8789', ws: true },
+      '/api/activity': { target: 'http://localhost:8789' },
+      '/api/hook': { target: 'http://localhost:8789' },
+      '/api': { target: 'http://localhost:8788', ws: true },
+    },
     // `npm run local:fake` shows the example entries of core's tests.
     fs: { allow: ['..'] },
   },

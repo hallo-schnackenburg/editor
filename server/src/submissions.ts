@@ -15,12 +15,12 @@
 // There are no roles of our own: GitHub decides who may do what (collaborators, branch protection, required checks).
 
 import { authorOf, isSubmissionBranch, validateRepo } from '@editor/core'
-import { ENTRY_PATH, Refused, failure, json, readBlobs, readBody, refPath } from './common.js'
-import { GitHubError, call } from './github.js'
-import { Repo } from './repository.js'
+import { ENTRY_PATH, Refused, failure, json, readBlobs, readBody, refPath } from '@editor/lib/common'
+import { GitHubError, call } from '@editor/lib/github'
+import { Repo } from '@editor/lib/repository'
 import { answersOf, updateSubmission } from './update.js'
-import type { GithubEnv } from './github.js'
-import type { Auth } from './session.js'
+import type { GithubEnv } from '@editor/lib/github'
+import type { Auth } from '@editor/lib/session'
 
 type Env = GithubEnv
 

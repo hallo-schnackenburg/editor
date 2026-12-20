@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { handle } from '../src/index.js'
-import { forgetIndexes } from '../src/index-read.js'
+import { forgetIndexes } from '@editor/lib/index-read'
 import { env, fakeGitHub, request, signIn } from './support.js'
-import { linkToken } from '../src/photos.js'
+import { linkToken } from '@editor/lib/album-link'
 
 const fixture = (path: string) => readFileSync(new URL(`../../core/test/fixtures/examples/${path}`, import.meta.url), 'utf8')
 const PERSON = fixture('entities/3/k/01kb4z8m3q7xv2n5r6t9c0ep3k.yaml')

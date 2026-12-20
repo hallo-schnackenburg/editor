@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createAuth } from '../src/auth.js'
-import { seal } from '../src/session.js'
+import { seal } from '@editor/lib/session'
 
 const env = { GITHUB_CLIENT_ID: 'id', GITHUB_CLIENT_SECRET: 'secret', SESSION_SECRET: 's3cret', DATA_REPO: 'o/r', APP_URL: 'https://app.test', FILES: 'https://files.test' }
 const never = (async () => new Response('no', { status: 500 })) as typeof fetch

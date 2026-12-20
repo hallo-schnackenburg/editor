@@ -3,12 +3,12 @@
 // small copy of the picture; the answer holds only what differs from what the object has. The model never changes anything itself: what
 // it says is cut to length and the tags are matched to the ones that exist, then the person looks at it before anything is entered.
 
-import { MAX_BODY, json } from './common.js'
+import { MAX_BODY, json } from '@editor/lib/common'
 import { costOf, modelOf, toolChoice, sumCosts, type Cost } from './usage.js'
 import type { ChatEnv } from './chat.js'
-import type { Auth } from './session.js'
-import { objectUrl } from './s3.js'
-import { s3Config, type UploadEnv } from './upload.js'
+import type { Auth } from '@editor/lib/session'
+import { objectUrl } from '@editor/lib/s3'
+import { s3Config, type UploadEnv } from '@editor/lib/upload'
 
 export class BadLabel extends Error {}
 

@@ -4,10 +4,15 @@ dist/
 .DS_Store
 .wrangler/
 .env.local
+server/.secrets/*
+!server/.secrets/example
 worker/.secrets/*
 !worker/.secrets/example
-!worker/.secrets/upload-secrets.sh
 
 .tmp/
 app/wrangler.toml
 demo/
+
+# made by `bin/infra wrangler` for pull requests and developers
+wrangler.pr-*.toml
+wrangler.local-*.toml

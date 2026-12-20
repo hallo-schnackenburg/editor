@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { handle } from '../src/index.js'
-import { checkBeforeSaving } from '../src/repo.js'
+import { checkBeforeSaving } from '@editor/lib/checks'
 import { env, fakeGitHub, request, signIn } from './support.js'
 
 const fixture = (path: string) => readFileSync(new URL(`../../core/test/fixtures/examples/${path}`, import.meta.url), 'utf8')

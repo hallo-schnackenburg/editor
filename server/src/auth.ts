@@ -7,10 +7,10 @@
 //
 // Who may use the tool is decided by GitHub: whoever has write access to the data repository.
 
-import { currentUser, exchangeCode, refreshTokens, repoRole, revoke, type GithubEnv, type Tokens } from './github.js'
-import { objectUrl } from './s3.js'
-import { s3Config, type UploadEnv } from './upload.js'
-import { SESSION_DAYS, challengeOf, randomToken, readCookie, seal, setCookie, unseal, type Auth } from './session.js'
+import { currentUser, exchangeCode, refreshTokens, repoRole, revoke, type GithubEnv, type Tokens } from '@editor/lib/github'
+import { objectUrl } from '@editor/lib/s3'
+import { s3Config, type UploadEnv } from '@editor/lib/upload'
+import { SESSION_DAYS, challengeOf, randomToken, readCookie, seal, setCookie, unseal, type Auth } from '@editor/lib/session'
 
 export interface AuthEnv extends GithubEnv, UploadEnv {
   SESSION_SECRET?: string

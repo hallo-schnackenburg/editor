@@ -17,7 +17,7 @@ export function readVarsFile(name) {
   try {
     text = readFileSync(new URL(name, root), 'utf8')
   } catch {
-    throw new Error(`worker/${name} is missing (it holds this environment's S3 keys and is not in git)`)
+    throw new Error(`server/${name} is missing (it holds this environment's S3 keys and is not in git)`)
   }
   return Object.fromEntries(
     text

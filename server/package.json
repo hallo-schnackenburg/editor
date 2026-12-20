@@ -1,0 +1,25 @@
+{
+  "name": "@editor/server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "local": "wrangler dev --port 8788 --env-file .secrets/local",
+    "deploy": "wrangler deploy",
+    "deploy:dev": "wrangler deploy --env dev",
+    "deploy:production": "wrangler deploy --env production",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "probe-s3": "node --experimental-strip-types scripts/probe-s3.mjs"
+  },
+  "dependencies": {
+    "@editor/core": "*",
+    "@editor/lib": "*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "smol-toml": "^1.3.0",
+    "typescript": "^5.9.0",
+    "vitest": "^5.1.0",
+    "wrangler": "^4.158.0"
+  }
+}

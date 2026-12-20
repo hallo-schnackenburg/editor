@@ -23,20 +23,18 @@
 import { hubOf, type HubNamespace } from './hub.js'
 import { entryPath, newId, parseFilePath, readObject, setField, splitType, variantPath, originalPath, type EntryType } from '@editor/core'
 import type { IndexEntry } from '@editor/core'
-import { installationToken, type AppEnv } from './app-token.js'
-import { Refused, failure, json, readBody } from './common.js'
+import { installationToken, type AppEnv } from '@editor/lib/app-token'
+import { Refused, failure, json, readBody } from '@editor/lib/common'
 import { readIdPerson, type IdEnv, type IdPerson } from './id-token.js'
-import { readIndex, readMany, readOne } from './index-read.js'
-import { Repo } from './repository.js'
-import { checkBeforeSaving } from './repo.js'
-import type { GithubEnv } from './github.js'
-import { planUpload, s3Config, type UploadEnv, type UploadItem } from './upload.js'
+import { readIndex, readMany, readOne } from '@editor/lib/index-read'
+import { Repo } from '@editor/lib/repository'
+import { checkBeforeSaving } from '@editor/lib/checks'
+import { toYaml, type Value } from '@editor/lib/yaml'
+import { CODE_LENGTH, LINK, linkCode, linkSlug, type AlbumLinkEnv } from '@editor/lib/album-link'
+import type { GithubEnv } from '@editor/lib/github'
+import { planUpload, s3Config, type UploadEnv, type UploadItem } from '@editor/lib/upload'
 
-export interface PhotosEnv extends IdEnv, AppEnv, GithubEnv, UploadEnv {
-  /** The pages that may call this API (exact origins, separated by commas). */
-  PHOTOS_ORIGINS?: string
-  /** The secret the upload links of the albums are made with. */
-  UPLOAD_LINK_SECRET?: string
+export interface PhotosEnv extends IdEnv, AppEnv, GithubEnv, UploadEnv, AlbumLinkEnv {
   /** The sign-in service as a service binding: its keys are asked there, not over the network (a Worker gets a 522 from a Pages address of the same account). */
   ID?: { fetch(request: Request): Promise<Response> }
   /** The hub that tells the open editors that the database changed (the webhook of GitHub does the same, but does not reach a Worker that runs locally). */
@@ -64,34 +62,6 @@ const answer = (body: unknown, status = 200) => {
   response.headers.set('cache-control', 'no-store')
   return response
 }
-
-// --- a small YAML writer: strings are written as JSON strings (which YAML reads), nothing else is needed here ---
-type Value = string | number | boolean | undefined | Value[] | { [key: string]: Value }
-const scalar = (v: string | number | boolean) => (typeof v === 'string' ? JSON.stringify(v) : String(v))
-const isMap = (v: Value): v is { [key: string]: Value } => typeof v === 'object' && v !== null && !Array.isArray(v)
-
-function mapLines(data: { [key: string]: Value }, indent: number): string[] {
-  const pad = ' '.repeat(indent)
-  const out: string[] = []
-  for (const [key, value] of Object.entries(data)) {
-    if (value === undefined) continue
-    if (Array.isArray(value)) {
-      if (value.length === 0) continue
-      out.push(`${pad}${key}:`)
-      for (const item of value) {
-        if (isMap(item)) {
-          const inner = mapLines(item, indent + 4)
-          out.push(`${pad}  - ${inner[0].trimStart()}`, ...inner.slice(1))
-        } else if (item !== undefined) out.push(`${pad}  - ${scalar(item as string | number | boolean)}`)
-      }
-    } else if (isMap(value)) {
-      out.push(`${pad}${key}:`, ...mapLines(value, indent + 2))
-    } else out.push(`${pad}${key}: ${scalar(value)}`)
-  }
-  return out
-}
-
-export const toYaml = (data: { [key: string]: Value }): string => `${mapLines(data, 0).join('\n')}\n`
 
 // --- what a person may send ---
 function text(value: unknown, max: number, what: string): string | undefined {
@@ -140,33 +110,6 @@ function readFile(raw: unknown): PictureFile {
   }
   if (variants.length > 0) entry.variants = variants
   return { entry, items }
-}
-
-// --- the upload link of an album ---
-
-/** The letters of the code of a link: lowercase, without the ones that look alike (no i, l, o, 0, 1). */
-const CODE_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789'
-const CODE_LENGTH = 4
-const LINK = /^(?:[a-z0-9-]*-)?([a-hjkmnp-z2-9]{4})$/
-
-/** The name of an album as it stands in front of the code: only for the eye, it is not checked. */
-export function linkSlug(name: string): string {
-  const plain = name.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
-  return plain.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30).replace(/-+$/, '')
-}
-
-/** The code of an album and a version of its link (a new last entry in `upload_links` makes the old code stop working). */
-async function linkCode(secret: string, albumId: string, version: string): Promise<string> {
-  const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
-  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(`${albumId}:${version}`)))
-  return Array.from(mac.slice(0, CODE_LENGTH), (byte) => CODE_CHARS[byte % CODE_CHARS.length]).join('')
-}
-
-/** The link of an album: its name (for the eye) and the code. */
-export async function linkToken(secret: string, albumId: string, version: string, name = ''): Promise<string> {
-  const code = await linkCode(secret, albumId, version)
-  const slug = linkSlug(name)
-  return slug ? `${slug}-${code}` : code
 }
 
 // Somebody who keeps trying codes is stopped for a while (per Worker instance: a brake, not a lock).
@@ -368,14 +311,6 @@ const summary = (entries: IndexEntry[], entry: IndexEntry, data: Record<string, 
   web: webOf(data),
   ...sizeOf(data),
 })
-
-/** The link to give out for an album (the editor shows it): the address of the photo site (an https one if there is one), the name of the album and the code of the album and its version. */
-export async function albumLink(env: PhotosEnv, albumId: string, version: string, name = ''): Promise<string | null> {
-  if (!env.UPLOAD_LINK_SECRET || !ID.test(albumId)) return null
-  const origins = (env.PHOTOS_ORIGINS ?? '').split(',').map((o) => o.trim()).filter(Boolean)
-  const origin = origins.find((o) => o.startsWith('https://')) ?? origins[0]
-  return origin ? `${origin}/hochladen/#${await linkToken(env.UPLOAD_LINK_SECRET, albumId, version, name)}` : null
-}
 
 export async function handlePhotos(request: Request, route: string, env: PhotosEnv, fetchFn: typeof fetch): Promise<Response | null> {
   if (!route.startsWith('/photos/')) return null

@@ -67,3 +67,19 @@ export function setCookie(name: string, value: string, maxAge: number, secure: b
 }
 
 export const SESSION_DAYS = 30
+
+/** The name of the cookie that holds the session of the editor (the server makes it, the worker reads it for what is only for signed-in editors). */
+export const SESSION_COOKIE = 'contents_editor_session'
+
+/**
+ * The person of a session cookie, as far as the cookie itself tells: nobody if there is none, it cannot be read, or it has run out
+ * (the access token and the refresh token). It renews nothing: only the editor's server does that.
+ */
+export async function readSealedSession(request: Request, secret: string | undefined): Promise<Auth | null> {
+  const raw = readCookie(request, SESSION_COOKIE)
+  if (!raw || !secret) return null
+  const session = await unseal<Auth>(raw, secret)
+  if (!session) return null
+  const refreshable = !!session.refresh && (session.refreshExpires ?? Infinity) >= Date.now()
+  return session.accessExpires > Date.now() || refreshable ? session : null
+}

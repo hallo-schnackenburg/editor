@@ -5,7 +5,7 @@
 
 import { decodePlusCode, ENTRY_TYPES, findPlusCode, MODEL, TEXT_ROLES, type EntryType } from '@editor/core'
 import { costOf, modelOf, sumCosts, toolChoice, type Cost } from './usage.js'
-import { MAX_BODY, json } from './common.js'
+import { MAX_BODY, json } from '@editor/lib/common'
 
 export interface ChatEnv {
   ANTHROPIC_API_KEY?: string
