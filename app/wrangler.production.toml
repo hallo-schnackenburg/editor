@@ -1,6 +1,6 @@
 # The Pages project for production: the built app (dist/) plus the Function in functions/api/.
 # Deployed with `npm run deploy:production --workspace app`.
-name = "editor-production"
+name = "schnackenburg-editor-production"
 pages_build_output_dir = "./dist"
 compatibility_date = "2026-09-01"
 
@@ -8,7 +8,7 @@ compatibility_date = "2026-09-01"
 # The Workers have to be deployed first.
 [[services]]
 binding = "SERVER"
-service = "editor-worker-production"
+service = "schnackenburg-editor-worker-production"
 
 [[services]]
 binding = "WORKER"
