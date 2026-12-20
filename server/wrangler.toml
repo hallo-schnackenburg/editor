@@ -1,11 +1,11 @@
-name = "editor-worker"
+name = "schnackenburg-editor-worker"
 main = "src/index.ts"
 compatibility_date = "2026-09-01"
 
 # The editor's own Worker: its sign-in (GitHub), the submissions, the chat. What every component asks for and is told (the pictures API, the
 # suggestions, the webhook, the live connection) is the central Worker's: ../worker (schnackenburg-worker).
 # The top level is local development (`npm run local:server`, the app on port 5174). `dev` and `production` are deployed with `npm run deploy:dev` /
-# `deploy:production`; their names get the environment appended (editor-worker-dev), and the Pages project's service binding points to that name.
+# `deploy:production`; their names get the environment appended (schnackenburg-editor-worker-dev), and the Pages project's service binding points to that name.
 # Secrets (ANTHROPIC_API_KEY, GITHUB_CLIENT_SECRET, SESSION_SECRET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, UPLOAD_LINK_SECRET) are not here: .secrets/<env> locally, `wrangler secret put` deployed.
 # Bindings and vars are not inherited by [env.*]: every environment declares its own.
 
@@ -22,16 +22,6 @@ PHOTOS_ORIGINS = "http://localhost:4001"
 [env.dev]
 workers_dev = false
 
-# The hub (Durable Object `Hub`) was this Worker's before the central Worker (../worker) took it over: v1 made it, v2 deletes it here (Cloudflare
-# refuses a deploy that no longer exports a class which existing Durable Objects depend on). Migrations are not inherited by [env.*].
-[[env.dev.migrations]]
-tag = "v1"
-new_sqlite_classes = ["Hub"]
-
-[[env.dev.migrations]]
-tag = "v2"
-deleted_classes = ["Hub"]
-
 [env.dev.vars]
 ALLOWED_ORIGIN = "http://localhost:5174"
 GITHUB_CLIENT_ID = "Iv23lihikqQGyDW2EpVN"
@@ -44,14 +34,6 @@ PHOTOS_ORIGINS = "https://fotos.dev.schnackenburg.de"
 
 [env.production]
 workers_dev = false
-
-[[env.production.migrations]]
-tag = "v1"
-new_sqlite_classes = ["Hub"]
-
-[[env.production.migrations]]
-tag = "v2"
-deleted_classes = ["Hub"]
 
 [env.production.vars]
 ALLOWED_ORIGIN = "https://editor.schnackenburg.de"
