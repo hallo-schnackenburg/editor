@@ -21,7 +21,7 @@
 // Entries are committed straight to the base branch as the GitHub App (app-token.ts), after the same checks the editor makes.
 
 import { hubOf, type HubNamespace } from '@editor/lib/hub'
-import { entryPath, newId, parseFilePath, readObject, setField, splitType, variantPath, originalPath, type EntryType } from '@editor/core'
+import { PEOPLE_FOLDER_ID, entryPath, isPersonAlbum, newId, parseFilePath, personAlbumId, readObject, setField, splitType, variantPath, originalPath, type EntryType } from '@editor/core'
 import type { IndexEntry } from '@editor/core'
 import { installationToken, type AppEnv } from '@editor/lib/app-token'
 import { Refused, failure, json, readBody } from '@editor/lib/common'
@@ -32,6 +32,7 @@ import { checkBeforeSaving } from '@editor/lib/checks'
 import { toYaml, type Value } from '@editor/lib/yaml'
 import { CODE_LENGTH, LINK, linkCode, linkSlug, type AlbumLinkEnv } from '@editor/lib/album-link'
 import type { GithubEnv } from '@editor/lib/github'
+import { deletePicture, filesInUse } from '@editor/lib/store'
 import { planUpload, s3Config, type UploadEnv, type UploadItem } from '@editor/lib/upload'
 
 export interface PhotosEnv extends IdEnv, AppEnv, GithubEnv, UploadEnv, AlbumLinkEnv {
@@ -230,6 +231,31 @@ if (person.name && data?.name !== person.name) {
 return text === existing.text ? [] : [{ path, content: text }]
 }
 
+/** The name of the folder the folder "Personen" is made in when it is missing (a folder of objects at the top level), and its own name. */
+const ALBUMS_NAME = 'Alben'
+const PEOPLE_NAME = 'Personen'
+
+/**
+ * The album of a person's stream (Alben › Personen › <name>): its id, and the files that make what is missing of it. "Personen" and the album have
+ * fixed ids (core/src/people.ts), so they are found after they have been renamed or moved; "Alben" is looked for by name only when "Personen" is made.
+ */
+async function ensureStream(ctx: Context, person: IdPerson & { handle: string }, entries: IndexEntry[], fetchFn: typeof fetch): Promise<{ id: string; files: { path: string; content: string }[] }> {
+  const id = personAlbumId(person.sub)
+  const files: { path: string; content: string }[] = []
+  if (await readOne(ctx.token, ctx.repo, ctx.base, undefined, entryPath('folder', id), fetchFn)) return { id, files }
+
+  if (!(await readOne(ctx.token, ctx.repo, ctx.base, undefined, entryPath('folder', PEOPLE_FOLDER_ID), fetchFn))) {
+    let albums = entries.find((e) => e.type === 'folder' && !e.subtype && e.of === 'object' && !e.parent && e.title === ALBUMS_NAME)?.id
+    if (!albums) {
+      albums = newId()
+      files.push({ path: entryPath('folder', albums), content: toYaml({ id: albums, type: 'folder', of: 'object', name: ALBUMS_NAME }) })
+    }
+    files.push({ path: entryPath('folder', PEOPLE_FOLDER_ID), content: toYaml({ id: PEOPLE_FOLDER_ID, type: 'folder', parent: albums, of: 'object', name: PEOPLE_NAME }) })
+  }
+  files.push({ path: entryPath('folder', id), content: toYaml({ id, type: 'folder:album', parent: PEOPLE_FOLDER_ID, of: 'object', name: person.name ?? person.handle }) })
+  return { id, files }
+}
+
 const originAllowed = (request: Request, env: PhotosEnv): boolean => {
   const origin = request.headers.get('origin')
   return !!origin && (env.PHOTOS_ORIGINS ?? '').split(',').map((o) => o.trim()).filter(Boolean).includes(origin)
@@ -306,13 +332,31 @@ const summary = (entries: IndexEntry[], entry: IndexEntry, data: Record<string, 
   caption: typeof data.caption === 'string' ? data.caption : undefined,
   alt: typeof data.alt === 'string' ? data.alt : undefined,
   license: typeof data.license === 'string' ? data.license : undefined,
-  album: entries.find((e) => e.id === entry.parent)?.title,
+  // The album the picture was uploaded to; the person's own stream album is no album of the photo site.
+  album: ((parent) => (parent && !isPersonAlbum(parent) ? parent.title : undefined))(entries.find((e) => e.id === entry.parent)),
   preview: previewOf(data),
   web: webOf(data),
   ...sizeOf(data),
 })
 
-export async function handlePhotos(request: Request, route: string, env: PhotosEnv, fetchFn: typeof fetch): Promise<Response | null> {
+/**
+ * The files of a picture whose entry was removed leave the store for good, unless something else uses them. The removal itself is done by then: a failure here
+ * is only logged, and the clean-up at night (index.ts) finds what stayed.
+ */
+async function forgetFiles(ctx: Context, env: PhotosEnv, path: string, data: Record<string, unknown>, fetchFn: typeof fetch): Promise<void> {
+  const storage = s3Config(env)
+  const shas = (Array.isArray(data.files) ? (data.files as Record<string, unknown>[]) : []).flatMap((f) => (typeof f?.sha256 === 'string' ? [f.sha256] : []))
+  if (!storage || shas.length === 0) return
+  try {
+    const used = await filesInUse(ctx, fetchFn, { without: path })
+    for (const sha of shas) if (!used.has(sha)) await deletePicture(storage, sha, fetchFn)
+  } catch (error) {
+    console.warn(`removed picture ${path}: its files are still in the store: ${(error as Error).message}`)
+  }
+}
+
+/** `later` takes what may go on after the answer (waitUntil of the Worker). */
+export async function handlePhotos(request: Request, route: string, env: PhotosEnv, fetchFn: typeof fetch, later: (work: Promise<void>) => void): Promise<Response | null> {
   if (!route.startsWith('/photos/')) return null
   const repo = env.DATA_REPO
   if (!repo) return answer({ error: 'The server has no DATA_REPO.' }, 500)
@@ -373,6 +417,7 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
         if (!target || !object || !own || !tags.includes(UPLOAD_TAG)) throw new Refused('Das Foto gibt es nicht.', 404)
         await commit(ctx, [], [target.path], `Foto entfernt in „${album.name}“`, fetchFn)
         removed.set(`${ctx.repo}:${target.path}`, Date.now())
+        later(forgetFiles(ctx, env, target.path, object, fetchFn))
         return answer({ id: target.id })
       }
 
@@ -468,6 +513,8 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
       const planned = await planUpload(prepared.flatMap((x) => x.file.items), storage, fetchFn)
       if (planned.some((a) => !a.exists || ('conflict' in a && a.conflict))) throw new Refused('Eine Datei fehlt noch im Speicher.', 409)
       const files = await ensurePerson(ctx, named, fetchFn)
+      const stream = await ensureStream(ctx, named, entries, fetchFn)
+      files.push(...stream.files)
       const ids: string[] = []
       for (const { p, file } of prepared) {
         const id = newId()
@@ -476,7 +523,7 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
         const title = text(p.title, 120, 'Der Titel') ?? (text(original, 120, 'Der Dateiname') || 'Foto')
         files.push({
           path: entryPath('object', id),
-          content: toYaml({ id, type: 'object:image', title, caption: text(p.caption, 2000, 'Die Beschreibung'), alt: text(p.alt, 500, 'Der Alternativtext'), license: DEFAULT_LICENSE, owner: named.sub, tags: [UPLOAD_TAG], files: [file.entry] }),
+          content: toYaml({ id, type: 'object:image', title, caption: text(p.caption, 2000, 'Die Beschreibung'), alt: text(p.alt, 500, 'Der Alternativtext'), license: DEFAULT_LICENSE, parent: stream.id, owner: named.sub, tags: [UPLOAD_TAG], files: [file.entry] }),
         })
       }
       await commit(ctx, files, [], `${ids.length === 1 ? 'Foto' : `${ids.length} Fotos`} (${named.handle})`, fetchFn)
@@ -492,6 +539,7 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
       if (request.method === 'DELETE') {
         await commit(ctx, [], [picture.entry.path], `Foto entfernt (${named.handle})`, fetchFn)
         removed.set(`${ctx.repo}:${picture.entry.path}`, Date.now())
+        later(forgetFiles(ctx, env, picture.entry.path, picture.data, fetchFn))
         return answer({ id })
       }
 

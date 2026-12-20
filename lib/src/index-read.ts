@@ -52,7 +52,7 @@ const computed = new Map<string, { commit: string; entries: IndexEntry[] }>()
 const ofSubmission = new Map<string, IndexEntry[]>()
 
 /** The index CI made, or null if there is none (yet) or it is not one we can read. */
-async function storedIndex(token: string, repo: string, fetchFn: typeof fetch): Promise<RepoIndex | null> {
+export async function readStoredIndex(token: string, repo: string, fetchFn: typeof fetch): Promise<RepoIndex | null> {
   const sha = await indexFile(token, repo, INDEX_FILE, fetchFn)
   if (!sha) return null
   const known = parsed.get(repo)
@@ -115,7 +115,7 @@ async function computeBaseIndex(token: string, repo: string, base: string, fetch
   const repository = new Repo(token, repo, base, fetchFn)
   const head = await headOf(token, repo, base, fetchFn)
   if (!head) throw new Refused(`The base branch "${base}" does not exist (is the repository empty?).`, 409)
-  const stored = (await storedIndex(token, repo, fetchFn)) ?? computed.get(repo)
+  const stored = (await readStoredIndex(token, repo, fetchFn)) ?? computed.get(repo)
   if (stored) {
     const since = stored.commit === head ? { head, files: [] } : await repository.changes(stored.commit)
     if (since) {
@@ -134,16 +134,21 @@ export async function readIndex(token: string, repo: string, base: string, branc
   const main = await baseIndex(token, repo, base, fetchFn)
   const head = branch === undefined ? undefined : await headOf(token, repo, branch, fetchFn)
   if (!head) return { ...main, head: main.commit, exists: false }
+  return { commit: main.commit, head, entries: await entriesAt(token, repo, base, main, head, fetchFn), exists: true }
+}
+
+/** The entries of the head commit of a submission, made of the index of the base branch. */
+export async function entriesAt(token: string, repo: string, base: string, main: { commit: string; entries: IndexEntry[] }, head: string, fetchFn: typeof fetch): Promise<IndexEntry[]> {
   // Commits never change: what was made of this pair of commits is still right (kept for a few, the newest).
   const key = `${repo}:${main.commit}:${head}`
   let entries = ofSubmission.get(key)
   if (!entries) {
     const found = await new Repo(token, repo, base, fetchFn).compare(main.commit, head)
-      entries = found ? await applied(token, repo, main.entries, found.files, head, fetchFn) : await indexed(token, repo, head, fetchFn)
+    entries = found ? await applied(token, repo, main.entries, found.files, head, fetchFn) : await indexed(token, repo, head, fetchFn)
     ofSubmission.set(key, entries)
     for (const old of [...ofSubmission.keys()].slice(0, Math.max(0, ofSubmission.size - 6))) ofSubmission.delete(old)
   }
-  return { commit: main.commit, head, entries, exists: true }
+  return entries
 }
 
 /** Many entries at once (a few requests of 100): from the submission's branch where it has the file, else from the base branch. What is not there is left out. */

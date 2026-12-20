@@ -2,7 +2,7 @@
 // making a new one. The texts stay YAML texts all along, so that comments and the author's formatting survive.
 
 import type { FileEntry } from './prepare.js'
-import { MODEL, berlinMoment, canLieIn, parseAddress, streetKey, relationLabel, relationProblems, checkEvent, checkParents, occurrences, scheduleOf as coreScheduleOf, checkParent, checkSubtype, checkPath, checkRefs, periodStart, refsOf, entryPath, newId, readObject, foldText, setField, setText, validateEntryYaml, type EntryType, type IndexEntry as Line, type Issue, type Lookup, type Occurrence, type Schedule } from '@editor/core'
+import { MODEL, berlinMoment, canLieIn, parseAddress, streetKey, relationLabel, relationProblems, checkEvent, checkParents, occurrences, scheduleOf as coreScheduleOf, checkParent, checkSubtype, checkPath, checkRefs, isPersonAlbum, periodStart, refsOf, entryPath, newId, readObject, foldText, setField, setText, validateEntryYaml, type EntryType, type IndexEntry as Line, type Issue, type Lookup, type Occurrence, type Schedule } from '@editor/core'
 
 export type Data = Record<string, unknown>
 
@@ -847,6 +847,9 @@ export interface UploadLinkRecord {
   by?: string
   ended?: string
 }
+
+/** An album of photos that may get an upload link: not the album of a person's own stream (Alben › Personen). */
+export const isPhotoAlbum = (data: Record<string, unknown> | undefined): boolean => data?.type === 'folder' && data.subtype === 'album' && data.of === 'object' && !isPersonAlbum(data)
 
 /** The version of a new link: random, short, of lower-case letters and digits. */
 export const newLinkVersion = (): string => Math.random().toString(36).slice(2, 10).padEnd(8, '0')

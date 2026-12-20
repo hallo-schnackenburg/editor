@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { handle } from '../src/index.js'
 import { forgetIndexes } from '@editor/lib/index-read'
-import { applyChanges, STAGED_BRANCH } from '../src/staged.js'
+import { STAGED_BRANCH } from '@editor/lib/store'
+import { fakeStore } from '@editor/lib/testing'
+import { applyChanges } from '../src/staged.js'
 import { env, fakeGitHub, request, signIn } from './support.js'
 
 const sha = (digit: string) => digit.repeat(64)
@@ -81,14 +83,13 @@ describe('the staged files', () => {
     const objectOn = (digit: string) => `id: 01m8yr78b83bqy7jxhfs8fgfam\ntype: object\nkind: image\ntitle: Winterbild\nfiles:\n  - role: main\n    path: x/original.png\n    sha256: ${sha(digit)}\n    mime: image/png\n    bytes: 5\n`
     async function withStore(initial: Record<string, string> = {}) {
       const gh = fakeGitHub({ 'README.md': 'x', ...initial })
+      const store = fakeStore('nbg1.example.com')
+      for (const digit of ['a', 'b']) for (const file of [entryOf(digit), ...entryOf(digit).variants]) store.put(file.path)
       const deleted: string[] = []
       const fn = (async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
-        if (url.host === 'nbg1.example.com' || url.host.endsWith('.nbg1.example.com')) {
-          if (init?.method === 'DELETE') deleted.push(url.pathname)
-          return new Response(null, { status: 204 })
-        }
-        return gh.fn(input, init)
+        if (init?.method === 'DELETE' && url.host.endsWith('nbg1.example.com')) deleted.push(url.pathname)
+        return (await store.fn(input, init)) ?? gh.fn(input, init)
       }) as typeof fetch
       return { gh, fn, deleted, cookie: await signIn(gh) }
     }

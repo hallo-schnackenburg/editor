@@ -214,3 +214,28 @@ export function fakeGitHub(initial: Record<string, string> = {}, permissions = {
   return { fn, calls, branches, blob, pulls, comments, options }
 }
 
+
+/** A fake bucket (S3): lists two keys at a time, deletes, and says for a GET whether a file is there. `files` is what it holds: path to size and time. */
+export function fakeStore(host: string) {
+  const files = new Map<string, { bytes: number; written: string }>()
+  const put = (path: string, written = '2026-01-01T00:00:00.000Z', bytes = 5) => files.set(path, { bytes, written })
+  const fn = async (input: RequestInfo | URL, init: RequestInit = {}): Promise<Response | undefined> => {
+    const url = new URL(input instanceof Request ? input.url : String(input))
+    if (!url.host.endsWith(host)) return undefined
+    const key = decodeURIComponent(url.pathname.slice(1))
+    if (init.method === 'DELETE') {
+      files.delete(key)
+      return new Response(null, { status: 204 })
+    }
+    if (url.searchParams.get('list-type') === '2') {
+      const after = url.searchParams.get('continuation-token') ?? ''
+      const found = [...files].filter(([k]) => k.startsWith(url.searchParams.get('prefix') ?? '') && k > after).sort(([a], [b]) => (a < b ? -1 : 1))
+      const page = found.slice(0, 2)
+      const next = found.length > 2 ? `<NextContinuationToken>${page[1][0]}</NextContinuationToken>` : ''
+      return new Response(`<ListBucketResult>${next}${page.map(([k, f]) => `<Contents><Key>${k}</Key><LastModified>${f.written}</LastModified><Size>${f.bytes}</Size></Contents>`).join('')}</ListBucketResult>`)
+    }
+    const file = files.get(key)
+    return file ? new Response(null, { status: 200, headers: { 'content-length': String(file.bytes) } }) : new Response(null, { status: 404 })
+  }
+  return { fn, files, put }
+}

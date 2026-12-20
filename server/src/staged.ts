@@ -12,12 +12,10 @@ import { GitHubError, call } from '@editor/lib/github'
 import { Refused, failure, headOf, json, readBlobs, readBody } from '@editor/lib/common'
 import { readIndex } from '@editor/lib/index-read'
 import { Repo } from '@editor/lib/repository'
-import { presign } from '@editor/lib/s3'
+import { STAGED_BRANCH, deletePicture, filesInUse } from '@editor/lib/store'
 import { s3Config, type UploadEnv } from '@editor/lib/upload'
 import type { GithubEnv } from '@editor/lib/github'
 import type { Auth } from '@editor/lib/session'
-
-export const STAGED_BRANCH = 'staged-objects'
 
 /** What the camera wrote into a picture (the app reads it when the file is put in): kept with the file, so that pictures that belong together are still found after a reload. */
 export interface StagedExif {
@@ -158,12 +156,8 @@ export function applyChanges(items: StagedItem[], data: Record<string, unknown>)
   return list
 }
 
-/** The most open submissions that are looked into before a file is deleted; with more, nothing is deleted (it cannot be told). */
-const MAX_OPEN = 12
 /** How long a file may wait for the check whether an object has it already. */
 const CHECK_MS = 3000
-
-const hashesOf = (entry: Record<string, unknown>): string[] => (typeof entry.sha256 === 'string' ? [entry.sha256] : [])
 
 /** The files (their sha256) that main knows, with the title of the object that holds them. */
 async function knownOnMain(token: string, repo: string, base: string, fetchFn: typeof fetch): Promise<Map<string, string>> {
@@ -172,51 +166,21 @@ async function knownOnMain(token: string, repo: string, base: string, fetchFn: t
   return known
 }
 
-/**
- * Every file in the store that something still refers to: an object on main or in an open submission, or the list of another person.
- * Undefined if that cannot be told (then nothing is deleted).
- */
-async function inUse(token: string, repo: string, base: string, login: string, fetchFn: typeof fetch): Promise<Set<string> | undefined> {
-  try {
-    const used = new Set((await knownOnMain(token, repo, base, fetchFn)).keys())
-    const head = await headOf(token, repo, STAGED_BRANCH, fetchFn)
-    if (head) {
-      const tree = await call<{ tree: { path: string; type: string }[] }>(fetchFn, token, 'GET', `/repos/${repo}/git/trees/${head}`)
-      const others = tree.tree.filter((node) => node.type === 'blob' && node.path.endsWith('.json') && node.path !== fileOf(login)).map((node) => node.path)
-      for (const blob of await readBlobs(token, repo, others.map((path) => `${head}:${path}`), fetchFn)) {
-        if (!blob) continue
-        const data = JSON.parse(blob.text) as { files?: StagedItem[] }
-        for (const f of data.files ?? []) for (const sha of hashesOf(f.entry)) used.add(sha)
-      }
-    }
-    const open = (await new Repo(token, repo, base, fetchFn).pulls()).filter((pull) => pull.state === 'open' && pull.head.ref !== STAGED_BRANCH)
-    if (open.length > MAX_OPEN) return undefined
-    for (const pull of open) for (const entry of (await readIndex(token, repo, base, pull.head.ref, fetchFn, true)).entries) for (const sha of entry.files ?? []) used.add(sha)
-    return used
-  } catch {
-    return undefined
-  }
-}
-
-/** Deletes the files of the items (the original and its pictures) from the store, unless something still refers to them. Returns how many items are gone. */
-async function purge(items: StagedItem[], env: UploadEnv, used: Set<string> | undefined, fetchFn: typeof fetch): Promise<number> {
+/** Deletes the files of the items from the store, unless something still refers to them. Returns how many items are gone; what stays is found by the clean-up (api/src/index.ts). */
+async function purge(items: StagedItem[], env: UploadEnv, token: string, repo: string, base: string, login: string, fetchFn: typeof fetch): Promise<number> {
   const config = s3Config(env)
-  if (!config || !used) return 0
+  if (!config) return 0
   let gone = 0
-  for (const item of items) {
-    if (item.object || hashesOf(item.entry).some((sha) => used.has(sha))) continue
-    const variants = Array.isArray(item.entry.variants) ? (item.entry.variants as { path?: unknown }[]) : []
-    const paths = [item.entry.path as string, ...variants.flatMap((v) => (typeof v.path === 'string' ? [v.path] : []))]
-    try {
-      let all = true
-      for (const key of paths) {
-        const res = await fetchFn(await presign(config, { method: 'DELETE', key, expires: 300 }), { method: 'DELETE' })
-        if (!res.ok && res.status !== 404) all = false
-      }
-      if (all) gone++
-    } catch {
-      // stays in the store; the clean-up finds it
+  try {
+    const used = await filesInUse({ token, repo, base }, fetchFn, { login })
+    for (const item of items) {
+      const sha = item.entry.sha256 as string
+      if (item.object || used.has(sha)) continue
+      await deletePicture(config, sha, fetchFn)
+      gone++
     }
+  } catch (error) {
+    console.warn(`staged files: not deleted from the store: ${(error as Error).message}`)
   }
   return gone
 }
@@ -263,7 +227,7 @@ export async function handleStaged(request: Request, route: string, session: Aut
       try {
         await repository.save(STAGED_BRANCH, [{ path: fileOf(session.login), content: text }], [], 'Update staged files', head, undefined, { orphan: true })
         const gone = items.filter((i) => removed.includes(i.entry.sha256) && !next.some((n) => n.entry.sha256 === i.entry.sha256))
-        const deleted = gone.length > 0 ? await purge(gone, env, await inUse(session.access, repo, base, session.login, fetchFn), fetchFn) : 0
+        const deleted = gone.length > 0 ? await purge(gone, env, session.access, repo, base, session.login, fetchFn) : 0
         return json({ files: next, duplicates, deleted })
       } catch (error) {
         // The branch moved meanwhile (another device, or the first save of two): the change is applied to the newer list.
