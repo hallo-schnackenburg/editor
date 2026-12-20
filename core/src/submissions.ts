@@ -21,7 +21,7 @@ export const isSubmissionBranch = (branch: unknown): branch is string => typeof 
 /** Who started the submission: the login in its branch name. */
 export const authorOf = (branch: string): string => branch.split('/')[1] ?? ''
 
-/** A suggestion of a person of the sign-in service (see worker/src/suggestions.ts): its author is `id-<account>`, not a GitHub login. */
+/** A suggestion of a person of the sign-in service (see api/src/suggestions.ts): its author is `id-<account>`, not a GitHub login. */
 export const isSuggestion = (author: string): boolean => author.startsWith('id-')
 
 /** What the lists show as the author: a suggestion has no GitHub login to show, it is just called "Vorschlag". */

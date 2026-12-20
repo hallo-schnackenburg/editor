@@ -2,12 +2,20 @@ name = "schnackenburg-editor-worker"
 main = "src/index.ts"
 compatibility_date = "2026-09-01"
 
-# The editor's own Worker: its sign-in (GitHub), the submissions, the chat. What every component asks for and is told (the pictures API, the
-# suggestions, the webhook, the live connection) is the central Worker's: ../worker (schnackenburg-worker).
+# The editor's own Worker: its sign-in (GitHub), the submissions, the chat, the webhook of GitHub and the hub that tells every open editor (webhook.ts,
+# hub.ts). What the sites let their visitors do (the pictures API, the suggestions) is the api Worker's: ../api (schnackenburg-api-worker).
 # The top level is local development (`npm run local:server`, the app on port 5174). `dev` and `production` are deployed with `npm run deploy:dev` /
 # `deploy:production`; their names get the environment appended (schnackenburg-editor-worker-dev), and the Pages project's service binding points to that name.
-# Secrets (ANTHROPIC_API_KEY, GITHUB_CLIENT_SECRET, SESSION_SECRET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, UPLOAD_LINK_SECRET) are not here: .secrets/<env> locally, `wrangler secret put` deployed.
+# Secrets (ANTHROPIC_API_KEY, GITHUB_CLIENT_SECRET, SESSION_SECRET, WEBHOOK_SECRET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, UPLOAD_LINK_SECRET) are not here: .secrets/<env> locally, `wrangler secret put` deployed.
 # Bindings and vars are not inherited by [env.*]: every environment declares its own.
+
+[[durable_objects.bindings]]
+name = "HUB"
+class_name = "Hub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Hub"]
 
 [vars]
 ALLOWED_ORIGIN = "http://localhost:5174"
@@ -15,12 +23,20 @@ GITHUB_CLIENT_ID = "Iv23lihikqQGyDW2EpVN"
 DATA_REPO = "hallo-schnackenburg/database-dev"
 BASE_BRANCH = "main"
 APP_URL = "http://localhost:5174"
-# The address of the photo site: the upload link of an album that the editor shows (the central Worker checks it).
+# The address of the photo site: the upload link of an album that the editor shows (the api Worker checks it).
 PHOTOS_ORIGINS = "http://localhost:4001"
 
 # Deployed for the test sites: the editor itself is not served from here (no GitHub sign-in secrets).
 [env.dev]
 workers_dev = false
+
+[[env.dev.durable_objects.bindings]]
+name = "HUB"
+class_name = "Hub"
+
+[[env.dev.migrations]]
+tag = "v1"
+new_sqlite_classes = ["Hub"]
 
 [env.dev.vars]
 ALLOWED_ORIGIN = "https://editor.dev.schnackenburg.de"
@@ -34,6 +50,14 @@ PHOTOS_ORIGINS = "https://fotos.dev.schnackenburg.de"
 
 [env.production]
 workers_dev = false
+
+[[env.production.durable_objects.bindings]]
+name = "HUB"
+class_name = "Hub"
+
+[[env.production.migrations]]
+tag = "v1"
+new_sqlite_classes = ["Hub"]
 
 [env.production.vars]
 ALLOWED_ORIGIN = "https://editor.schnackenburg.de"

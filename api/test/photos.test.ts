@@ -119,8 +119,9 @@ describe('who may call', () => {
     expect(asked).toEqual([`${ISSUER}/.well-known/jwks.json`])
   })
 
-  it('does not take the editor sessions for it', async () => {
-    expect((await call('GET', '/repo/index', undefined, { cookie: null })).status).toBe(401)
+  it('has none of the routes of the editor', async () => {
+    for (const path of ['/repo/index', '/live', '/activity']) expect((await call('GET', path)).status, path).toBe(404)
+    expect((await call('POST', '/hook/github', {})).status).toBe(404)
   })
 })
 

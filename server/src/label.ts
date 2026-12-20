@@ -462,7 +462,7 @@ export async function handleLabel(request: Request, route: string, session: Auth
   } catch (error) {
     return json({ error: error instanceof BadLabel ? error.message : 'Body must be valid JSON.' }, 400)
   }
-  if (!env.ANTHROPIC_API_KEY) return json({ error: 'Der Server hat keinen Anthropic-Schlüssel (worker/.secrets).' }, 500)
+  if (!env.ANTHROPIC_API_KEY) return json({ error: 'Der Server hat keinen Anthropic-Schlüssel (server/.secrets).' }, 500)
   const model = modelOf(label.model, env)
   const costs: (Cost | undefined)[] = []
   // A model that is not forced to use the tool sometimes answers with text only: then it is asked once more.
@@ -505,7 +505,7 @@ async function unify(request: Request, env: ChatEnv & UploadEnv, fetchFn: typeof
   } catch (error) {
     return json({ error: error instanceof BadLabel ? error.message : 'Body must be valid JSON.' }, 400)
   }
-  if (!env.ANTHROPIC_API_KEY) return json({ error: 'Der Server hat keinen Anthropic-Schlüssel (worker/.secrets).' }, 500)
+  if (!env.ANTHROPIC_API_KEY) return json({ error: 'Der Server hat keinen Anthropic-Schlüssel (server/.secrets).' }, 500)
   const model = modelOf(wanted.model, env)
   let answer: Response
   try {
@@ -535,7 +535,7 @@ async function rewrite(request: Request, env: ChatEnv & UploadEnv, fetchFn: type
   } catch (error) {
     return json({ error: error instanceof BadLabel ? error.message : 'Body must be valid JSON.' }, 400)
   }
-  if (!env.ANTHROPIC_API_KEY) return json({ error: 'Der Server hat keinen Anthropic-Schlüssel (worker/.secrets).' }, 500)
+  if (!env.ANTHROPIC_API_KEY) return json({ error: 'Der Server hat keinen Anthropic-Schlüssel (server/.secrets).' }, 500)
   const model = modelOf(wanted.model, env)
   let answer: Response
   try {

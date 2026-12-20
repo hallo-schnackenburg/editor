@@ -2,7 +2,7 @@
 //   GET  /activity[?before=<id>&limit=<n>]   the newest lines (50 by default) and the id up to which this person has read
 //   POST /activity/seen                      {upto}: this person has read up to this id (it never moves back)
 
-import { hubOf, type HubNamespace } from './hub.js'
+import { hubOf, type HubNamespace } from '@editor/lib/hub'
 import type { Auth } from '@editor/lib/session'
 
 export interface ActivityEnv {

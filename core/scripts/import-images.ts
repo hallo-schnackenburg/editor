@@ -6,7 +6,7 @@
 //   npm run import-images -- <data repository> <folder for the files> [--write] [--bucket=dev] [--site=https://schnackenburg.de]
 //
 // Without `--write` nothing is changed or downloaded: the run says which pictures it would take. The files are put in the layout of the
-// bucket (`<folder>/files/ab/cd/<sha256>/original.<ext>`). With `--bucket=dev` (the name of a file in `worker/.secrets`) they are also put into
+// bucket (`<folder>/files/ab/cd/<sha256>/original.<ext>`). With `--bucket=dev` (the name of a file in `api/.secrets`) they are also put into
 // that bucket, unless they are already there. The objects are written only after every picture is fetched and stored.
 // A run that is repeated takes up where it was: pictures that have an object (its `notes` name the address) are not fetched again.
 // The site protects its pictures against being linked from elsewhere: the requests say that they come from the site itself. If it answers
@@ -46,7 +46,7 @@ export const bucketUploader = (config: S3Config, fetchFn: typeof fetch = fetch):
   return 'uploaded'
 }
 
-/** The settings of the bucket from a secrets file of the worker (`worker/.secrets/local`). */
+/** The settings of the bucket from a secrets file of the worker (`api/.secrets/local`). */
 export function bucketConfig(secrets: string): S3Config {
   const env = Object.fromEntries(secrets.split('\n').flatMap((line) => (/^\s*[A-Z0-9_]+\s*=/.test(line) ? [[line.slice(0, line.indexOf('=')).trim(), line.slice(line.indexOf('=') + 1).trim().replace(/^["']|["']$/g, '')]] : [])))
   const missing = ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'].filter((k) => !env[k])
@@ -247,7 +247,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     process.exit(2)
   }
   const name = flags.find((f) => f.startsWith('--bucket='))?.slice(9)
-  const upload = name ? bucketUploader(bucketConfig(readFileSync(new URL(`../../worker/.secrets/${name}`, import.meta.url), 'utf8'))) : undefined
+  const upload = name ? bucketUploader(bucketConfig(readFileSync(new URL(`../../api/.secrets/${name}`, import.meta.url), 'utf8'))) : undefined
   importImages(repo, out, { write: flags.includes('--write'), site, fetch: realFetch(site), upload, log: console.log }).catch((error) => {
     console.error(error.message)
     process.exit(1)

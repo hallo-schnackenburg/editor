@@ -7,9 +7,9 @@ compatibility_date = "2026-09-01"
 # The Function calls the Workers of production through these bindings (see functions/api/[[path]].ts).
 # The Workers have to be deployed first.
 [[services]]
-binding = "SERVER"
+binding = "EDITOR"
 service = "schnackenburg-editor-worker-production"
 
 [[services]]
-binding = "WORKER"
-service = "schnackenburg-worker-production"
+binding = "API"
+service = "schnackenburg-api-worker-production"

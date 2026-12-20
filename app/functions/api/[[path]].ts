@@ -1,5 +1,4 @@
-// Pages Function: everything under /api goes to a Worker. The live connection, the activity lines and the webhook of GitHub are the central Worker's (the hub is there);
-// everything else is the editor's own Worker.
+// Pages Function: everything under /api goes to the editor's own Worker. The api Worker (for the sites) is only asked whether it is up.
 //
 // The app and the Workers must share one address, so that the session cookie is an ordinary
 // same-origin cookie (locally, Vite's proxy does the same). A Pages project cannot proxy to another
@@ -12,25 +11,23 @@
 
 interface Env {
   /** The editor's own Worker. */
-  SERVER: { fetch(request: Request): Promise<Response> }
-  /** The central Worker. */
-  WORKER: { fetch(request: Request): Promise<Response> }
+  EDITOR: { fetch(request: Request): Promise<Response> }
+  /** The api Worker, released together with the editor. */
+  API: { fetch(request: Request): Promise<Response> }
 }
-
-const CENTRAL = /^\/api\/(?:live|activity|hook)(?:\/|$)/
 
 /** GET /api/health asks both Workers; the check after a deploy needs one address that is only ok when both answer. */
 async function health(request: Request, env: Env): Promise<Response> {
-  const ask = async (worker: Env['SERVER']): Promise<boolean> => {
+  const ask = async (worker: Env['EDITOR']): Promise<boolean> => {
     try {
       return (await worker.fetch(new Request(new URL('/health', request.url), { method: 'GET' }))).ok
     } catch {
       return false
     }
   }
-  const [server, worker] = await Promise.all([ask(env.SERVER), ask(env.WORKER)])
-  return new Response(JSON.stringify({ server, worker }), {
-    status: server && worker ? 200 : 503,
+  const [editor, api] = await Promise.all([ask(env.EDITOR), ask(env.API)])
+  return new Response(JSON.stringify({ editor, api }), {
+    status: editor && api ? 200 : 503,
     headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
   })
 }
@@ -38,5 +35,5 @@ async function health(request: Request, env: Env): Promise<Response> {
 export const onRequest = ({ request, env }: { request: Request; env: Env }): Promise<Response> => {
   const { pathname } = new URL(request.url)
   if (pathname === '/api/health' && request.method === 'GET') return health(request, env)
-  return (CENTRAL.test(pathname) ? env.WORKER : env.SERVER).fetch(request)
+  return env.EDITOR.fetch(request)
 }

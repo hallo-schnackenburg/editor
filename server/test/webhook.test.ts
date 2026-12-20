@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { handle } from '../src/index.js'
+import { SESSION_COOKIE, seal } from '@editor/lib/session'
 import { env as baseEnv } from './support.js'
 
 const SECRET = 'hook-secret'
@@ -86,5 +87,19 @@ describe('the live connection', () => {
 
   it('is for people who are signed in', async () => {
     expect((await live({ upgrade: 'websocket', origin: baseEnv.ALLOWED_ORIGIN! })).status).toBe(401)
+  })
+
+  it('reaches the hub with who it is, from our own app only', async () => {
+    const session = { login: 'anna', name: 'Anna', avatar: '', role: 'write', access: 'token', accessExpires: Date.now() + 3_600_000 }
+    const cookie = `${SESSION_COOKIE}=${await seal(session, baseEnv.SESSION_SECRET!)}`
+    const asked: Request[] = []
+    const namespace = { idFromName: (name: string) => name, get: () => ({ fetch: async (request: Request) => (asked.push(request), new Response('{}')) }) }
+    const ask = (path: string, headers: Record<string, string> = {}) => handle(new Request(`http://worker/api${path}`, { headers: { cookie, ...headers } }), { ...baseEnv, HUB: namespace })
+    expect((await ask('/live', { upgrade: 'websocket', origin: 'https://other.test' })).status).toBe(403)
+    expect(asked).toHaveLength(0)
+    expect((await ask('/live', { upgrade: 'websocket', origin: baseEnv.ALLOWED_ORIGIN!, 'x-login': 'bernd' })).status).toBe(200)
+    expect(asked[0].headers.get('x-login')).toBe('anna')
+    expect((await ask('/activity')).status).toBe(200)
+    expect(new URL(asked[1].url).searchParams.get('login')).toBe('anna')
   })
 })

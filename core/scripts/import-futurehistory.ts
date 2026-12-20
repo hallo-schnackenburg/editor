@@ -10,7 +10,7 @@
 //     with year, credit, licence and the address of the original;
 //   - the places it shows, as entities with the coordinates of the sight (where the photo was taken), filed in the nearest locality.
 // Places that exist already (by name) are used, not made again. The files are put in the layout of the bucket
-// (`<folder>/files/ab/cd/<sha256>/original.<ext>`); with `--bucket=dev` (a file in `worker/.secrets`) they also go into that bucket.
+// (`<folder>/files/ab/cd/<sha256>/original.<ext>`); with `--bucket=dev` (a file in `api/.secrets`) they also go into that bucket.
 // A repeated run skips the sights that are there (tag `_fh-<id>`).
 
 import { createHash } from 'node:crypto'
@@ -418,7 +418,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     process.exit(2)
   }
   const name = flags.find((f) => f.startsWith('--bucket='))?.slice(9)
-  const upload = name ? bucketUploader(bucketConfig(readFileSync(new URL(`../../worker/.secrets/${name}`, import.meta.url), 'utf8'))) : undefined
+  const upload = name ? bucketUploader(bucketConfig(readFileSync(new URL(`../../api/.secrets/${name}`, import.meta.url), 'utf8'))) : undefined
   Promise.all([getJson<Sight[]>(`${SITE}/api/1_0/sight/bbox?bounds=${BOUNDS}`), getJson<Term[]>(`${SITE}/de/fh_view/fh_view_taxonomy.json`)])
     .then(([sights, terms]) => importFutureHistory(repo, out, { write: flags.includes('--write'), sights, terms, fetch: realFetch, upload, log: console.log }))
     .catch((error) => {

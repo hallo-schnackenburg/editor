@@ -20,7 +20,7 @@
 //
 // Entries are committed straight to the base branch as the GitHub App (app-token.ts), after the same checks the editor makes.
 
-import { hubOf, type HubNamespace } from './hub.js'
+import { hubOf, type HubNamespace } from '@editor/lib/hub'
 import { entryPath, newId, parseFilePath, readObject, setField, splitType, variantPath, originalPath, type EntryType } from '@editor/core'
 import type { IndexEntry } from '@editor/core'
 import { installationToken, type AppEnv } from '@editor/lib/app-token'
@@ -37,7 +37,7 @@ import { planUpload, s3Config, type UploadEnv, type UploadItem } from '@editor/l
 export interface PhotosEnv extends IdEnv, AppEnv, GithubEnv, UploadEnv, AlbumLinkEnv {
   /** The sign-in service as a service binding: its keys are asked there, not over the network (a Worker gets a 522 from a Pages address of the same account). */
   ID?: { fetch(request: Request): Promise<Response> }
-  /** The hub that tells the open editors that the database changed (the webhook of GitHub does the same, but does not reach a Worker that runs locally). */
+  /** The hub of the editor's Worker, which tells the open editors that the database changed (the webhook of GitHub does the same, but does not reach a Worker that runs locally). */
   HUB?: HubNamespace
 }
 
