@@ -37,8 +37,10 @@ const env: Env = {
 const sha = (c: string) => c.repeat(64)
 const main = (s: string) => ({ role: 'main', original_name: 'Hafen.jpg', sha256: s, mime: 'image/jpeg', bytes: 2000, width: 3000, height: 2000 })
 const preview = (s: string, v: string) => ({ kind: 'preview', sha256: v, bytes: 300, width: 400, height: 267 })
-const mainPath = (s: string) => `files/${s.slice(0, 2)}/${s.slice(2, 4)}/${s}/original.jpg`
-const previewPath = (s: string, v: string) => `files/${s.slice(0, 2)}/${s.slice(2, 4)}/${s}/preview-400.${v.slice(0, 12)}.jpg`
+// Without an owner the shared folder, with one the folder of that person.
+const folder = (s: string, owner?: string) => (owner ? `files/${owner}/${s}` : `files/${s.slice(0, 2)}/${s.slice(2, 4)}/${s}`)
+const mainPath = (s: string, owner?: string) => `${folder(s, owner)}/original.jpg`
+const previewPath = (s: string, v: string, owner?: string) => `${folder(s, owner)}/preview-400.${v.slice(0, 12)}.jpg`
 
 let gh: ReturnType<typeof fakeGitHub>
 let store: ReturnType<typeof fakeStore>
@@ -82,9 +84,12 @@ const batchTagOf = async (batch: string) => `_upload:${Array.from(new Uint8Array
 const dataOf = (path: string) => readObject(main_().get(path)!)!
 const linkOf = (version = '1') => linkToken(SECRET, ALBUM, version, 'Lichterfest 2026')
 const haveBucket = (path: string, bytes: number) => store.put(path, undefined, bytes)
-const ready = () => {
-  haveBucket(mainPath(sha('a')), 2000)
-  haveBucket(previewPath(sha('a'), sha('b')), 300)
+/** The files of the picture of `upload` in the bucket: in the shared folder and in the folder of the person who is signed in by default. */
+const ready = (...owners: (string | undefined)[]) => {
+  for (const owner of owners.length > 0 ? owners : [undefined, SUB]) {
+    haveBucket(mainPath(sha('a'), owner), 2000)
+    haveBucket(previewPath(sha('a'), sha('b'), owner), 300)
+  }
 }
 
 beforeEach(() => {
@@ -399,7 +404,7 @@ it('writes the real name into the person file, and follows a change of it; nothi
 
 describe('the pictures of a person', () => {
   const addAs = async (sub: string, handleName: string) => {
-    ready()
+    ready(sub)
     return (await call('POST', '/photos/album/pictures', upload({ token: await linkOf() }), { sub, handle: handleName })).body.ids[0] as string
   }
 
@@ -412,7 +417,7 @@ describe('the pictures of a person', () => {
     expect(answer.status).toBe(200)
     expect(answer.body.handle).toBe('anna')
     expect(answer.body.pictures.map((p: any) => p.id)).toEqual([mine])
-    expect(answer.body.pictures[0]).toMatchObject({ title: 'Hafen', album: 'Lichterfest 2026', preview: previewPath(sha('a'), sha('b')) })
+    expect(answer.body.pictures[0]).toMatchObject({ title: 'Hafen', album: 'Lichterfest 2026', preview: previewPath(sha('a'), sha('b'), SUB), sha256: sha('a') })
     expect(theirs).not.toBe(mine)
   })
 
@@ -501,12 +506,38 @@ describe('the own stream: POST /photos/files and /photos/pictures', () => {
     expect(dataOf(entryPath('folder', PEOPLE_FOLDER_ID)).parent).toBe(ALBUM)
     main_().set(entryPath('folder', PEOPLE_FOLDER_ID), `id: "${PEOPLE_FOLDER_ID}"\ntype: "folder"\nof: "object"\nname: "Leute"\n`)
     main_().set(entryPath('folder', personAlbumId(SUB)), `id: "${personAlbumId(SUB)}"\ntype: "folder:album"\nparent: "${PEOPLE_FOLDER_ID}"\nof: "object"\nname: "Annas Stream"\n`)
-    ready()
-    const second = await call('POST', '/photos/pictures', upload())
+    haveBucket(mainPath(sha('c'), SUB), 2000)
+    const second = await call('POST', '/photos/pictures', { pictures: [{ file: main(sha('c')) }] })
     expect(second.status).toBe(201)
     expect(dataOf(entryPath('folder', PEOPLE_FOLDER_ID)).name).toBe('Leute')
     expect(dataOf(entryPath('folder', personAlbumId(SUB))).name).toBe('Annas Stream')
     expect(dataOf(entryPath('object', second.body.ids[0])).parent).toBe(personAlbumId(SUB))
+  })
+
+  it('puts the files of the person into their own folder, and signs no other', async () => {
+    const own = await call('POST', '/photos/files', { files: [{ path: mainPath(sha('a'), SUB), mime: 'image/jpeg', bytes: 2000 }] })
+    expect(own.status).toBe(200)
+    expect((await call('POST', '/photos/files', { files: [{ path: mainPath(sha('a')), mime: 'image/jpeg', bytes: 2000 }] })).status).toBe(400)
+    expect((await call('POST', '/photos/files', { files: [{ path: mainPath(sha('a'), OTHER), mime: 'image/jpeg', bytes: 2000 }] })).status).toBe(400)
+    ready(SUB)
+    const made = await call('POST', '/photos/pictures', upload())
+    const file = (dataOf(entryPath('object', made.body.ids[0])).files as any[])[0]
+    expect(file.path).toBe(mainPath(sha('a'), SUB))
+    expect(file.variants[0].path).toBe(previewPath(sha('a'), sha('b'), SUB))
+  })
+
+  it('refuses a picture the person has put up already, also twice at once, and in an album', async () => {
+    withAlbum()
+    ready(SUB)
+    expect((await call('POST', '/photos/pictures', upload())).status).toBe(201)
+    const again = await call('POST', '/photos/pictures', upload())
+    expect([again.status, again.body.error]).toEqual([409, '„Hafen.jpg“: schon hochgeladen.'])
+    expect((await call('POST', '/photos/album/pictures', upload({ token: await linkOf() }))).status).toBe(409)
+    haveBucket(mainPath(sha('c'), SUB), 2000)
+    expect((await call('POST', '/photos/pictures', { pictures: [{ file: main(sha('c')) }, { file: main(sha('c')) }] })).status).toBe(409)
+    // somebody else may put up the same picture: it is their copy
+    ready(OTHER)
+    expect((await call('POST', '/photos/pictures', upload(), { sub: OTHER, handle: 'berta' })).status).toBe(201)
   })
 
   it('takes the file name as the title when there is none', async () => {
@@ -518,34 +549,48 @@ describe('the own stream: POST /photos/files and /photos/pictures', () => {
 
 describe('the files of a removed picture', () => {
   const stored = () => [...store.files.keys()].sort()
-  const files = [mainPath(sha('a')), previewPath(sha('a'), sha('b'))].sort()
+  const files = (owner?: string) => [mainPath(sha('a'), owner), previewPath(sha('a'), sha('b'), owner)].sort()
 
-  it('leave the store when the person removes the picture', async () => {
+  it('leave the store when the person removes the picture: from their own folder, at once, without asking anything else', async () => {
     withAlbum()
-    ready()
+    ready(SUB)
     const { body } = await call('POST', '/photos/pictures', upload())
-    expect(stored()).toEqual(files)
+    expect(stored()).toEqual(files(SUB))
+    const before = gh.calls.length
     expect((await call('DELETE', `/photos/pictures/${body.ids[0]}`)).status).toBe(200)
     expect(stored()).toEqual([])
+    expect(gh.calls.slice(before).some((c) => c.url.includes('/pulls'))).toBe(false) // the open submissions are not asked
   })
 
   it('leave the store when it is taken out of an album', async () => {
     withAlbum()
-    ready()
+    ready(undefined)
     const link = await linkOf()
     const { body } = await call('POST', '/photos/album/pictures', { ...upload(), token: link, batch: BATCH }, { cookie: null })
     expect((await call('POST', '/photos/album/remove', { token: link, batch: BATCH, id: body.ids[0] }, { cookie: null })).status).toBe(200)
     expect(stored()).toEqual([])
   })
 
-  it('stay while another entry has the same file, and go with the last one', async () => {
+  it('are a copy of their own for every person who puts the same picture up: one goes, the other stays', async () => {
     withAlbum()
-    ready()
+    ready(SUB, OTHER)
     const first = (await call('POST', '/photos/pictures', upload())).body.ids[0]
     const second = (await call('POST', '/photos/pictures', upload(), { sub: OTHER, handle: 'berta' })).body.ids[0]
     await call('DELETE', `/photos/pictures/${first}`)
-    expect(stored()).toEqual(files)
+    expect(stored()).toEqual(files(OTHER))
     await call('DELETE', `/photos/pictures/${second}`, undefined, { sub: OTHER, handle: 'berta' })
+    expect(stored()).toEqual([])
+  })
+
+  it('of the shared folder stay while another entry has the same file, and go with the last one', async () => {
+    withAlbum()
+    ready(undefined)
+    const link = await linkOf()
+    const first = (await call('POST', '/photos/album/pictures', { ...upload(), token: link, batch: BATCH }, { cookie: null })).body.ids[0]
+    const second = (await call('POST', '/photos/album/pictures', { ...upload(), token: link, batch: 'e'.repeat(32) }, { cookie: null })).body.ids[0]
+    await call('POST', '/photos/album/remove', { token: link, batch: BATCH, id: first }, { cookie: null })
+    expect(stored()).toEqual(files())
+    await call('POST', '/photos/album/remove', { token: link, batch: 'e'.repeat(32), id: second }, { cookie: null })
     expect(stored()).toEqual([])
   })
 
@@ -556,7 +601,7 @@ describe('the files of a removed picture', () => {
     main_().set(entryPath('object', OTHER), 'kaputt: [')
     expect((await call('DELETE', `/photos/pictures/${body.ids[0]}`)).status).toBe(200)
     expect(main_().has(entryPath('object', body.ids[0]))).toBe(false)
-    expect(stored()).toEqual(files)
+    expect(stored()).toEqual(files(undefined))
   })
 
   it('are found by the clean-up at night', async () => {

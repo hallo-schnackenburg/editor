@@ -84,14 +84,15 @@ interface PictureFile {
   items: UploadItem[]
 }
 
-function readFile(raw: unknown): PictureFile {
+/** A picture as the page describes it; the files of a person (`owner`) lie in their own folder. */
+function readFile(raw: unknown, owner?: string): PictureFile {
   const f = (raw ?? {}) as Record<string, unknown>
   const mime = typeof f.mime === 'string' && f.mime in EXTENSIONS ? f.mime : undefined
   if (!mime) throw new Refused('Nur JPEG, PNG und WebP.')
   if (typeof f.sha256 !== 'string' || !HEX64.test(f.sha256)) throw new Refused('Die Prüfsumme ist ungültig.')
   const sha256 = f.sha256
   const bytes = integer(f.bytes, 1, MAX_PICTURE_BYTES, 'Die Größe')
-  const path = originalPath(sha256, EXTENSIONS[mime])
+  const path = originalPath(sha256, EXTENSIONS[mime], owner)
   const name = (text(f.original_name, 200, 'Der Dateiname') ?? `foto.${EXTENSIONS[mime]}`).replace(/[\\/]/g, '-')
   const entry: { [key: string]: Value } = { role: 'main', original_name: name, path, sha256, mime, bytes }
   if (f.width !== undefined) entry.width = integer(f.width, 1, 100_000, 'Die Breite')
@@ -105,7 +106,7 @@ function readFile(raw: unknown): PictureFile {
     if (!kind) throw new Refused('Die Vorschaubilder sind ungültig.')
     if (typeof v.sha256 !== 'string' || !HEX64.test(v.sha256)) throw new Refused('Die Prüfsumme ist ungültig.')
     const vbytes = integer(v.bytes, 1, MAX_PICTURE_BYTES, 'Die Größe')
-    const vpath = variantPath(sha256, VARIANTS[kind], v.sha256, 'jpg')
+    const vpath = variantPath(sha256, VARIANTS[kind], v.sha256, 'jpg', owner)
     variants.push({ kind, path: vpath, sha256: v.sha256, mime: 'image/jpeg', bytes: vbytes, width: integer(v.width, 1, 100_000, 'Die Breite'), height: integer(v.height, 1, 100_000, 'Die Höhe'), generator: { name: 'browser-canvas', version: '1' } })
     items.push({ path: vpath, mime: 'image/jpeg', bytes: vbytes })
   }
@@ -266,13 +267,15 @@ async function pictureIdOf(route: string): Promise<string | null> {
   return id && ID.test(id) ? id : null
 }
 
-const filesOf = (body: Record<string, unknown>) => {
+/** The files to sign: in the folder of the person who is signed in, or in the shared one when nobody is. */
+const filesOf = (body: Record<string, unknown>, owner?: string) => {
   const files = Array.isArray(body.files) ? body.files : []
   if (files.length === 0 || files.length > 3) throw new Refused('Ungültige Dateiliste.')
   return files.map((f: Record<string, unknown>) => {
     const mime = typeof f?.mime === 'string' && f.mime in EXTENSIONS ? f.mime : undefined
-    if (!mime || typeof f.path !== 'string' || !parseFilePath(f.path)) throw new Refused('Ungültige Datei.')
-    return { path: f.path, mime, bytes: integer(f.bytes, 1, MAX_PICTURE_BYTES, 'Die Größe') }
+    const parsed = typeof f?.path === 'string' ? parseFilePath(f.path) : null
+    if (!mime || !parsed || parsed.owner !== owner) throw new Refused('Ungültige Datei.')
+    return { path: f.path as string, mime, bytes: integer(f.bytes, 1, MAX_PICTURE_BYTES, 'Die Größe') }
   })
 }
 
@@ -326,8 +329,25 @@ const LICENSES = ['all_rights', 'commune', 'cc_by', 'cc_by_sa', 'cc_by_nc', 'cc0
 const DEFAULT_LICENSE = 'cc_by'
 
 /** A picture as the page of a person lists it. */
+/** The content (sha256) of the main file of a picture. */
+const contentOf = (data: Record<string, unknown>): string | undefined => {
+  const sha = (Array.isArray(data.files) ? (data.files as Record<string, unknown>[]) : [])[0]?.sha256
+  return typeof sha === 'string' ? sha : undefined
+}
+
+/** A person puts every picture up once: one that is among their own pictures already (or twice in the same lot) is refused. */
+async function refuseTwice(ctx: Context, sub: string, entries: IndexEntry[], prepared: { file: PictureFile }[], fetchFn: typeof fetch): Promise<void> {
+  const own = new Set((await picturesOf(ctx, sub, entries, fetchFn)).map(({ data }) => contentOf(data)))
+  for (const { file } of prepared) {
+    const sha = String(file.entry.sha256)
+    if (own.has(sha)) throw new Refused(`„${file.entry.original_name}“: schon hochgeladen.`, 409)
+    own.add(sha)
+  }
+}
+
 const summary = (entries: IndexEntry[], entry: IndexEntry, data: Record<string, unknown>) => ({
   id: entry.id,
+  sha256: contentOf(data),
   title: typeof data.title === 'string' && data.title ? data.title : entry.title,
   caption: typeof data.caption === 'string' ? data.caption : undefined,
   alt: typeof data.alt === 'string' ? data.alt : undefined,
@@ -347,6 +367,17 @@ async function forgetFiles(ctx: Context, env: PhotosEnv, path: string, data: Rec
   const storage = s3Config(env)
   const shas = (Array.isArray(data.files) ? (data.files as Record<string, unknown>[]) : []).flatMap((f) => (typeof f?.sha256 === 'string' ? [f.sha256] : []))
   if (!storage || shas.length === 0) return
+  // The files of a person lie in their own folder: nothing else uses them, they go at once.
+  const owner = typeof data.owner === 'string' ? data.owner : undefined
+  const paths = (Array.isArray(data.files) ? (data.files as Record<string, unknown>[]) : []).map((f) => (typeof f?.path === 'string' ? parseFilePath(f.path) : null))
+  if (owner && paths.length > 0 && paths.every((p) => p?.owner === owner)) {
+    try {
+      for (const sha of shas) await deletePicture(storage, sha, fetchFn, owner)
+    } catch (error) {
+      console.warn(`removed picture ${path}: its files are still in the store: ${(error as Error).message}`)
+    }
+    return
+  }
   try {
     const used = await filesInUse(ctx, fetchFn, { without: path })
     for (const sha of shas) if (!used.has(sha)) await deletePicture(storage, sha, fetchFn)
@@ -423,7 +454,7 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
 
       if (route === '/photos/album/files') {
         if (!storage) return answer({ error: 'Der Server hat keine Speicher-Einstellungen.' }, 500)
-        return answer({ files: await planUpload(filesOf(data), storage, fetchFn) })
+        return answer({ files: await planUpload(filesOf(data, named?.sub), storage, fetchFn) })
       }
 
       if (route === '/photos/album/pictures') {
@@ -433,7 +464,8 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
         if (entries.filter((e) => isPicture(e) && e.parent === album.id).length + given.length > MAX_PER_ALBUM) throw new Refused('Das Album ist voll.', 409)
         if (!named && !(typeof data.batch === 'string' && /^[0-9a-f]{32,128}$/.test(data.batch))) throw new Refused('Die Kennung des Uploads fehlt.')
 
-        const prepared = given.map((p) => ({ p, file: readFile(p?.file) }))
+        const prepared = given.map((p) => ({ p, file: readFile(p?.file, named?.sub) }))
+        if (named) await refuseTwice(ctx, named.sub, entries, prepared, fetchFn)
         // Every file has to be in the bucket already: an entry never points at nothing.
         const planned = await planUpload(prepared.flatMap((x) => x.file.items), storage, fetchFn)
         if (planned.some((a) => !a.exists || ('conflict' in a && a.conflict))) throw new Refused('Eine Datei fehlt noch im Speicher.', 409)
@@ -499,7 +531,7 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
     // Pictures the person puts into their own stream: the files go to the bucket by signed URLs, then the entries are made (as in an album, but without one).
     if (route === '/photos/files' && request.method === 'POST') {
       if (!storage) return answer({ error: 'Der Server hat keine Speicher-Einstellungen.' }, 500)
-      return answer({ files: await planUpload(filesOf(await readBody(request)), storage, fetchFn) })
+      return answer({ files: await planUpload(filesOf(await readBody(request), named.sub), storage, fetchFn) })
     }
 
     if (route === '/photos/pictures' && request.method === 'POST') {
@@ -509,7 +541,8 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
       if (given.length === 0 || given.length > MAX_PICTURES) throw new Refused(`Es müssen 1 bis ${MAX_PICTURES} Fotos sein.`)
       const { entries } = await readIndex(ctx.token, ctx.repo, ctx.base, undefined, fetchFn)
       if (entries.filter((e) => isPicture(e) && e.refs?.includes(named.sub)).length + given.length > MAX_PER_PERSON) throw new Refused('Du hast die Höchstzahl an Fotos erreicht.', 409)
-      const prepared = given.map((p) => ({ p, file: readFile(p?.file) }))
+      const prepared = given.map((p) => ({ p, file: readFile(p?.file, named.sub) }))
+      await refuseTwice(ctx, named.sub, entries, prepared, fetchFn)
       const planned = await planUpload(prepared.flatMap((x) => x.file.items), storage, fetchFn)
       if (planned.some((a) => !a.exists || ('conflict' in a && a.conflict))) throw new Refused('Eine Datei fehlt noch im Speicher.', 409)
       const files = await ensurePerson(ctx, named, fetchFn)

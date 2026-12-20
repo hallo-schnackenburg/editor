@@ -773,8 +773,8 @@ defs:
       original_name: { type: string, minLength: 1 }
       path:
         type: string
-        description: 'files/<sha[0,2]>/<sha[2,2]>/<sha>/original.<ext>. Must match sha256 (checked in CI).'
-        pattern: ^files/[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f]{64}/original\.[a-z0-9]+$
+        description: 'files/<owner>/<sha>/original.<ext> for a picture a person put there (theirs alone), else files/<sha[0,2]>/<sha[2,2]>/<sha>/original.<ext>. Must match sha256 and the owner (checked in CI).'
+        pattern: ^files/(?:[0-9a-f]{2}/[0-9a-f]{2}|[0-9a-hjkmnp-tv-z]{26})/[0-9a-f]{64}/original\.[a-z0-9]+$
       sha256: { $ref: '#/$defs/sha256' }
       mime: { type: string, pattern: '^[a-z]+/[a-z0-9.+-]+$' }
       bytes: { type: integer, minimum: 1 }
@@ -813,7 +813,7 @@ defs:
       path:
         type: string
         description: 'In the directory of the original: <name>.<first 12 hex of the variant sha256>.<ext>.'
-        pattern: ^files/[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f]{64}/[a-z0-9_]+(?:-[a-z0-9_]+)*\.[0-9a-f]{12}\.[a-z0-9]+$
+        pattern: ^files/(?:[0-9a-f]{2}/[0-9a-f]{2}|[0-9a-hjkmnp-tv-z]{26})/[0-9a-f]{64}/[a-z0-9_]+(?:-[a-z0-9_]+)*\.[0-9a-f]{12}\.[a-z0-9]+$
       sha256: { $ref: '#/$defs/sha256' }
       mime: { type: string, pattern: '^[a-z]+/[a-z0-9.+-]+$' }
       bytes: { type: integer, minimum: 0 }
