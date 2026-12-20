@@ -50,7 +50,7 @@ binding = "ID"
 service = "schnackenburg-id-worker-dev"
 
 [env.dev.vars]
-ALLOWED_ORIGIN = "http://localhost:5174"
+ALLOWED_ORIGIN = "https://editor.dev.schnackenburg.de"
 GITHUB_CLIENT_ID = "Iv23lihikqQGyDW2EpVN"
 DATA_REPO = "hallo-schnackenburg/database-dev"
 BASE_BRANCH = "main"

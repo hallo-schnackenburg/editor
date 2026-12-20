@@ -1,0 +1,15 @@
+# The Pages project for dev: the built app (dist/) plus the Function in functions/api/.
+# Deployed with `npm run deploy:dev --workspace app`.
+name = "schnackenburg-editor-dev"
+pages_build_output_dir = "./dist"
+compatibility_date = "2026-09-01"
+
+# The Function calls the Workers of dev through these bindings (see functions/api/[[path]].ts).
+# The Workers have to be deployed first.
+[[services]]
+binding = "SERVER"
+service = "schnackenburg-editor-worker-dev"
+
+[[services]]
+binding = "WORKER"
+service = "schnackenburg-worker-dev"

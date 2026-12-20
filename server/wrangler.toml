@@ -23,13 +23,13 @@ PHOTOS_ORIGINS = "http://localhost:4001"
 workers_dev = false
 
 [env.dev.vars]
-ALLOWED_ORIGIN = "http://localhost:5174"
+ALLOWED_ORIGIN = "https://editor.dev.schnackenburg.de"
 GITHUB_CLIENT_ID = "Iv23lihikqQGyDW2EpVN"
 DATA_REPO = "hallo-schnackenburg/database-dev"
 BASE_BRANCH = "main"
 S3_ENDPOINT = "https://nbg1.your-objectstorage.com"
 S3_BUCKET = "schnackenburg-database-dev"
-APP_URL = "http://localhost:5174"
+APP_URL = "https://editor.dev.schnackenburg.de"
 PHOTOS_ORIGINS = "https://fotos.dev.schnackenburg.de"
 
 [env.production]
