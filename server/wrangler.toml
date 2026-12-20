@@ -22,6 +22,16 @@ PHOTOS_ORIGINS = "http://localhost:4001"
 [env.dev]
 workers_dev = false
 
+# The hub (Durable Object `Hub`) was this Worker's before the central Worker (../worker) took it over: v1 made it, v2 deletes it here (Cloudflare
+# refuses a deploy that no longer exports a class which existing Durable Objects depend on). Migrations are not inherited by [env.*].
+[[env.dev.migrations]]
+tag = "v1"
+new_sqlite_classes = ["Hub"]
+
+[[env.dev.migrations]]
+tag = "v2"
+deleted_classes = ["Hub"]
+
 [env.dev.vars]
 ALLOWED_ORIGIN = "http://localhost:5174"
 GITHUB_CLIENT_ID = "Iv23lihikqQGyDW2EpVN"
@@ -34,6 +44,14 @@ PHOTOS_ORIGINS = "https://fotos.dev.schnackenburg.de"
 
 [env.production]
 workers_dev = false
+
+[[env.production.migrations]]
+tag = "v1"
+new_sqlite_classes = ["Hub"]
+
+[[env.production.migrations]]
+tag = "v2"
+deleted_classes = ["Hub"]
 
 [env.production.vars]
 ALLOWED_ORIGIN = "https://editor.schnackenburg.de"
