@@ -1,6 +1,5 @@
 # The branch `dev` is deployed to dev, the branch `main` to production: what has been looked at on dev goes live with the pull request from `dev` into `main`.
-# Each is deployed and then checked: dev at the address of the central Worker (workers.dev, only dev has one), production through the site, whose
-# /api/health asks both Workers.
+# Each is deployed and then checked through the site, whose /api/health asks both Workers.
 #
 # Needs the secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID of the repository (`bin/infra apply` sets them).
 
@@ -36,10 +35,7 @@ jobs:
       - run: npm test
       - run: npm run deploy:dev
       - name: Smoke test
-        run: |
-          subdomain=$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r .result.subdomain)
-          test -n "$subdomain" && test "$subdomain" != null
-          curl -fsS --retry 12 --retry-delay 5 --retry-all-errors --max-time 20 "https://schnackenburg-worker-dev.$subdomain.workers.dev/health"
+        run: curl -fsS --retry 12 --retry-delay 5 --retry-all-errors --max-time 20 https://editor.dev.schnackenburg.de/api/health
 
   production:
     if: github.ref == 'refs/heads/main'

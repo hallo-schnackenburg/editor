@@ -1,4 +1,4 @@
-// What the hub tells about the team (worker/src/hub.ts, activity.ts): who is there and what they work on, and what the team did.
+// What the hub tells about the team (server/src/hub.ts, activity.ts): who is there and what they work on, and what the team did.
 
 /** A person who has the editor open; `branch` and `path` say what they work on (the submission and the entry). */
 export interface Present {

@@ -65,7 +65,7 @@ export async function handlePhrase(request: Request, route: string, session: Aut
     return json({ error: 'Body must be valid JSON.' }, 400)
   }
   if (texts.length === 0) return json({ error: 'No texts.' }, 400)
-  if (!env.ANTHROPIC_API_KEY) return json({ error: 'Der Server hat keinen Anthropic-Schlüssel (worker/.secrets).' }, 500)
+  if (!env.ANTHROPIC_API_KEY) return json({ error: 'Der Server hat keinen Anthropic-Schlüssel (server/.secrets).' }, 500)
   const model = modelOf('haiku', env)
   let answer: Response
   try {

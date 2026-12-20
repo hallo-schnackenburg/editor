@@ -1,23 +1,20 @@
-name = "schnackenburg-worker"
+name = "schnackenburg-api-worker"
 main = "src/index.ts"
 compatibility_date = "2026-09-01"
 
-# The central Worker: what every component of the data asks for and is told, not only the editor: the pictures API (photos.ts), the suggestions
-# (suggestions.ts), the webhook of GitHub and the hub that tells every open editor (webhook.ts, hub.ts), the sign-in of the previews (dev-login.ts).
-# The editor's own Worker (its sign-in, the submissions, the chat) is ../server (schnackenburg-editor-worker).
-# The top level is local development (`npm run local:worker`, port 8789). `dev` and `production` are deployed with `npm run deploy:dev` /
-# `deploy:production`; their names get the environment appended (schnackenburg-worker-dev), and the service bindings of the Pages projects point to that name.
-# Secrets (GITHUB_APP_PRIVATE_KEY, SESSION_SECRET, WEBHOOK_SECRET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, UPLOAD_LINK_SECRET, DEV_LOGIN_PASSWORD) are not here:
-# .secrets/<env> locally, `wrangler secret put` deployed. SESSION_SECRET is the editor server's: it is only used to see who is signed in.
-# The hub (src/hub.ts) tells every open browser that something changed. Bindings and migrations are not inherited by [env.*]: every environment declares its own.
+# The api Worker: what the sites (photos, calendar, news) let their visitors do with the data: the pictures API (photos.ts), the suggestions
+# (suggestions.ts), the sign-in of the previews (dev-login.ts). The editor's own Worker is ../server (schnackenburg-editor-worker).
+# The top level is local development (`npm run local:api`, port 8789). `dev` and `production` are deployed with `npm run deploy:dev` /
+# `deploy:production`; their names get the environment appended (schnackenburg-api-worker-dev), and the service bindings of the Pages projects point to that name.
+# Secrets (GITHUB_APP_PRIVATE_KEY, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, UPLOAD_LINK_SECRET, DEV_LOGIN_PASSWORD) are not here:
+# .secrets/<env> locally, `wrangler secret put` deployed.
+# HUB is the hub of the editor's Worker (server/src/hub.ts), told when a picture changed the data; that Worker has to be deployed first.
+# Bindings are not inherited by [env.*]: every environment declares its own.
 
 [[durable_objects.bindings]]
 name = "HUB"
 class_name = "Hub"
-
-[[migrations]]
-tag = "v1"
-new_sqlite_classes = ["Hub"]
+script_name = "schnackenburg-editor-worker"
 
 [vars]
 ALLOWED_ORIGIN = "http://localhost:5174"
@@ -39,10 +36,7 @@ workers_dev = true
 [[env.dev.durable_objects.bindings]]
 name = "HUB"
 class_name = "Hub"
-
-[[env.dev.migrations]]
-tag = "v1"
-new_sqlite_classes = ["Hub"]
+script_name = "schnackenburg-editor-worker-dev"
 
 # The keys of the sign-in service are asked through this binding: a Worker gets a 522 from its address (custom domain or pages.dev).
 [[env.dev.services]]
@@ -50,7 +44,7 @@ binding = "ID"
 service = "schnackenburg-id-worker-dev"
 
 [env.dev.vars]
-ALLOWED_ORIGIN = "http://localhost:5174"
+ALLOWED_ORIGIN = "https://editor.dev.schnackenburg.de"
 GITHUB_CLIENT_ID = "Iv23lihikqQGyDW2EpVN"
 DATA_REPO = "hallo-schnackenburg/database-dev"
 BASE_BRANCH = "main"
@@ -68,10 +62,7 @@ workers_dev = false
 [[env.production.durable_objects.bindings]]
 name = "HUB"
 class_name = "Hub"
-
-[[env.production.migrations]]
-tag = "v1"
-new_sqlite_classes = ["Hub"]
+script_name = "schnackenburg-editor-worker-production"
 
 [[env.production.services]]
 binding = "ID"

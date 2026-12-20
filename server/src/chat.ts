@@ -676,7 +676,7 @@ async function runLookup(block: Block, env: ChatEnv, fetchFn: typeof fetch): Pro
 export async function handleChat(request: Request, route: string, env: ChatEnv, fetchFn: typeof fetch): Promise<Response | undefined> {
   if (route !== '/chat') return undefined
   if (request.method !== 'POST') return json({ error: 'Not found.' }, 404)
-  if (!env.ANTHROPIC_API_KEY) return json({ error: 'Der Server hat keinen Anthropic-Schlüssel (worker/.secrets).' }, 500)
+  if (!env.ANTHROPIC_API_KEY) return json({ error: 'Der Server hat keinen Anthropic-Schlüssel (server/.secrets).' }, 500)
 
   let chat: ChatRequest
   try {

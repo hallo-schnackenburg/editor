@@ -568,7 +568,7 @@ export async function handleAssist(request: Request, route: string, session: Aut
   if (assist.stage === 'location') return json(await fromTheWeb(assist, fetchFn))
   if (assist.stage === 'kind') return json(await placeFromTheWeb(assist, fetchFn))
 
-  if (!env.ANTHROPIC_API_KEY) return json({ error: 'Der Server hat keinen Anthropic-Schlüssel (worker/.secrets).' }, 500)
+  if (!env.ANTHROPIC_API_KEY) return json({ error: 'Der Server hat keinen Anthropic-Schlüssel (server/.secrets).' }, 500)
   let answer: Response
   try {
     answer = await fetchFn('https://api.anthropic.com/v1/messages', {

@@ -1,5 +1,5 @@
 {
-  "name": "@editor/central-worker",
+  "name": "@editor/api",
   "private": true,
   "type": "module",
   "scripts": {

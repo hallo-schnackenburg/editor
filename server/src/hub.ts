@@ -26,15 +26,6 @@ export interface HubSocket {
 declare const WebSocketPair: new () => { 0: WebSocket; 1: WebSocket }
 declare const WebSocketRequestResponsePair: new (request: string, response: string) => unknown
 
-/** What the Worker needs of the namespace the hub is bound to. */
-export interface HubNamespace {
-  idFromName(name: string): unknown
-  get(id: unknown): { fetch(request: Request): Promise<Response> }
-}
-
-/** There is one hub; every request goes to the same object. */
-export const hubOf = (namespace: HubNamespace) => namespace.get(namespace.idFromName('hub'))
-
 /** Who is connected, as the browser of that person says it. */
 export interface Who {
   login: string

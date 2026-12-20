@@ -97,7 +97,7 @@ export async function planUpload(items: UploadItem[], config: S3Config, fetchFn:
 export async function handleUpload(request: Request, route: string, env: UploadEnv, fetchFn: typeof fetch): Promise<Response | null> {
   if (route !== '/upload' || request.method !== 'POST') return null
   const config = s3Config(env)
-  if (!config) return json({ error: 'Der Server hat keine Speicher-Einstellungen (S3_* in worker/.secrets).' }, 500)
+  if (!config) return json({ error: 'Der Server hat keine Speicher-Einstellungen (S3_* in .secrets).' }, 500)
   try {
     const items = parseUploadRequest(await readBody(request))
     return json({ files: await planUpload(items, config, fetchFn) })

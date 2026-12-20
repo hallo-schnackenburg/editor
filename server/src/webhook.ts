@@ -10,7 +10,7 @@
 //   POST /hook/github   (open to everyone, but only a correctly signed call does anything)
 
 import { activityOf, type HookPayload } from './activity.js'
-import { hubOf, type HubNamespace } from './hub.js'
+import { hubOf, type HubNamespace } from '@editor/lib/hub'
 
 export interface HookEnv {
   /** The secret entered in the webhook's settings on GitHub. */

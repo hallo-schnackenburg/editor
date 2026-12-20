@@ -6,8 +6,8 @@ dist/
 .env.local
 server/.secrets/*
 !server/.secrets/example
-worker/.secrets/*
-!worker/.secrets/example
+api/.secrets/*
+!api/.secrets/example
 
 .tmp/
 app/wrangler.toml
