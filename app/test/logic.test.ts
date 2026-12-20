@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ID, uid } from './ids.js'
 import { entryPath } from '@editor/core'
-import { activeLinkVersion, renewedLinks, sortedTags, autoAddress, inheritedPostalCode, kindFromName, similarEntries, findHolder, fullName, holderOf, parseAddress, streetKey, describeIssue, issueText, nextDates, nextOf, occurrenceText, weekdayOfDay, scheduleOf, whenText, fieldOfIssue, groups, idOf, namesOf, isDirty, issuesOf, makeEntry, newEntry, setRole, setValue, titleOf, typeOf, withText, shortName, newContextFor, newContextIn, newContextBelow, excludedTargets, migrated, moveOf, movedFile, renumbered, folderIndex, isFolder, type Entry } from '../src/logic.js'
+import { isPhotoAlbum, activeLinkVersion, renewedLinks, sortedTags, autoAddress, inheritedPostalCode, kindFromName, similarEntries, findHolder, fullName, holderOf, parseAddress, streetKey, describeIssue, issueText, nextDates, nextOf, occurrenceText, weekdayOfDay, scheduleOf, whenText, fieldOfIssue, groups, idOf, namesOf, isDirty, issuesOf, makeEntry, newEntry, setRole, setValue, titleOf, typeOf, withText, shortName, newContextFor, newContextIn, newContextBelow, excludedTargets, migrated, moveOf, movedFile, renumbered, folderIndex, isFolder, type Entry } from '../src/logic.js'
 
 const ROOT = new URL('../../core/test/fixtures/examples/', import.meta.url).pathname
 const walk = (dir: string): string[] => readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? walk(join(dir, n)) : [join(dir, n)]))
@@ -653,5 +653,18 @@ describe('the links of an album', () => {
     const before = [{ version: '1', ended: '2026-12-10' }, { version: 'a1', from: '2026-12-10', by: 'anna' }]
     expect(renewedLinks(before, 'b2', '2026-12-15')).toEqual([{ version: '1', ended: '2026-12-10' }, { version: 'a1', from: '2026-12-10', by: 'anna', ended: '2026-12-15' }, { version: 'b2', from: '2026-12-15' }])
     expect(before).toHaveLength(2)
+  })
+})
+
+describe('an upload link', () => {
+  const folder = (head: string) => makeEntry(`folders/x/y/${ID.erika}.yaml`, `id: ${ID.erika}\n${head}\nname: Test\n`).data
+  it('is only for albums of pictures', () => {
+    expect(isPhotoAlbum(folder('type: folder:album\nof: object'))).toBe(true)
+    for (const head of ['type: folder\nof: object', 'type: folder:collection\nof: object', 'type: folder\nof: organization', 'type: folder:album\nof: organization']) expect(isPhotoAlbum(folder(head)), head).toBe(false)
+    expect(isPhotoAlbum(undefined)).toBe(false)
+  })
+
+  it('is not for the album of a person’s own stream (in Alben › Personen)', () => {
+    expect(isPhotoAlbum(folder('type: folder:album\nof: object\nparent: 0000000000000000000000pers'))).toBe(false)
   })
 })

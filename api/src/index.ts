@@ -3,8 +3,12 @@
 //   /suggestions/*  suggestions of the people of the sign-in service (a date for the calendar): each becomes a submission of its own (suggestions.ts).
 //   /dev-id/*     the sign-in of the previews of pull requests (dev only: dev-login.ts).
 //   GET /health   that this Worker is up (for the check after a deploy).
+// Every night (`triggers` in wrangler.toml) the pictures that nothing refers to any more are deleted from the store (`cleanUp`).
 // What belongs to the editor (its sign-in, the submissions, the webhook of GitHub, the live connection) is in the editor's own Worker (../server).
 
+import { installationToken } from '@editor/lib/app-token'
+import { sweepStore } from '@editor/lib/store'
+import { s3Config } from '@editor/lib/upload'
 import { handleDevLogin } from './dev-login.js'
 import { handlePhotos } from './photos.js'
 import { handleSuggestions, type SuggestEnv } from './suggestions.js'
@@ -20,8 +24,8 @@ function json(body: unknown, status: number, env: Env): Response {
   })
 }
 
-/** `fetchFn` is the network; tests pass a fake. */
-export async function handle(request: Request, env: Env, fetchFn: typeof fetch = fetch): Promise<Response> {
+/** `fetchFn` is the network; tests pass a fake. `later` takes the work that goes on after the answer. */
+export async function handle(request: Request, env: Env, fetchFn: typeof fetch = fetch, later: (work: Promise<void>) => void = () => {}): Promise<Response> {
   const route = new URL(request.url).pathname.replace(/^\/api(?=\/)/, '')
 
   if (request.method === 'OPTIONS') {
@@ -43,7 +47,7 @@ export async function handle(request: Request, env: Env, fetchFn: typeof fetch =
   if (devLogin) return devLogin
 
   // The pictures API is for the people of the sign-in service (id_token), not for the editor's GitHub sessions.
-  const photos = await handlePhotos(request, route, env, fetchFn)
+  const photos = await handlePhotos(request, route, env, fetchFn, later)
   if (photos) return photos
 
   // The suggestions are for the people of the sign-in service too (a date for the calendar, a piece of news): they become submissions.
@@ -53,6 +57,20 @@ export async function handle(request: Request, env: Env, fetchFn: typeof fetch =
   return json({ error: 'Not found.' }, 404, env)
 }
 
+/** The clean-up of the store. An error is thrown on, so that Cloudflare shows the run as failed. */
+export async function cleanUp(env: Env, fetchFn: typeof fetch = fetch): Promise<void> {
+  const storage = s3Config(env)
+  if (!storage || !env.DATA_REPO) throw new Error('The server has no storage settings or no DATA_REPO.')
+  const data = { token: await installationToken(env, fetchFn), repo: env.DATA_REPO, base: env.BASE_BRANCH ?? 'main' }
+  const { deleted, left, total } = await sweepStore(storage, data, fetchFn)
+  console.log(`clean-up of the store: ${deleted.length} of ${total} pictures deleted, ${left} left for the next time`)
+}
+
+interface Execution {
+  waitUntil(work: Promise<unknown>): void
+}
+
 export default {
-  fetch: (request: Request, env: Env) => handle(request, env),
+  fetch: (request: Request, env: Env, execution: Execution) => handle(request, env, fetch, (work) => execution.waitUntil(work)),
+  scheduled: (_event: unknown, env: Env) => cleanUp(env),
 }

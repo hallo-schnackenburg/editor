@@ -3,8 +3,9 @@ import { forgetAppTokens } from '@editor/lib/app-token'
 import { forgetKeys } from '../src/id-token.js'
 import { forgetIndexes } from '@editor/lib/index-read'
 import { linkToken } from '@editor/lib/album-link'
-import { handle, type Env } from '../src/index.js'
-import { entryPath, readObject } from '@editor/core'
+import { cleanUp, handle, type Env } from '../src/index.js'
+import { PEOPLE_FOLDER_ID, entryPath, personAlbumId, readObject } from '@editor/core'
+import { fakeStore } from '@editor/lib/testing'
 import { env as baseEnv, fakeGitHub } from './support.js'
 import { makeKey, signToken } from './id-helpers.js'
 
@@ -40,18 +41,15 @@ const mainPath = (s: string) => `files/${s.slice(0, 2)}/${s.slice(2, 4)}/${s}/or
 const previewPath = (s: string, v: string) => `files/${s.slice(0, 2)}/${s.slice(2, 4)}/${s}/preview-400.${v.slice(0, 12)}.jpg`
 
 let gh: ReturnType<typeof fakeGitHub>
-/** What the bucket holds: path and size. */
-let inBucket: Map<string, number>
+let store: ReturnType<typeof fakeStore>
 
 /** All the services behind the Worker: the sign-in service's keys, GitHub (with the App's installation), the bucket. */
 function world(): typeof fetch {
   return vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const url = new URL(String(input))
     if (url.origin === ISSUER) return new Response(JSON.stringify({ keys: [key.jwk] }))
-    if (url.host.endsWith('your-objectstorage.com')) {
-      const path = decodeURIComponent(url.pathname.slice(1))
-      return inBucket.has(path) ? new Response(null, { status: 200, headers: { 'content-length': String(inBucket.get(path)) } }) : new Response(null, { status: 404 })
-    }
+    const stored = await store.fn(input, init)
+    if (stored) return stored
     if (url.pathname === '/repos/o/r/installation') return new Response(JSON.stringify({ id: 7 }))
     if (url.pathname === '/app/installations/7/access_tokens') return new Response(JSON.stringify({ token: 'ghs_app', expires_at: new Date(Date.now() + 3600_000).toISOString() }), { status: 201 })
     return gh.fn(input, init)
@@ -70,7 +68,9 @@ async function call(method: string, path: string, body?: unknown, options: { sub
   if (origin) headers.origin = origin
   const cookie = options.cookie === undefined ? `id_token=${await token(options.sub, options.handle, options.name)}` : options.cookie
   if (cookie) headers.cookie = cookie
-  const response = await handle(new Request(`http://worker/api${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }), env, world())
+  const later: Promise<void>[] = []
+  const response = await handle(new Request(`http://worker/api${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }), env, world(), (work) => void later.push(work))
+  await Promise.all(later)
   return { status: response.status, body: (await response.json()) as any }
 }
 
@@ -81,7 +81,7 @@ const withAlbum = (upload?: string) => main_().set(entryPath('folder', ALBUM), a
 const batchTagOf = async (batch: string) => `_upload:${Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(batch))), (b) => b.toString(16).padStart(2, '0')).join('').slice(0, 32)}`
 const dataOf = (path: string) => readObject(main_().get(path)!)!
 const linkOf = (version = '1') => linkToken(SECRET, ALBUM, version, 'Lichterfest 2026')
-const haveBucket = (path: string, bytes: number) => inBucket.set(path, bytes)
+const haveBucket = (path: string, bytes: number) => store.put(path, undefined, bytes)
 const ready = () => {
   haveBucket(mainPath(sha('a')), 2000)
   haveBucket(previewPath(sha('a'), sha('b')), 300)
@@ -91,7 +91,7 @@ beforeEach(() => {
   forgetKeys()
   forgetAppTokens()
   gh = fakeGitHub()
-  inBucket = new Map()
+  store = fakeStore('your-objectstorage.com')
 })
 
 describe('who may call', () => {
@@ -268,7 +268,7 @@ describe('POST /photos/album/pictures', () => {
     expect((await call('POST', '/photos/album/pictures', upload({ token, batch: 'short' }), { cookie: null })).status).toBe(400)
     expect((await call('POST', '/photos/album/pictures', { token, batch: BATCH, pictures: [] }, { cookie: null })).status).toBe(400)
     expect((await call('POST', '/photos/album/pictures', { token, batch: BATCH, pictures: [{ file: { ...main(sha('a')), mime: 'application/pdf' } }] }, { cookie: null })).status).toBe(400)
-    inBucket = new Map()
+    store = fakeStore('your-objectstorage.com')
     haveBucket(mainPath(sha('a')), 2000)
     expect((await call('POST', '/photos/album/pictures', upload({ token, batch: BATCH }), { cookie: null })).status).toBe(409)
     expect([...main_().keys()].filter((k) => k.includes('objects'))).toEqual([])
@@ -467,22 +467,104 @@ describe('the own stream: POST /photos/files and /photos/pictures', () => {
     expect(missing.status).toBe(409)
   })
 
-  it('makes the entries of the person, without an album, that the person can change and see in their list', async () => {
+  it('makes the entries of the person in the album of their stream, that the person can change and see in their list', async () => {
     ready()
     const made = await call('POST', '/photos/pictures', { pictures: [{ title: 'Hafen', caption: 'Am Abend', file: { ...main(sha('a')), variants: [preview(sha('a'), sha('b'))] } }] })
     expect(made.status).toBe(201)
     const [id] = made.body.ids
     const data = dataOf(entryPath('object', id))
     expect(data).toMatchObject({ title: 'Hafen', caption: 'Am Abend', owner: SUB, license: 'cc_by' })
-    expect(data.parent).toBeUndefined()
+    expect(data.parent).toBe(personAlbumId(SUB))
     expect(data.tags).toEqual(['_upload'])
     const mine = await call('GET', '/photos/mine')
     expect(mine.body.pictures.map((p: { id: string }) => p.id)).toEqual([id])
+    expect(mine.body.pictures[0].album).toBeUndefined()
+  })
+
+  it('makes Alben › Personen › the person when they are missing, all in the one commit with the pictures', async () => {
+    ready()
+    const made = await call('POST', '/photos/pictures', upload(), { name: 'Anna Beispiel' })
+    expect(made.status).toBe(201)
+    const album = dataOf(entryPath('folder', personAlbumId(SUB)))
+    expect(album).toEqual({ id: personAlbumId(SUB), type: 'folder', subtype: 'album', parent: PEOPLE_FOLDER_ID, of: 'object', name: 'Anna Beispiel' })
+    const people = dataOf(entryPath('folder', PEOPLE_FOLDER_ID))
+    expect(people).toMatchObject({ type: 'folder', of: 'object', name: 'Personen' })
+    expect(dataOf(entryPath('folder', people.parent as string))).toMatchObject({ type: 'folder', of: 'object', name: 'Alben' })
+    expect(personAlbumId(SUB)).not.toBe(SUB)
+    expect(personAlbumId(SUB)).toMatch(/^[0-7][0-9a-hjkmnp-tv-z]{25}$/)
+  })
+
+  it('puts Personen into the Alben that are there, and leaves folders alone that are there, renamed or moved', async () => {
+    ready()
+    main_().set(entryPath('folder', ALBUM), `id: "${ALBUM}"\ntype: "folder"\nof: "object"\nname: "Alben"\n`)
+    await call('POST', '/photos/pictures', upload())
+    expect(dataOf(entryPath('folder', PEOPLE_FOLDER_ID)).parent).toBe(ALBUM)
+    main_().set(entryPath('folder', PEOPLE_FOLDER_ID), `id: "${PEOPLE_FOLDER_ID}"\ntype: "folder"\nof: "object"\nname: "Leute"\n`)
+    main_().set(entryPath('folder', personAlbumId(SUB)), `id: "${personAlbumId(SUB)}"\ntype: "folder:album"\nparent: "${PEOPLE_FOLDER_ID}"\nof: "object"\nname: "Annas Stream"\n`)
+    ready()
+    const second = await call('POST', '/photos/pictures', upload())
+    expect(second.status).toBe(201)
+    expect(dataOf(entryPath('folder', PEOPLE_FOLDER_ID)).name).toBe('Leute')
+    expect(dataOf(entryPath('folder', personAlbumId(SUB))).name).toBe('Annas Stream')
+    expect(dataOf(entryPath('object', second.body.ids[0])).parent).toBe(personAlbumId(SUB))
   })
 
   it('takes the file name as the title when there is none', async () => {
     ready()
     const made = await call('POST', '/photos/pictures', upload({ pictures: [{ file: { ...main(sha('a')), variants: [preview(sha('a'), sha('b'))] } }] }))
     expect(dataOf(entryPath('object', made.body.ids[0])).title).toBe('Hafen')
+  })
+})
+
+describe('the files of a removed picture', () => {
+  const stored = () => [...store.files.keys()].sort()
+  const files = [mainPath(sha('a')), previewPath(sha('a'), sha('b'))].sort()
+
+  it('leave the store when the person removes the picture', async () => {
+    withAlbum()
+    ready()
+    const { body } = await call('POST', '/photos/pictures', upload())
+    expect(stored()).toEqual(files)
+    expect((await call('DELETE', `/photos/pictures/${body.ids[0]}`)).status).toBe(200)
+    expect(stored()).toEqual([])
+  })
+
+  it('leave the store when it is taken out of an album', async () => {
+    withAlbum()
+    ready()
+    const link = await linkOf()
+    const { body } = await call('POST', '/photos/album/pictures', { ...upload(), token: link, batch: BATCH }, { cookie: null })
+    expect((await call('POST', '/photos/album/remove', { token: link, batch: BATCH, id: body.ids[0] }, { cookie: null })).status).toBe(200)
+    expect(stored()).toEqual([])
+  })
+
+  it('stay while another entry has the same file, and go with the last one', async () => {
+    withAlbum()
+    ready()
+    const first = (await call('POST', '/photos/pictures', upload())).body.ids[0]
+    const second = (await call('POST', '/photos/pictures', upload(), { sub: OTHER, handle: 'berta' })).body.ids[0]
+    await call('DELETE', `/photos/pictures/${first}`)
+    expect(stored()).toEqual(files)
+    await call('DELETE', `/photos/pictures/${second}`, undefined, { sub: OTHER, handle: 'berta' })
+    expect(stored()).toEqual([])
+  })
+
+  it('are no reason to refuse the removal when it cannot be told whether they are used', async () => {
+    withAlbum()
+    ready()
+    const { body } = await call('POST', '/photos/pictures', upload())
+    main_().set(entryPath('object', OTHER), 'kaputt: [')
+    expect((await call('DELETE', `/photos/pictures/${body.ids[0]}`)).status).toBe(200)
+    expect(main_().has(entryPath('object', body.ids[0]))).toBe(false)
+    expect(stored()).toEqual(files)
+  })
+
+  it('are found by the clean-up at night', async () => {
+    ready()
+    gh.branches.set('artifacts', new Map([['index.json', JSON.stringify({ version: 4, commit: 'base-snapshot', entries: [] })]]))
+    forgetIndexes()
+    await cleanUp(env, world())
+    expect(stored()).toEqual([])
+    await expect(cleanUp({ ...env, S3_BUCKET: undefined }, world())).rejects.toThrow(/storage/)
   })
 })

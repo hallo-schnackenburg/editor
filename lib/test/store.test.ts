@@ -1,0 +1,126 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { buildIndex, entryPath, originalPath, variantPath } from '@editor/core'
+import { forgetIndexes } from '../src/index-read.js'
+import { GRACE_MS, MAX_SWEPT, STAGED_BRANCH, deletePicture, filesInUse, sweepStore } from '../src/store.js'
+import { fakeGitHub, fakeStore } from '../src/testing.js'
+
+const config = { endpoint: 'https://nbg1.example.com', bucket: 'b', accessKeyId: 'k', secretAccessKey: 's' }
+const data = { token: 't', repo: 'o/r', base: 'main' }
+const sha = (c: string) => c.repeat(64)
+const id = (c: string) => '01m9' + c.repeat(22)
+const path = (c: string) => entryPath('object', id(c))
+const object = (c: string, file: string) => `id: ${id(c)}\ntype: object:image\ntitle: Bild\nfiles:\n  - role: main\n    sha256: ${sha(file)}\n`
+const original = (c: string) => originalPath(sha(c), 'jpg')
+const preview = (c: string) => variantPath(sha(c), 'preview-400', sha('9'), 'jpg')
+const NOW = Date.parse('2026-12-20T03:00:00Z')
+const RECENT = new Date(NOW - GRACE_MS + 60_000).toISOString()
+
+let store: ReturnType<typeof fakeStore>
+beforeEach(() => {
+  forgetIndexes()
+  store = fakeStore('nbg1.example.com')
+})
+
+/** A GitHub with these files on main, and the index CI made of them. */
+function world(files: Record<string, string>, indexed = files) {
+  const gh = fakeGitHub(files)
+  const index = buildIndex(Object.entries(indexed).map(([p, text]) => ({ path: p, text })), 'base-snapshot', gh.blob)
+  gh.branches.set('artifacts', new Map([['index.json', JSON.stringify(index)]]))
+  const fn = (async (input: RequestInfo | URL, init?: RequestInit) => (await store.fn(input, init)) ?? gh.fn(input, init)) as typeof fetch
+  return { gh, fn }
+}
+const pull = (gh: ReturnType<typeof fakeGitHub>, ref: string, files: Record<string, string>, state = 'open') => {
+  gh.branches.set(ref, new Map([...gh.branches.get('main')!, ...Object.entries(files)]))
+  gh.pulls.push({ number: gh.pulls.length + 1, state, head: { ref, sha: `head-${ref}` }, base: { ref: 'main', sha: 'base-snapshot' } })
+}
+const keys = () => [...store.files.keys()].sort()
+
+describe('deletePicture', () => {
+  it('deletes the original and every variant, and nothing of another picture', async () => {
+    const { fn } = world({})
+    for (const key of [original('a'), preview('a'), variantPath(sha('a'), 'web', sha('8'), 'jpg'), original('b')]) store.put(key)
+    await deletePicture(config, sha('a'), fn)
+    expect(keys()).toEqual([original('b')])
+  })
+})
+
+describe('filesInUse', () => {
+  it('knows main, the open submissions and the staged files, but not what was turned down', async () => {
+    const { gh, fn } = world({ [path('a')]: object('a', 'a') })
+    pull(gh, 'submission/anna/eins', { [path('b')]: object('b', 'b') })
+    pull(gh, 'submission/anna/zwei', { [path('c')]: object('c', 'c') }, 'closed')
+    gh.branches.set(STAGED_BRANCH, new Map([['anna.json', JSON.stringify({ files: [{ entry: { sha256: sha('d') } }] })], ['berta.json', JSON.stringify({ files: [{ entry: { sha256: sha('e') } }] })]]))
+    expect([...(await filesInUse(data, fn))].sort()).toEqual(['a', 'b', 'd', 'e'].map(sha))
+    expect([...(await filesInUse(data, fn, { login: 'anna', without: path('a') }))].sort()).toEqual(['b', 'e'].map(sha))
+  })
+
+  it('refuses when an entry cannot be read or there are too many submissions', async () => {
+    await expect(filesInUse(data, world({ [path('a')]: 'kaputt: [' }).fn)).rejects.toThrow(/cannot be read/)
+    forgetIndexes()
+    const { gh, fn } = world({})
+    for (let i = 0; i < 13; i++) pull(gh, `submission/anna/s${i}`, {})
+    await expect(filesInUse(data, fn)).rejects.toThrow(/too many/)
+  })
+})
+
+describe('sweepStore', () => {
+  it('deletes what nothing refers to, and leaves what is used, recent or not ours', async () => {
+    const { gh, fn } = world({ [path('a')]: object('a', 'a') })
+    pull(gh, 'submission/anna/eins', { [path('b')]: object('b', 'b') })
+    for (const key of [original('a'), original('b'), original('c'), preview('c'), 'files/readme.txt']) store.put(key)
+    store.put(original('d'), RECENT)
+    // The picture is old, a variant was made a moment ago.
+    store.put(original('e'))
+    store.put(preview('e'), RECENT)
+    const before = keys()
+    expect(await sweepStore(config, data, fn, { now: NOW, dry: true })).toEqual({ deleted: [sha('c')], left: 0, total: 5 })
+    expect(keys()).toEqual(before)
+    await sweepStore(config, data, fn, { now: NOW })
+    expect(keys()).toEqual(before.filter((key) => !key.includes(sha('c'))))
+  })
+
+  it('keeps what the index of CI has, even if the newest state of GitHub lacks it', async () => {
+    const { gh, fn } = world({ [path('a')]: object('a', 'a') })
+    gh.branches.get('main')!.delete(path('a'))
+    store.put(original('a'))
+    expect((await filesInUse(data, fn)).size).toBe(0)
+    forgetIndexes()
+    expect((await sweepStore(config, data, fn, { now: NOW })).deleted).toEqual([])
+  })
+
+  it('deletes nothing without an index, with an unreadable entry or when GitHub fails', async () => {
+    store.put(original('a'))
+    const none = world({})
+    none.gh.branches.delete('artifacts')
+    await expect(sweepStore(config, data, none.fn, { now: NOW })).rejects.toThrow(/no index/)
+    forgetIndexes()
+    await expect(sweepStore(config, data, world({ [path('b')]: 'kaputt: [' }).fn, { now: NOW })).rejects.toThrow(/cannot be read/)
+    forgetIndexes()
+    const { fn } = world({})
+    const failing = (async (input: RequestInfo | URL, init?: RequestInit) => (String(input).includes('/pulls') ? new Response('{}', { status: 502 }) : fn(input, init))) as typeof fetch
+    await expect(sweepStore(config, data, failing, { now: NOW })).rejects.toThrow()
+    expect(keys()).toEqual([original('a')])
+  })
+
+  it('goes on the next time when the store stops answering', async () => {
+    const { fn } = world({})
+    store.put(original('a'), '2026-01-01T00:00:00Z')
+    store.put(original('b'), '2026-01-02T00:00:00Z')
+    let deletions = 0
+    const limited = (after: number) => (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'DELETE' && ++deletions > after) throw new Error('Too many subrequests.')
+      return fn(input, init)
+    }) as typeof fetch
+    expect(await sweepStore(config, data, limited(1), { now: NOW })).toEqual({ deleted: [sha('a')], left: 1, total: 2 })
+    expect(keys()).toEqual([original('b')])
+    await expect(sweepStore(config, data, limited(0), { now: NOW })).rejects.toThrow(/subrequests/)
+  })
+
+  it('stops after a number of pictures, the oldest first', async () => {
+    const { fn } = world({})
+    for (let i = 0; i < MAX_SWEPT + 3; i++) store.put(originalPath(i.toString(16).padStart(64, '0'), 'jpg'), new Date(Date.parse('2026-01-01T00:00:00Z') + (MAX_SWEPT - i) * 1000).toISOString())
+    const swept = await sweepStore(config, data, fn, { now: NOW })
+    expect([swept.deleted.length, swept.left]).toEqual([MAX_SWEPT, 3])
+    expect(keys()).toEqual([0, 1, 2].map((i) => originalPath(i.toString(16).padStart(64, '0'), 'jpg')))
+  })
+})

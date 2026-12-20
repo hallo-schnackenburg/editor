@@ -43,6 +43,10 @@ script_name = "schnackenburg-editor-worker-dev"
 binding = "ID"
 service = "schnackenburg-id-worker-dev"
 
+# The clean-up of the store (src/index.ts), at night (UTC).
+[env.dev.triggers]
+crons = ["40 2 * * *"]
+
 [env.dev.vars]
 ALLOWED_ORIGIN = "https://editor.dev.schnackenburg.de"
 GITHUB_CLIENT_ID = "Iv23lihikqQGyDW2EpVN"
@@ -67,6 +71,9 @@ script_name = "schnackenburg-editor-worker-production"
 [[env.production.services]]
 binding = "ID"
 service = "schnackenburg-id-worker-production"
+
+[env.production.triggers]
+crons = ["40 2 * * *"]
 
 [env.production.vars]
 ALLOWED_ORIGIN = "https://editor.schnackenburg.de"

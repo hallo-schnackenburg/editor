@@ -5,7 +5,7 @@
   import { fieldChanges } from './diff.js'
   import { untrack } from 'svelte'
   import { MODEL, TEXT_ROLES, berlinLocal, derivedRelations, functionText, kindSpec, rolesOf, periodText, relationLabel, type EntryType, type FunctionRef } from '@editor/core'
-  import { hostOf, idOf, isFolder, newLinkVersion, renewedLinks, setValue, nextDates, nextOf, occurrenceText, parentIdOf, refsIn, shownTitle, sortedTags, titleOf, typeOf, weekdayOfDay, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
+  import { isPhotoAlbum, hostOf, idOf, isFolder, newLinkVersion, renewedLinks, setValue, nextDates, nextOf, occurrenceText, parentIdOf, refsIn, shownTitle, sortedTags, titleOf, typeOf, weekdayOfDay, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
   import { ruleText } from './ruletext.js'
   import { renderMarkdown } from './markdown.js'
   import { bucketPreview } from './viewer.js'
@@ -541,7 +541,7 @@
               <!-- shown in the row of the upload link -->
             {:else if name === 'upload'}
               <!-- The links of the album take the place of the flag. -->
-              {#if value === true || (Array.isArray(selected.data?.upload_links) && selected.data.upload_links.length > 0)}
+              {#if isPhotoAlbum(selected.data) && (value === true || (Array.isArray(selected.data?.upload_links) && selected.data.upload_links.length > 0))}
                 <dt>{field.label}</dt>
                 <dd><UploadLinks id={idOf(selected)} links={Array.isArray(selected.data?.upload_links) ? selected.data.upload_links : []} working={value === true && !(typeof selected.data?.upload_until === 'string' && selected.data.upload_until < berlinToday)} load={(id, version) => ws.albumLink(id, version, titleOf(selected))} renew={ws.editable ? () => renewUploadLink(selected) : undefined} /></dd>
               {/if}
