@@ -351,8 +351,11 @@ jobs:
           fi
           # The alias of a branch is cut to 28 characters, so the number comes before the repository.
           branch="archiv-$NUMBER-${GITHUB_REPOSITORY#*/}"
+          # A failed deployment must fail the step: without pipefail only `tee` counts. Only here: the greps below may find nothing.
+          set -o pipefail
           npx --yes wrangler@4 pages deploy browser/dist --project-name schnackenburg-archiv --branch "$branch" --commit-dirty=true | tee "$RUNNER_TEMP/deploy.log" \
             || { echo "::error::The preview could not be published: check the Cloudflare token (CLOUDFLARE_API_TOKEN, Cloudflare Pages: Edit)."; exit 1; }
+          set +o pipefail
           urls=$(grep -o 'https://[A-Za-z0-9.-]*\.pages\.dev' "$RUNNER_TEMP/deploy.log" | sort -u)
           alias=$(grep -i 'alias' "$RUNNER_TEMP/deploy.log" | grep -o 'https://[A-Za-z0-9.-]*\.pages\.dev' | head -n 1)
           [ -n "$alias" ] || alias=$(printf '%s\n' "$urls" | head -n 1)
