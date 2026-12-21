@@ -125,6 +125,8 @@ export function readPeriod(raw: string): string | undefined {
   if (parsePeriod(text)) return text
   let m: RegExpExecArray | null
   if ((m = /^(?:seit|ab|von)\s+(.+)$/i.exec(text))) { const a = readMoment(m[1]); return a && `${a}/${ONGOING}` }
+  // A beginning with a dash or dots after it ("2026-", "2026-...", "2026…") goes on.
+  if ((m = /^(.*\d.*?)\s*(?:[-–—]\s*(?:\.{2,}|…)?|\.{2,}|…)$/.exec(text))) { const a = readMoment(m[1]); if (a) return `${a}/${ONGOING}` }
   if ((m = /^(?:bis|until)\s+(.+)$/i.exec(text))) { const b = readMoment(m[1]); return b && `/${b}` }
   const parts = text.split(/\s*(?:–|—|\bbis\b)\s*|\s+-\s+|(?<=\d)\s*-\s*(?=\d{4}\b|heute|jetzt)/i).map((p) => p.trim())
   if (parts.length === 2) {
