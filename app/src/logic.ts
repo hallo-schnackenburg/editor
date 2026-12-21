@@ -28,6 +28,7 @@ export function makeStub(line: Line): Entry {
   if (line.broken) return { path: line.path, sha: line.sha, saved: marker(line.sha), text: marker(line.sha), unloaded: true }
   const data: Data = { id: line.id ?? line.path, type: line.type, [line.type in MODEL.types ? nameFieldOf(line.type as EntryType) : 'name']: line.title }
   for (const key of ['kind', 'subtype', 'parent', 'of', 'date', 'refs', 'tags', 'relates'] as const) if (line[key] !== undefined) data[key] = line[key]
+  if (line.handle) data.handle = line.handle
   if (line.recurring) data.recurring = true
   if (line.names) data.other_names = line.names.map((name) => ({ name }))
   if (line.postal) data.postal_code = line.postal
