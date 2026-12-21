@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatRoute, parseRoute, sameStep, type Route } from '../src/route.js'
+import { formatRoute, parseRoute, sameStep, type Route, openedByLink } from '../src/route.js'
 
 const roundtrip = (route: Route) => expect(parseRoute(formatRoute(route))).toEqual(route)
 
@@ -49,5 +49,15 @@ describe('the address', () => {
     expect(sameStep({ view: 'edit', path: 'a.yaml' }, { submission: 3, view: 'edit', path: 'a.yaml' })).toBe(true)
     expect(sameStep({ view: 'entry', path: 'a.yaml' }, { view: 'entry', path: 'b.yaml' })).toBe(false)
     expect(sameStep({ view: 'entry', path: 'a.yaml' }, { view: 'edit', path: 'a.yaml' })).toBe(false)
+  })
+})
+
+describe('the address the page was opened with', () => {
+  it('is a link that was followed only when the page was opened with it, not loaded again or reached by back and forward', () => {
+    expect(openedByLink('#/e/entities/a/b/x.yaml', 'navigate')).toBe(true)
+    expect(openedByLink('#/e/entities/a/b/x.yaml', 'reload')).toBe(false)
+    expect(openedByLink('#/e/entities/a/b/x.yaml', 'back_forward')).toBe(false)
+    expect(openedByLink('', 'navigate')).toBe(false) // the address kept from before the sign-in
+    expect(openedByLink('#', 'navigate')).toBe(false)
   })
 })

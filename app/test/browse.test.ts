@@ -13,8 +13,9 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-async function browse() {
+async function browse(prepare: (ws: Workspace) => void = () => {}) {
   const ws = new Workspace(new FakeApi())
+  prepare(ws)
   ws.bundleFrom = 0
   await ws.start()
   ws.stopLive()
@@ -35,4 +36,22 @@ it('opens the form of a new entry and tells the workspace, without its effects g
   }).not.toThrow()
   expect(ws.formOpen).toBe(true)
   expect(ws.formPath).toBe(ws.selectedPath)
+})
+
+const GONE = 'entities/z/z/01kb4z8m3q7xv2n5r6t9c0zzzz.yaml'
+
+it('says that a link points to no entry', async () => {
+  const { ws } = await browse((ws) => {
+    ws.route = { view: 'entry', path: GONE }
+    ws.routeByLink = true
+  })
+  expect(ws.error).toBe('Unter dieser Adresse gibt es keinen Eintrag.')
+})
+
+it('says nothing when the address that points to no entry is the one kept from before (the page loaded again, the sign-in)', async () => {
+  const { ws } = await browse((ws) => {
+    ws.route = { view: 'entry', path: GONE }
+  })
+  expect(ws.error).toBeUndefined()
+  expect(ws.selectedPath).toBeUndefined()
 })

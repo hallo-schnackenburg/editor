@@ -395,6 +395,27 @@ describe('switching to another submission', () => {
   })
 })
 
+describe('a submission that is discarded', () => {
+  it('leaves no entry open that only it had: the address then points to nothing', async () => {
+    const ws = await started()
+    const made = await someChanges(ws) // a new place, open
+    expect(await ws.finish()).toBe(true)
+    expect(ws.selectedPath).toBe(made)
+    expect(await ws.review.act('close', ws.active!.number)).toBe(true)
+    expect(ws.branch).toBeUndefined()
+    expect(ws.selectedPath).toBeUndefined()
+  })
+
+  it('keeps an entry open that the main version has too', async () => {
+    const ws = await started()
+    await someChanges(ws)
+    expect(await ws.finish()).toBe(true)
+    await ws.select(ERIKA)
+    expect(await ws.review.act('close', ws.active!.number)).toBe(true)
+    expect(ws.selectedPath).toBe(ERIKA)
+  })
+})
+
 describe('a submission that is accepted', () => {
   it('is in the database after that', async () => {
     const ws = await started()

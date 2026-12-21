@@ -6,31 +6,44 @@
     <title>Datenbank</title>
     <script>
       // A file of the page that does not come is a new version going live: its page is there a moment before its files, and a page of the
-      // version before asks for files that are gone (Pages answers with this page instead). The page is loaded again, once in 30 seconds.
+      // version before asks for files that are gone (Pages answers with this page instead). The page is loaded again, once in 30 seconds;
+      // if it fails again, it says so.
       ;(function () {
-      function again() {
-        try {
-          var last = Number(sessionStorage.getItem('editor.reloaded')) || 0
-          if (Date.now() - last < 30000) return false
-          sessionStorage.setItem('editor.reloaded', String(Date.now()))
-        } catch (e) {
-          return false
+        function show(html) {
+          var put = function () {
+            var app = document.getElementById('app')
+            if (app) app.innerHTML = '<main class="center">' + html + '</main>'
+          }
+          if (document.readyState === 'loading') addEventListener('DOMContentLoaded', put)
+          else put()
         }
-        setTimeout(function () { location.reload() }, 1000)
-        return true
-      }
-      addEventListener('error', function (event) {
-        var target = event.target
-        if (target && (target.tagName === 'SCRIPT' || target.tagName === 'LINK')) again()
-      }, true)
-      addEventListener('vite:preloadError', function (event) {
-        if (again()) event.preventDefault()
-      })
+        function again() {
+          try {
+            var last = Number(sessionStorage.getItem('editor.reloaded')) || 0
+            if (Date.now() - last < 30000) {
+              show('<p class="muted">Die Seite ließ sich nicht laden.</p><button class="signin" onclick="location.reload()">Neu laden</button>')
+              return false
+            }
+            sessionStorage.setItem('editor.reloaded', String(Date.now()))
+          } catch (e) {
+            return false
+          }
+          show('<p class="muted">Neue Version wird geladen ...</p>')
+          setTimeout(function () { location.reload() }, 1000)
+          return true
+        }
+        addEventListener('error', function (event) {
+          var target = event.target
+          if (target && (target.tagName === 'SCRIPT' || target.tagName === 'LINK')) again()
+        }, true)
+        addEventListener('vite:preloadError', function (event) {
+          if (again()) event.preventDefault()
+        })
       })()
     </script>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app"><main class="center"><p class="muted">Einen Moment ...</p></main></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

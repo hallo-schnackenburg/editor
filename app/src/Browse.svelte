@@ -198,9 +198,9 @@
     })
 
   /** The middle as a route says it (the submission is the right one already). */
-  function middle(route: Route) {
+  function middle(route: Route, byLink = false) {
     const wrong = (message: string) => {
-      ws.error = message
+      if (byLink) ws.error = message
       creating = undefined
       editingPath = undefined
     }
@@ -208,7 +208,7 @@
       editingPath = undefined
       make(route.context)
     } else if ((route.view === 'entry' || route.view === 'edit' || route.view === 'yaml') && route.path) {
-      if (ws.entries.length > 0 && !ws.entries.some((e) => e.path === route.path)) return wrong('Diesen Eintrag gibt es nicht (mehr).')
+      if (ws.entries.length > 0 && !ws.entries.some((e) => e.path === route.path)) return wrong('Unter dieser Adresse gibt es keinen Eintrag.')
       if (route.view === 'edit' && !ws.editable) route = { ...route, view: 'entry' }
       creating = undefined
       editingPath = undefined
@@ -267,7 +267,7 @@
     untrack(() => {
       const route = ws.route
       ws.route = undefined
-      if (route && (route.view === 'edit' || route.view === 'new' || route.path)) middle(route)
+      if (route && (route.view === 'edit' || route.view === 'new' || route.path)) middle(route, ws.routeByLink)
       ready = true
     })
   })

@@ -4,7 +4,7 @@
   import type { Api } from './api.js'
   import { defaultStore } from './known.js'
   import { defaultTextStore } from './texts.js'
-  import { parseRoute } from './route.js'
+  import { openedByLink, parseRoute } from './route.js'
   import { Workspace } from './workspace.svelte.js'
   import Main from './Main.svelte'
   import { TabLock } from './tablock.svelte.js'
@@ -19,6 +19,7 @@
     // not kept: the person starts where they were last
   }
   ws.route = parseRoute(location.hash) ?? parseRoute(recalled())
+  ws.routeByLink = openedByLink(location.hash, (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type)
   function recalled(): string | null {
     try {
       return sessionStorage.getItem(REMEMBERED)
@@ -66,9 +67,3 @@
   <Main {ws} />
 {/if}
 
-<style>
-  .center { margin: 18vh auto 0; max-width: 26rem; padding: 0 16px; text-align: center; display: flex; flex-direction: column; gap: 12px; align-items: center; }
-  h1 { margin: 0; font-size: 1.5rem; }
-  p { margin: 0; }
-  .signin { background: var(--accent); color: #fff; padding: 9px 18px; border-radius: 6px; text-decoration: none; border: 0; cursor: pointer; font: inherit; }
-</style>

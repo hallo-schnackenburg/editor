@@ -266,6 +266,8 @@ export class Workspace implements Host {
   #viewReady = false
   /** The address the page was opened with, if it had one: it decides where the person starts (before what was last seen). Set before `start`. */
   route: Route | undefined
+  /** Whether `route` comes from a link that was followed (see `openedByLink`). */
+  routeByLink = false
   /** The start is over: the place the person is at is known (and the address may show it). */
   started = $state(false)
   #warming = false
@@ -1072,6 +1074,8 @@ export class Workspace implements Host {
     this.review.detailOpen = false
     await this.review.select(undefined)
     await this.load({ quiet: true })
+    // An entry only the submission had is not there any more: none is open (the address would point to nothing).
+    if (this.selectedPath && !this.entries.some((e) => e.path === this.selectedPath)) this.selectedPath = undefined
   }
 
   /** Opens an entry (or none). Returns when it is read: an entry that is known from the index only is read from the server first. */
