@@ -24,6 +24,8 @@
 
   /** Fields that are folded until they are opened (open at once when they have a value). */
   const collapsible = new Set(['original'])
+  /** The dates of a life stand beside their places. */
+  const placeOf: Record<string, string> = { born: 'born_in', died: 'died_in' }
   let expanded = $state<Record<string, boolean>>({})
   const isOpen = (name: string): boolean => expanded[name] ?? data(name) !== undefined
   let { ws, ondone }: { ws: Workspace; ondone: () => void } = $props()
@@ -275,6 +277,12 @@
         {#if !(field as { hidden?: boolean }).hidden && !((field as { readonly?: boolean }).readonly && !data(name)) && !(type === 'folder' && name === 'of') && !(type === 'event' && (name === 'schedule' || name === 'rule') && data('recurring') !== true) && !(type === 'event' && name === 'schedule' && data('rule') && !data(name)) && !(type === 'event' && name === 'date' && !data(name) && (data('recurring') === true || host || data('dates')?.length)) && !(type === 'event' && name === 'within' && !host) && !(name === 'parent' && !data(name) && type !== 'folder') && !(type === 'event' && ['recurring', 'schedule', 'rule', 'dates'].includes(name) && host) && applies(field) && !(name === 'files' && noFiles) && !(type === 'folder' && name === 'upload' && !isPhotoAlbum(entry.data)) && !(type === 'folder' && name === 'upload_until' && (data('upload') !== true || !isPhotoAlbum(entry.data))) && !(type === 'folder' && name === 'upload_links')}
         {#if name === 'kind' && Object.keys(subtypes).length > 0}
           <div class="pair">{@render box(name, field, kind)}{@render subtype()}</div>
+        {:else if placeOf[name]}
+          {@const place = placeOf[name]}
+          {@const placeField = (model!.fields as Record<string, { kind: string }>)[place]}
+          <div class="pair">{@render box(name, field, kind)}{@render box(place, placeField as typeof field, placeField.kind as FieldKind)}</div>
+        {:else if type === 'person' && Object.values(placeOf).includes(name)}
+          <!-- beside its date -->
         {:else if type === 'folder' && name === 'name' && data('subtype') !== 'news'}
           {@render box(name, field, kind)}
           {@render subtype()}

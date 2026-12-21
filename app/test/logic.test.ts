@@ -2,7 +2,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ID, uid } from './ids.js'
-import { entryPath } from '@editor/core'
+import { entryPath, validateEntry } from '@editor/core'
 import { isPhotoAlbum, activeLinkVersion, renewedLinks, sortedTags, autoAddress, inheritedPostalCode, kindFromName, similarEntries, findHolder, fullName, holderOf, parseAddress, streetKey, describeIssue, issueText, nextDates, nextOf, occurrenceText, weekdayOfDay, scheduleOf, whenText, fieldOfIssue, groups, idOf, namesOf, isDirty, issuesOf, makeEntry, newEntry, setRole, setValue, titleOf, typeOf, withText, shortName, newContextFor, newContextIn, newContextBelow, excludedTargets, migrated, moveOf, movedFile, renumbered, folderIndex, isFolder, type Entry } from '../src/logic.js'
 
 const ROOT = new URL('../../core/test/fixtures/examples/', import.meta.url).pathname
@@ -667,4 +667,10 @@ describe('an upload link', () => {
   it('is not for the album of a person’s own stream (in Alben › Personen)', () => {
     expect(isPhotoAlbum(folder('type: folder:album\nof: object\nparent: 0000000000000000000000pers'))).toBe(false)
   })
+})
+
+it('says in German that a date is none, whichever check found it', () => {
+  const person = (born: string) => validateEntry({ id: '01kb4z8m3q7xv2n5r6t9c0ep3k', type: 'person', name: 'X', born }).map((i) => issueText(i.message))
+  expect(person('irgendwann')).toEqual(['Kein gültiges Datum'])
+  expect(issueText('not a date')).toBe('Kein gültiges Datum')
 })

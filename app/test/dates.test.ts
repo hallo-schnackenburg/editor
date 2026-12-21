@@ -44,3 +44,7 @@ it('keeps to itself what is no period, in a field for a period', () => {
   expect(type('seit 1888')).toBe('1888/..')
   expect(type('irgendwann')).toBe('1888/..')
 })
+
+it('marks what the entry already has and is no date', () => {
+  expect(field('irgendwann', 'f-born').input.getAttribute('aria-invalid')).toBe('true')
+})

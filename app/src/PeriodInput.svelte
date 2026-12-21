@@ -13,7 +13,9 @@
   /** What the person typed: it is read as a period (2022 bis heute, seit 2022, 2005–2012, 1970er) and kept as EDTF. */
   // svelte-ignore state_referenced_locally
   let text = $state(periodText(value))
-  let invalid = $state(false)
+  const wrong = (now: string | undefined) => date !== undefined && !!now && !isDate(now)
+  // svelte-ignore state_referenced_locally
+  let invalid = $state(wrong(value))
 
   // A date that was changed from outside (undone, filled in by the chat) is shown.
   $effect(() => {
@@ -21,7 +23,7 @@
     untrack(() => {
       if (date === undefined || now === (readText() ?? (text.trim() || undefined))) return
       text = periodText(now)
-      invalid = false
+      invalid = wrong(now)
     })
   })
 

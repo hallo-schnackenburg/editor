@@ -116,6 +116,8 @@ const WORDS: [RegExp, string][] = [
   [/^only for a recurring event without a rule$/, 'Nur bei einem wiederkehrenden Ereignis ohne Regel'],
   [/^the death is before the birth$/, 'Liegt vor der Geburt'],
   [/^not a date$/, 'Kein gültiges Datum'],
+  // The pattern of an EDTF date: the only one that knows a year like 188X.
+  [/^must match pattern .*\\d\{3\}X/, 'Kein gültiges Datum'],
   [/^the end is before the start$/, 'Das Ende liegt vor dem Beginn'],
   [/^the start of the rule is no date$/, 'Der Beginn der Regel ist kein Datum'],
   [/^the rule is not an RRULE$/, 'Das ist keine RRULE'],
