@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { handle, type Env } from '../src/index.js'
 import { MAX_FILE_BYTES } from '@editor/lib/upload'
+import { fakeStore } from '@editor/lib/testing'
 import { env as baseEnv, fakeGitHub, signIn } from './support.js'
 
 const sha = '9f2c' + '0'.repeat(60)
@@ -19,11 +20,11 @@ const asFetch = (fn: unknown) => fn as typeof fetch
 const item = { path: original, mime: 'image/tiff', bytes: 1000 }
 
 /** A bucket that has the given paths (with the given sizes). */
-const bucket = (have: Record<string, number> = {}) =>
-  vi.fn(async (url: string) => {
-    const path = decodeURIComponent(new URL(url).pathname.slice(1))
-    return path in have ? new Response(null, { status: 200, headers: { 'content-length': String(have[path]) } }) : new Response(null, { status: 404 })
-  })
+const bucket = (have: Record<string, number> = {}) => {
+  const store = fakeStore('your-objectstorage.com')
+  for (const [path, bytes] of Object.entries(have)) store.put(path, undefined, bytes)
+  return vi.fn(async (url: string) => (await store.fn(url)) ?? new Response(null, { status: 404 }))
+}
 
 describe('POST /upload', () => {
   it('signs an upload for a file that is not in the bucket yet', async () => {

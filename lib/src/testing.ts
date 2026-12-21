@@ -100,6 +100,18 @@ export function fakeGitHub(initial: Record<string, string> = {}, permissions = {
         p.draft = false
         return json({ data: { markPullRequestReadyForReview: { pullRequest: { isDraft: false } } } })
       }
+      // the open pull requests with what each changes against the base it was opened from
+      if (String(body.query).includes('pullRequests(')) {
+        const nodes = pulls
+          .filter((p) => p.state === 'open' && p.base.ref === body.variables.base)
+          .map((p) => {
+            const after = tree(p.head.sha) ?? new Map<string, string>()
+            const changed = [...new Set([...snapshot.keys(), ...after.keys()])].filter((k) => snapshot.get(k) !== after.get(k)).sort()
+            const all = changed.map((k) => ({ path: k, changeType: !after.has(k) ? 'DELETED' : snapshot.has(k) ? 'MODIFIED' : 'ADDED' }))
+            return { headRefName: p.head.ref, headRefOid: p.head.sha, files: { totalCount: all.length, nodes: all.slice(0, 100) } }
+          })
+        return json({ data: { repository: { pullRequests: { nodes } } } })
+      }
       const repository: Record<string, unknown> = {}
       Object.entries(body.variables as Record<string, string>).forEach(([k, v]) => {
         if (!/^e\d+$/.test(k)) return
@@ -216,7 +228,8 @@ export function fakeGitHub(initial: Record<string, string> = {}, permissions = {
 
 
 /** A fake bucket (S3): lists two keys at a time, deletes, and says for a GET whether a file is there. `files` is what it holds: path to size and time. */
-export function fakeStore(host: string) {
+/** `page`: how many keys one answer of a list holds (a real bucket: 1000; small, to try the pages). */
+export function fakeStore(host: string, page = 2) {
   const files = new Map<string, { bytes: number; written: string }>()
   const put = (path: string, written = '2026-01-01T00:00:00.000Z', bytes = 5) => files.set(path, { bytes, written })
   const fn = async (input: RequestInfo | URL, init: RequestInit = {}): Promise<Response | undefined> => {
@@ -230,9 +243,9 @@ export function fakeStore(host: string) {
     if (url.searchParams.get('list-type') === '2') {
       const after = url.searchParams.get('continuation-token') ?? ''
       const found = [...files].filter(([k]) => k.startsWith(url.searchParams.get('prefix') ?? '') && k > after).sort(([a], [b]) => (a < b ? -1 : 1))
-      const page = found.slice(0, 2)
-      const next = found.length > 2 ? `<NextContinuationToken>${page[1][0]}</NextContinuationToken>` : ''
-      return new Response(`<ListBucketResult>${next}${page.map(([k, f]) => `<Contents><Key>${k}</Key><LastModified>${f.written}</LastModified><Size>${f.bytes}</Size></Contents>`).join('')}</ListBucketResult>`)
+      const part = found.slice(0, page)
+      const next = found.length > page ? `<NextContinuationToken>${part[page - 1][0]}</NextContinuationToken>` : ''
+      return new Response(`<ListBucketResult>${next}${part.map(([k, f]) => `<Contents><Key>${k}</Key><LastModified>${f.written}</LastModified><Size>${f.bytes}</Size></Contents>`).join('')}</ListBucketResult>`)
     }
     const file = files.get(key)
     return file ? new Response(null, { status: 200, headers: { 'content-length': String(file.bytes) } }) : new Response(null, { status: 404 })

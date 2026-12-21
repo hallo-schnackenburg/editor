@@ -7,7 +7,7 @@
 // What belongs to the editor (its sign-in, the submissions, the webhook of GitHub, the live connection) is in the editor's own Worker (../server).
 
 import { installationToken } from '@editor/lib/app-token'
-import { sweepStore } from '@editor/lib/store'
+import { SUBREQUESTS, sweepStore } from '@editor/lib/store'
 import { s3Config } from '@editor/lib/upload'
 import { handleDevLogin } from './dev-login.js'
 import { handlePhotos } from './photos.js'
@@ -61,8 +61,11 @@ export async function handle(request: Request, env: Env, fetchFn: typeof fetch =
 export async function cleanUp(env: Env, fetchFn: typeof fetch = fetch): Promise<void> {
   const storage = s3Config(env)
   if (!storage || !env.DATA_REPO) throw new Error('The server has no storage settings or no DATA_REPO.')
-  const data = { token: await installationToken(env, fetchFn), repo: env.DATA_REPO, base: env.BASE_BRANCH ?? 'main' }
-  const { deleted, left, total } = await sweepStore(storage, data, fetchFn)
+  let made = 0
+  const counted = ((input: RequestInfo | URL, init?: RequestInit) => (made++, fetchFn(input, init))) as typeof fetch
+  const data = { token: await installationToken(env, counted), repo: env.DATA_REPO, base: env.BASE_BRANCH ?? 'main' }
+  // What the sign-in to GitHub took is not left for the clean-up; two to spare.
+  const { deleted, left, total } = await sweepStore(storage, data, counted, { requests: SUBREQUESTS - made - 2 })
   console.log(`clean-up of the store: ${deleted.length} of ${total} pictures deleted, ${left} left for the next time`)
 }
 

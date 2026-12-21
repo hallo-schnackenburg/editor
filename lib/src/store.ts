@@ -1,6 +1,7 @@
 // What leaves the object store: the files of a picture that nothing refers to any more. A file is named by its hash, so several entries can share one; it is
 // deleted only when no entry on main, no open submission and no list of staged files has it. Whatever cannot be told for sure is not deleted.
 
+import { indexEntry, isStoredPath } from '@editor/core'
 import { fileDir, parseFilePath } from '@editor/core/paths'
 import { call } from './github.js'
 import { headOf, readBlobs } from './common.js'
@@ -11,11 +12,22 @@ import { presign, type S3Config } from './s3.js'
 export const STAGED_BRANCH = 'staged-objects'
 
 /** The most open submissions that are looked into; with more it cannot be told what is in use. */
-const MAX_OPEN = 12
+export const MAX_OPEN = 12
 /** A file may be in the store before anything refers to it (an entry that is not saved yet): it is left alone this long. */
 export const GRACE_MS = 7 * 24 * 3600 * 1000
 /** The most pictures one clean-up deletes: what is left is for the next one, and a mistake cannot empty the store. */
 export const MAX_SWEPT = 100
+/** The most requests a Worker may make in one run on the Free plan of Cloudflare (subrequests: fetch, and calls to the bucket and to GitHub). */
+export const SUBREQUESTS = 50
+
+interface OpenPull {
+  headRefName: string
+  headRefOid: string
+  files: { totalCount: number; nodes: { path: string; changeType: string }[] }
+}
+
+/** The open pull requests of the base branch with their changed files (the first 100 of each). */
+const PULLS_QUERY = `query($owner:String!,$name:String!,$base:String!){repository(owner:$owner,name:$name){pullRequests(states:OPEN,baseRefName:$base,first:50){nodes{headRefName headRefOid files(first:100){totalCount nodes{path changeType}}}}}}`
 
 export interface DataRepo {
   token: string
@@ -50,17 +62,31 @@ export async function filesInUse({ token, repo, base }: DataRepo, fetchFn: typeo
     })
   }
 
-  const open = (await call<{ head: { ref: string; sha: string } }[]>(fetchFn, token, 'GET', `/repos/${repo}/pulls?state=open&base=${base}&per_page=100`)).filter((pull) => pull.head.ref !== STAGED_BRANCH)
+  // The open submissions and what they change, all in one request; a submission uses what main has and the entries it adds or changes.
+  const [owner, name] = repo.split('/')
+  const answer = await call<{ data?: { repository?: { pullRequests: { nodes: OpenPull[] } } }; errors?: { message: string }[] }>(fetchFn, token, 'POST', '/graphql', {
+    query: PULLS_QUERY,
+    variables: { owner, name, base },
+  })
+  if (answer.errors?.length || !answer.data?.repository) throw new Error(answer.errors?.[0]?.message ?? 'GitHub did not list the open submissions.')
+  const open = answer.data.repository.pullRequests.nodes.filter((pull) => pull.headRefName !== STAGED_BRANCH)
   if (open.length > MAX_OPEN) throw new Error(`There are ${open.length} open submissions, too many to look into.`)
-  for (const pull of open) take(await entriesAt(token, repo, base, main, pull.head.sha, fetchFn))
+  const read: string[] = []
+  for (const pull of open) {
+    // More changes than one answer lists: that submission is compared on its own.
+    if (pull.files.totalCount > pull.files.nodes.length) take(await entriesAt(token, repo, base, main, pull.headRefOid, fetchFn))
+    else for (const file of pull.files.nodes) if (file.changeType !== 'DELETED' && isStoredPath(file.path)) read.push(`${pull.headRefOid}:${file.path}`)
+  }
+  const blobs = await readBlobs(token, repo, read, fetchFn)
+  take(blobs.flatMap((blob, i) => (blob ? indexEntry({ path: read[i].slice(read[i].indexOf(':') + 1), text: blob.text }, blob.oid) ?? [] : [])))
   return used
 }
 
 const unescape = (text: string) => text.replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
 
-/** The keys below a prefix and when each was written. */
-export async function listStore(config: S3Config, prefix: string, fetchFn: typeof fetch): Promise<{ key: string; written: number }[]> {
-  const found: { key: string; written: number }[] = []
+/** The keys below a prefix, when each was written and how big it is. */
+export async function listStore(config: S3Config, prefix: string, fetchFn: typeof fetch): Promise<{ key: string; written: number; bytes: number }[]> {
+  const found: { key: string; written: number; bytes: number }[] = []
   for (let next: string | undefined = ''; next !== undefined; ) {
     const query: Record<string, string> = { 'list-type': '2', prefix, ...(next ? { 'continuation-token': next } : {}) }
     const response = await fetchFn(await presign(config, { method: 'GET', key: '', expires: 60, query }))
@@ -68,7 +94,7 @@ export async function listStore(config: S3Config, prefix: string, fetchFn: typeo
     const xml = await response.text()
     for (const [, item] of xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)) {
       const key = /<Key>([\s\S]*?)<\/Key>/.exec(item)?.[1]
-      if (key) found.push({ key: unescape(key), written: Date.parse(/<LastModified>(.*?)<\/LastModified>/.exec(item)?.[1] ?? '') })
+      if (key) found.push({ key: unescape(key), written: Date.parse(/<LastModified>(.*?)<\/LastModified>/.exec(item)?.[1] ?? ''), bytes: Number(/<Size>(\d+)<\/Size>/.exec(item)?.[1] ?? NaN) })
     }
     const more = /<NextContinuationToken>([\s\S]*?)<\/NextContinuationToken>/.exec(xml)?.[1]
     next = more ? unescape(more) : undefined
@@ -99,8 +125,13 @@ export interface Swept {
   total: number
 }
 
-/** The clean-up: deletes the pictures of the store that nothing refers to and that are older than GRACE_MS. Throws, with nothing deleted, if it cannot be told what is in use. */
-export async function sweepStore(config: S3Config, data: DataRepo, fetchFn: typeof fetch, { now = Date.now(), dry = false } = {}): Promise<Swept> {
+/**
+ * The clean-up: deletes the pictures of the store that nothing refers to and that are older than GRACE_MS. Throws, with nothing deleted, if it cannot be told
+ * what is in use. `requests`: how many it may make; it deletes only as many pictures as fit, the rest is for the next time.
+ */
+export async function sweepStore(config: S3Config, data: DataRepo, given: typeof fetch, { now = Date.now(), dry = false, requests = Infinity } = {}): Promise<Swept> {
+  let made = 0
+  const fetchFn = ((input: RequestInfo | URL, init?: RequestInit) => (made++, given(input, init))) as typeof fetch
   // The store first: what is put in and used while this runs is not on the list.
   const pictures = new Map<string, { keys: string[]; written: number }>()
   for (const { key, written } of await listStore(config, 'files/', fetchFn)) {
@@ -121,6 +152,7 @@ export async function sweepStore(config: S3Config, data: DataRepo, fetchFn: type
   const unused = [...pictures].filter(([sha, picture]) => !used.has(sha) && now - picture.written > GRACE_MS).sort(([, a], [, b]) => a.written - b.written)
   const deleted: string[] = []
   for (const [sha, picture] of unused.slice(0, MAX_SWEPT)) {
+    if (made + picture.keys.length > requests) break
     try {
       if (!dry) await remove(config, picture.keys, fetchFn)
     } catch (error) {

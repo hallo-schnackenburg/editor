@@ -5,6 +5,7 @@
 import { parseFilePath } from '@editor/core/paths'
 import { Refused, failure, json, readBody } from './common.js'
 import { IMMUTABLE_CACHE, presign, type S3Config } from './s3.js'
+import { listStore } from './store.js'
 
 export interface UploadEnv {
   S3_ENDPOINT?: string
@@ -63,28 +64,18 @@ export function s3Config(env: UploadEnv): S3Config | null {
 }
 
 /**
- * Is the file in the bucket already? `same` if it has the size we expect, `other` if it has another one (a path holds one
- * content only, it contains the hash: a different size means something is wrong, and it must not be written over).
- * Asks with GET, not HEAD: in the deployed Worker the request passes through Cloudflare, which turns a HEAD into a
- * GET towards the bucket, and then the signature (made for HEAD) no longer fits and the bucket answers 403.
- * The body is never read; cancelling it keeps the file from being transferred.
+ * Which files are in the bucket already, and where to put the others (signed URLs). The folder of every picture is listed once, not each of its files asked
+ * for: a Worker may make only so many requests. A file that is there with another size than expected is a conflict (a path holds one content only, it
+ * contains the hash: something is wrong, and it must not be written over).
  */
-async function isThere(config: S3Config, item: UploadItem, fetchFn: typeof fetch): Promise<'none' | 'same' | 'other'> {
-  const url = await presign(config, { method: 'GET', key: item.path, expires: 60 })
-  const response = await fetchFn(url)
-  await response.body?.cancel()
-  if (response.status === 404) return 'none'
-  if (!response.ok) throw new Error(`The bucket answered ${response.status}.`)
-  const length = response.headers.get('content-length')
-  return length === null || Number(length) === item.bytes ? 'same' : 'other'
-}
-
 export async function planUpload(items: UploadItem[], config: S3Config, fetchFn: typeof fetch = fetch): Promise<UploadAnswer[]> {
+  const sizes = new Map<string, number>()
+  const folders = [...new Set(items.map((item) => item.path.slice(0, item.path.lastIndexOf('/') + 1)))]
+  await Promise.all(folders.map(async (folder) => (await listStore(config, folder, fetchFn)).forEach((file) => sizes.set(file.key, file.bytes))))
   return Promise.all(
     items.map(async (item): Promise<UploadAnswer> => {
-      const there = await isThere(config, item, fetchFn)
-      if (there === 'same') return { path: item.path, exists: true }
-      if (there === 'other') return { path: item.path, exists: true, conflict: true }
+      const bytes = sizes.get(item.path)
+      if (bytes !== undefined) return Number.isNaN(bytes) || bytes === item.bytes ? { path: item.path, exists: true } : { path: item.path, exists: true, conflict: true }
       // The content type and the cache control are signed: the browser has to send exactly these (it sends what it is given here).
       const headers = { 'content-type': item.mime, 'cache-control': IMMUTABLE_CACHE }
       const url = await presign(config, { method: 'PUT', key: item.path, expires: URL_LIFETIME, headers })

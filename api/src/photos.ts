@@ -42,7 +42,7 @@ export interface PhotosEnv extends IdEnv, AppEnv, GithubEnv, UploadEnv, AlbumLin
   HUB?: HubNamespace
 }
 
-const MAX_PICTURES = 20
+export const MAX_PICTURES = 20
 export const MAX_PICTURE_BYTES = 40 * 1024 ** 2
 const MAX_LISTED = 300
 /** What an album may hold through its link: a link that gets around cannot fill the repository. */

@@ -6,6 +6,8 @@ import { linkToken } from '@editor/lib/album-link'
 import { cleanUp, handle, type Env } from '../src/index.js'
 import { PEOPLE_FOLDER_ID, entryPath, personAlbumId, readObject } from '@editor/core'
 import { fakeStore } from '@editor/lib/testing'
+import { MAX_OPEN, SUBREQUESTS } from '@editor/lib/store'
+import { MAX_PICTURES } from '../src/photos.js'
 import { env as baseEnv, fakeGitHub } from './support.js'
 import { makeKey, signToken } from './id-helpers.js'
 
@@ -45,9 +47,20 @@ const previewPath = (s: string, v: string, owner?: string) => `${folder(s, owner
 let gh: ReturnType<typeof fakeGitHub>
 let store: ReturnType<typeof fakeStore>
 
-/** All the services behind the Worker: the sign-in service's keys, GitHub (with the App's installation), the bucket. */
+/** The most requests one run of the Worker made in this file: the tests below keep it under the limit of Cloudflare with room to spare. */
+let most = 0
+let made = 0
+/** How often a run went over the limit: never, also where the Worker carries on after a failed request. */
+let refused = 0
+
+/**
+ * All the services behind the Worker: the sign-in service's keys, GitHub (with the App's installation), the bucket. One world is one run of the Worker: like
+ * Cloudflare it refuses more than SUBREQUESTS requests.
+ */
 function world(): typeof fetch {
+  made = 0
   return vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
+    if (++made > SUBREQUESTS && ++refused) throw new Error('Too many subrequests.')
     const url = new URL(String(input))
     if (url.origin === ISSUER) return new Response(JSON.stringify({ keys: [key.jwk] }))
     const stored = await store.fn(input, init)
@@ -73,6 +86,7 @@ async function call(method: string, path: string, body?: unknown, options: { sub
   const later: Promise<void>[] = []
   const response = await handle(new Request(`http://worker/api${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }), env, world(), (work) => void later.push(work))
   await Promise.all(later)
+  most = Math.max(most, made)
   return { status: response.status, body: (await response.json()) as any }
 }
 
@@ -559,7 +573,7 @@ describe('the files of a removed picture', () => {
     const before = gh.calls.length
     expect((await call('DELETE', `/photos/pictures/${body.ids[0]}`)).status).toBe(200)
     expect(stored()).toEqual([])
-    expect(gh.calls.slice(before).some((c) => c.url.includes('/pulls'))).toBe(false) // the open submissions are not asked
+    expect(gh.calls.slice(before).some((c) => c.url.includes('/pulls') || JSON.stringify(c.body ?? '').includes('pullRequests('))).toBe(false) // the open submissions are not asked
   })
 
   it('leave the store when it is taken out of an album', async () => {
@@ -611,5 +625,68 @@ describe('the files of a removed picture', () => {
     await cleanUp(env, world())
     expect(stored()).toEqual([])
     await expect(cleanUp({ ...env, S3_BUCKET: undefined }, world())).rejects.toThrow(/storage/)
+  })
+})
+
+describe('within the limit of requests of Cloudflare', () => {
+  const hex = (i: number) => i.toString(16).padStart(64, '0')
+  const stored = () => [...store.files.keys()].sort()
+  // A real bucket lists 1000 keys at a time.
+  beforeEach(() => {
+    store = fakeStore('your-objectstorage.com', 1000)
+  })
+  /** Open submissions that each change a few pictures, as many as are looked into. */
+  const submissions = () => {
+    for (let n = 1; n <= MAX_OPEN; n++) {
+      const ref = `vorschlag-${n}`
+      const changed = [1, 2, 3].map((k) => [entryPath('object', '01m9' + String(n * 10 + k).padStart(22, 'x')), `id: x\ntype: object:image\ntitle: Bild\nfiles:\n  - role: main\n    sha256: ${hex(9000 + n * 10 + k)}\n`] as const)
+      gh.branches.set(ref, new Map([...main_(), ...changed]))
+      gh.pulls.push({ number: n, state: 'open', head: { ref, sha: `head-${ref}` }, base: { ref: 'main', sha: 'base-snapshot' } })
+    }
+  }
+
+  it('puts a full lot of pictures into the stream of a person in one run', async () => {
+    const pictures = Array.from({ length: MAX_PICTURES }, (_, i) => {
+      haveBucket(mainPath(hex(i), SUB), 2000)
+      haveBucket(previewPath(hex(i), hex(i + 500), SUB), 300)
+      return { title: `Bild ${i}`, file: { ...main(hex(i)), variants: [preview(hex(i), hex(i + 500))] } }
+    })
+    const made = await call('POST', '/photos/pictures', { pictures })
+    expect(made.status).toBe(201)
+    expect(made.body.ids).toHaveLength(MAX_PICTURES)
+  })
+
+  it('takes a picture of the shared folder out of an album while the most submissions are open, and its files go', async () => {
+    withAlbum()
+    ready(undefined)
+    const link = await linkOf()
+    const { body } = await call('POST', '/photos/album/pictures', { ...upload(), token: link, batch: BATCH }, { cookie: null })
+    submissions()
+    expect((await call('POST', '/photos/album/remove', { token: link, batch: BATCH, id: body.ids[0] }, { cookie: null })).status).toBe(200)
+    expect(stored()).toEqual([])
+  })
+
+  it('cleans up as much as one run may at night, and the rest the nights after', async () => {
+    for (let i = 0; i < 40; i++) {
+      haveBucket(mainPath(hex(i)), 2000)
+      haveBucket(previewPath(hex(i), hex(i + 500)), 300)
+    }
+    gh.branches.set('artifacts', new Map([['index.json', JSON.stringify({ version: 4, commit: 'base-snapshot', entries: [] })]]))
+    submissions()
+    forgetIndexes()
+    await cleanUp(env, world())
+    expect(refused).toBe(0)
+    const left = stored().length
+    expect(left).toBeGreaterThan(0)
+    expect(left).toBeLessThan(80)
+    forgetIndexes()
+    await cleanUp(env, world())
+    expect(stored().length).toBeLessThan(left)
+  })
+
+  it('needs at most 40 of the 50 requests in any run of the tests in this file, and no run went over the limit', () => {
+    expect(refused).toBe(0)
+    expect(most).toBeGreaterThan(10)
+    expect(most).toBeLessThanOrEqual(40)
   })
 })
