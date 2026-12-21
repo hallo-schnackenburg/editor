@@ -41,7 +41,6 @@ const parsed = new Map<string, { sha: string; index: RepoIndex }>()
 export const forgetIndexes = () => {
   parsed.clear()
   computed.clear()
-  inFlight.clear()
   ofSubmission.clear()
 }
 
@@ -99,17 +98,9 @@ async function indexed(token: string, repo: string, commit: string, fetchFn: typ
 
 /** The index of the base branch as of its newest commit. */
 /** An index of an older version (before `parent` and the folders) is not continued from: everything is read then. */
-const inFlight = new Map<string, Promise<{ commit: string; entries: IndexEntry[] }>>()
-
-/** The same request twice at once (the editor asks for the index and for a submission's changes together) shares one computation. */
-function baseIndex(token: string, repo: string, base: string, fetchFn: typeof fetch): Promise<{ commit: string; entries: IndexEntry[] }> {
-  const key = `${repo}@${base}`
-  const running = inFlight.get(key)
-  if (running) return running
-  const started = computeBaseIndex(token, repo, base, fetchFn).finally(() => inFlight.delete(key))
-  inFlight.set(key, started)
-  return started
-}
+// Every request computes it itself: a Worker must not wait for a promise of another request (Cloudflare drops it when that request has ended,
+// and every later request of the isolate would wait for it in vain). What was computed is kept (`computed`): that is a value, not a promise.
+const baseIndex = computeBaseIndex
 
 async function computeBaseIndex(token: string, repo: string, base: string, fetchFn: typeof fetch): Promise<{ commit: string; entries: IndexEntry[] }> {
   const repository = new Repo(token, repo, base, fetchFn)

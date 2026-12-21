@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { buildIndex, entryPath, originalPath, variantPath } from '@editor/core'
-import { forgetIndexes } from '../src/index-read.js'
+import { forgetIndexes, readIndex } from '../src/index-read.js'
 import { Repo } from '../src/repository.js'
 import { GRACE_MS, MAX_OPEN, MAX_SWEPT, STAGED_BRANCH, deletePicture, filesInUse, sweepStore } from '../src/store.js'
 import { fakeGitHub, fakeStore } from '../src/testing.js'
@@ -99,6 +99,17 @@ describe('the number of requests', () => {
     expect(await new Repo('t', 'o/r', 'main', few.fn).save('main', [], removals, (gone) => `${gone.length} entfernt`)).toBeTruthy()
     expect(gh.branches.get('main')!.size).toBe(0)
     expect(few.seen.n).toBeLessThanOrEqual(8)
+  })
+})
+
+describe('the index of main', () => {
+  it('is computed by every request itself: one that never gets an answer does not hold up the next (a Worker cannot wait for another request)', async () => {
+    const { fn } = world({ [path('a')]: object('a', 'a') })
+    const stuck = (() => new Promise<Response>(() => {})) as typeof fetch
+    void readIndex('t', 'o/r', 'main', undefined, stuck)
+    const next = readIndex('t', 'o/r', 'main', undefined, fn)
+    const answer = await Promise.race([next, new Promise<null>((resolve) => setTimeout(() => resolve(null), 1000))])
+    expect(answer?.entries.map((e) => e.path)).toEqual([path('a')])
   })
 })
 
