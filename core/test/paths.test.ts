@@ -67,6 +67,13 @@ describe('the object store', () => {
     expect(variantPath(sha, 'preview-400', 'cd'.repeat(32), 'jpg')).toBe(`files/ab/ab/${sha}/preview-400.cdcdcdcdcdcd.jpg`)
     expect(() => fileDir('xyz')).toThrow(/sha256/)
   })
+  it('puts the files of a person into their own folder', () => {
+    const owner = '01m9' + 'a'.repeat(22)
+    expect(fileDir(sha, owner)).toBe(`files/${owner}/${sha}`)
+    expect(variantPath(sha, 'preview-400', 'cd'.repeat(32), 'jpg', owner)).toBe(`files/${owner}/${sha}/preview-400.cdcdcdcdcdcd.jpg`)
+    expect(() => fileDir(sha, '../x')).toThrow(/account/)
+    expect(() => fileDir(sha, '01M9' + 'A'.repeat(22))).toThrow(/account/)
+  })
 })
 
 describe('parseFilePath', () => {
@@ -78,5 +85,11 @@ describe('parseFilePath', () => {
     expect(parseFilePath(`files/aa/2c/${sha}/original.tif`)).toBeNull()
     expect(parseFilePath('files/../secret')).toBeNull()
     expect(parseFilePath(`files/9f/2c/${sha}/other.txt`)).toBeNull()
+    const owner = '01m9' + 'a'.repeat(22)
+    expect(parseFilePath(`files/${owner}/${sha}/original.jpg`)).toEqual({ sha256: sha, kind: 'original', owner })
+    expect(parseFilePath(`files/${owner}/${sha}/preview-400.abcdef012345.jpg`)).toEqual({ sha256: sha, kind: 'variant', owner })
+    expect(parseFilePath(`files/${owner}/${sha}/other.txt`)).toBeNull()
+    expect(parseFilePath(`files/${owner.toUpperCase()}/${sha}/original.jpg`)).toBeNull()
+    expect(parseFilePath(`files/${owner}x/${sha}/original.jpg`)).toBeNull()
   })
 })

@@ -84,10 +84,10 @@ async function remove(config: S3Config, keys: string[], fetchFn: typeof fetch): 
   }
 }
 
-/** Deletes a picture for good: the original and everything derived from it. */
-export async function deletePicture(config: S3Config, sha256: string, fetchFn: typeof fetch): Promise<void> {
+/** Deletes a picture for good: the original and everything derived from it, in the folder of its owner or in the shared one. */
+export async function deletePicture(config: S3Config, sha256: string, fetchFn: typeof fetch, owner?: string): Promise<void> {
   // Listed, not taken from the entry: a variant of an earlier time goes too.
-  await remove(config, (await listStore(config, `${fileDir(sha256)}/`, fetchFn)).map((file) => file.key), fetchFn)
+  await remove(config, (await listStore(config, `${fileDir(sha256, owner)}/`, fetchFn)).map((file) => file.key), fetchFn)
 }
 
 export interface Swept {

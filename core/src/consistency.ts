@@ -10,14 +10,15 @@ import type { Issue } from './types.js'
 type Obj = Record<string, unknown>
 const isObj = (x: unknown): x is Obj => typeof x === 'object' && x !== null && !Array.isArray(x)
 
-/** File and variant paths of an object must belong to their hashes. */
+/** File and variant paths of an object must belong to their hashes, in the folder of the owner of the object or in the shared one. */
 export function checkFiles(entry: unknown): Issue[] {
   if (!isObj(entry) || !Array.isArray(entry.files)) return []
   const issues: Issue[] = []
   entry.files.forEach((f, i) => {
     if (!isObj(f) || typeof f.sha256 !== 'string' || typeof f.path !== 'string') return
-    const dir = fileDir(f.sha256)
-    if (!f.path.startsWith(`${dir}/original.`)) issues.push({ path: `/files/${i}/path`, message: `the path must be ${dir}/original.<ext>` })
+    const own = typeof entry.owner === 'string' && /^[0-9a-hjkmnp-tv-z]{26}$/.test(entry.owner) ? fileDir(f.sha256, entry.owner) : undefined
+    const dir = own && f.path.startsWith(`${own}/`) ? own : fileDir(f.sha256)
+    if (!f.path.startsWith(`${dir}/original.`)) issues.push({ path: `/files/${i}/path`, message: `the path must be ${dir}/original.<ext>${own ? ` or ${own}/original.<ext>` : ''}` })
     const variants = Array.isArray(f.variants) ? f.variants : []
     variants.forEach((v: unknown, j: number) => {
       if (!isObj(v) || typeof v.sha256 !== 'string' || typeof v.path !== 'string') return
