@@ -5,14 +5,14 @@
   import type { Entry } from './logic.js'
 
   type Former = { with?: string; period?: string }
-  let { value, entries, self, targets, placeholder = '', onchange }: { value: Former[]; entries: Entry[]; self: string; targets: readonly string[]; placeholder?: string; onchange: (list: Former[]) => void } = $props()
+  let { value, entries, self, targets, placeholder = '', onchange, count = $bindable() }: { value: Former[]; entries: Entry[]; self: string; targets: readonly string[]; placeholder?: string; onchange: (list: Former[]) => void; count?: number } = $props()
 
   // The rows are kept here: a new row without a counterpart yet must stay while it is being filled in.
   // svelte-ignore state_referenced_locally
   let rows = $state<Former[]>(value.map((r) => ({ ...r })))
   let box: HTMLElement | undefined
   /** A new row: the cursor goes to its counterpart. */
-  async function add() {
+  export async function add() {
     rows.push({})
     await tick()
     const made = box?.querySelectorAll(':scope > .row')
@@ -24,6 +24,8 @@
     const inputs = [...(box?.querySelectorAll(':scope > .row')[i]?.querySelectorAll<HTMLInputElement>('input') ?? [])]
     inputs.find((f) => f.value === '')?.focus()
   }
+  // How many rows there are: without any, the form shows the "+" beside the field above.
+  $effect(() => { count = rows.length })
   const emit = () => onchange(rows.filter((r) => r.with).map((r) => ({ with: r.with, ...(r.period ? { period: r.period } : {}) })))
 
   // Changed from outside (the assistant filled it in): what the entry has is shown. Rows without a counterpart are not the entry's, they stay.
@@ -42,9 +44,9 @@
       <RefField value={row.with ? [row.with] : []} {targets} max={1} {entries} exclude={[self]} {placeholder} onchange={(ids) => { if (ids[0]) row.with = ids[0]; else delete row.with; emit(); if (ids[0]) void advance(i) }} />
       <PeriodInput value={row.period} onchange={(period) => { if (period) row.period = period; else delete row.period; emit() }} />
       <button type="button" title="Entfernen" onclick={() => { rows.splice(i, 1); emit() }}>×</button>
+      {#if i === rows.length - 1}<button type="button" onclick={add} title="Hinzufügen" aria-label="Frühere Einträge hinzufügen">+</button>{/if}
     </div>
   {/each}
-  <button type="button" onclick={add} title="Hinzufügen" aria-label="Frühere Einträge hinzufügen">+</button>
 </div>
 
 <style>

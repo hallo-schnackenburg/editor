@@ -48,9 +48,10 @@
       <textarea class="wrap" rows="1" placeholder="Notiz" bind:value={row.note} onkeydown={noNewline} oninput={emit}></textarea>
       <label class="check"><input type="checkbox" bind:checked={row.cancelled} onchange={emit} /> ausgefallen</label>
       <button type="button" title="Entfernen" onclick={() => { rows.splice(i, 1); emit() }}>×</button>
+      {#if i === rows.length - 1}<button type="button" onclick={() => rows.push(empty())} title="Hinzufügen" aria-label="Termin hinzufügen">+</button>{/if}
     </div>
   {/each}
-  <button type="button" onclick={() => rows.push(empty())} title="Hinzufügen" aria-label="Termin hinzufügen">+</button>
+  {#if rows.length === 0}<button type="button" onclick={() => rows.push(empty())} title="Hinzufügen" aria-label="Termin hinzufügen">+</button>{/if}
 </div>
 
 <style>

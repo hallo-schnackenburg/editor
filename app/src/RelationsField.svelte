@@ -98,6 +98,8 @@
         {:else}
           <Combobox options={kinds} label="Art" placeholder="Relation" onpick={(choice) => pick(row, choice)} creates={(query) => office(row, query)} />
         {/if}
+        <!-- The period and the buttons of a row stay together: the "+" never stands alone on a line. -->
+        <span class="tail">
         {#if row.kind ? spec?.period : row.role !== undefined}
           <PeriodInput value={row.period} onchange={(period) => { row.period = period; emit() }} />
         {/if}
@@ -105,6 +107,8 @@
           <button type="button" class="more" class:on={more[i] || hasMore(row)} title="Quellen und Notiz" onclick={() => (more[i] = !more[i])}>…</button>
         {/if}
         <button type="button" class="remove" title="Entfernen" onclick={() => { rows.splice(i, 1); more = {}; emit() }}>×</button>
+        {#if i === rows.length - 1}<button type="button" onclick={add} title="Hinzufügen" aria-label="Relation hinzufügen">+</button>{/if}
+        </span>
       </div>
       {#if (row.kind || row.role !== undefined) && (more[i] || hasMore(row))}
         <div class="line extra">
@@ -114,7 +118,7 @@
       {/if}
     </div>
   {/each}
-  <button type="button" onclick={add} title="Hinzufügen" aria-label="Relation hinzufügen">+</button>
+  {#if rows.length === 0}<button type="button" onclick={add} title="Hinzufügen" aria-label="Relation hinzufügen">+</button>{/if}
 </div>
 
 <style>
@@ -129,6 +133,7 @@
   .slot { flex: 0 1 auto; }
   .slot :global(.combo), textarea.slot { width: 16rem; max-width: 100%; }
   .note { flex: 0 1 16rem; }
+  .tail { display: flex; gap: 8px; align-items: center; }
   .more, .remove { border: 0; background: none; line-height: 1; padding: 2px 6px; color: var(--muted); }
   .more.on { color: var(--accent); }
   .remove { font-size: 1.2rem; }
