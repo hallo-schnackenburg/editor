@@ -264,7 +264,7 @@
 
 <style>
   aside { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; min-height: 0; flex: 1; }
-  ul { list-style: none; margin: 0; padding: 6px; overflow: auto; display: grid; gap: 6px; align-content: start; }
+  ul { list-style: none; margin: 0; padding: 6px; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; align-content: start; }
   li { border: 1px solid transparent; border-radius: 6px; position: relative; }
   .new { position: absolute; top: 6px; right: 8px; padding: 0 8px; line-height: 1.4; }
   .diffs { position: absolute; top: 6px; right: 8px; padding: 0 8px; line-height: 1.5; font-size: 0.8667rem; background: transparent; border-color: transparent; color: var(--muted); opacity: 0; }
@@ -280,6 +280,8 @@
   li.open .card { background: var(--accent-wash); }
   li.expanded .card { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
   .name { font-weight: 600; }
+  /* room for the button Diffs that stands over the top right corner of the open card */
+  li.open .name { padding-right: 52px; }
   .draft { padding: 0 9px; border-radius: 999px; background: #fbefb0; color: #6b5a05; font-size: 0.8rem; line-height: 1.5; }
   .meta { display: flex; justify-content: space-between; gap: 8px; font-size: 0.8667rem; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px; border-top: 1px solid var(--line); }

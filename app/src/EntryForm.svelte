@@ -96,7 +96,7 @@
   /** The tags used anywhere (the internal ones are not suggested), the most used first. */
   const tags = $derived.by(() => {
     const count = new Map<string, number>()
-    for (const e of ws.entries) for (const t of Array.isArray(e.data?.tags) ? e.data.tags : []) if (typeof t === 'string' && !t.startsWith('_')) count.set(t, (count.get(t) ?? 0) + 1)
+    for (const e of ws.entries) for (const t of Array.isArray(e.data?.tags) ? e.data.tags : []) if (typeof t === 'string') count.set(t, (count.get(t) ?? 0) + 1)
     return [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([t]) => t)
   })
   /** A change by the person: the helper looks again after a moment. */

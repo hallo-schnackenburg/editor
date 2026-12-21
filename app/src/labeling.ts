@@ -57,10 +57,10 @@ export function imageContexts(id: string, contents: Entry[], all: readonly Entry
   return found.slice(0, 5)
 }
 
-/** The tags that exist, without the internal ones (those with an underscore): what the helper may use before it makes a new one. */
+/** The tags that exist: what the helper may use before it makes a new one. */
 export function knownTags(entries: Entry[]): string[] {
   const count = new Map<string, number>()
-  for (const e of entries) for (const t of Array.isArray(e.data?.tags) ? e.data.tags : []) if (typeof t === 'string' && !t.startsWith('_')) count.set(t, (count.get(t) ?? 0) + 1)
+  for (const e of entries) for (const t of Array.isArray(e.data?.tags) ? e.data.tags : []) if (typeof t === 'string') count.set(t, (count.get(t) ?? 0) + 1)
   return [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'de')).map(([t]) => t).slice(0, 400)
 }
 

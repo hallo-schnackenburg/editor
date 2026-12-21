@@ -533,8 +533,8 @@ describe('the kind of a place from its name', () => {
 })
 
 describe('sortedTags', () => {
-  it('sorts alphabetically, without regard to case, with the internal tags at the end', () => {
-    expect(sortedTags(['_import', 'Schnackenburg', 'elbe', 'Natur', '_huebsch', 'Äcker', 'Leben im Grünen'])).toEqual(['Äcker', 'elbe', 'Leben im Grünen', 'Natur', 'Schnackenburg', '_huebsch', '_import'])
+  it('sorts alphabetically, without regard to case', () => {
+    expect(sortedTags(['Schnackenburg', 'elbe', 'Natur', 'Äcker', 'Leben im Grünen'])).toEqual(['Äcker', 'elbe', 'Leben im Grünen', 'Natur', 'Schnackenburg'])
   })
 })
 

@@ -10,7 +10,7 @@
 
   let { ws, onopen }: { ws: Workspace; onopen: (path: string) => void } = $props()
   const l = $derived(ws.labeling)
-  const was = (item: Proposal, field: LabelField) => (field === 'tags' ? item.current.tags.filter((t) => !t.startsWith('_')).join(', ') : field === 'subtype' ? (item.subtypes[item.current.subtype] ?? item.current.subtype) : item.current[field])
+  const was = (item: Proposal, field: LabelField) => (field === 'tags' ? item.current.tags.join(', ') : field === 'subtype' ? (item.subtypes[item.current.subtype] ?? item.current.subtype) : item.current[field])
   const kindOf = (item: Proposal) => item.type === 'content' ? 'Inhalt' : ((MODEL.types.object as unknown as { kinds: Record<string, { label: string }> }).kinds[item.kind]?.label ?? 'Objekt')
   let applying = $state(false)
   async function apply(only?: Proposal[]) {

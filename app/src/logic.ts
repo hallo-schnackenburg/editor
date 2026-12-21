@@ -39,9 +39,9 @@ export function makeStub(line: Line): Entry {
 }
 
 /** The ids an entry refers to: from its fields, or (an entry that is not read) from the index. */
-/** Tags as they are shown: alphabetical, the internal ones (they start with an underscore) after the others. */
+/** Tags as they are shown: alphabetical. */
 export const sortedTags = (tags: readonly string[]): string[] =>
-  [...tags].sort((a, b) => Number(a.startsWith('_')) - Number(b.startsWith('_')) || a.localeCompare(b, 'de', { sensitivity: 'base' }) || (a < b ? -1 : a > b ? 1 : 0))
+  [...tags].sort((a, b) => a.localeCompare(b, 'de', { sensitivity: 'base' }) || (a < b ? -1 : a > b ? 1 : 0))
 
 export const refsIn = (entry: Entry): string[] => (entry.unloaded ? ((entry.data?.refs as string[] | undefined) ?? []) : entry.data ? refsOf(entry.data) : [])
 

@@ -1,7 +1,7 @@
 // The rows of the SQLite database of a data repository (scripts/build-sqlite.ts writes them): what a client that asks questions of the whole
 // archive needs (search, filters, trees, the files of a picture). Made from the entries, never the source of anything. This is the part that
-// needs no SQLite; scripts/sqlite-write.ts puts the rows into the file. Internal fields (notes, the context for the AI, tags that start with an
-// underscore) are not in it: the file is published.
+// needs no SQLite; scripts/sqlite-write.ts puts the rows into the file. Internal fields (notes, the context for the AI, the facts of the work on
+// an entry) are not in it: the file is published.
 
 import { buildCalendar } from './calendar.js'
 import { MODEL } from './model.generated.js'
@@ -92,8 +92,7 @@ export function sqliteRows(files: readonly RepoFile[], now: Date = new Date()): 
     const years = yearsOf(date)
     const location = isObj(data.location) ? data.location : undefined
     const open = Object.fromEntries(Object.entries(data).filter(([key]) => !INTERNAL.includes(key)))
-    const tags = (Array.isArray(data.tags) ? data.tags : []).filter((t): t is string => typeof t === 'string' && !t.startsWith('_'))
-    if (Array.isArray(open.tags)) open.tags = tags
+    const tags = (Array.isArray(data.tags) ? data.tags : []).filter((t): t is string => typeof t === 'string')
     rows.entries.push({
       id,
       path: file.path,
