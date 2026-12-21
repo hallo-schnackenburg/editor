@@ -7,6 +7,7 @@
     <script>
       // A file of the page that does not come is a new version going live: its page is there a moment before its files, and a page of the
       // version before asks for files that are gone (Pages answers with this page instead). The page is loaded again, once in 30 seconds.
+      ;(function () {
       function again() {
         try {
           var last = Number(sessionStorage.getItem('editor.reloaded')) || 0
@@ -25,6 +26,7 @@
       addEventListener('vite:preloadError', function (event) {
         if (again()) event.preventDefault()
       })
+      })()
     </script>
   </head>
   <body>
