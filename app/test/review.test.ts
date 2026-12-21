@@ -178,3 +178,48 @@ describe('comments', () => {
     expect(review.comments.map((c) => c.body)).toEqual(['von bernd'])
   })
 })
+
+// Accepting waits at the card, not in a dialog: the card is gone as soon as the server has merged, the reading that follows does not hold it.
+describe('accepting at the card', () => {
+  it('marks the card while the server merges, and takes it away before the main version is read again', async () => {
+    const { api, ws, review, number } = await withDraft()
+    await review.select(number)
+    await review.act('submit')
+    let release!: () => void
+    const merge = api.merge.bind(api)
+    api.merge = vi.fn(async (n: number) => {
+      await new Promise<void>((resolve) => (release = resolve))
+      return merge(n)
+    })
+    const index = api.index.bind(api)
+    let reading: (() => void) | undefined
+    const acting = review.act('merge')
+    await vi.waitFor(() => expect(release).toBeDefined())
+    expect(review.actingOn).toBe(number)
+    expect(review.shown.map((c) => c.number)).toContain(number)
+    expect(ws.busy.list.map((a) => a.label)).toEqual(['Übernimmt „Fest“'])
+    api.index = vi.fn(async (branch?: string) => {
+      await new Promise<void>((resolve) => (reading = resolve))
+      return index(branch)
+    })
+    release()
+    await vi.waitFor(() => expect(reading).toBeDefined())
+    expect(review.shown.map((c) => c.number)).not.toContain(number)
+    expect(ws.busy.list[0]!.step).toBe(1)
+    api.index = index
+    reading!()
+    expect(await acting).toBe(true)
+    expect(review.actingOn).toBeUndefined()
+  })
+
+  it('shows a refusal at the card and in the header, and keeps the card', async () => {
+    const { api, ws, review, number } = await withDraft()
+    await review.select(number)
+    await review.act('submit')
+    api.merge = vi.fn(async () => Promise.reject(new Error('Nicht erlaubt.')))
+    expect(await review.act('merge')).toBe(false)
+    expect(review.error).toBe('Nicht erlaubt.')
+    expect(review.shown.map((c) => c.number)).toContain(number)
+    expect(ws.busy.list).toMatchObject([{ label: 'Übernimmt „Fest“', error: 'Nicht erlaubt.' }])
+  })
+})

@@ -102,19 +102,10 @@
     if (e.altKey) acceptingNow = true
     else void ws.submit()
   }
-  let accepting = $state(false)
-  // The draft stops being one as soon as it is proposed: its name is kept for the dialog while it is accepted.
-  let named = $state('')
-  $effect(() => {
-    if (ws.draft && !accepting) named = ws.draft.name
-  })
-  async function acceptNow() {
-    accepting = true
-    try {
-      if (await ws.acceptNow()) acceptingNow = false
-    } finally {
-      accepting = false
-    }
+  // The answer closes the question at once: the card shows the work, the header its steps, and what went wrong shows at the card.
+  function acceptNow() {
+    acceptingNow = false
+    void ws.acceptNow()
   }
 
   // What the branch cannot take over from the main version by itself: each conflict is answered with one of the two sides.
@@ -136,28 +127,23 @@
     void ws.bringUpToDate(given)
   }
 
-  // The acceptance was refused because of a conflict (the answer of the server is read again, so it is known): the question turns into the way out.
-  const conflicting = $derived(asking === 'merge' && review.conflict)
-  function update() {
+  // The answer closes the question at once: the card shows the work (a refusal, a conflict say, shows at the card, where "Aktualisieren" is then offered).
+  function confirm(action: 'merge' | 'close') {
     asking = undefined
-    review.error = ''
-    void ws.bringUpToDate()
+    void review.act(action, ws.active?.number)
   }
-
-  async function confirm(action: 'merge' | 'close') {
-    // A refusal (a conflict, say) stays in the dialog, where it is seen; only what worked closes it.
-    if (await review.act(action, ws.active?.number)) asking = undefined
-  }
+  /** The card of this submission shows that work is done on it. */
+  const working = (number: number) => review.actingOn === number || (ws.updating && ws.active?.number === number)
 
   function startRename() {
     name = ws.active?.name ?? ''
     renaming = true
   }
 
-  async function rename(event: Event) {
+  function rename(event: Event) {
     event.preventDefault()
-    await ws.rename(name)
     renaming = false
+    void ws.rename(name)
   }
 </script>
 
@@ -181,7 +167,7 @@
     {#each review.shown as submission (submission.number)}
       {@const current = ws.active?.number === submission.number}
       {@const made = submission.number !== PENDING}
-      <li class:open={current} class:expanded={current && !ws.review.folded}>
+      <li class:open={current} class:expanded={current && !ws.review.folded} class:working={working(submission.number)}>
         <button class="card" data-number={submission.number} aria-expanded={current && !ws.review.folded} onclick={() => void pick(submission)}>
           <span class="name">{submission.name}</span>
           <span class="meta muted"><span>{authorLabel(submission.author)} · {when(submission.updated)}</span>{#if submission.state === 'draft'}<span class="draft">Entwurf</span>{/if}</span>
@@ -197,21 +183,22 @@
                 <button type="button" onclick={() => (renaming = false)}>Abbrechen</button>
               </form>
             {:else}
-              {#if submission.state === 'draft'}<button class="primary" disabled={!canPropose || (shortcut && !!review.blocked)} onclick={propose}>{shortcut ? 'Sofort annehmen' : 'Vorschlagen'}</button>{/if}
+              {#if submission.state === 'draft'}<button class="primary" disabled={!canPropose || (shortcut && !!review.blocked) || working(submission.number)} aria-busy={review.actingOn === submission.number && review.acting === 'submit'} onclick={propose}>{shortcut ? 'Sofort annehmen' : 'Vorschlagen'}</button>{/if}
               {#if submission.state === 'submitted'}
                 {#if review.conflict}
-                  <button class="primary" onclick={() => void ws.bringUpToDate()} disabled={!made || !ws.editable || ws.updating}>{ws.updating ? 'Einen Moment ...' : 'Aktualisieren'}</button>
+                  <button class="primary" onclick={() => void ws.bringUpToDate()} disabled={!made || !ws.editable || ws.updating} aria-busy={ws.updating}>Aktualisieren</button>
                 {:else}
-                  <span title={review.blocked ?? ''}><button class="primary" disabled={!!review.blocked} onclick={() => (asking = 'merge')}>Annehmen</button></span>
+                  <span title={review.blocked ?? ''}><button class="primary" disabled={!!review.blocked || working(submission.number)} aria-busy={review.actingOn === submission.number && review.acting === 'merge'} onclick={() => (asking = 'merge')}>Annehmen</button></span>
                 {/if}
               {/if}
               <button onclick={startRename} disabled={!made}>Umbenennen</button>
               {#if (shortcut || ws.updating) && !(submission.state === 'submitted' && review.conflict)}
-                <button onclick={() => void ws.bringUpToDate()} disabled={!made || !ws.editable || ws.updating}>{ws.updating ? 'Einen Moment ...' : 'Aktualisieren'}</button>
+                <button onclick={() => void ws.bringUpToDate()} disabled={!made || !ws.editable || ws.updating} aria-busy={ws.updating}>Aktualisieren</button>
               {/if}
-              <button class="danger" onclick={() => (asking = 'close')} disabled={!made}>Verwerfen</button>
+              <button class="danger" onclick={() => (asking = 'close')} disabled={!made || working(submission.number)} aria-busy={review.actingOn === submission.number && review.acting === 'close'}>Verwerfen</button>
               {#if made}<a href={submission.url} target="_blank" rel="noreferrer">Auf GitHub ansehen</a>{/if}
             {/if}
+            {#if review.error}<p class="error">{review.error}</p>{/if}
           </div>
         {/if}
       </li>
@@ -221,29 +208,22 @@
 
 {#if asking}
   <ConfirmDialog
-    title={conflicting ? 'Konflikt' : asking === 'merge' ? `Die Fassung „${ws.active?.name ?? ''}“ in die Hauptfassung übernehmen?` : 'Änderungen verwerfen?'}
-    text={conflicting ? 'Die Fassung konfligiert mit der Hauptfassung.' : asking === 'merge' ? '' : `„${ws.active?.name ?? ''}“`}
-    confirm={conflicting ? 'Aktualisieren' : asking === 'merge' ? 'Ja, übernehmen' : 'Ja, verwerfen'}
+    title={asking === 'merge' ? `Die Fassung „${ws.active?.name ?? ''}“ in die Hauptfassung übernehmen?` : 'Änderungen verwerfen?'}
+    text={asking === 'merge' ? '' : `„${ws.active?.name ?? ''}“`}
+    confirm={asking === 'merge' ? 'Ja, übernehmen' : 'Ja, verwerfen'}
     danger={asking === 'close'}
-    busy={!!review.acting || ws.updating}
-    error={conflicting ? '' : review.error}
-    onconfirm={() => (conflicting ? update() : void confirm(asking!))}
-    oncancel={() => {
-      asking = undefined
-      review.error = ''
-    }}
+    onconfirm={() => confirm(asking!)}
+    oncancel={() => (asking = undefined)}
   />
 {/if}
 
 {#if acceptingNow}
   <ConfirmDialog
     title="Sofort annehmen?"
-    text={`Die Fassung „${named}“ wird sofort Teil der Hauptfassung, ohne Durchsicht von anderen.`}
+    text={`Die Fassung „${ws.draft?.name ?? ''}“ wird sofort Teil der Hauptfassung, ohne Durchsicht von anderen.`}
     confirm="Ja, annehmen"
     danger
-    busy={accepting}
-    error={review.error}
-    onconfirm={() => void acceptNow()}
+    onconfirm={acceptNow}
     oncancel={() => (acceptingNow = false)}
   />
 {/if}
@@ -287,6 +267,7 @@
   .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px; border-top: 1px solid var(--line); }
   .actions form { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
   .actions input { flex: 1; min-width: 8rem; }
+  .actions .error { flex-basis: 100%; margin: 0; color: var(--bad); font-size: 0.8667rem; overflow-wrap: anywhere; }
   .actions a { margin-left: auto; color: var(--accent); font-size: 0.8667rem; }
   .resolve fieldset { border: 0; border-top: 1px solid var(--line); margin: 0; padding: 10px 0; display: grid; gap: 4px; }
   .resolve legend { padding: 0 0 4px; float: left; width: 100%; }

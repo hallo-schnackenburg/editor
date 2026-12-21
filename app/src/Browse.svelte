@@ -478,8 +478,13 @@
         {#if filter}<button class="clear" type="button" title="Leeren" aria-label="Suche leeren" onclick={() => { filter = ''; searchInput?.focus() }}>×</button>{/if}
       </div>
     </div>
+    <!-- A version that is not known yet is on its way: grey rows in the shape of the tree stand in for it. -->
+    {#if ws.loading && ws.entries.length === 0}
+      <div class="tree-wait" role="status" aria-label="Lädt">{#each [62, 48, 55, 70, 40, 58, 66, 44, 52] as width, i (i)}<span class="skeleton" style:width="{width}%" style:margin-left={i % 3 ? '18px' : '0'}></span>{/each}</div>
+    {:else}
     <!-- The new entry that is being made is not in the tree yet: until "Speichern" it only has its form. -->
     <Tree entries={ws.entries.filter((e) => !(ws.isNew(e.path) && e.path === ws.selectedPath && !ws.wasMadeHere(e.path)))} selected={ws.selectedPath} {filter} {hint} {pills} repeating={(e) => typeOf(e) === 'event' && e.data?.recurring === true} made={(e) => !!ws.assistant.made[e.path]} canMove={ws.editable} onselect={pick} onclose={() => pick(undefined)} oncreate={create} onmove={moveEntries} onfiles={attachFiles} onpicked={(paths) => (ws.marked = paths)} />
+    {/if}
   </aside>
 
   <Splitter direction="vertical" value={left} min={SIDE_MIN} max={leftMax} label="Breite der Liste ändern" onchange={(v) => (left = v)} />
@@ -492,14 +497,14 @@
     {:else if selected && (model || !selected.data) && editingPath === selected.path && ws.editable}
       {#key editingKey}<EntryForm {ws} ondone={() => (editingPath = undefined)} />{/key}
     {:else if selected && model}
-      <article>
+      <article class:working={ws.opening || ws.changing}>
         <header>
           <div class="head-side">
           <div class="actions">
             <button class:on={yamlPath === selected.path} onclick={() => (yamlPath = yamlPath === selected.path ? undefined : selected.path)}>YAML</button>
             {#if ws.editable && ws.labeling.available && labelPaths.length > 0}<button onclick={() => void ws.labeling.run(labelPaths)} disabled={ws.labeling.running}>Hübschen</button>{/if}
             {#if ws.editable && typeOf(selected) === 'event' && ws.newsChangesOf(selected).length > 0}<button onclick={() => void ws.makeNews(selected.path)}>Neuigkeit</button>{/if}
-            {#if ws.editable && ws.duplicatesOf(selected).length > 0}<button onclick={() => void ws.mergeInto(selected.path, ws.duplicatesOf(selected).map((e) => e.path))}>Zusammenführen</button>{/if}
+            {#if ws.editable && ws.duplicatesOf(selected).length > 0}<button onclick={() => void ws.mergeInto(selected.path, ws.duplicatesOf(selected).map((e) => e.path))} disabled={ws.changing} aria-busy={ws.changing}>Zusammenführen</button>{/if}
             {#if changedHere.length > 0}<button class:on={changesOpen} aria-pressed={changesOpen} onclick={() => (changesOpen = !changesOpen)}>Diff</button>{/if}
             {#if ws.editable}<button class="primary" onclick={() => edit(selected.path)}>Bearbeiten</button>{/if}
           </div>
@@ -810,7 +815,6 @@
   .history button:disabled { opacity: 0.35; }
   .detail { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; overflow: auto; }
   article { padding: 18px 22px 28px; }
-  .panes.busy, .panes.busy :global(*) { cursor: progress !important; }
   /* The buttons stand in the top right corner and the title flows around them: its first lines end before them, the later ones use the whole width. */
   .head-side { float: right; max-width: 100%; margin: 0 0 8px 16px; }
   .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
@@ -881,4 +885,5 @@
   .search input { padding-right: 30px; }
   .clear { position: absolute; right: 7px; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; padding: 0; border: 0; border-radius: 50%; background: #c5cbd6; color: #fff; font-size: 12px; line-height: 15px; text-align: center; }
   .clear:hover:not(:disabled) { background: var(--muted); border: 0; }
+  .tree-wait { display: flex; flex-direction: column; gap: 14px; padding: 12px 14px; }
 </style>

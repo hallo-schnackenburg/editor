@@ -49,7 +49,7 @@
     {#if error}<p class="error">{error}</p>{/if}
     <div class="row">
       <!-- svelte-ignore a11y_autofocus -->
-      <button class={danger ? 'solid' : 'primary'} onclick={onconfirm} disabled={busy || disabled} autofocus>{busy ? 'Einen Moment ...' : confirm}</button>
+      <button class={danger ? 'solid' : 'primary'} onclick={onconfirm} disabled={busy || disabled} aria-busy={busy} autofocus>{confirm}</button>
       <button onclick={oncancel} disabled={busy}>{cancel}</button>
       {#if abort && onabort}<button class="link abort" onclick={onabort} disabled={busy}>{abort}</button>{/if}
     </div>

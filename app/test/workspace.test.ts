@@ -917,3 +917,41 @@ describe('saving in the background', () => {
     expect(ws.dirty).toHaveLength(1)
   })
 })
+
+// Proposing is done at once (style/STYLE.md, "Warten"): the card shows it as proposed while the server is still told, a refusal puts it back.
+describe('proposing at once', () => {
+  it('shows the draft as proposed while the server is still being told', async () => {
+    const api = new FakeApi()
+    const ws = await started(api)
+    await someChanges(ws)
+    await ws.finish()
+    const number = ws.draft!.number
+    let release!: () => void
+    const submit = api.submit.bind(api)
+    api.submit = vi.fn(async (n: number) => {
+      await new Promise<void>((resolve) => (release = resolve))
+      return submit(n)
+    })
+    const proposing = ws.submit()
+    expect(ws.submissions.find((c) => c.number === number)!.state).toBe('submitted')
+    await vi.waitFor(() => expect(release).toBeDefined())
+    // the list is read meanwhile (news of the save): it stays proposed
+    await ws.loadSubmissions()
+    expect(ws.submissions.find((c) => c.number === number)!.state).toBe('submitted')
+    release()
+    expect(await proposing).toBe(true)
+  })
+
+  it('puts it back to a draft when the server refuses, and says so in the header with "Nochmal"', async () => {
+    const api = new FakeApi()
+    const ws = await started(api)
+    await someChanges(ws)
+    await ws.finish()
+    const number = ws.draft!.number
+    api.submit = vi.fn(async () => Promise.reject(new Error('Kein Netz.')))
+    expect(await ws.submit()).toBe(false)
+    expect(ws.submissions.find((c) => c.number === number)!.state).toBe('draft')
+    expect(ws.busy.list).toMatchObject([{ error: 'Kein Netz.' }])
+    expect(ws.busy.list[0]!.retry).toBeTypeOf('function')
+  })
+})

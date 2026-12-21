@@ -64,6 +64,8 @@
     </span>
   {:else if failed}
     <span class="failed">{failed}</span>
+  {:else}
+    <span class="skeleton wait" role="status" aria-label="Lädt"></span>
   {/if}
   {#if links.at(-1)?.from || links.at(-1)?.by}<div class="meta">{lineOf(links.at(-1)!, links.length, true)}</div>{/if}
 {/if}
@@ -80,6 +82,7 @@
   .actions { display: inline-flex; align-items: center; gap: 6px; }
   .copy { border: 0; background: none; padding: 2px; color: var(--muted); line-height: 0; border-radius: 4px; cursor: pointer; }
   .copy:hover { color: var(--accent); }
+  .wait { width: 24rem; max-width: 100%; height: 1em; margin: 0.2em 0; }
   .failed { color: var(--bad); font-size: 0.8667rem; }
   .meta { color: var(--muted); font-size: 0.8667rem; margin-top: 2px; }
   .past { text-decoration: line-through; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); }

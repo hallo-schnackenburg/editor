@@ -25,8 +25,8 @@ function page(now = 100_000) {
 }
 
 describe('the page before the app is there', () => {
-  it('says "Einen Moment ..." from the start, as the app does while it starts', () => {
-    expect(text(/<div id="app">([\s\S]*?)<\/div>/.exec(html)![1])).toBe('Einen Moment ...')
+  it('is empty from the start: no text that waits (the app shows the running bar while it starts)', () => {
+    expect(/<div id="app">([\s\S]*?)<\/div>/.exec(html)![1]).toBe('')
   })
 })
 

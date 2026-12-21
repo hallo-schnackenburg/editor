@@ -155,7 +155,7 @@
       if (event.target === area && !moved) onclose()
     }}
   >
-    <div class="frame" class:zoomed={view.z > 1} style:width="{shown.w}px" style:height="{shown.h}px" style:transform="translate({view.x}px, {view.y}px) scale({view.z})">
+    <div class="frame" class:zoomed={view.z > 1} class:working={!!largeUrl && !loaded && !failed} style:width="{shown.w}px" style:height="{shown.h}px" style:transform="translate({view.x}px, {view.y}px) scale({view.z})">
       {#if previewUrl}
         <img src={previewUrl} alt="" draggable="false" onload={(event) => { const img = event.currentTarget as HTMLImageElement; if (!source.width) natural = { w: img.naturalWidth, h: img.naturalHeight } }} />
       {:else}
@@ -165,7 +165,6 @@
         <img class="large" class:loaded src={largeUrl} alt={file.name} draggable="false" onload={() => (loaded = true)} onerror={() => (failed = true)} />
       {/if}
     </div>
-    {#if largeUrl && !loaded && !failed}<span class="hint">Wird geladen …</span>{/if}
     {#if failed}<span class="hint">Das große Bild ließ sich nicht laden.</span>{/if}
   </div>
 

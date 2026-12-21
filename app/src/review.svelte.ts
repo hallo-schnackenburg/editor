@@ -3,6 +3,7 @@
 // The state is GitHub's; this only reads it and asks for the actions.
 
 import { validateEntryYaml, type Issue } from '@editor/core'
+import type { Activities } from './activity.svelte.js'
 import { ApiError, PENDING, SignedOut, type Api, type Submission, type SubmissionDetail, type SubmissionItem, type Comment, type News } from './api.js'
 
 export type Action = 'submit' | 'merge' | 'close'
@@ -16,6 +17,8 @@ export interface Host {
   loadSubmissions(): Promise<void>
   accepted(submission: Submission): Promise<void>
   signedOut(): void
+  /** Where long work is listed (the header). */
+  busy?: Activities
   /** What the submission does to the entries, worked out from what the workspace has (undefined: it does not have the submission's entries). */
   items?(number: number): SubmissionItem[] | undefined
   /** The comments that were read before (kept for the next visit), and the place to keep new ones. */
@@ -48,8 +51,9 @@ export class Review {
   })
   detailState = $state<'idle' | 'loading' | 'ready' | 'failed'>('idle')
   comments = $state.raw<Comment[]>([])
-  /** The action that is being done right now. */
+  /** The action that is being done right now, and the submission it is done to (its card shows that it is at work). */
   acting = $state<Action>()
+  actingOn = $state<number>()
   error = $state('')
 
   readonly #api: Api
@@ -164,31 +168,44 @@ export class Review {
     return number === undefined ? this.submission : this.#host.submissions.find((c) => c.number === number)
   }
 
-  async act(action: Action, number?: number): Promise<boolean> {
-    const submission = this.#target(number)
-    if (!submission || this.acting) return false
-    this.acting = action
-    this.error = ''
-    try {
-      await this.#api[action](submission.number)
-      await this.#host.loadSubmissions()
-      if (this.selected === submission.number) await this.#reload(submission.number, { quiet: true })
-      if (action === 'merge') await this.#host.accepted(submission)
-      return true
-    } catch (error) {
-      if (error instanceof SignedOut) this.#host.signedOut()
-      else {
-        this.error = error instanceof ApiError ? error.message : (error as Error).message
-        // The server may know better than we did (accepted elsewhere meanwhile): look again.
-        await this.#host.loadSubmissions().catch(() => undefined)
-        // A refused acceptance may be a conflict: the submission is read again, so that it shows (GitHub has worked it out by now).
-        if (action === 'merge' && this.selected === submission.number) await this.#reload(submission.number, { quiet: true }).catch(() => undefined)
-      }
-      return false
-    } finally {
-      this.acting = undefined
+async act(action: Action, number?: number): Promise<boolean> {
+  const submission = this.#target(number)
+  if (!submission || this.acting) return false
+  this.acting = action
+  this.actingOn = submission.number
+  this.error = ''
+  // The work is listed in the header with its steps (it shows there once it takes a while); the card shows it at once.
+  const label = { merge: `Übernimmt „${submission.name}“`, close: `Verwirft „${submission.name}“`, submit: `Schlägt „${submission.name}“ vor` }[action]
+  const handle = this.#host.busy?.start(label, action === 'merge' ? { steps: ['Zusammenführen', 'Hauptfassung laden'] } : {})
+  try {
+    await this.#api[action](submission.number)
+    // Done on the server: the list shows it at once (accepted and closed ones are not listed any more); what follows only reads.
+    const state = ({ merge: 'merged', close: 'closed', submit: 'submitted' } as const)[action]
+    this.#host.submissions = this.#host.submissions.map((c) => (c.number === submission.number ? { ...c, state } : c))
+    handle?.step(1)
+    if (action === 'merge') await this.#host.accepted(submission)
+    await this.#host.loadSubmissions()
+    if (this.selected === submission.number) await this.#reload(submission.number, { quiet: true })
+    handle?.end()
+    return true
+  } catch (error) {
+    if (error instanceof SignedOut) {
+      handle?.end()
+      this.#host.signedOut()
+    } else {
+      this.error = error instanceof ApiError ? error.message : (error as Error).message
+      handle?.fail(this.error)
+      // The server may know better than we did (accepted elsewhere meanwhile): look again.
+      await this.#host.loadSubmissions().catch(() => undefined)
+      // A refused acceptance may be a conflict: the submission is read again, so that it shows (GitHub has worked it out by now).
+      if (action === 'merge' && this.selected === submission.number) await this.#reload(submission.number, { quiet: true }).catch(() => undefined)
     }
+    return false
+  } finally {
+    this.acting = undefined
+    this.actingOn = undefined
   }
+}
 
   /** Gives the open submission another name (the title of its pull request). */
   async rename(name: string, number?: number): Promise<boolean> {

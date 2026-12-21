@@ -226,21 +226,30 @@
 
   const duplicates = $derived(ws.duplicatesOf(entry))
 
-  async function merge() {
-    if (await ws.mergeInto(entry.path, duplicates.map((e) => e.path))) ondone()
+  /** What the form is doing right now (it asks the server before entries are made one or taken away): the form shows the work, the button waits. */
+  let doing = $state<'merge' | 'remove'>()
+  async function busyWith(what: 'merge' | 'remove', work: () => Promise<boolean>) {
+    doing = what
+    try {
+      if (await work()) ondone()
+    } finally {
+      doing = undefined
+    }
   }
+
+  const merge = () => busyWith('merge', () => ws.mergeInto(entry.path, duplicates.map((e) => e.path)))
 
   let deleting = $state(false)
   const references = $derived(deleting ? ws.referencesTo(entry.path) : 0)
 
-  async function remove() {
+  function remove() {
     deleting = false
-    if (await ws.remove()) ondone()
+    void busyWith('remove', () => ws.remove())
   }
 
 </script>
 
-<article>
+<article class:working={doing !== undefined || ws.opening}>
   <header>
     <div class="title">
       <div class="muted small">{model?.label ?? 'Unbekannter Typ'}</div>
@@ -250,8 +259,8 @@
     <div class="head-side">
     <div class="actions">
       <button onclick={discard}>{dirty ? 'Verwerfen' : 'Abbrechen'}</button>
-      {#if duplicates.length > 0}<button onclick={merge} disabled={!editable}>Zusammenführen</button>{/if}
-      {#if type !== 'account'}<button class="danger" onclick={() => (deleting = true)} disabled={!editable}>Löschen</button>{/if}
+      {#if duplicates.length > 0}<button onclick={merge} disabled={!editable || doing !== undefined} aria-busy={doing === 'merge'}>Zusammenführen</button>{/if}
+      {#if type !== 'account'}<button class="danger" onclick={() => (deleting = true)} disabled={!editable || doing !== undefined} aria-busy={doing === 'remove'}>Löschen</button>{/if}
       <button class="primary" onclick={done} disabled={!dirty || !editable}>Speichern</button>
     </div>
       {#if ws.assistant.available}

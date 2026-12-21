@@ -55,7 +55,7 @@
     <Team {ws} />
     <Activity {ws} />
     <span class="live" class:on={ws.liveOpen} title={ws.liveOpen ? 'Live verbunden' : 'Keine Live-Verbindung: es wird alle Minute nachgefragt.'}>●</span>
-    <button onclick={() => void ws.reload()} disabled={ws.loading}>{ws.loading ? 'Lädt ...' : 'Neu laden'}</button>
+    <button onclick={() => void ws.reload()} disabled={ws.loading} aria-busy={ws.loading}>Neu laden</button>
     <span class="muted">{ws.user?.name}</span>
     <button onclick={() => void ws.logout()}>Abmelden</button>
   </header>
