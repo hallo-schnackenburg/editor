@@ -32,6 +32,8 @@ const stored = (): boolean => {
 }
 /** Names shorter than this are not worth a question. */
 const MIN_NAME = 3
+/** Between two questions to the Worker: its 600 ms (MIN_GAP_MS in server/src/assist.ts) and a little more for the way there. */
+export const ASK_GAP_MS = 700
 
 export interface Filled {
   /** Where the value comes from, if it is not the helper's own reading of the name (the map). */
@@ -68,12 +70,15 @@ export class Assistant {
   /** The places the helper made or looked at in the background: they are saved by themselves (the open entry is the person's, it is saved by them). */
   readonly #touched = new Set<string>()
   #timer: ReturnType<typeof setTimeout> | undefined
+  /** The earliest moment the next question may go out (the Worker takes one question of a person per 600 ms and refuses the rest with 429). */
+  #nextAsk = 0
   #abort: AbortController | undefined
 
   constructor(
     private readonly ws: Workspace,
     private readonly agent: Agent | undefined,
     private readonly delay = 700,
+    private readonly gap = ASK_GAP_MS,
   ) {}
 
   /** Switches the helper on or off (and remembers it). Switching it on looks at the open entry at once. */
@@ -93,6 +98,12 @@ export class Assistant {
   async #ask(request: AssistRequest, signal: AbortSignal): Promise<AssistAnswer> {
     const agent = this.agent!
     for (let attempt = 1; ; attempt++) {
+      // The open entry and a place in the background ask at the same time: each takes the next free moment, so the Worker refuses neither.
+      const now = Date.now()
+      const at = Math.max(now, this.#nextAsk)
+      this.#nextAsk = at + this.gap
+      if (at > now) await new Promise((resolve) => setTimeout(resolve, at - now))
+      if (signal.aborted) throw new DOMException('Aborted', 'AbortError')
       try {
         return await agent.assist!(request, signal)
       } catch (error) {
