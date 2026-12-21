@@ -1,5 +1,6 @@
 // Pure helpers for naming pictures: what the contents say about a picture, and a small copy of it for the model.
 
+import { scaleDown } from './scale.js'
 import { MODEL } from '@editor/core'
 import { folderIndex, idOf, isFolder, parentIdOf, titleOf, typeOf, type Entry } from './logic.js'
 
@@ -111,10 +112,8 @@ export async function shrink(url: string, max = 1024, load?: (url: string) => Pr
   // The server takes about 330 KB of base64: a picture full of fine print is made smaller until it fits.
   for (const [side, quality] of [[max, 0.8], [max, 0.6], [Math.round(max * 0.75), 0.6], [Math.round(max * 0.5), 0.6]] as const) {
     const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height))
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale))
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale))
-    canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    const element = (width: number, height: number) => Object.assign(document.createElement('canvas'), { width, height })
+    const canvas = scaleDown(bitmap, Math.max(1, Math.round(bitmap.width * scale)), Math.max(1, Math.round(bitmap.height * scale)), element) as HTMLCanvasElement
     const small = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality))
     if (!small || small.size * (4 / 3) > 300_000) continue
     const bytes = new Uint8Array(await small.arrayBuffer())

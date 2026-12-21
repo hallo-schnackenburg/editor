@@ -107,7 +107,7 @@ function readFile(raw: unknown, owner?: string): PictureFile {
     if (typeof v.sha256 !== 'string' || !HEX64.test(v.sha256)) throw new Refused('Die Prüfsumme ist ungültig.')
     const vbytes = integer(v.bytes, 1, MAX_PICTURE_BYTES, 'Die Größe')
     const vpath = variantPath(sha256, VARIANTS[kind], v.sha256, 'jpg', owner)
-    variants.push({ kind, path: vpath, sha256: v.sha256, mime: 'image/jpeg', bytes: vbytes, width: integer(v.width, 1, 100_000, 'Die Breite'), height: integer(v.height, 1, 100_000, 'Die Höhe'), generator: { name: 'browser-canvas', version: '1' } })
+    variants.push({ kind, path: vpath, sha256: v.sha256, mime: 'image/jpeg', bytes: vbytes, width: integer(v.width, 1, 100_000, 'Die Breite'), height: integer(v.height, 1, 100_000, 'Die Höhe'), generator: { name: 'browser-canvas', version: '2' } })
     items.push({ path: vpath, mime: 'image/jpeg', bytes: vbytes })
   }
   if (variants.length > 0) entry.variants = variants

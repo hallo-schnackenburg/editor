@@ -3,6 +3,7 @@
 // Nothing is uploaded here.
 
 import { exifFields, readExif, type Exif } from './exif.js'
+import { scaleDown } from './scale.js'
 import { blobChunks, hashBlob, hashChunks, originalPath, variantPath } from '@editor/core'
 
 /** An entry of `files` in the YAML of an object. */
@@ -53,13 +54,12 @@ async function decode(file: File): Promise<Decoded | null> {
 
     // The bigger picture first; the preview is made from it (faster, and smoother than from a huge original).
     let web: Decoded['web']
-    let source: CanvasImageSource = bitmap
+    let source: Parameters<typeof scaleDown>[0] = bitmap
     if (longest > WEB_SIZE) {
       const factor = WEB_SIZE / longest
       const width = Math.max(1, Math.round(bitmap.width * factor))
       const height = Math.max(1, Math.round(bitmap.height * factor))
-      const big = new OffscreenCanvas(width, height)
-      big.getContext('2d')!.drawImage(bitmap, 0, 0, width, height)
+      const big = scaleDown(bitmap, width, height) as OffscreenCanvas
       web = { blob: await big.convertToBlob({ type: 'image/jpeg', quality: 0.82 }), width, height }
       source = big
     }
@@ -67,8 +67,7 @@ async function decode(file: File): Promise<Decoded | null> {
     const scale = Math.min(1, PREVIEW_SIZE / longest)
     const previewWidth = Math.max(1, Math.round(bitmap.width * scale))
     const previewHeight = Math.max(1, Math.round(bitmap.height * scale))
-    const canvas = new OffscreenCanvas(previewWidth, previewHeight)
-    canvas.getContext('2d')!.drawImage(source, 0, 0, previewWidth, previewHeight)
+    const canvas = scaleDown(source, previewWidth, previewHeight) as OffscreenCanvas
     const preview = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.8 })
     const { width, height } = bitmap
     bitmap.close()
@@ -113,7 +112,7 @@ export async function prepareFile(file: File, onProgress: (fraction: number) => 
       bytes: decoded.preview.size,
       width: decoded.previewWidth,
       height: decoded.previewHeight,
-      generator: { name: 'browser-canvas', version: '1' },
+      generator: { name: 'browser-canvas', version: '2' },
     })
   }
   if (decoded.web) {
@@ -126,7 +125,7 @@ export async function prepareFile(file: File, onProgress: (fraction: number) => 
       bytes: decoded.web.blob.size,
       width: decoded.web.width,
       height: decoded.web.height,
-      generator: { name: 'browser-canvas', version: '1' },
+      generator: { name: 'browser-canvas', version: '2' },
     })
   }
   if (variants.length > 0) entry.variants = variants
