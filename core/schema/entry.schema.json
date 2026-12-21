@@ -363,7 +363,7 @@
         "type": "string",
         "minLength": 1,
         "maxLength": 60,
-        "pattern": "^[^\\s,](?:[^,]*[^\\s,])?$"
+        "pattern": "^[^\\s,_](?:[^,]*[^\\s,])?$"
       }
     },
     "names": {

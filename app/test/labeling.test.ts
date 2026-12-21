@@ -9,9 +9,9 @@ import { Workspace } from '../src/workspace.svelte.js'
 const ID = '01m8rsew55x6a8vkshp3cy8ktg'
 const TOPIC = '01m8rsew55x6a8vkshp3cy8kt1'
 const topic = makeEntry(`folders/t/1/${TOPIC}.yaml`, `id: ${TOPIC}\ntype: folder\nof: content\nname: Kultur\n`)
-const image = makeEntry(`objects/t/g/${ID}.yaml`, `id: ${ID}\ntype: object\nkind: image\ntitle: '1'\nalt: Auftritt in den 1980er Jahren\ncaption: Auftritt in den 1980er Jahren\ntags:\n  - _import\n`)
+const image = makeEntry(`objects/t/g/${ID}.yaml`, `id: ${ID}\ntype: object\nkind: image\ntitle: '1'\nalt: Auftritt in den 1980er Jahren\ncaption: Auftritt in den 1980er Jahren\ntags:\n  - Alt\n`)
 const content = makeEntry('contents/o/r/chor0000000000000000000or.yaml', `id: chor0000000000000000000or\ntype: content\ntitle: Gemischter Chor Schnackenburg\nparent: ${TOPIC}\nobjects:\n  - ${ID}\ntext:\n  body: |\n    #### Der Chor\n\n    Er singt seit Jahrzehnten.\n\n    ![Auftritt in den 1980er Jahren](object:${ID})\n\n    Proben sind donnerstags.\n`)
-const other = makeEntry('entities/things/x.yaml', 'id: x\ntype: thing\nname: X\ntags:\n  - Musik\n  - _import\n')
+const other = makeEntry('entities/things/x.yaml', 'id: x\ntype: thing\nname: X\ntags:\n  - Musik\n  - Alt\n')
 
 describe('what the contents say about a picture', () => {
   it('gives the title, the topic, the heading above and the lines around the picture', () => {
@@ -29,8 +29,8 @@ describe('what the contents say about a picture', () => {
   })
 })
 
-it('knows the tags that exist, the most used first, without the internal ones', () => {
-  expect(knownTags([image, other, other])).toEqual(['Musik'])
+it('knows the tags that exist, the most used first', () => {
+  expect(knownTags([image, other, other])).toEqual(['Alt', 'Musik'])
 })
 
 it('finds the pictures below a folder and the folders under it, each once', () => {
@@ -69,7 +69,7 @@ describe('the run', () => {
     await labeling.apply()
     const saved = ws.entries.find((e) => e.path === image.path)!
     expect(titleOf(saved)).toBe('Gemischter Chor, Auftritt in den 1980er Jahren')
-    expect(saved.data?.tags).toEqual(['_import'])
+    expect(saved.data?.tags).toEqual(['Alt'])
     expect(saved.data?.checked).toEqual({ at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), by: 'anna' })
     expect(labeling.open).toBe(false)
   })
@@ -82,7 +82,7 @@ describe('the run', () => {
       await labeling.run([image.path])
       expect(titleOf(entry(ws))).toBe('Chor auf der Bühne')
       expect(entry(ws).data?.caption).toBe('Der Chor singt.')
-      expect(entry(ws).data?.tags).toEqual(['_import', 'Chor'])
+      expect(entry(ws).data?.tags).toEqual(['Alt', 'Chor'])
       expect(entry(ws).data?.checked).toMatchObject({ at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) })
       expect(labeling.items).toHaveLength(1)
       expect(labeling.open).toBe(true)
@@ -106,7 +106,7 @@ describe('the run', () => {
       labeling.discard(labeling.items[0])
       await vi.waitFor(() => expect(titleOf(entry(ws))).toBe('1'))
       expect(entry(ws).data?.caption).toBe('Auftritt in den 1980er Jahren')
-      expect(entry(ws).data?.tags).toEqual(['_import'])
+      expect(entry(ws).data?.tags).toEqual(['Alt'])
       expect(entry(ws).data?.checked).toBeUndefined()
       expect(labeling.items).toHaveLength(0)
     })

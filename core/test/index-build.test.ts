@@ -23,8 +23,8 @@ describe('index', () => {
   })
 
   it('names the entry by name or title and keeps what the tree needs', () => {
-    const erika = indexEntry({ path: entryPath('person', EX['erika-mustermann']), text: `id: ${EX['erika-mustermann']}\ntype: person\nname: Erika Mustermann\ntags:\n  - _stub\n  - Chor\n` }, 'x')
-    expect(erika).toMatchObject({ id: EX['erika-mustermann'], type: 'person', title: 'Erika Mustermann', tags: ['_stub', 'Chor'] })
+    const erika = indexEntry({ path: entryPath('person', EX['erika-mustermann']), text: `id: ${EX['erika-mustermann']}\ntype: person\nname: Erika Mustermann\ntags:\n  - Stub\n  - Chor\n` }, 'x')
+    expect(erika).toMatchObject({ id: EX['erika-mustermann'], type: 'person', title: 'Erika Mustermann', tags: ['Stub', 'Chor'] })
     const object = indexEntry({
       path: entryPath('object', '01kb4z8m3q7xv2n5r6t9c0d1ae'),
       text: 'id: 01kb4z8m3q7xv2n5r6t9c0d1ae\ntype: object\nkind: image\nsubtype: photo\ntitle: Fähre\ndate: "1952"\nparent: 01kb4z8m3q7xv2n5r6t9c0d1aa\n',

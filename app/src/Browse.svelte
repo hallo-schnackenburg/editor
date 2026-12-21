@@ -582,7 +582,7 @@
                 {:else if field.kind === 'datetime' && typeof value === 'string'}
                   {berlinLocal(value)?.replace('T', ', ') ?? value}
                 {:else if field.kind === 'tags' && Array.isArray(value)}
-                  <span class="refs">{#each sortedTags(value.map(String)) as tag}<button class="ref tag" class:internal={String(tag).startsWith('_')} title="Nach diesem Tag suchen" onclick={() => (filter = `#${tag}`)}>{tag}</button>{/each}</span>
+                  <span class="refs">{#each sortedTags(value.map(String)) as tag}<button class="ref tag" title="Nach diesem Tag suchen" onclick={() => (filter = `#${tag}`)}>{tag}</button>{/each}</span>
                 {:else if field.kind === 'links' && Array.isArray(value)}
                   {#each value as l}<div><a href={l.url} title={l.url} target="_blank" rel="noreferrer">{l.label}</a></div>{/each}
                 {:else if field.kind === 'former' && Array.isArray(value)}
@@ -841,7 +841,6 @@
   .parts .link:hover { text-decoration: underline; }
   .ref { display: inline-flex; gap: 6px; align-items: center; border-radius: 999px; padding: 2px 10px; font-size: 0.8667rem; background: var(--wash); }
   .ref.tag { background: none; border: 1px solid var(--line); }
-  .ref.tag.internal { color: var(--muted); border-style: dashed; }
   .ref.broken { color: var(--bad); background: var(--bad-wash); padding: 2px 10px; border-radius: 999px; }
   .file { display: flex; flex-direction: column; margin-bottom: 4px; }
   .thumb { display: block; margin-bottom: 6px; padding: 0; border: 0; background: none; cursor: zoom-in; }

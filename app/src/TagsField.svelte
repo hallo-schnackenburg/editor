@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Free keywords: the ones the entry has, as chips (internal ones, those that start with an underscore, in a quieter look), and a field to add one,
+  // Free keywords: the ones the entry has, as chips, and a field to add one,
   // with the tags that are used elsewhere as suggestions.
   let { value, suggestions, onchange }: { value: string[]; suggestions: string[]; onchange: (tags: string[]) => void } = $props()
 
@@ -61,7 +61,7 @@
 
 <div class="tags">
   {#each sortedTags(value) as tag (tag)}
-    <span class="tag" class:internal={tag.startsWith('_')}>{tag}<button type="button" aria-label={`${tag} entfernen`} onclick={() => onchange(value.filter((t) => t !== tag))}>×</button></span>
+    <span class="tag">{tag}<button type="button" aria-label={`${tag} entfernen`} onclick={() => onchange(value.filter((t) => t !== tag))}>×</button></span>
   {/each}
   <div class="field">
     <input
@@ -90,7 +90,6 @@
 <style>
   .tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .tag { display: inline-flex; align-items: center; gap: 4px; padding: 1px 4px 1px 10px; border: 1px solid var(--line); border-radius: 12px; font-size: 0.8667rem; }
-  .tag.internal { color: var(--muted); border-style: dashed; }
   .tag button { border: 0; background: none; padding: 0 4px; color: var(--muted); }
   .field { position: relative; flex: 1; min-width: 120px; }
   input { width: 100%; box-sizing: border-box; border: 0; outline: 0; background: none; }

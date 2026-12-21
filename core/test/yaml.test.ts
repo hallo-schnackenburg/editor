@@ -87,8 +87,11 @@ describe('replaceIds (quotes)', () => {
 
 describe('tags', () => {
   const person = (tags: string) => `id: 01kb4z8m3q7xv2n5r6t9c0xx3x\ntype: person\nname: Erika\ntags:\n${tags}`
-  it('are free text, internal ones start with an underscore', () => {
-    expect(validateEntryYaml(person('  - Chor\n  - Freiwillige Feuerwehr\n  - _stub\n'))).toEqual([])
+  it('are free text', () => {
+    expect(validateEntryYaml(person('  - Chor\n  - Freiwillige Feuerwehr\n  - Elbe_Ufer\n'))).toEqual([])
+  })
+  it('do not start with an underscore: facts of the work on an entry have fields of their own', () => {
+    expect(validateEntryYaml(person('  - _import\n')).length).toBeGreaterThan(0)
   })
   it('are not empty, not twice, not with a comma or spaces around', () => {
     expect(validateEntryYaml(person('  - ""\n')).length).toBeGreaterThan(0)

@@ -842,7 +842,8 @@ defs:
       type: string
       minLength: 1
       maxLength: 60
-      pattern: ^[^\s,](?:[^,]*[^\s,])?$
+      # no underscore at the start: facts of the work on an entry have fields of their own (import, checked, uploaded)
+      pattern: ^[^\s,_](?:[^,]*[^\s,])?$
   names:
     description: "Other names the entry has had or is known by, each with the period it was in use (a former name of a bridge, a maiden name). The current name stays in `name`; these are not relations."
     type: array
