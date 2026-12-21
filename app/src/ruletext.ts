@@ -7,7 +7,7 @@ const FROM_SUNDAY = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 
 const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember']
 const ORDINALS: Record<string, string> = { '1': 'ersten', '2': 'zweiten', '3': 'dritten', '4': 'vierten', '5': 'fünften', '-1': 'letzten' }
 const FREQ: Record<string, [string, string]> = { DAILY: ['Täglich', 'Tage'], WEEKLY: ['Wöchentlich', 'Wochen'], MONTHLY: ['Monatlich', 'Monate'], YEARLY: ['Jährlich', 'Jahre'] }
-const KNOWN = new Set(['FREQ', 'INTERVAL', 'BYMONTH', 'BYMONTHDAY', 'BYDAY', 'COUNT', 'UNTIL', 'BYEASTER', 'BYADVENT', 'WKST'])
+const KNOWN = new Set(['FREQ', 'INTERVAL', 'BYMONTH', 'BYMONTHDAY', 'BYDAY', 'BYSETPOS', 'COUNT', 'UNTIL', 'BYEASTER', 'BYADVENT', 'WKST'])
 
 const list = (items: string[]) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} und ${items.at(-1)}` : (items[0] ?? ''))
 const numbers = (text: string | undefined): number[] | undefined => {
@@ -56,7 +56,12 @@ export function ruleText(rrule: string): string | undefined {
     const months = parts.has('BYMONTH') ? numbers(parts.get('BYMONTH')) : []
     const monthdays = parts.has('BYMONTHDAY') ? numbers(parts.get('BYMONTHDAY')) : []
     if (!months || !monthdays || months.some((m) => m < 1 || m > 12) || monthdays.some((d) => d === 0 || Math.abs(d) > 31)) return undefined
-    const days = (parts.get('BYDAY') ?? '').split(',').filter(Boolean)
+    let days = (parts.get('BYDAY') ?? '').split(',').filter(Boolean)
+    // The third of the Fridays (BYDAY=FR;BYSETPOS=3) is the third Friday; any other choice has no words.
+    if (parts.has('BYSETPOS')) {
+      if (days.length !== 1 || !/^[A-Z]{2}$/i.test(days[0]) || monthdays.length > 0 || (months.length !== 1 && parts.get('FREQ')?.toUpperCase() !== 'MONTHLY')) return undefined
+      days = [`${parts.get('BYSETPOS')}${days[0]}`]
+    }
     const parsed = days.map((d) => /^(-?[1-5])?(MO|TU|WE|TH|FR|SA|SU)$/.exec(d.toUpperCase()))
     if (parsed.some((m) => !m)) return undefined
     const monthText = list(months.map((m) => MONTHS[m - 1]))

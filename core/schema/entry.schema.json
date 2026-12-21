@@ -151,14 +151,14 @@
   "unevaluatedProperties": false,
   "$defs": {
     "edtf": {
-      "description": "EDTF date: 1963, 1963-07, 1963-07-14, 196X, 1963?, 1963~, or an interval like 1960/1969. Validated by form only.",
+      "description": "EDTF date: 1963, 1963-07, 1963-07-14, 196X, 1963?, 1963~, or an interval like 1960/1969.",
       "type": "string",
-      "pattern": "^(?:\\d{4}|\\d{3}X|\\d{2}XX)(?:-(?:\\d{2}|XX)(?:-(?:\\d{2}|XX))?)?[?~%]?(?:/(?:\\d{4}|\\d{3}X|\\d{2}XX)(?:-(?:\\d{2}|XX)(?:-(?:\\d{2}|XX))?)?[?~%]?)?$"
+      "pattern": "^(?:\\d{4}|\\d{3}X|\\d{2}XX)(?:-(?:0[1-9]|1[0-2]|XX)(?:-(?:0[1-9]|[12]\\d|3[01]|XX))?)?[?~%]?(?:/(?:\\d{4}|\\d{3}X|\\d{2}XX)(?:-(?:0[1-9]|1[0-2]|XX)(?:-(?:0[1-9]|[12]\\d|3[01]|XX))?)?[?~%]?)?$"
     },
     "period": {
-      "description": "A period as EDTF: one date (1963, 1963-07, 196X, 1963?, 1963~) or an interval with a date at each end or at one of them (2005/2012, 2022/ since, /1970 until).",
+      "description": "A period as EDTF: one date (1963, 1963-07, 196X, 1963?, 1963~) or an interval (2005/2012; 2022/.. since 2022 and still; 1923/ from 1923, the end is not known; /1970 until 1970, the beginning is not known).",
       "type": "string",
-      "pattern": "^(?:(?:\\d{4}|\\d{3}X|\\d{2}XX)(?:-(?:\\d{2}|XX)(?:-(?:\\d{2}|XX))?)?[?~%]?(?:/(?:(?:\\d{4}|\\d{3}X|\\d{2}XX)(?:-(?:\\d{2}|XX)(?:-(?:\\d{2}|XX))?)?[?~%]?)?)?|/(?:\\d{4}|\\d{3}X|\\d{2}XX)(?:-(?:\\d{2}|XX)(?:-(?:\\d{2}|XX))?)?[?~%]?)$"
+      "pattern": "^(?:(?:\\d{4}|\\d{3}X|\\d{2}XX)(?:-(?:0[1-9]|1[0-2]|XX)(?:-(?:0[1-9]|[12]\\d|3[01]|XX))?)?[?~%]?(?:/(?:(?:\\d{4}|\\d{3}X|\\d{2}XX)(?:-(?:0[1-9]|1[0-2]|XX)(?:-(?:0[1-9]|[12]\\d|3[01]|XX))?)?[?~%]?|\\.\\.)?)?|/(?:\\d{4}|\\d{3}X|\\d{2}XX)(?:-(?:0[1-9]|1[0-2]|XX)(?:-(?:0[1-9]|[12]\\d|3[01]|XX))?)?[?~%]?)$"
     },
     "relations": {
       "description": "What connects an entry to another one, over time, read as a sentence: the kind (`kind`, one of relation_kinds, with the valences it brings; or `role`, free text, for what no kind fits), the counterpart (`with`, an entity), when (`period`), where it is known from (`sources`) and a note. Written at the entry that has the kind; the other side is derived (the index, `refs`). Exactly one of kind and role.",
@@ -694,6 +694,22 @@
             "male"
           ]
         },
+        "born": {
+          "$ref": "#/$defs/edtf"
+        },
+        "born_in": {
+          "description": "Id of: place.",
+          "type": "string",
+          "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "died": {
+          "$ref": "#/$defs/edtf"
+        },
+        "died_in": {
+          "description": "Id of: place.",
+          "type": "string",
+          "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
         "handle": {
           "type": "string",
           "minLength": 2,
@@ -711,6 +727,9 @@
         },
         "tags": {
           "$ref": "#/$defs/tags"
+        },
+        "description": {
+          "type": "string"
         },
         "note": {
           "type": "string"
@@ -922,6 +941,9 @@
         },
         "dates": {
           "$ref": "#/$defs/dates"
+        },
+        "date": {
+          "$ref": "#/$defs/edtf"
         },
         "places": {
           "description": "Ids of: place.",

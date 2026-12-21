@@ -618,6 +618,8 @@
                   {#each value.filter((n) => n && typeof n === 'object') as n}
                     <div>{n.name}{#if n.period} <span class="muted small">{periodText(n.period)}</span>{/if}</div>
                   {/each}
+                {:else if field.kind === 'edtf'}
+                  {periodText(String(value))}
                 {:else if field.kind === 'boolean'}
                   {value ? 'Ja' : 'Nein'}
                 {:else if field.kind === 'files' && Array.isArray(value)}

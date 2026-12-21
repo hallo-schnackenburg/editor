@@ -3,6 +3,7 @@
 // small copy of the picture; the answer holds only what differs from what the object has. The model never changes anything itself: what
 // it says is cut to length and the tags are matched to the ones that exist, then the person looks at it before anything is entered.
 
+import { isDate } from '@editor/core'
 import { MAX_BODY, json } from '@editor/lib/common'
 import { costOf, modelOf, toolChoice, sumCosts, type Cost } from './usage.js'
 import type { ChatEnv } from './chat.js'
@@ -223,8 +224,6 @@ const fold = (s: string): string =>
     .replace(/[̀-ͯ]/g, '')
 
 /** What of the model's answer is taken: cut to length, only what differs from what the object has, tags matched to the existing ones. */
-/** An EDTF date or interval (the same form as the schema checks). */
-const EDTF = /^(?:\d{4}|\d{3}X|\d{2}XX)(?:-(?:\d{2}|XX)(?:-(?:\d{2}|XX))?)?[?~%]?(?:\/(?:\d{4}|\d{3}X|\d{2}XX)(?:-(?:\d{2}|XX)(?:-(?:\d{2}|XX))?)?[?~%]?)?$/
 
 /** Cut to at most `max` characters, at a word and not in the middle of one. */
 const atWord = (s: string, max: number): string => {
@@ -276,7 +275,7 @@ export function sanitizeLabel(raw: unknown, request: LabelRequest): LabelAnswer 
   const subtype = text(raw.subtype, 40)
   if (subtype && !request.subtype && request.subtypes && Object.hasOwn(request.subtypes, subtype)) answer.subtype = subtype
   const date = text(raw.date, 40)
-  if (date && !request.date && EDTF.test(date)) answer.date = date
+  if (date && !request.date && isDate(date)) answer.date = date
   const description = clean(text(raw.description, 1500)).slice(0, 800)
   if (description && !request.description) answer.description = description
   if (caption && !same(caption, request.caption)) answer.caption = caption

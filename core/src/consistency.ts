@@ -3,7 +3,7 @@
 
 import { MODEL, type EntryType } from './model.generated.js'
 import { fileDir } from './paths.js'
-import { periodProblem } from './period.js'
+import { periodProblem, periodYears } from './period.js'
 import { kindSpec, relationProblems, type RelationData } from './relations.js'
 import type { Issue } from './types.js'
 
@@ -150,21 +150,33 @@ export function refsOf(entry: unknown): string[] {
   return [...new Set(refFieldsOf(entry).map((r) => r.id))]
 }
 
-/** The relations of an entry: what its kind needs (see relationProblems), a period that ends before it begins, a relation of an entry with itself. */
+/** The dates and periods of an entry, wherever they are: a day that does not exist, an end before the beginning. */
+export function checkDates(entry: unknown): Issue[] {
+  if (!isObj(entry)) return []
+  const found: [string, unknown][] = ['date', 'born', 'died'].map((name) => [`/${name}`, entry[name]])
+  for (const name of ['relations', 'other_names', 'former_places', 'former_owners']) {
+    if (Array.isArray(entry[name])) entry[name].forEach((item: unknown, i: number) => isObj(item) && found.push([`/${name}/${i}/period`, item.period]))
+  }
+  const issues = found.flatMap(([path, value]) => {
+    const message = typeof value === 'string' ? periodProblem(value) : undefined
+    return message ? [{ path, message }] : []
+  })
+  const [born, died] = [entry.born, entry.died].map((value) => (typeof value === 'string' ? periodYears(value) : undefined))
+  if (born?.from && died?.to && died.to < born.from) issues.push({ path: '/died', message: 'the death is before the birth' })
+  return issues
+}
+
+/** The relations of an entry: what its kind needs (see relationProblems), a relation of an entry with itself. */
 export function checkRelations(entry: unknown): Issue[] {
   if (!isObj(entry) || !Array.isArray(entry.relations)) return []
   const issues: Issue[] = []
   entry.relations.forEach((relation, i) => {
     if (!isObj(relation)) return
     if (typeof entry.type === 'string') for (const { part, message } of relationProblems(entry.type, relation as RelationData)) issues.push({ path: `/relations/${i}/${part}`, message })
-    if (typeof relation.period === 'string') {
-      const problem = periodProblem(relation.period)
-      if (problem) issues.push({ path: `/relations/${i}/period`, message: problem })
-    }
     if (typeof relation.with === 'string' && relation.with === entry.id) issues.push({ path: `/relations/${i}/with`, message: 'an entry cannot have a relation with itself' })
   })
   return issues
 }
 
 /** Everything that is checked without other entries: the schema's job is done before; this is the rest. */
-export const checkConsistency = (entry: unknown): Issue[] => [...checkFiles(entry), ...checkObject(entry), ...checkRelations(entry)]
+export const checkConsistency = (entry: unknown): Issue[] => [...checkFiles(entry), ...checkObject(entry), ...checkRelations(entry), ...checkDates(entry)]

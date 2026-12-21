@@ -244,6 +244,8 @@ export class Assistant {
         }
         // The place above a place comes from the map, not from a guess.
         if (name === 'parent' && type === 'place') return false
+        // Facts about a person are never guessed.
+        if (type === 'person' && ['born_in', 'died_in', 'description'].includes(name)) return false
         return FILLABLE.has(def.kind) && !FROM_THE_WEB.includes(name)
       })
       .map(([name]) => name)

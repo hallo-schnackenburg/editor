@@ -99,10 +99,24 @@ describe('checking an event', () => {
     expect(checkEvent(event({ recurring: true }))).toEqual([])
   })
 
-  it('does not look at a rule or a schedule when the event is not recurring', () => {
+  it('takes an inexact date for a one-off event of which the day is not known, and only for that', () => {
+    expect(checkEvent(event({ date: '1728' }))).toEqual([])
+    const wrong = [{ path: '/date', message: 'only for a one-off event without dates', warning: true }]
+    expect(checkEvent(event({ date: '1728', dates: [{ start: '2026-07-10' }] }))).toEqual(wrong)
+    expect(checkEvent(event({ date: '1728', recurring: true }))).toEqual(wrong)
+  })
+
+  it('wants the words for the time only for a recurring event without a rule', () => {
+    const wrong = [{ path: '/schedule', message: 'only for a recurring event without a rule', warning: true }]
+    expect(checkEvent(event({ recurring: true, schedule: 'jährlich, je nach Pegel' }))).toEqual([])
+    expect(checkEvent(event({ dates: [{ start: '2026-04-04' }], schedule: 'jährlich' }))).toEqual(wrong)
+    expect(checkEvent(event({ recurring: true, rule: { rrule: 'FREQ=YEARLY;BYEASTER=-1', start: '2020-01-01' }, schedule: 'jährlich' }))).toEqual(wrong)
+  })
+
+  it('does not look at a rule when the event is not recurring', () => {
     const rule = { rrule: 'FREQ=YEARLY;BYEASTER=-1;BYMONTH=4', start: '2020-01-01' }
-    expect(checkEvent(event({ dates: [{ start: '2026-04-04' }], rule, schedule: 'jährlich' }))).toEqual([])
-    expect(checkEvent(event({ recurring: true, rule: { rrule: 'FREQ=YEARLY;BYEASTER=-1', start: '2020-01-01' }, schedule: 'jährlich' }))).toEqual([])
+    expect(checkEvent(event({ dates: [{ start: '2026-04-04' }], rule }))).toEqual([])
+    expect(checkEvent(event({ recurring: true, rule: { rrule: 'FREQ=YEARLY;BYEASTER=-1', start: '2020-01-01' } }))).toEqual([])
   })
 
   it('checks the dates and the rule', () => {

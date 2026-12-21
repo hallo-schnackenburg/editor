@@ -201,10 +201,10 @@ export function occurrences(event: Schedule, from: string, to: string): Occurren
   return out.sort((a, b) => a.start.localeCompare(b.start))
 }
 
-/** What an event needs: a one-off event has a date; the dates and the rule must make sense (a rule of an event that is not recurring is not looked at). */
+/** What an event needs: a one-off event has a date (a day, or else an inexact `date`); the dates and the rule must make sense (a rule of an event that is not recurring is not looked at). */
 export function checkEvent(entry: unknown): Issue[] {
   if (typeof entry !== 'object' || entry === null) return []
-  const e = entry as { type?: unknown; recurring?: unknown; schedule?: unknown; rule?: unknown; dates?: unknown; within?: unknown; parent?: unknown }
+  const e = entry as { type?: unknown; recurring?: unknown; schedule?: unknown; rule?: unknown; date?: unknown; dates?: unknown; within?: unknown; parent?: unknown }
   if (e.type !== 'event') return []
   const issues: Issue[] = []
   const recurring = e.recurring === true
@@ -217,7 +217,9 @@ export function checkEvent(entry: unknown): Issue[] {
     else if (within.end !== undefined && (typeof within.end !== 'string' || !TIME.test(within.end))) issues.push({ path: '/within/end', message: 'not a time (15:00)' })
     else if (typeof within.end === 'string' && within.end < within.start) issues.push({ path: '/within/end', message: 'the end is before the start' })
   }
-  if (!recurring && !within && dates.filter((d) => !d?.cancelled).length === 0) issues.push({ path: '/dates', message: 'a one-off event needs a date', warning: true })
+  if (!recurring && !within && !e.date && dates.filter((d) => !d?.cancelled).length === 0) issues.push({ path: '/dates', message: 'a one-off event needs a date', warning: true })
+  if (e.date && (recurring || within || dates.length > 0)) issues.push({ path: '/date', message: 'only for a one-off event without dates', warning: true })
+  if (e.schedule && (!recurring || e.rule)) issues.push({ path: '/schedule', message: 'only for a recurring event without a rule', warning: true })
   dates.forEach((d, i) => {
     if (typeof d?.start !== 'string' || !parseWhen(d.start)) issues.push({ path: `/dates/${i}/start`, message: 'not a date' })
     else if (d.end !== undefined && (typeof d.end !== 'string' || !parseWhen(d.end))) issues.push({ path: `/dates/${i}/end`, message: 'not a date' })

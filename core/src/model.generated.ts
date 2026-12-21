@@ -51,6 +51,36 @@ export const MODEL = {
             "male": "männlich"
           }
         },
+        "born": {
+          "label": "Geboren",
+          "kind": "edtf",
+          "required": false,
+          "description": "The day or the year of birth."
+        },
+        "born_in": {
+          "label": "Geburtsort",
+          "kind": "ref",
+          "required": false,
+          "ref": [
+            "place"
+          ],
+          "single": true
+        },
+        "died": {
+          "label": "Gestorben",
+          "kind": "edtf",
+          "required": false,
+          "description": "The day or the year of death."
+        },
+        "died_in": {
+          "label": "Sterbeort",
+          "kind": "ref",
+          "required": false,
+          "ref": [
+            "place"
+          ],
+          "single": true
+        },
         "handle": {
           "label": "Profiladresse",
           "kind": "string",
@@ -121,6 +151,12 @@ export const MODEL = {
           "kind": "tags",
           "required": false,
           "description": "Free keywords. One that starts with an underscore is internal; it is not shown on the website."
+        },
+        "description": {
+          "label": "Beschreibung",
+          "kind": "string",
+          "required": false,
+          "multiline": true
         },
         "note": {
           "label": "Anmerkungen",
@@ -501,7 +537,7 @@ export const MODEL = {
           "label": "Zeitplan",
           "kind": "string",
           "required": false,
-          "description": "Only for a recurring event: when it takes place, in words (\"jährlich am Samstag vor Ostern\")."
+          "description": "Only for a recurring event without a rule: when it takes place, in words (\"jährlich, wenn der Pegel es zulässt\"). A rule says it by itself."
         },
         "rule": {
           "label": "Regel",
@@ -519,7 +555,13 @@ export const MODEL = {
           "label": "Termine",
           "kind": "dates",
           "required": false,
-          "description": "The dates it takes place on (past ones too): a list of start (2026-04-04 or 2026-04-04T19:00), end (optional, for several days), note (optional) and cancelled (true: it did not take place; takes that date out of the rule). A one-off event needs at least one; for a recurring one they add to the rule."
+          "description": "The dates it takes place on (past ones too): a list of start (2026-04-04 or 2026-04-04T19:00), end (optional, for several days), note (optional) and cancelled (true: it did not take place; takes that date out of the rule). A one-off event needs at least one, or else date; for a recurring one they add to the rule."
+        },
+        "date": {
+          "label": "Ungenaues Datum",
+          "kind": "edtf",
+          "required": false,
+          "description": "When a one-off event took place, when the day is not known (1728, 1888~, 188X, 1945-04). An event with a known day has dates instead."
         },
         "places": {
           "label": "Orte",
@@ -1023,7 +1065,7 @@ export const MODEL = {
         },
         "date": {
           "label": "Datum",
-          "kind": "string",
+          "kind": "edtf",
           "required": false
         },
         "title": {
@@ -1285,13 +1327,9 @@ export const MODEL = {
         "person"
       ],
       "with": {
-        "label": "Organisation oder Ort",
+        "label": "Organisation",
         "ref": [
-          "organization",
-          "place"
-        ],
-        "kinds": [
-          "locality"
+          "organization"
         ]
       },
       "period": true,

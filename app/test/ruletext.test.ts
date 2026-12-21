@@ -25,6 +25,10 @@ describe('a rule in words', () => {
     expect(ruleText('FREQ=MONTHLY;BYMONTHDAY=-1')).toBe('Monatlich am letzten Tag')
     expect(ruleText('FREQ=YEARLY;BYMONTH=7')).toBe('Jährlich im Juli')
     expect(ruleText('RRULE:FREQ=DAILY')).toBe('Täglich')
+    expect(ruleText('FREQ=YEARLY;BYMONTH=7;BYDAY=FR;BYSETPOS=3')).toBe('Jährlich am dritten Freitag im Juli')
+    expect(ruleText('FREQ=MONTHLY;BYDAY=SA;BYSETPOS=-1')).toBe('Monatlich am letzten Samstag')
+    expect(ruleText('FREQ=YEARLY;BYDAY=FR;BYSETPOS=3')).toBeUndefined()
+    expect(ruleText('FREQ=MONTHLY;BYDAY=MO,TU;BYSETPOS=1')).toBeUndefined()
   })
 
   it('says nothing about a rule it cannot put well', () => {

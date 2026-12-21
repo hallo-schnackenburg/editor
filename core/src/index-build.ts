@@ -27,6 +27,8 @@ export interface IndexEntry {
   hint?: string
   /** A place: its postal code (the places below it take it from the nearest above that has one). */
   postal?: string
+  /** A person: the name in the address of their page, unique. */
+  handle?: string
   /** An event that repeats by a rule. */
   recurring?: true
   /** The ids the entry refers to: who refers to an entry is found here, without reading the files. */
@@ -71,6 +73,7 @@ export function indexEntry(file: RepoFile, sha: string): IndexEntry | undefined 
   const hint = data.type === 'content' ? text(data.published_at) : data.type === 'place' ? text(data.address) : undefined
   if (hint) entry.hint = hint
   if (data.type === 'place' && typeof data.postal_code === 'string' && data.postal_code) entry.postal = data.postal_code
+  if (data.type === 'person' && typeof data.handle === 'string' && data.handle) entry.handle = data.handle
   if (data.recurring === true) entry.recurring = true
   const refs = refsOf(data)
   if (refs.length > 0) entry.refs = refs
