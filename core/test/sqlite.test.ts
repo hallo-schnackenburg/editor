@@ -16,7 +16,7 @@ const person = file('entities', ERIKA, 'type: person\nname: Erika Müller\nother
 const photo = file(
   'objects',
   FOTO,
-  `type: object\nkind: image\ntitle: Antreten auf dem Marktplatz\ndate: 196X\ntags:\n  - Schützenfest\n  - _intern\nabout:\n  - ${ERIKA}\nnotes: "not public"\nfiles:\n  - role: main\n    sha256: ${'a'.repeat(64)}\n    path: aa/aa/${'a'.repeat(8)}/original.jpg\n    variants:\n      - kind: preview\n        sha256: ${'b'.repeat(64)}\n        path: aa/aa/x/original.${'b'.repeat(12)}.jpg\n`,
+  `type: object\nkind: image\ntitle: Antreten auf dem Marktplatz\ndate: 196X\ntags:\n  - Schützenfest\n  - _intern\nabout:\n  - ${ERIKA}\nnotes: "not public"\nimport:\n  from: images\n  url: https://example.org/a.jpg\nchecked:\n  at: 2026-12-21\n  by: sven\nuploaded:\n  at: 2026-12-21\nfiles:\n  - role: main\n    sha256: ${'a'.repeat(64)}\n    path: aa/aa/${'a'.repeat(8)}/original.jpg\n    variants:\n      - kind: preview\n        sha256: ${'b'.repeat(64)}\n        path: aa/aa/x/original.${'b'.repeat(12)}.jpg\n`,
 )
 
 describe('yearsOf', () => {
@@ -40,6 +40,7 @@ describe('sqliteRows', () => {
   it('leaves the internal fields and tags out', () => {
     const data = JSON.parse(rows.entries.find((e) => e.id === FOTO)!.data)
     expect(data.notes).toBeUndefined()
+    expect([data.import, data.checked, data.uploaded]).toEqual([undefined, undefined, undefined])
     expect(data.tags).toEqual(['Schützenfest'])
     expect(JSON.parse(rows.entries.find((e) => e.id === ERIKA)!.data).ai_context).toBeUndefined()
     expect(rows.tags).toEqual([{ entry: FOTO, tag: 'Schützenfest' }])

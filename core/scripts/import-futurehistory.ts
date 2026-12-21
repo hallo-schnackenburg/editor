@@ -11,7 +11,7 @@
 //   - the places it shows, as entities with the coordinates of the sight (where the photo was taken), filed in the nearest locality.
 // Places that exist already (by name) are used, not made again. The files are put in the layout of the bucket
 // (`<folder>/files/ab/cd/<sha256>/original.<ext>`); with `--bucket=dev` (a file in `api/.secrets`) they also go into that bucket.
-// A repeated run skips the sights that are there (tag `_fh-<id>`).
+// A repeated run skips the sights that are there (`import`: from futurehistory, the id of the sight).
 
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -28,8 +28,8 @@ const BOUNDS = '11.40,52.95,11.70,53.10'
 const USER = 8354
 const FOLDER = 'Stadtrundgang'
 const AUTHOR = 'Stephan Prieß'
-const NOTE = 'Importiert von '
-const TAGS = ['_futurehistory', '_import']
+/** What every entry of the import carries: where it comes from. */
+const IMPORT = { from: 'futurehistory' }
 const MIME: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', mp3: 'audio/mpeg', mp4: 'video/mp4' }
 
 /** The licences of Future History (its taxonomy, vocabulary 5). */
@@ -269,8 +269,8 @@ export async function importFutureHistory(
     if (data.type === 'place' && typeof data.name === 'string') places.set(data.name, data.id)
     if (data.type === 'person' && typeof data.name === 'string') persons.set(data.name, data.id)
     if (data.type === 'folder' && typeof data.name === 'string') folders.set(`${data.of}:${data.name}`, data.id)
-    if (data.type === 'content' && Array.isArray(data.tags))
-      for (const tag of data.tags) if (typeof tag === 'string' && /^_fh-\d+$/.test(tag)) done.add(Number(tag.slice(4)))
+    const from = data.import as { from?: unknown; id?: unknown } | undefined
+    if (data.type === 'content' && from?.from === 'futurehistory' && from.id !== undefined) done.add(Number(from.id))
   }
 
   const terms = new Map(options.terms.map((t) => [Number(t['Begriff-ID']), t.name]))
@@ -304,7 +304,7 @@ export async function importFutureHistory(
   if (!persons.has(AUTHOR)) {
     const id = newId()
     persons.set(AUTHOR, id)
-    made.push([entryPath('person', id), dump({ id, type: 'person', name: AUTHOR, tags: TAGS })])
+    made.push([entryPath('person', id), dump({ id, type: 'person', name: AUTHOR, import: IMPORT })])
   }
   const author = persons.get(AUTHOR)!
 
@@ -318,7 +318,7 @@ export async function importFutureHistory(
     const parent = spec.parent === null ? undefined : places.get(spec.parent ?? nearestLocality(s.lat, s.lng))
     made.push([
       entryPath('place', id),
-      dump({ id, type: 'place', kind: spec.kind, ...(spec.subtype ? { subtype: spec.subtype } : {}), ...(parent ? { parent } : {}), name: spec.name, location: { lat: Number(s.lat.toFixed(6)), lon: Number(s.lng.toFixed(6)) }, tags: TAGS }),
+      dump({ id, type: 'place', kind: spec.kind, ...(spec.subtype ? { subtype: spec.subtype } : {}), ...(parent ? { parent } : {}), name: spec.name, location: { lat: Number(s.lat.toFixed(6)), lon: Number(s.lng.toFixed(6)) }, import: IMPORT }),
     ])
     placeCount++
   }
@@ -340,7 +340,7 @@ export async function importFutureHistory(
   const object = async (kind: string, url: string, fields: Record<string, unknown>): Promise<string> => {
     const id = newId()
     const file = await store(url)
-    made.push([entryPath('object', id), dump({ id, type: 'object', kind, ...fields, parent: objectFolder, files: [file], notes: `${NOTE}${url}`, tags: TAGS })])
+    made.push([entryPath('object', id), dump({ id, type: 'object', kind, ...fields, parent: objectFolder, files: [file], import: { ...IMPORT, url } })])
     return id
   }
   const picture = (s: Sight, credit: Credit) => {
@@ -384,7 +384,8 @@ export async function importFutureHistory(
         objects: ids,
         published_at: momentOfDay(date(s.created)),
         text: { body: body || s.title.de, ...(s.teaser.de ? { teaser: s.teaser.de } : {}) },
-        tags: [...tags, ...TAGS, `_fh-${s.id}`],
+        ...(tags.length > 0 ? { tags } : {}),
+        import: { ...IMPORT, id: String(s.id) },
       }),
     ])
     contents++

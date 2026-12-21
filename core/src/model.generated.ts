@@ -141,7 +141,7 @@ export const MODEL = {
           "label": "Tags",
           "kind": "tags",
           "required": false,
-          "description": "Free keywords. One that starts with an underscore is internal; it is not shown on the website."
+          "description": "Free keywords about what the entry is or shows. Facts of the work on it (import, upload, checked) have fields of their own."
         },
         "description": {
           "label": "Beschreibung",
@@ -170,6 +170,20 @@ export const MODEL = {
             "folder"
           ],
           "single": true
+        },
+        "import": {
+          "label": "Import",
+          "kind": "other",
+          "required": false,
+          "description": "Internal: where an imported entry comes from (the source, its id there, its address), so that an import that runs again knows it. Not in the published database.",
+          "hidden": true
+        },
+        "checked": {
+          "label": "Geprüft",
+          "kind": "other",
+          "required": false,
+          "description": "Internal: when and by whom the entry was looked at and corrected by a person (an import that was looked at, pictures that were named). A run of the assistant leaves it out. Not in the published database.",
+          "hidden": true
         }
       }
     },
@@ -273,7 +287,7 @@ export const MODEL = {
           "label": "Tags",
           "kind": "tags",
           "required": false,
-          "description": "Free keywords. One that starts with an underscore is internal; it is not shown on the website."
+          "description": "Free keywords about what the entry is or shows. Facts of the work on it (import, upload, checked) have fields of their own."
         },
         "description": {
           "label": "Beschreibung",
@@ -302,6 +316,20 @@ export const MODEL = {
             "folder"
           ],
           "single": true
+        },
+        "import": {
+          "label": "Import",
+          "kind": "other",
+          "required": false,
+          "description": "Internal: where an imported entry comes from (the source, its id there, its address), so that an import that runs again knows it. Not in the published database.",
+          "hidden": true
+        },
+        "checked": {
+          "label": "Geprüft",
+          "kind": "other",
+          "required": false,
+          "description": "Internal: when and by whom the entry was looked at and corrected by a person (an import that was looked at, pictures that were named). A run of the assistant leaves it out. Not in the published database.",
+          "hidden": true
         }
       }
     },
@@ -479,7 +507,7 @@ export const MODEL = {
           "label": "Tags",
           "kind": "tags",
           "required": false,
-          "description": "Free keywords. One that starts with an underscore is internal; it is not shown on the website."
+          "description": "Free keywords about what the entry is or shows. Facts of the work on it (import, upload, checked) have fields of their own."
         },
         "description": {
           "label": "Beschreibung",
@@ -499,6 +527,20 @@ export const MODEL = {
           "required": false,
           "description": "Internal: facts the assistant reads when it names or writes about this entry or what lies in it. Never published.",
           "multiline": true
+        },
+        "import": {
+          "label": "Import",
+          "kind": "other",
+          "required": false,
+          "description": "Internal: where an imported entry comes from (the source, its id there, its address), so that an import that runs again knows it. Not in the published database.",
+          "hidden": true
+        },
+        "checked": {
+          "label": "Geprüft",
+          "kind": "other",
+          "required": false,
+          "description": "Internal: when and by whom the entry was looked at and corrected by a person (an import that was looked at, pictures that were named). A run of the assistant leaves it out. Not in the published database.",
+          "hidden": true
         }
       }
     },
@@ -646,7 +688,7 @@ export const MODEL = {
           "label": "Tags",
           "kind": "tags",
           "required": false,
-          "description": "Free keywords. One that starts with an underscore is internal; it is not shown on the website."
+          "description": "Free keywords about what the entry is or shows. Facts of the work on it (import, upload, checked) have fields of their own."
         },
         "description": {
           "label": "Beschreibung",
@@ -677,6 +719,20 @@ export const MODEL = {
           ],
           "single": true,
           "description": "The folder it lies in, or the event it is a part of (a programme item of a feast). A part has no parts of its own."
+        },
+        "import": {
+          "label": "Import",
+          "kind": "other",
+          "required": false,
+          "description": "Internal: where an imported entry comes from (the source, its id there, its address), so that an import that runs again knows it. Not in the published database.",
+          "hidden": true
+        },
+        "checked": {
+          "label": "Geprüft",
+          "kind": "other",
+          "required": false,
+          "description": "Internal: when and by whom the entry was looked at and corrected by a person (an import that was looked at, pictures that were named). A run of the assistant leaves it out. Not in the published database.",
+          "hidden": true
         }
       }
     },
@@ -809,7 +865,7 @@ export const MODEL = {
           "label": "Tags",
           "kind": "tags",
           "required": false,
-          "description": "Free keywords. One that starts with an underscore is internal; it is not shown on the website."
+          "description": "Free keywords about what the entry is or shows. Facts of the work on it (import, upload, checked) have fields of their own."
         },
         "description": {
           "label": "Beschreibung",
@@ -838,6 +894,20 @@ export const MODEL = {
             "folder"
           ],
           "single": true
+        },
+        "import": {
+          "label": "Import",
+          "kind": "other",
+          "required": false,
+          "description": "Internal: where an imported entry comes from (the source, its id there, its address), so that an import that runs again knows it. Not in the published database.",
+          "hidden": true
+        },
+        "checked": {
+          "label": "Geprüft",
+          "kind": "other",
+          "required": false,
+          "description": "Internal: when and by whom the entry was looked at and corrected by a person (an import that was looked at, pictures that were named). A run of the assistant leaves it out. Not in the published database.",
+          "hidden": true
         }
       }
     },
@@ -955,6 +1025,20 @@ export const MODEL = {
           "required": false,
           "description": "Internal: facts the assistant reads when it names or writes about this entry or what lies in it. Never published.",
           "multiline": true
+        },
+        "import": {
+          "label": "Import",
+          "kind": "other",
+          "required": false,
+          "description": "Internal: where an imported entry comes from (the source, its id there, its address), so that an import that runs again knows it. Not in the published database.",
+          "hidden": true
+        },
+        "checked": {
+          "label": "Geprüft",
+          "kind": "other",
+          "required": false,
+          "description": "Internal: when and by whom the entry was looked at and corrected by a person (an import that was looked at, pictures that were named). A run of the assistant leaves it out. Not in the published database.",
+          "hidden": true
         }
       }
     },
@@ -1057,7 +1141,21 @@ export const MODEL = {
           "label": "Tags",
           "kind": "tags",
           "required": false,
-          "description": "Free keywords. One that starts with an underscore is internal; it is not shown on the website."
+          "description": "Free keywords about what the entry is or shows. Facts of the work on it (import, upload, checked) have fields of their own."
+        },
+        "import": {
+          "label": "Import",
+          "kind": "other",
+          "required": false,
+          "description": "Internal: where an imported entry comes from (the source, its id there, its address), so that an import that runs again knows it. Not in the published database.",
+          "hidden": true
+        },
+        "checked": {
+          "label": "Geprüft",
+          "kind": "other",
+          "required": false,
+          "description": "Internal: when and by whom the entry was looked at and corrected by a person (an import that was looked at, pictures that were named). A run of the assistant leaves it out. Not in the published database.",
+          "hidden": true
         }
       }
     },
@@ -1278,13 +1376,34 @@ export const MODEL = {
           "label": "Tags",
           "kind": "tags",
           "required": false,
-          "description": "Free keywords. One that starts with an underscore is internal; it is not shown on the website."
+          "description": "Free keywords about what the entry is or shows. Facts of the work on it (import, upload, checked) have fields of their own."
         },
         "files": {
           "label": "Dateien",
           "kind": "files",
           "required": false,
           "description": "Zero or more, each with a role; derived files (previews, OCR text, transcripts) are variants of a file."
+        },
+        "import": {
+          "label": "Import",
+          "kind": "other",
+          "required": false,
+          "description": "Internal: where an imported entry comes from (the source, its id there, its address), so that an import that runs again knows it. Not in the published database.",
+          "hidden": true
+        },
+        "checked": {
+          "label": "Geprüft",
+          "kind": "other",
+          "required": false,
+          "description": "Internal: when and by whom the entry was looked at and corrected by a person (an import that was looked at, pictures that were named). A run of the assistant leaves it out. Not in the published database.",
+          "hidden": true
+        },
+        "uploaded": {
+          "label": "Hochgeladen",
+          "kind": "other",
+          "required": false,
+          "description": "Internal: a picture that came in on the photo site, on the day `at`: through the upload link of the album in the version `link`, by a browser that was not signed in (`batch`: the hash of its secret), or into the stream of the account that is its owner. Only these may be changed by their owner there. Not in the published database.",
+          "hidden": true
         }
       },
       "kinds": {

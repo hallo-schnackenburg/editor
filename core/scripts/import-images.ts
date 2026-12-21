@@ -21,7 +21,11 @@ import { entryPath, newId } from '../src/index.js'
 import { IMMUTABLE_CACHE, presign, type S3Config } from '../src/s3.js'
 
 const GROUP_TITLE = 'Bilder der alten Website'
-const NOTE = 'Importiert von '
+/** The address an object was imported from (`import.url` of an import of pictures), or nothing. */
+const importedFrom = (data: unknown): string | undefined => {
+  const from = (data as { import?: { from?: unknown; url?: unknown } } | null)?.import
+  return from?.from === 'images' && typeof from.url === 'string' ? from.url : undefined
+}
 const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml' }
 
 export interface Fetched {
@@ -99,13 +103,14 @@ export async function importImages(repo: string, out: string, options: { write: 
   const log = options.log ?? (() => {})
   const site = options.site.replace(/\/$/, '')
 
-  // What is there: the objects made earlier (by the address in their notes) and the folder.
+  // What is there: the objects made earlier (by the address they were imported from) and the folder.
   const known = new Map<string, string>()
   let group: string | undefined
   for (const file of walk(join(repo, 'objects'))) {
     const data = YAML.parse(readFileSync(file, 'utf8')) as Record<string, unknown> | null
     if (!data || typeof data.id !== 'string') continue
-    if (typeof data.notes === 'string' && data.notes.startsWith(NOTE)) known.set(data.notes.slice(NOTE.length).trim(), data.id)
+    const url = importedFrom(data)
+    if (url) known.set(url, data.id)
   }
 
   for (const file of walk(join(repo, 'folders'))) {
@@ -173,7 +178,7 @@ export async function importImages(repo: string, out: string, options: { write: 
     ids.set(url, id)
     const name = decodeURIComponent(url.split('/').pop() ?? 'bild')
     files.set(url, { role: 'main', original_name: name, path, sha256: sha, mime: MIME[ext] ?? mime, bytes: bytes.length })
-    made.push([entryPath('object', id), dump({ id, type: 'object', kind: 'image', ...describePicture(url, alts.get(url) ?? ''), parent: group, files: [files.get(url)], notes: `${NOTE}${url}`, tags: ['_import'] })])
+    made.push([entryPath('object', id), dump({ id, type: 'object', kind: 'image', ...describePicture(url, alts.get(url) ?? ''), parent: group, files: [files.get(url)], import: { from: 'images', url } })])
     created++
   }
   for (const [path, text] of made) {
@@ -213,11 +218,11 @@ export function fixObjects(repo: string, log: (line: string) => void = () => {})
   let changed = 0
   for (const file of walk(join(repo, 'objects'))) {
     const doc = YAML.parseDocument(readFileSync(file, 'utf8'))
-    const notes = doc.get('notes')
-    if (doc.get('kind') !== 'image' || typeof notes !== 'string' || !notes.startsWith(NOTE)) continue
+    const url = importedFrom(doc.toJS())
+    if (doc.get('kind') !== 'image' || !url) continue
     const title = doc.get('title')
     if (title !== doc.get('caption') && title !== doc.get('alt')) continue // it was edited since: left alone
-    const wanted = describePicture(notes.slice(NOTE.length).trim(), String(doc.get('caption') ?? doc.get('alt') ?? ''))
+    const wanted = describePicture(url, String(doc.get('caption') ?? doc.get('alt') ?? ''))
     for (const field of ['title', 'alt', 'caption', 'credit']) {
       if (wanted[field] === undefined) doc.delete(field)
       else doc.set(field, wanted[field])

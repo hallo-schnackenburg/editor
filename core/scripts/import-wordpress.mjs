@@ -9,7 +9,7 @@
 //   overviews with cards) are left out, and the report says which and why (`--include` takes one back, `--skip` drops one).
 // - Elementor pages are built from widgets: only headings, texts, lists, buttons and images are taken, in their order.
 //   Images stay as links to the original (`![caption](url)`) until the media are imported.
-// - Every entry gets the internal tags `_wp-<id>` (an import that runs again skips what is there) and `_import` (to look at).
+// - Every entry gets `import` (from wordpress, the id of the post and its address): an import that runs again skips what is there.
 // - The topic folder follows the category (TOPICS below); folders are free to rearrange later.
 // - It writes the old layout (slugs, topic folders). Run `npm run migrate-layout -- <contents directory> --write` afterwards: that makes
 //   ULIDs, the topics as entries and `parents`.
@@ -199,9 +199,16 @@ const walk = (dir) => (existsSync(dir) ? readdirSync(dir).flatMap((n) => (statSy
 /** Plans the import. `existing` are the files that are there already ({ path, text }). Returns what to write and what is left out. */
 export function plan({ posts, pages, categories, tags }, existing = [], { skip = [], include = [], entityIds = [] } = {}) {
   const byId = { categories: new Map(categories.map((c) => [c.id, c])), tags: new Map(tags.map((t) => [t.id, t])), pages: new Map(pages.map((p) => [p.id, p])) }
-  const done = new Set(existing.flatMap((f) => [...f.text.matchAll(/_wp-(\d+)/g)].map((m) => m[1])))
+  const done = new Set(existing.flatMap((f) => {
+    const data = YAML.parse(f.text)
+    return data?.import?.from === 'wordpress' && data.import.id !== undefined ? [String(data.import.id)] : []
+  }))
   const used = new Set(existing.map((f) => f.path.replace(/^.*\//, '').replace(/\.yaml$/, '')))
   const labels = categories.map((c) => plain(c.name).toLowerCase())
+  const tagsOf = (item) => {
+    const list = [...new Set((item.tags ?? []).map((id) => byId.tags.get(id)?.name).filter(Boolean).map((n) => plain(n)))]
+    return list.length > 0 ? { tags: list } : {}
+  }
   const files = []
   const left = []
   const titles = new Map()
@@ -258,7 +265,8 @@ export function plan({ posts, pages, categories, tags }, existing = [], { skip =
       title,
       published_at: berlinMoment(String(item.date).slice(0, 10)),
       text,
-      tags: [...new Set([...(item.tags ?? []).map((id) => byId.tags.get(id)?.name).filter(Boolean).map((n) => plain(n)), `_wp-${item.id}`, '_import'])],
+      ...tagsOf(item),
+      import: { from: 'wordpress', id: String(item.id), ...(typeof item.link === 'string' && item.link ? { url: item.link } : {}) },
     }
     files.push({ path: `${folder}/${slug}.yaml`, folder, folderTitle, entry, kind, wp: item.id })
     for (const key of [`title:${title.toLowerCase()}`, `body:${body}`]) titles.set(key, [...(titles.get(key) ?? []), slug])

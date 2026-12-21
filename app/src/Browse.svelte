@@ -1,7 +1,7 @@
 <script lang="ts">
   import LabelReview from './LabelReview.svelte'
   import { imagePathsOf } from './labeling.js'
-  import { CORRECTED } from './labeling.svelte.js'
+  import { isChecked } from './labeling.svelte.js'
   import { fieldChanges } from './diff.js'
   import { untrack } from 'svelte'
   import { MODEL, TEXT_ROLES, berlinLocal, derivedRelations, functionText, kindSpec, rolesOf, periodText, relationLabel, type EntryType, type FunctionRef } from '@editor/core'
@@ -373,10 +373,7 @@
   /** The pictures that "Hübschen" works on: the picture that is open, or the pictures of the folder that is open and of the folders below it, as far as it has not named them yet (those are corrected in the chat). */
   const labelPaths = $derived.by(() => {
     if (!selected) return []
-    const named = (path: string) => {
-      const tags = ws.entries.find((e) => e.path === path)?.data?.tags
-      return Array.isArray(tags) && tags.includes(CORRECTED)
-    }
+    const named = (path: string) => isChecked(ws.entries.find((e) => e.path === path))
     return imagePathsOf(selected, ws.entries).filter((path) => !named(path))
   })
   /** The name of the entry an id leads to (the changes are told by names). */

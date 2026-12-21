@@ -53,7 +53,7 @@ export interface SqliteRows {
 }
 
 /** Fields that are for the people who work on the archive. */
-const INTERNAL = ['notes', 'ai_context', 'other_persons']
+const INTERNAL = ['notes', 'ai_context', 'other_persons', 'import', 'checked', 'uploaded']
 
 const str = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : typeof value === 'number' ? String(value) : undefined)
 const isObj = (x: unknown): x is Data => typeof x === 'object' && x !== null && !Array.isArray(x)

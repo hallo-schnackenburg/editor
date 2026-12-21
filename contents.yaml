@@ -95,7 +95,7 @@ types:
         schema: { $ref: '#/$defs/links' }
       tags:
         label: Tags
-        description: "Free keywords. One that starts with an underscore is internal; it is not shown on the website."
+        description: "Free keywords about what the entry is or shows. Facts of the work on it (import, upload, checked) have fields of their own."
         schema: { $ref: '#/$defs/tags' }
       description:
         label: Beschreibung
@@ -114,6 +114,16 @@ types:
         label: Ordner
         ref: [folder]
         single: true
+      import:
+        label: Import
+        description: "Internal: where an imported entry comes from (the source, its id there, its address), so that an import that runs again knows it. Not in the published database."
+        hidden: true
+        schema: { $ref: '#/$defs/import' }
+      checked:
+        label: Geprüft
+        description: "Internal: when and by whom the entry was looked at and corrected by a person (an import that was looked at, pictures that were named). A run of the assistant leaves it out. Not in the published database."
+        hidden: true
+        schema: { $ref: '#/$defs/checked' }
 
   organization:
     class: entity
@@ -142,7 +152,7 @@ types:
         schema: { $ref: '#/$defs/links' }
       tags:
         label: Tags
-        description: "Free keywords. One that starts with an underscore is internal; it is not shown on the website."
+        description: "Free keywords about what the entry is or shows. Facts of the work on it (import, upload, checked) have fields of their own."
         schema: { $ref: '#/$defs/tags' }
       description:
         label: Beschreibung
@@ -161,6 +171,16 @@ types:
         label: Ordner
         ref: [folder]
         single: true
+      import:
+        label: Import
+        description: "Internal: where an imported entry comes from (the source, its id there, its address), so that an import that runs again knows it. Not in the published database."
+        hidden: true
+        schema: { $ref: '#/$defs/import' }
+      checked:
+        label: Geprüft
+        description: "Internal: when and by whom the entry was looked at and corrected by a person (an import that was looked at, pictures that were named). A run of the assistant leaves it out. Not in the published database."
+        hidden: true
+        schema: { $ref: '#/$defs/checked' }
 
   place:
     class: entity
@@ -216,7 +236,7 @@ types:
         schema: { $ref: '#/$defs/links' }
       tags:
         label: Tags
-        description: "Free keywords. One that starts with an underscore is internal; it is not shown on the website."
+        description: "Free keywords about what the entry is or shows. Facts of the work on it (import, upload, checked) have fields of their own."
         schema: { $ref: '#/$defs/tags' }
       description:
         label: Beschreibung
@@ -231,6 +251,16 @@ types:
         description: "Internal: facts the assistant reads when it names or writes about this entry or what lies in it. Never published."
         multiline: true
         schema: { type: string }
+      import:
+        label: Import
+        description: "Internal: where an imported entry comes from (the source, its id there, its address), so that an import that runs again knows it. Not in the published database."
+        hidden: true
+        schema: { $ref: '#/$defs/import' }
+      checked:
+        label: Geprüft
+        description: "Internal: when and by whom the entry was looked at and corrected by a person (an import that was looked at, pictures that were named). A run of the assistant leaves it out. Not in the published database."
+        hidden: true
+        schema: { $ref: '#/$defs/checked' }
   event:
     class: entity
     label: Ereignis
@@ -285,7 +315,7 @@ types:
         schema: { $ref: '#/$defs/links' }
       tags:
         label: Tags
-        description: "Free keywords. One that starts with an underscore is internal; it is not shown on the website."
+        description: "Free keywords about what the entry is or shows. Facts of the work on it (import, upload, checked) have fields of their own."
         schema: { $ref: '#/$defs/tags' }
       description:
         label: Beschreibung
@@ -305,6 +335,16 @@ types:
         description: "The folder it lies in, or the event it is a part of (a programme item of a feast). A part has no parts of its own."
         ref: [folder, event]
         single: true
+      import:
+        label: Import
+        description: "Internal: where an imported entry comes from (the source, its id there, its address), so that an import that runs again knows it. Not in the published database."
+        hidden: true
+        schema: { $ref: '#/$defs/import' }
+      checked:
+        label: Geprüft
+        description: "Internal: when and by whom the entry was looked at and corrected by a person (an import that was looked at, pictures that were named). A run of the assistant leaves it out. Not in the published database."
+        hidden: true
+        schema: { $ref: '#/$defs/checked' }
 
   thing:
     class: entity
@@ -339,7 +379,7 @@ types:
         schema: { $ref: '#/$defs/links' }
       tags:
         label: Tags
-        description: "Free keywords. One that starts with an underscore is internal; it is not shown on the website."
+        description: "Free keywords about what the entry is or shows. Facts of the work on it (import, upload, checked) have fields of their own."
         schema: { $ref: '#/$defs/tags' }
       description:
         label: Beschreibung
@@ -358,6 +398,16 @@ types:
         label: Ordner
         ref: [folder]
         single: true
+      import:
+        label: Import
+        description: "Internal: where an imported entry comes from (the source, its id there, its address), so that an import that runs again knows it. Not in the published database."
+        hidden: true
+        schema: { $ref: '#/$defs/import' }
+      checked:
+        label: Geprüft
+        description: "Internal: when and by whom the entry was looked at and corrected by a person (an import that was looked at, pictures that were named). A run of the assistant leaves it out. Not in the published database."
+        hidden: true
+        schema: { $ref: '#/$defs/checked' }
 
   account:
     class: account
@@ -430,6 +480,16 @@ types:
         description: "Internal: facts the assistant reads when it names or writes about this entry or what lies in it. Never published."
         multiline: true
         schema: { type: string }
+      import:
+        label: Import
+        description: "Internal: where an imported entry comes from (the source, its id there, its address), so that an import that runs again knows it. Not in the published database."
+        hidden: true
+        schema: { $ref: '#/$defs/import' }
+      checked:
+        label: Geprüft
+        description: "Internal: when and by whom the entry was looked at and corrected by a person (an import that was looked at, pictures that were named). A run of the assistant leaves it out. Not in the published database."
+        hidden: true
+        schema: { $ref: '#/$defs/checked' }
 
   content:
     class: content
@@ -491,8 +551,18 @@ types:
         ref: [object]
       tags:
         label: Tags
-        description: "Free keywords. One that starts with an underscore is internal; it is not shown on the website."
+        description: "Free keywords about what the entry is or shows. Facts of the work on it (import, upload, checked) have fields of their own."
         schema: { $ref: '#/$defs/tags' }
+      import:
+        label: Import
+        description: "Internal: where an imported entry comes from (the source, its id there, its address), so that an import that runs again knows it. Not in the published database."
+        hidden: true
+        schema: { $ref: '#/$defs/import' }
+      checked:
+        label: Geprüft
+        description: "Internal: when and by whom the entry was looked at and corrected by a person (an import that was looked at, pictures that were named). A run of the assistant leaves it out. Not in the published database."
+        hidden: true
+        schema: { $ref: '#/$defs/checked' }
 
   object:
     class: object
@@ -626,7 +696,7 @@ types:
           items: { $ref: '#/$defs/external_entry' }
       tags:
         label: Tags
-        description: "Free keywords. One that starts with an underscore is internal; it is not shown on the website."
+        description: "Free keywords about what the entry is or shows. Facts of the work on it (import, upload, checked) have fields of their own."
         schema: { $ref: '#/$defs/tags' }
       files:
         label: Dateien
@@ -643,6 +713,21 @@ types:
 # accepts, and optionally `kinds`: of a place, only those of these kinds (locality, street, ...); without it the kind stands alone, like "Kneipe"), whether a period is asked for (`period`), and a text that is part of
 # it (`name`: the title of an office; every relation can also have a free `note`). `inverse`: the kind that says the same from the other side (operator and operated_by): one relation, stored at either entry, shown at both. The key is what is stored (`kind: teacher`), the label what people read. A relation that
 # fits no kind is written with `role` (free text) instead: the way out, so that nobody is stuck.
+      import:
+        label: Import
+        description: "Internal: where an imported entry comes from (the source, its id there, its address), so that an import that runs again knows it. Not in the published database."
+        hidden: true
+        schema: { $ref: '#/$defs/import' }
+      checked:
+        label: Geprüft
+        description: "Internal: when and by whom the entry was looked at and corrected by a person (an import that was looked at, pictures that were named). A run of the assistant leaves it out. Not in the published database."
+        hidden: true
+        schema: { $ref: '#/$defs/checked' }
+      uploaded:
+        label: Hochgeladen
+        description: "Internal: a picture that came in on the photo site, on the day `at`: through the upload link of the album in the version `link`, by a browser that was not signed in (`batch`: the hash of its secret), or into the stream of the account that is its owner. Only these may be changed by their owner there. Not in the published database."
+        hidden: true
+        schema: { $ref: '#/$defs/uploaded' }
 relation_kinds:
   # Every function in an organization is an office (a town is an organization too: its mayor is an office there, not at the place), its title the name: Bürgermeister:in, Vorsitz, Stadtrat, Vorstand, Ortsbrandmeister:in.
   office: { label: Amt, on: [person], with: { label: Organisation, ref: [organization] }, name: { label: Bezeichnung }, label_from_name: true, period: true }
@@ -788,6 +873,29 @@ defs:
         with: { label: Eigentümer, ref: [person, organization], single: true }
         period: { label: Zeitraum, $ref: '#/$defs/period' }
       additionalProperties: false
+  import:
+    type: object
+    minProperties: 1
+    properties:
+      from: { enum: [wordpress, futurehistory, images] }
+      id: { type: string, minLength: 1 }
+      url: { type: string, format: uri }
+    additionalProperties: false
+  checked:
+    type: object
+    required: [at]
+    properties:
+      at: { type: string, format: date }
+      by: { type: string, minLength: 1 }
+    additionalProperties: false
+  uploaded:
+    type: object
+    required: [at]
+    properties:
+      at: { type: string, format: date }
+      link: { type: string, minLength: 1, maxLength: 20, pattern: '^[0-9a-z]+$' }
+      batch: { type: string, pattern: '^[0-9a-f]{32}$' }
+    additionalProperties: false
   upload_links:
     type: array
     items:

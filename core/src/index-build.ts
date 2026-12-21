@@ -35,8 +35,10 @@ export interface IndexEntry {
   recurring?: true
   /** The ids the entry refers to: who refers to an entry is found here, without reading the files. */
   refs?: string[]
-  /** The tags of the entry (those that start with an underscore are internal). */
+  /** The tags of the entry. */
   tags?: string[]
+  /** A picture that came in through an upload link without an account: the hash of the secret of that browser (`uploaded.batch`), so that its pictures are found without reading the files. */
+  batch?: string
   /** The ids its relations are with (`with`): who has a relation with an entry is found here, without reading the files. */
   relates?: string[]
   /** The other names of the entry (`other_names`): it is found by them too. */
@@ -81,6 +83,8 @@ export function indexEntry(file: RepoFile, sha: string): IndexEntry | undefined 
     if (person) entry.person = person
   }
   if (data.recurring === true) entry.recurring = true
+  const uploaded = data.uploaded
+  if (typeof uploaded === 'object' && uploaded !== null && typeof (uploaded as { batch?: unknown }).batch === 'string') entry.batch = (uploaded as { batch: string }).batch
   const refs = refsOf(data)
   if (refs.length > 0) entry.refs = refs
   // Who is related to an entry, found without reading the files: its relations, and the former places and owners (they have the counterpart in `with` too).
