@@ -6,7 +6,7 @@
 import { buildCalendar } from './calendar.js'
 import { refFieldsOf } from './consistency.js'
 import { isStoredPath } from './paths.js'
-import { parsePeriod } from './period.js'
+import { periodYears } from './period.js'
 import { functionText, type FunctionRef } from './relations.js'
 import { readObject } from './yaml/read.js'
 import type { RepoFile } from './repo.js'
@@ -54,9 +54,8 @@ const isObj = (x: unknown): x is Data => typeof x === 'object' && x !== null && 
 
 /** The years of an EDTF date or interval: 196X is 1960 to 1969, 1960/1969 the two ends. */
 export function yearsOf(date: string | undefined): { from: number | null; to: number | null } {
-  const period = date ? parsePeriod(date) : undefined
-  const year = (y: string | undefined, fill: string) => (y ? Number(y.replace(/X/g, fill)) : null)
-  return { from: year(period?.from?.year, '0'), to: year(period?.to?.year, '9') }
+  const years = date ? periodYears(date) : undefined
+  return { from: years?.from ?? null, to: years?.to ?? null }
 }
 
 /** `now`: the moment the calendar span of the dates is counted from. */

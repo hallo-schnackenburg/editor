@@ -36,7 +36,7 @@ describe('relations', () => {
     expect(messages(person([{ kind: 'office', name: 'Bürgermeister', with: U['schnackenburg'], period: '2005/2012', sources: [U['chronik']], note: 'gewählt 2005' }]))).toEqual([])
     expect(messages(person([{ role: 'Küster', with: U['kirche'], period: '/1989' }]))).toEqual([])
     expect(messages({ id: U['kneipe'], type: 'place', name: 'Kneipe', relations: [{ kind: 'pub', period: '/1989' }] })).toEqual([])
-    for (const period of ['1963', '1963-07', '196X', '1963?', '1963~', '2022/', '/1970', '1960/1969', '1923?/1930~']) expect(messages(person([{ kind: 'member', with: U['stadtrat'], period }])), period).toEqual([])
+    for (const period of ['1963', '1963-07', '196X', '1963?', '1963~', '2022/..', '1923/', '/1970', '1960/1969', '1923?/1930~']) expect(messages(person([{ kind: 'member', with: U['stadtrat'], period }])), period).toEqual([])
   })
 
   it('know the kinds of the catalog, and nothing else', () => {
@@ -55,7 +55,7 @@ describe('relations', () => {
 
   it('need what the kind needs: where it stands, the counterpart, the text', () => {
     expect(problems(person([{ kind: 'seat', with: U['schnackenburg'] }]))).toEqual(['/relations/0/kind: Sitz does not stand at a Person'])
-    expect(problems(person([{ kind: 'office', name: 'Bürgermeister' }]))).toEqual(['/relations/0/with: Amt needs a counterpart (Organisation oder Ort)'])
+    expect(problems(person([{ kind: 'office', name: 'Bürgermeister' }]))).toEqual(['/relations/0/with: Amt needs a counterpart (Organisation)'])
     expect(relationProblems('place', { kind: 'pub', with: 'x' })).toEqual([{ part: 'with', message: 'Kneipe takes no counterpart' }])
   })
 
@@ -67,7 +67,7 @@ describe('relations', () => {
   it('must lead to entries of the right type, the kind decides which', () => {
     const all: Record<string, { type: string }> = { [U.schnackenburg]: { type: 'place' }, [U.stadtrat]: { type: 'organization' }, [U.chronik]: { type: 'content' }, [U.foto]: { type: 'object' }, [U.koch]: { type: 'person' } }
     const lookup = (id: string) => all[id]
-    expect(checkRefs(person([{ kind: 'office', name: 'Bürgermeister', with: U['schnackenburg'], sources: [U['chronik'], U['foto']] }]), lookup)).toEqual([])
+    expect(checkRefs(person([{ kind: 'office', name: 'Bürgermeister', with: U['stadtrat'], sources: [U['chronik'], U['foto']] }]), lookup)).toEqual([])
     expect(checkRefs(person([{ role: 'x', with: U['nirgends'] }, { role: 'x', with: U['chronik'] }, { role: 'x', with: U['koch'], sources: [U['schnackenburg']] }]), lookup).map((i) => i.path)).toEqual(['/relations/0/with', '/relations/1/with', '/relations/2/sources/0'])
     expect(checkRefs(person([{ kind: 'resident', with: U['stadtrat'] }]), lookup)).toEqual([{ path: '/relations/0/with', message: `"${U.stadtrat}" is a organization; allowed here: place` }])
   })
@@ -98,7 +98,8 @@ describe('relations', () => {
 describe('a period', () => {
   it('is written for people', () => {
     expect(periodText('2005/2012')).toBe('2005–2012')
-    expect(periodText('2022/')).toBe('seit 2022')
+    expect(periodText('2022/..')).toBe('seit 2022')
+    expect(periodText('1923/')).toBe('1923–?')
     expect(periodText('/1970')).toBe('bis 1970')
     expect(periodText('1971')).toBe('1971')
     expect(periodText('197X')).toBe('1970er')
@@ -125,17 +126,24 @@ describe('a period', () => {
     expect(periodProblem('2012/2005')).toMatch(/before/)
     expect(periodProblem('2005/2012')).toBeUndefined()
     expect(periodProblem('2005/')).toBeUndefined()
+    expect(periodProblem('2005/..')).toBeUndefined()
+  })
+
+  it('has only days that exist', () => {
+    for (const day of ['1963-04-31', '1963-02-29', '1900-02-29', '1963-04-31/1964', '1963/1964-06-31']) expect([day, periodProblem(day)]).toEqual([day, 'not a date'])
+    for (const day of ['1964-02-29', '196X-02-29', '1963-XX-31', '1963-12-31']) expect([day, periodProblem(day)]).toEqual([day, undefined])
+    for (const day of ['1963-13', '1963-00', '1963-99-99', '1963-07-32', '2022/...', '../1970', '/', '..']) expect([day, parsePeriod(day)]).toEqual([day, undefined])
   })
 })
 
 describe('the kind of place a relation takes', () => {
   const lookup = (id: string) => ({ [U.gartenstrasse]: { type: 'place', kind: 'street' }, [U.gummern]: { type: 'place', kind: 'locality' }, [U.unbekannt]: { type: 'place' } } as Record<string, { type: string; kind?: string }>)[id]
-  const mayor = (id: string) => ({ type: 'person', id: uid('x'), name: 'X', relations: [{ kind: 'office', name: 'Bürgermeister', with: id }] })
-  it('lets a locality, and a place without a kind, be the counterpart of a mayor, but not a street', async () => {
+  const district = (id: string) => ({ type: 'place', id: uid('x'), name: 'X', relations: [{ kind: 'part_of', with: id }] })
+  it('lets a locality, and a place without a kind, be what a district is a part of, but not a street', async () => {
     const { checkRefs } = await import('../src/consistency.js')
-    expect(checkRefs(mayor(U['gummern']), lookup)).toEqual([])
-    expect(checkRefs(mayor(U['unbekannt']), lookup)).toEqual([])
-    expect(checkRefs(mayor(U['gartenstrasse']), lookup).map((i) => i.path)).toEqual(['/relations/0/with'])
+    expect(checkRefs(district(U['gummern']), lookup)).toEqual([])
+    expect(checkRefs(district(U['unbekannt']), lookup)).toEqual([])
+    expect(checkRefs(district(U['gartenstrasse']), lookup).map((i) => i.path)).toEqual(['/relations/0/with'])
   })
 })
 
@@ -143,8 +151,8 @@ describe('reading a period as people write it', () => {
   it('turns what is typed into EDTF', async () => {
     const { readPeriod } = await import('../src/period.js')
     const cases: Record<string, string | undefined> = {
-      '2022 bis heute': '2022/', 'seit 2022': '2022/', 'ab 2022': '2022/', 'bis 1970': '/1970', '2005–2012': '2005/2012', '2005-2012': '2005/2012', '2005 - 2012': '2005/2012',
-      '2005 bis 2012': '2005/2012', '2022-heute': '2022/', '1970er': '197X', '20. Jahrhundert': '19XX', 'Juli 1963': '1963-07', '14.7.1963': '1963-07-14', 'um 1923': '1923~', '1923?': '1923?',
+      '2022 bis heute': '2022/..', 'seit 2022': '2022/..', 'ab 2022': '2022/..', '1923–?': '1923/', '1923 bis unbekannt': '1923/', '?–1970': '/1970', '2005–': '2005/..', '?–?': undefined, 'bis heute': undefined, 'bis 1970': '/1970', '2005–2012': '2005/2012', '2005-2012': '2005/2012', '2005 - 2012': '2005/2012',
+      '2005 bis 2012': '2005/2012', '2022-heute': '2022/..', '1970er': '197X', '20. Jahrhundert': '19XX', 'Juli 1963': '1963-07', '14.7.1963': '1963-07-14', 'um 1923': '1923~', '1923?': '1923?',
       '2005/2012': '2005/2012', '1963-07': '1963-07', '2022': '2022', seit: undefined, 'heute': undefined, 'seit gestern': undefined, '': undefined,
     }
     for (const [text, edtf] of Object.entries(cases)) expect([text, readPeriod(text)]).toEqual([text, edtf])
@@ -152,7 +160,7 @@ describe('reading a period as people write it', () => {
 
   it('reads what it shows', async () => {
     const { readPeriod, periodText } = await import('../src/period.js')
-    for (const edtf of ['2005/2012', '2022/', '/1970', '197X', '19XX', '1963-07', '1963-07-14', '1923~', '1923?', '1923%', '2022']) expect([edtf, readPeriod(periodText(edtf))]).toEqual([edtf, edtf])
+    for (const edtf of ['2005/2012', '2022/..', '1923/', '1923?/', '1923~/..', '/1970', '197X', '19XX', '1963-07', '1963-07-14', '1923~', '1923?', '1923%', '2022']) expect([edtf, readPeriod(periodText(edtf))]).toEqual([edtf, edtf])
   })
 })
 
@@ -163,8 +171,8 @@ describe('relation pairs', () => {
   })
 
   it('reads a relation at its counterpart as the inverse kind', () => {
-    const stored = [{ kind: 'operated_by', with: 'B', period: '2010/' }]
-    expect(derivedRelations('B', [], [{ id: 'A', relations: stored }])).toEqual([{ kind: 'operator', with: 'A', period: '2010/' }])
+    const stored = [{ kind: 'operated_by', with: 'B', period: '2010/..' }]
+    expect(derivedRelations('B', [], [{ id: 'A', relations: stored }])).toEqual([{ kind: 'operator', with: 'A', period: '2010/..' }])
     expect(derivedRelations('A', stored, [{ id: 'A', relations: stored }])).toEqual([])
     expect(derivedRelations('C', [], [{ id: 'A', relations: stored }])).toEqual([])
   })
@@ -193,9 +201,37 @@ describe('an office', () => {
     expect(relationProblems('person', { kind: 'office', with: 'x', name: 'Amtsleiter' })).toEqual([])
     expect(relationProblems('person', { kind: 'office', with: 'x', name: 'Amtsleiter', note: 'kommissarisch' })).toEqual([])
     expect(relationProblems('person', { kind: 'office', with: 'x' })).toEqual([{ part: 'name', message: 'Amt needs Bezeichnung' }])
-    expect(relationProblems('person', { kind: 'office', name: 'Amtsleiter' })).toEqual([{ part: 'with', message: 'Amt needs a counterpart (Organisation oder Ort)' }])
+    expect(relationProblems('person', { kind: 'office', name: 'Amtsleiter' })).toEqual([{ part: 'with', message: 'Amt needs a counterpart (Organisation)' }])
     expect(relationProblems('place', { kind: 'office', with: 'x', name: 'A' })).toHaveLength(1)
     expect(relationProblems('person', { kind: 'member', with: 'x', name: 'A' })).toEqual([{ part: 'name', message: 'Mitglied takes no name' }])
   })
 })
 
+
+describe('an office', () => {
+  it('is at an organization, not at a place', () => {
+    const lookup = (id: string) => ({ [U.stadtrat]: { type: 'organization' }, [U.gummern]: { type: 'place', kind: 'locality' } } as Record<string, { type: string; kind?: string }>)[id]
+    const mayor = (id: string) => person([{ kind: 'office', name: 'Bürgermeister', with: id }])
+    expect(checkRefs(mayor(U.stadtrat), lookup)).toEqual([])
+    expect(checkRefs(mayor(U.gummern), lookup).map((i) => i.path)).toEqual(['/relations/0/with'])
+  })
+})
+
+describe('the dates of a life', () => {
+  const life = (fields: object) => ({ id: U.koch, type: 'person', name: 'Koch', ...fields })
+
+  it('may be inexact, with the places', () => {
+    expect(messages(life({ born: '1888~', born_in: U.gummern, died: '196X', died_in: U.schnackenburg, description: 'Lehrer' }))).toEqual([])
+    expect(messages(life({ born: 'um 1888' }))).toHaveLength(1)
+    expect(messages(life({ born: '1963-99-99' }))).toHaveLength(1)
+    expect(messages(life({ born: '1888/..' }))).toHaveLength(1)
+  })
+
+  it('are checked: days that exist, the death after the birth', () => {
+    const found = (fields: object) => checkConsistency(life(fields)).map((i) => `${i.path}: ${i.message}`)
+    expect(found({ born: '1888-02-30' })).toEqual(['/born: not a date'])
+    expect(found({ born: '1888', died: '1887-12' })).toEqual(['/died: the death is before the birth'])
+    expect(found({ born: '188X', died: '1885' })).toEqual([])
+    expect(found({ other_names: [{ name: 'Meier', period: '1910/1900' }] })).toEqual(['/other_names/0/period: the period ends before it begins'])
+  })
+})

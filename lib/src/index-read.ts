@@ -3,8 +3,8 @@
 // branch changes. Without an index (CI has not run yet) or with too many changes, everything is read and indexed once.
 
 import { buildIndex, indexEntry, isStoredPath, type IndexEntry, type RepoIndex } from '@editor/core'
-import { Refused, headOf, readBlobs, readEntries } from './common.js'
-import { call, raw } from './github.js'
+import { Refused, readBlobs, readEntries, readOids } from './common.js'
+import { GitHubError, call, raw } from './github.js'
 import { Repo, type ChangedFile } from './repository.js'
 
 export const ARTIFACTS_BRANCH = 'artifacts'
@@ -19,11 +19,30 @@ export interface IndexAnswer {
   entries: IndexEntry[]
 }
 
-/** The sha of a file on the branch `artifacts`, or null if there is none. */
+/** Where the index stands: the heads of the base branch and of a submission branch, and the blob of the index CI made. */
+interface State {
+  base?: string
+  branch?: string
+  file?: string
+}
+
+/** Where the index stands, in one GraphQL request: the head of the base branch, the head of a submission branch (if one is asked for and it is there), and the blob of the index CI made (if there is one). */
+async function stateOf(token: string, repo: string, base: string, branch: string | undefined, fetchFn: typeof fetch): Promise<State> {
+  const [owner, name] = repo.split('/')
+  const query =
+    'query($owner:String!,$name:String!,$r0:String!,$r1:String!,$e0:String!){repository(owner:$owner,name:$name){' +
+    'r0:ref(qualifiedName:$r0){target{oid}} r1:ref(qualifiedName:$r1){target{oid}} f0:object(expression:$e0){oid}}}'
+  const variables = { owner, name, r0: `refs/heads/${base}`, r1: `refs/heads/${branch ?? base}`, e0: `${ARTIFACTS_BRANCH}:${INDEX_FILE}` }
+  const data = await call<{ data?: { repository?: Record<string, { target?: { oid: string }; oid?: string } | null> }; errors?: { message: string }[] }>(fetchFn, token, 'POST', '/graphql', { query, variables })
+  const found = data.data?.repository
+  if (data.errors?.length || !found) throw new GitHubError(data.errors?.[0]?.message ?? 'GitHub could not tell where the branches stand.', 502)
+  return { base: found.r0?.target?.oid, branch: branch === undefined ? undefined : found.r1?.target?.oid, file: found.f0?.oid }
+}
+
+/** The sha of a file on the branch `artifacts`, or null if there is none (one GraphQL request). */
 async function indexFile(token: string, repo: string, name: string, fetchFn: typeof fetch): Promise<string | null> {
-  if (!(await headOf(token, repo, ARTIFACTS_BRANCH, fetchFn))) return null
-  const tree = await call<{ tree: { path: string; type: string; sha: string }[] }>(fetchFn, token, 'GET', `/repos/${repo}/git/trees/${ARTIFACTS_BRANCH}`)
-  return tree.tree.find((node) => node.type === 'blob' && node.path === name)?.sha ?? null
+  const [blob] = await readOids(token, repo, [`${ARTIFACTS_BRANCH}:${name}`], fetchFn)
+  return blob ?? null
 }
 
 /** The bundle of the texts of all entries that CI made (gzip, passed on as it is), or null if there is none (yet). */
@@ -50,9 +69,9 @@ const computed = new Map<string, { commit: string; entries: IndexEntry[] }>()
 /** The entries of a submission's branch, by base commit and head commit. */
 const ofSubmission = new Map<string, IndexEntry[]>()
 
-/** The index CI made, or null if there is none (yet) or it is not one we can read. */
-export async function readStoredIndex(token: string, repo: string, fetchFn: typeof fetch): Promise<RepoIndex | null> {
-  const sha = await indexFile(token, repo, INDEX_FILE, fetchFn)
+/** The index CI made, or null if there is none (yet) or it is not one we can read. `blob` is the sha of its blob if the caller has it (null: there is none). */
+export async function readStoredIndex(token: string, repo: string, fetchFn: typeof fetch, blob?: string | null): Promise<RepoIndex | null> {
+  const sha = blob === undefined ? await indexFile(token, repo, INDEX_FILE, fetchFn) : blob
   if (!sha) return null
   const known = parsed.get(repo)
   if (known?.sha === sha) return known.index
@@ -101,15 +120,18 @@ async function indexed(token: string, repo: string, commit: string, fetchFn: typ
 // and every later request of the isolate would wait for it in vain). What was computed is kept (`computed`): that is a value, not a promise.
 const baseIndex = computeBaseIndex
 
-async function computeBaseIndex(token: string, repo: string, base: string, fetchFn: typeof fetch): Promise<{ commit: string; entries: IndexEntry[] }> {
-  const repository = new Repo(token, repo, base, fetchFn)
-  const head = await headOf(token, repo, base, fetchFn)
+async function computeBaseIndex(token: string, repo: string, base: string, state: State, fetchFn: typeof fetch): Promise<{ commit: string; entries: IndexEntry[] }> {
+  const head = state.base
   if (!head) throw new Refused(`The base branch "${base}" does not exist (is the repository empty?).`, 409)
-  const stored = (await readStoredIndex(token, repo, fetchFn)) ?? computed.get(repo)
-  if (stored) {
-    const since = stored.commit === head ? { head, files: [] } : await repository.changes(stored.commit)
+  const kept = computed.get(repo)
+  const stored = await readStoredIndex(token, repo, fetchFn, state.file ?? null)
+  // From the newer of the two: the stored index if it is at the head, else what this isolate made (from a stored one or later): while CI lags
+  // behind (minutes after a merge) that is already at the head, and nothing is worked out again.
+  const start = stored?.commit === head ? stored : (kept ?? stored)
+  if (start) {
+    const since = start.commit === head ? { head, files: [] } : await new Repo(token, repo, base, fetchFn).changes(start.commit, head)
     if (since) {
-      const result = { commit: since.head, entries: await applied(token, repo, stored.entries, since.files, since.head, fetchFn) }
+      const result = { commit: since.head, entries: await applied(token, repo, start.entries, since.files, since.head, fetchFn) }
       computed.set(repo, result)
       return result
     }
@@ -121,8 +143,9 @@ async function computeBaseIndex(token: string, repo: string, base: string, fetch
 
 /** The index of the base branch, or (with `branch`) of the base branch with the changes of that submission. A branch that is not there (yet) is the base. */
 export async function readIndex(token: string, repo: string, base: string, branch: string | undefined, fetchFn: typeof fetch, files = false): Promise<IndexAnswer & { exists: boolean }> {
-  const main = await baseIndex(token, repo, base, fetchFn)
-  const head = branch === undefined ? undefined : await headOf(token, repo, branch, fetchFn)
+  const state = await stateOf(token, repo, base, branch, fetchFn)
+  const main = await baseIndex(token, repo, base, state, fetchFn)
+  const head = state.branch
   if (!head) return { ...main, head: main.commit, exists: false }
   return { commit: main.commit, head, entries: await entriesAt(token, repo, base, main, head, fetchFn), exists: true }
 }

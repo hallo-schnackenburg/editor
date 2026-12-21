@@ -112,7 +112,12 @@ const WORDS: [RegExp, string][] = [
   [/^an entry cannot be in itself/, 'Ein Eintrag kann nicht in sich selbst liegen'],
   [/^not a valid id: a ULID/, 'Keine gültige ID (ULID in Kleinbuchstaben, 26 Zeichen)'],
   [/^a one-off event needs a date$/, 'Ein einmaliges Ereignis braucht mindestens einen Termin'],
+  [/^only for a one-off event without dates$/, 'Nur bei einem einmaligen Ereignis ohne Termine'],
+  [/^only for a recurring event without a rule$/, 'Nur bei einem wiederkehrenden Ereignis ohne Regel'],
+  [/^the death is before the birth$/, 'Liegt vor der Geburt'],
   [/^not a date$/, 'Kein gültiges Datum'],
+  // The pattern of an EDTF date: the only one that knows a year like 188X.
+  [/^must match pattern .*\\d\{3\}X/, 'Kein gültiges Datum'],
   [/^the end is before the start$/, 'Das Ende liegt vor dem Beginn'],
   [/^the start of the rule is no date$/, 'Der Beginn der Regel ist kein Datum'],
   [/^the rule is not an RRULE$/, 'Das ist keine RRULE'],
@@ -180,7 +185,7 @@ export function groups(entries: Entry[], filter = ''): { type: EntryType; label:
     .filter((g) => g.entries.length > 0)
 }
 
-export type FieldKind = 'string' | 'choice' | 'boolean' | 'date' | 'datetime' | 'ref' | 'links' | 'tags' | 'location' | 'dates' | 'rule' | 'within' | 'text' | 'files' | 'group' | 'relations' | 'names' | 'former' | 'uploadlinks' | 'other'
+export type FieldKind = 'string' | 'choice' | 'boolean' | 'date' | 'edtf' | 'datetime' | 'ref' | 'links' | 'tags' | 'location' | 'dates' | 'rule' | 'within' | 'text' | 'files' | 'group' | 'relations' | 'names' | 'former' | 'uploadlinks' | 'other'
 
 /** One relation of an entry, read as a sentence: its kind (`kind`, of the catalog; or `role`, free text), the counterpart (`with`, none for "Kneipe"), when, from where. */
 export interface Relation {

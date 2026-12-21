@@ -35,7 +35,7 @@ Bei Objekten ist „Datei“ das, was im Store liegt, und „Objekt“ die Besch
 - **Felder, die nur zu manchen Typen gehören** (`applies`): `recipient` und `language` bei Dokumenten, `alt` bei Bildern.
 - **Verweise statt Texten**: `origin.by` (wer es gemacht hat), `origin.place` (Ort der Entstehung, nur wenn er sich nicht aus dem Urheber ergibt), `about` (was es zeigt oder erwähnt), `original.holder`, `owner`, `recipient`. Koordinaten stehen am Ort, nicht am Objekt.
 - **Ordner**: `parent` am Objekt nennt den Ordner (Art `object`). Ein Ordner kann in Ordnern liegen, aber nicht in sich selbst, auch nicht über andere.
-- **Datum**: EDTF (`1963`, `1963-07`, `196X`, `1960/1969`, `1963?`).
+- **Datum**: EDTF (`1963`, `1963-07`, `196X`, `1960/1969`, `1963?`, `1888~` für „um 1888“).
 
 ## Typ-Pfad
 
@@ -44,6 +44,12 @@ Der Typ eines Eintrags ist in der Datei ein Pfad aus bis zu drei Teilen, getrenn
 Inhalte haben die Typen `news` (Neuigkeit), `article` (Artikel) und `page` (Seite). Der Typ bestimmt die Textrollen (`kind_roles` in `contents.yaml`): Neuigkeit und Seite nur „Text“, Artikel Text, Teaser und Zusammenfassung. Eine Neuigkeit liegt nur im Ordner der Neuigkeiten (`type: folder:news`, enthält Inhalte), und in diesem Ordner liegen nur Neuigkeiten; ein „+“ darin legt `content:news` an.
 
 `published_at` ist der Zeitpunkt, zu dem ein Inhalt im Newsfeed erscheint: ein Zeitpunkt mit Offset (`2026-12-09T20:15:00+01:00`, eingegeben und angezeigt in der Zeit von Europe/Berlin). Beim Anlegen einer Neuigkeit oder eines Artikels steht dort „jetzt"; ein späterer Zeitpunkt plant die Veröffentlichung, der Editor zeigt solche Inhalte als „Geplant". Der Newsfeed zeigt nichts, dessen `published_at` noch nicht erreicht ist. Wann ein Eintrag angelegt oder zuletzt geändert wurde, steht nicht im YAML, sondern in der Git-Historie.
+
+## Personen und Ereignisse: Daten
+
+Eine Person hat `born` und `died` (EDTF, auch ungenau) und dazu `born_in` und `died_in`, je ein Ort. `handle` ist die Adresse der Seite einer Person und gehört genau einer Person: zwei gleiche sind ein Fehler der Prüfung. Zuständig ist `id`; der Worker `api` nimmt die Adresse einem anderen Eintrag weg, der sie noch hat.
+
+Ein einmaliges Ereignis hat `dates` (Tage, die feststehen) oder, wenn der Tag nicht bekannt ist, `date` (EDTF: `1728`, `1945-04`). `schedule` (in Worten) gibt es nur bei einem wiederkehrenden Ereignis ohne Regel.
 
 ## Namen
 
@@ -59,12 +65,12 @@ Die Arten stehen im Katalog `relation_kinds` in `contents.yaml`. Eine Art bringt
 - `with`: das Gegenüber, das sie nimmt: wie das Feld heißt (Ort, Organisation) und welche Typen es sein dürfen. Ohne `with` steht die Art allein („Kneipe“).
 - `period`: ein Zeitraum wird erwartet.
 
-Gespeichert wird der Schlüssel (`kind: teacher`), der deutsche Wortlaut steht nur im Katalog. Im Editor tippt man „Lehr“, wählt „Lehrer:in“, und die Zeile zeigt genau die Felder, die die Art braucht. Der Assistent kennt denselben Katalog. Ein Titel in einer Organisation oder einem Ort (Bürgermeister:in, Vorsitz, Stadtrat, Vorstand) ist ein Amt: die Art `office` mit dem Titel als `name`.
+Gespeichert wird der Schlüssel (`kind: teacher`), der deutsche Wortlaut steht nur im Katalog. Im Editor tippt man „Lehr“, wählt „Lehrer:in“, und die Zeile zeigt genau die Felder, die die Art braucht. Der Assistent kennt denselben Katalog. Ein Titel in einer Organisation (Bürgermeister:in, Vorsitz, Stadtrat, Vorstand) ist ein Amt: die Art `office` mit dem Titel als `name`. Ein Amt gibt es nur an einer Organisation: Die Stadt Schnackenburg ist zweimal da, als Ort (mit Ortsteilen, Teil der Samtgemeinde) und als Organisation (mit Bürgermeister:in und Stadtrat), die den Ort in `places` nennt.
 
 Was in keine Art passt, schreibt man mit `role` (Freitext, „Andere Art …“) statt `kind`; es nimmt jedes Gegenüber und einen Zeitraum. Eine Relation hat `kind` oder `role`, nie beides.
 
 - `with`: das Gegenüber, eine Entität; wo die Art es nicht nimmt, fehlt es.
-- `period`: der Zeitraum als EDTF: ein Datum (`1923`, `197X`, `1923?`) oder ein Intervall, bei dem ein Ende offen sein darf (`2005/2012`, `2022/` für „seit“, `/1970` für „bis“). Das Ende darf nicht vor dem Anfang liegen.
+- `period`: der Zeitraum als EDTF: ein Datum (`1923`, `197X`, `1923?`) oder ein Intervall, (`2005/2012`; `2022/..` für „seit“, dauert an; `1923/` für „1923–?“, das Ende ist unbekannt; `/1970` für „bis“). Das Ende darf nicht vor dem Anfang liegen, und es gibt nur Tage, die der Monat hat.
 - `sources`: Inhalte oder Objekte, aus denen es bekannt ist. `name`: die Bezeichnung, bei Arten, die eine haben (ein Amt: der Titel); `note`: eine Anmerkung.
 
 Ein Umzug sind zwei Relationen („bis 1980 im Gebäude A“, „seit 1980 im Gebäude B“). Beim Umbenennen eines Eintrags ziehen `with` und `sources` mit, beim Löschen fallen die Relationen weg, die ihn als Gegenüber haben. Eine neue Art ist eine Zeile im Katalog, danach `npm run generate` in `core`.

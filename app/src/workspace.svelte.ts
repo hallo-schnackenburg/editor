@@ -53,6 +53,8 @@ export interface Change {
 
 /** How often the server is asked for news while the page is visible and the live connection is not there. */
 export const POLL_MS = 60_000
+/** How long the news of the live connection are gathered before they are read: a CI run sends several at once. */
+export const NEWS_GATHER_MS = 500
 
 /** The name of a submission when the person gives none: who made it (first name only), the day and the time, so that several in a day can be told apart. */
 export const defaultName = (who?: string): string => {
@@ -264,6 +266,8 @@ export class Workspace implements Host {
   #viewReady = false
   /** The address the page was opened with, if it had one: it decides where the person starts (before what was last seen). Set before `start`. */
   route: Route | undefined
+  /** Whether `route` comes from a link that was followed (see `openedByLink`). */
+  routeByLink = false
   /** The start is over: the place the person is at is known (and the address may show it). */
   started = $state(false)
   #warming = false
@@ -1070,6 +1074,8 @@ export class Workspace implements Host {
     this.review.detailOpen = false
     await this.review.select(undefined)
     await this.load({ quiet: true })
+    // An entry only the submission had is not there any more: none is open (the address would point to nothing).
+    if (this.selectedPath && !this.entries.some((e) => e.path === this.selectedPath)) this.selectedPath = undefined
   }
 
   /** Opens an entry (or none). Returns when it is read: an entry that is known from the index only is read from the server first. */
@@ -2113,18 +2119,46 @@ export class Workspace implements Host {
   }
 
   /** News from the server (or the clock): what changed is asked for again. Without details everything is. */
-  async news(news?: News): Promise<void> {
+  news(news?: News): Promise<void> {
+    return this.#heardNow([news])
+  }
+
+  /** What the live connection heard in the last moment: taken together, so that a burst (a CI run sends several) is read once. */
+  #heard: (News | undefined)[] = []
+  #hearing: ReturnType<typeof setTimeout> | undefined
+
+  #hear(news?: News): void {
+    this.#heard.push(news)
+    this.#hearing ??= setTimeout(() => {
+      this.#hearing = undefined
+      const heard = this.#heard.splice(0)
+      void this.#heardNow(heard)
+    }, NEWS_GATHER_MS)
+  }
+
+  async #heardNow(items: (News | undefined)[]): Promise<void> {
     if (!this.user) return
-    if (news?.head && this.#own.includes(news.head)) return // what this editor wrote itself: it knows
-    if (news) this.journal.info('Laden', `Meldung ${news.type}${news.head ? ` ${news.head.slice(0, 7)}` : ''}: nicht von hier, Liste wird neu gelesen.`)
-    if (news?.branch !== undefined) this.#known.forget(news.branch)
+    // what this editor wrote itself: it knows
+    const list = items.filter((news) => !(news?.head && this.#own.includes(news.head)))
+    if (list.length === 0) return
+    for (const news of list) if (news) this.journal.info('Laden', `Meldung ${news.type}${news.head ? ` ${news.head.slice(0, 7)}` : ''}: nicht von hier, Liste wird neu gelesen.`)
+    // Only how checks stand: the detail of that submission is read again, nothing else.
+    if (list.every((news) => news?.type === 'checks')) {
+      for (const branch of new Set(list.map((news) => news!.branch))) await this.review.news({ type: 'checks', branch })
+      return
+    }
+    for (const news of list) if (news?.branch !== undefined && news.type !== 'checks') this.#known.forget(news.branch)
     // Heard of the base (or of everything): it is read again; what is known of the branches stays right (a branch does not change with the base).
-    if (!news || news.type === 'push') this.#baseKnown = false
+    const base = list.some((news) => !news || news.type === 'push')
+    if (base) this.#baseKnown = false
     await this.loadSubmissions()
-    await this.review.news(news)
+    // The detail is read once: for everything if the base changed, else for the news about the open one (if there is any).
+    const about = base
+      ? { type: 'push' as const }
+      : list.find((news) => (news!.type === 'checks' ? news!.branch === this.review.submission?.branch : news!.number === undefined || news!.number === this.review.selected))
+    if (about) await this.review.news(about)
     // The base changed (somebody's submission was accepted), or the submission that is worked on did: its entries are asked for again.
-    const base = !news || news.type === 'push'
-    const mine = news?.type === 'pull' && (news.branch !== undefined ? news.branch === this.branch : news.number !== undefined && news.number === this.active?.number)
+    const mine = list.some((news) => news?.type === 'pull' && (news.branch !== undefined ? news.branch === this.branch : news.number !== undefined && news.number === this.active?.number))
     if (base || mine) await this.load({ quiet: true, withBase: base })
     void this.#warm()
   }
@@ -2175,7 +2209,7 @@ export class Workspace implements Host {
   startLive(): void {
     if (this.#listener) return
     this.#listener = this.#api.listen(
-      (news) => void this.news(news),
+      (news) => this.#hear(news),
       (open) => (this.liveOpen = open),
       (message) => this.#team(message),
     )
@@ -2245,6 +2279,9 @@ export class Workspace implements Host {
     this.#listener?.stop()
     this.#listener = undefined
     clearInterval(this.#poll)
+    clearTimeout(this.#hearing)
+    this.#hearing = undefined
+    this.#heard = []
     this.#stopWatching?.()
     this.#stopWatching = undefined
     this.liveOpen = false

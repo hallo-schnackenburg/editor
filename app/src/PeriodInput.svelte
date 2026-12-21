@@ -1,21 +1,40 @@
 <script lang="ts">
-  import { periodText, readPeriod } from '@editor/core'
+  import { untrack } from 'svelte'
+  import { isDate, periodText, readPeriod } from '@editor/core'
 
-  let { value, onchange }: { value: string | undefined; onchange: (period: string | undefined) => void } = $props()
+  /** `date`: the id of a field that holds one date (1888~, 188X, also from one to another) and no open period; what is no date is passed on as it is, so that the entry says what is wrong. */
+  let { value, date, onchange }: { value: string | undefined; date?: string; onchange: (period: string | undefined) => void } = $props()
+
+  const readText = (): string | undefined => {
+    const period = readPeriod(text)
+    return date === undefined || (period !== undefined && isDate(period)) ? period : undefined
+  }
 
   /** What the person typed: it is read as a period (2022 bis heute, seit 2022, 2005–2012, 1970er) and kept as EDTF. */
   // svelte-ignore state_referenced_locally
   let text = $state(periodText(value))
-  let invalid = $state(false)
+  const wrong = (now: string | undefined) => date !== undefined && !!now && !isDate(now)
+  // svelte-ignore state_referenced_locally
+  let invalid = $state(wrong(value))
+
+  // A date that was changed from outside (undone, filled in by the chat) is shown.
+  $effect(() => {
+    const now = value
+    untrack(() => {
+      if (date === undefined || now === (readText() ?? (text.trim() || undefined))) return
+      text = periodText(now)
+      invalid = wrong(now)
+    })
+  })
 
   function input() {
-    const read = readPeriod(text)
+    const read = readText()
     invalid = text.trim() !== '' && read === undefined
-    if (!invalid) onchange(read)
+    if (!invalid || date !== undefined) onchange(read ?? (text.trim() || undefined))
   }
 
   function done() {
-    const read = readPeriod(text)
+    const read = readText()
     if (read) { text = periodText(read); invalid = false }
   }
 
@@ -27,7 +46,7 @@
   }
 </script>
 
-<input class="period" class:invalid type="text" autocomplete="off" placeholder="Zeitraum" aria-label="Zeitraum" aria-invalid={invalid} bind:value={text} oninput={input} onblur={done} onkeydown={key} />
+<input id={date} class:period={date === undefined} class:invalid type="text" autocomplete="off" placeholder={date === undefined ? 'Zeitraum' : undefined} aria-label={date === undefined ? 'Zeitraum' : undefined} aria-invalid={invalid} bind:value={text} oninput={input} onblur={done} onkeydown={key} />
 
 <style>
   .period { flex: 0 0 9rem; width: 9rem; }

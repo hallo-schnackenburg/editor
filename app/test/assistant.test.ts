@@ -7,7 +7,7 @@ const place = makeEntry('entities/places/schnackenburg.yaml', 'id: schnackenburg
 const org = (extra = '') => makeEntry('entities/organizations/feuerwehr.yaml', `id: feuerwehr\ntype: organization\nname: Freiwillige Feuerwehr Schnackenburg\n${extra}`, 'sha')
 
 /** The little of a workspace the helper needs: the open entry, all entries, and the text of the open entry replaced. */
-function stand(entry: Entry, answers: (request: AssistRequest) => AssistAnswer) {
+function stand(entry: Entry, answers: (request: AssistRequest) => AssistAnswer, gap = 0) {
   const state = { entries: [entry, place], editable: true, fresh: false, requests: [] as AssistRequest[] }
   const ws = {
     get entries() { return state.entries },
@@ -23,7 +23,7 @@ function stand(entry: Entry, answers: (request: AssistRequest) => AssistAnswer) 
     },
   }
   const agent: Agent = { respond: async () => [], assist: async (request) => { state.requests.push(request); return answers(request) } }
-  const assistant = new Assistant(ws as never, agent, 0)
+  const assistant = new Assistant(ws as never, agent, 0, gap)
   return { state, ws, assistant }
 }
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
@@ -338,5 +338,22 @@ describe('the helper and the description', () => {
     const open = assistant.openFields(entry, 'fields')
     expect(open).toContain('description')
     expect(open).not.toContain('note')
+  })
+})
+
+describe('the helper and the Worker', () => {
+  it('puts its questions a moment apart, also those of the open entry and of a place in the background, so that the Worker refuses none', async () => {
+    const lutken = makeEntry('entities/places/luetkenwisch.yaml', 'id: luetkenwisch\ntype: place\nname: Lütkenwisch\n', 'sha')
+    const lanz = makeEntry('entities/places/lanz.yaml', 'id: lanz\ntype: place\nname: Lanz\n', 'sha')
+    const times: number[] = []
+    const { state, ws, assistant } = stand(lutken, (r) => {
+      times.push(Date.now())
+      return r.stage !== 'kind' ? { fields: {} } : r.data.name === 'Lütkenwisch' ? { fields: { kind: 'locality', parent: 'lanz' } } : { fields: { kind: 'locality' } }
+    }, 40)
+    state.entries = [lutken, place, lanz]
+    assistant.nudge(ws.selected.path)
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect(times.length).toBeGreaterThanOrEqual(3)
+    for (let i = 1; i < times.length; i++) expect(times[i] - times[i - 1]).toBeGreaterThanOrEqual(30) // timers are a few ms early now and then
   })
 })

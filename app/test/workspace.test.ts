@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, PENDING, SignedOut, type Api } from '../src/api.js'
 import { FakeApi } from '../src/fake.js'
+import type { News } from '../src/live.js'
 import { entryPath } from '@editor/core'
 import { idOf, titleOf } from '../src/logic.js'
 import { MemoryTextStore, type TextStore } from '../src/texts.js'
-import { POLL_MS, Workspace, defaultName } from '../src/workspace.svelte.js'
+import { NEWS_GATHER_MS, POLL_MS, Workspace, defaultName } from '../src/workspace.svelte.js'
 import { PATH } from './ids.js'
 
 const ERIKA = PATH.erika
@@ -394,6 +395,27 @@ describe('switching to another submission', () => {
   })
 })
 
+describe('a submission that is discarded', () => {
+  it('leaves no entry open that only it had: the address then points to nothing', async () => {
+    const ws = await started()
+    const made = await someChanges(ws) // a new place, open
+    expect(await ws.finish()).toBe(true)
+    expect(ws.selectedPath).toBe(made)
+    expect(await ws.review.act('close', ws.active!.number)).toBe(true)
+    expect(ws.branch).toBeUndefined()
+    expect(ws.selectedPath).toBeUndefined()
+  })
+
+  it('keeps an entry open that the main version has too', async () => {
+    const ws = await started()
+    await someChanges(ws)
+    expect(await ws.finish()).toBe(true)
+    await ws.select(ERIKA)
+    expect(await ws.review.act('close', ws.active!.number)).toBe(true)
+    expect(ws.selectedPath).toBe(ERIKA)
+  })
+})
+
 describe('a submission that is accepted', () => {
   it('is in the database after that', async () => {
     const ws = await started()
@@ -420,6 +442,9 @@ describe('a submission that is accepted', () => {
 })
 
 describe('news', () => {
+  /** What the live connection of the fake hears. */
+  const tell = (api: FakeApi, news: News) => (api as unknown as { listeners: Set<(news?: News) => void> }).listeners.forEach((listener) => listener(news))
+
   it('are listened to: what changed is asked for again', async () => {
     const api = new FakeApi()
     const ws = new Workspace(api)
@@ -429,6 +454,52 @@ describe('news', () => {
     await vi.waitFor(() => expect(ws.submissions[0].state).toBe('closed'))
     ws.stopLive()
     expect(ws.liveOpen).toBe(false)
+  })
+
+  it('that come at once (a CI run sends several) are read once', async () => {
+    vi.useFakeTimers()
+    try {
+      const api = new FakeApi()
+      const ws = new Workspace(api)
+      await ws.start()
+      const submissions = vi.spyOn(api, 'submissions')
+      const index = vi.spyOn(api, 'index')
+      for (const news of [{ type: 'pull' as const, branch: 'submission/bernd/a' }, { type: 'push' as const }, { type: 'comment' as const, number: 2 }]) tell(api, news)
+      expect(submissions).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(NEWS_GATHER_MS)
+      expect(submissions).toHaveBeenCalledTimes(1)
+      expect(index.mock.calls.length).toBeLessThanOrEqual(1)
+      ws.stopLive()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('about how the checks stand read only the detail of that submission, and only if it is open', async () => {
+    vi.useFakeTimers()
+    try {
+      const api = new FakeApi()
+      const ws = new Workspace(api)
+      await ws.start()
+      const open = ws.submissions[0]
+      await ws.review.select(open.number)
+      const submissions = vi.spyOn(api, 'submissions')
+      const index = vi.spyOn(api, 'index')
+      const detail = vi.spyOn(api, 'submission')
+      const hear = (branch: string) => tell(api, { type: 'checks', branch })
+      hear('submission/somebody/else')
+      await vi.advanceTimersByTimeAsync(NEWS_GATHER_MS)
+      expect(detail).not.toHaveBeenCalled()
+      hear(open.branch)
+      hear(open.branch)
+      await vi.advanceTimersByTimeAsync(NEWS_GATHER_MS)
+      expect(detail).toHaveBeenCalledTimes(1)
+      expect(submissions).not.toHaveBeenCalled()
+      expect(index).not.toHaveBeenCalled()
+      ws.stopLive()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('are asked for now and then while the live connection is not there', async () => {

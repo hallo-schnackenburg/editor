@@ -134,18 +134,12 @@ export interface Api {
   albumLink(id: string, version: string, name?: string): Promise<string | null>
   /** Null if nobody is signed in. */
   me(): Promise<User | null>
-  /** The entries of a submission's branch (of the base branch without one, or while the submission has no branch yet). */
   /** The index of a submission (of the base branch without one, or while the submission has no branch yet). */
   index(branch?: string): Promise<IndexResult>
-  /** One entry, from the submission's branch if it has the file there, else from the base branch. Null if there is none. */
-  entry(path: string, branch?: string): Promise<RemoteEntry | null>
   /** The texts of all entries of the base branch as one gzip stream of lines of JSON (made by CI), or null if there is none (yet). */
   bundle(): Promise<ReadableStream<Uint8Array> | null>
-  /** Several entries at once, as `entry` gives them (those that are not there are left out). */
+  /** Several entries at once, from the submission's branch where it has the file there, else from the base branch (those that are not there are left out). */
   read(paths: string[], branch?: string): Promise<RemoteEntry[]>
-  /** `sha` is the version the submission is based on; missing for a new entry. Returns the new version, and the pull request if there is one now. */
-  save(path: string, text: string, sha: string | undefined, submission: SubmissionRef): Promise<{ sha: string; pull?: number }>
-  remove(path: string, sha: string, submission: SubmissionRef): Promise<void>
   /** Several entries in ONE commit (a renaming: files move, references are rewritten). Returns the pull request if there is one now. */
   commit(writes: { path: string; text: string }[], removals: string[], submission: SubmissionRef, message?: string, known?: { head: string; pull: number }): Promise<{ pull?: number; commit?: string }>
   submissions(): Promise<Submission[]>
@@ -244,11 +238,6 @@ export class HttpApi implements Api {
     return this.call(`/repo/index${branch ? `?branch=${encodeURIComponent(branch)}` : ''}`).then((r) => this.json<IndexResult>(r))
   }
 
-  async entry(path: string, branch?: string): Promise<RemoteEntry | null> {
-    const response = await this.call(`/repo/entry?path=${encodeURIComponent(path)}${branch ? `&branch=${encodeURIComponent(branch)}` : ''}`)
-    return response.status === 404 ? null : this.json<RemoteEntry>(response)
-  }
-
   async bundle(): Promise<ReadableStream<Uint8Array> | null> {
     const response = await this.call('/repo/bundle')
     if (response.status === 404) return null
@@ -258,14 +247,6 @@ export class HttpApi implements Api {
 
   async read(paths: string[], branch?: string): Promise<RemoteEntry[]> {
     return (await this.send<{ entries: RemoteEntry[] }>('POST', '/repo/read', { paths, branch })).entries
-  }
-
-  save(path: string, text: string, sha: string | undefined, submission: SubmissionRef): Promise<{ sha: string; pull?: number }> {
-    return this.send('PUT', '/repo/entry', { path, text, sha, branch: submission.branch, name: submission.name })
-  }
-
-  async remove(path: string, sha: string, submission: SubmissionRef): Promise<void> {
-    await this.send('DELETE', '/repo/entry', { path, sha, branch: submission.branch, name: submission.name })
   }
 
   commit(writes: { path: string; text: string }[], removals: string[], submission: SubmissionRef, message?: string, known?: { head: string; pull: number }): Promise<{ pull?: number; commit?: string }> {

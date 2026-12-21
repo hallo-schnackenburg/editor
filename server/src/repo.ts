@@ -1,12 +1,9 @@
-// The entries of the data repository: reading them, saving one, removing one, always as the signed-in person.
+// The entries of the data repository: reading them and saving them (one commit for everything written and removed), always as the signed-in person.
 //
 //   GET    /repo/index[?branch=submission/…]     one line per entry instead of the entries (index-read.ts): as of the newest commit of the base branch,
 //                                            plus what that submission's branch changes
 //   GET    /repo/bundle                      the texts of all entries in one gzip file (made by CI next to the index), for the first start of the editor
-//   POST   /repo/read                        {paths, branch?}: the texts and shas of several entries at once (as GET /repo/entry gives one)
-//   GET    /repo/entry?path=…[&branch=…]     the text and sha of one entry (of the submission's branch if it has it, else of the base branch)
-//   PUT    /repo/entry                       saves one entry as a commit on a submission's branch
-//   DELETE /repo/entry                       removes one entry the same way
+//   POST   /repo/read                        {paths, branch?}: the texts and shas of several entries at once (of the submission's branch where it has them, else of the base branch)
 //   POST   /repo/commit                      {branch, name, message, writes: [{path, text}], removals: [path], head?, pull?}: several entries in ONE commit
 //                                            (with the head commit and the pull request the app knows, the branch and the pull request are not looked up first)
 //                                            (a renaming rewrites the entries that mention the name: the branch must never be half renamed)
@@ -15,12 +12,11 @@
 // base branch and opens the pull request as a draft, with the name the person gave the submission as its title.
 // Nothing invalid is written: an entry has to pass the checks of core (schema, path, files, text) first.
 
-import { checkPath, isSubmissionBranch, readObject, settleHandle, validateEntryYaml, type Issue } from '@editor/core'
-import { ENTRY_PATH, Refused, ensureBranch, failure, headOf, json, readBody, refPath } from '@editor/lib/common'
-import { call } from '@editor/lib/github'
+import { isSubmissionBranch, readObject, settleHandle } from '@editor/core'
+import { ENTRY_PATH, Refused, failure, headOf, json, readBody } from '@editor/lib/common'
 import { Repo } from '@editor/lib/repository'
 import type { GithubEnv } from '@editor/lib/github'
-import { readBundle, readIndex, readMany, readOne } from '@editor/lib/index-read'
+import { readBundle, readIndex, readMany } from '@editor/lib/index-read'
 import { checkBeforeSaving } from '@editor/lib/checks'
 import { pullFor } from './submissions.js'
 import type { Auth } from '@editor/lib/session'
@@ -47,29 +43,21 @@ function branchOf(value: unknown): string {
 
 /** The persons among the files that are written: the handle that the stored version has stays (see `settleHandle`); the editor makes none. */
 export async function settlePersons(files: { path: string; text: string }[], session: Auth, repo: string, base: string, branch: string, fetchFn: typeof fetch): Promise<{ path: string; text: string }[]> {
-  const settled: { path: string; text: string }[] = []
-  for (const file of files) {
-    if (readObject(file.text)?.type !== 'person') {
-      settled.push(file)
-      continue
-    }
-    const before = (await readOne(session.access, repo, base, branch, file.path, fetchFn))?.text
-    settled.push({ path: file.path, text: settleHandle(file.text, { before }) })
-  }
-  return settled
+  // The stored versions of all persons at once (a few requests of 100, not one per person: a rename can write hundreds).
+  const persons = files.filter((file) => readObject(file.text)?.type === 'person')
+  const stored = new Map((await readMany(session.access, repo, base, branch, persons.map((file) => file.path), fetchFn)).map((found) => [found.path, found.text]))
+  return files.map((file) => (persons.includes(file) ? { path: file.path, text: settleHandle(file.text, { before: stored.get(file.path) }) } : file))
 }
-
-const contentsUrl = (repo: string, path: string) => `/repos/${repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}`
 
 /**
  * What a save needs of the submission before it commits: that it is not finished, that there is a name if the pull request has to
  * be opened, and the branch. Returns what to do after the commit.
  */
-async function prepare(data: Record<string, unknown>, session: Auth, repo: string, base: string, fetchFn: typeof fetch, makeBranch = true) {
+async function prepare(data: Record<string, unknown>, session: Auth, repo: string, fetchFn: typeof fetch) {
   const branch = branchOf(data.branch)
   // The app says which commit of the branch it saw and which pull request it belongs to: nothing is asked for before the commit. If the
   // branch moved since, the commit notices (the branch is read again then); a closed pull request is known to the app from its own list.
-  if (!makeBranch && typeof data.head === 'string' && /^[\w./-]{7,200}$/.test(data.head) && !data.head.includes('..') && typeof data.pull === 'number' && Number.isInteger(data.pull) && data.pull > 0) {
+  if (typeof data.head === 'string' && /^[\w./-]{7,200}$/.test(data.head) && !data.head.includes('..') && typeof data.pull === 'number' && Number.isInteger(data.pull) && data.pull > 0) {
     return { branch, name: typeof data.name === 'string' ? data.name.trim().slice(0, 200) : '', pull: data.pull, head: data.head as string | undefined, fresh: false }
   }
   const head = await headOf(session.access, repo, branch, fetchFn)
@@ -78,7 +66,6 @@ async function prepare(data: Record<string, unknown>, session: Auth, repo: strin
   if (latest && latest.state !== 'open') throw new Refused('Diese Fassung ist schon abgeschlossen. Lege eine neue an.', 409)
   const name = typeof data.name === 'string' ? data.name.trim().slice(0, 200) : ''
   if (!latest && !name) throw new Refused('The name of the submission is missing.')
-  if (!exists && makeBranch) await ensureBranch(session.access, repo, base, branch, fetchFn)
   return { branch, name, pull: latest?.number, head, fresh: !exists }
 }
 
@@ -89,7 +76,7 @@ async function afterCommit(prepared: Awaited<ReturnType<typeof prepare>>, reposi
 }
 
 export async function handleRepo(request: Request, route: string, session: Auth, env: Env, fetchFn: typeof fetch): Promise<Response | null> {
-  if (route !== '/repo/index' && route !== '/repo/bundle' && route !== '/repo/read' && route !== '/repo/entry' && route !== '/repo/commit') return null
+  if (route !== '/repo/index' && route !== '/repo/bundle' && route !== '/repo/read' && route !== '/repo/commit') return null
   const repo = env.DATA_REPO
   const base = env.BASE_BRANCH ?? 'main'
   if (!repo) return json({ error: 'The server has no DATA_REPO.' }, 500)
@@ -115,31 +102,6 @@ export async function handleRepo(request: Request, route: string, session: Auth,
       return json({ entries: await readMany(session.access, repo, base, branch, paths, fetchFn) })
     }
 
-    if (route === '/repo/entry' && request.method === 'GET') {
-      const params = new URL(request.url).searchParams
-      const path = entryPath(params.get('path'))
-      const given = params.get('branch')
-      const entry = await readOne(session.access, repo, base, given === null ? undefined : branchOf(given), path, fetchFn)
-      return entry ? json(entry) : json({ error: 'There is no such entry.' }, 404)
-    }
-
-    if (route === '/repo/entry' && request.method === 'PUT') {
-      const data = await readBody(request)
-      const path = entryPath(data.path)
-      if (typeof data.text !== 'string') throw new Refused('The text of the entry is missing.')
-      const issues = checkBeforeSaving(path, data.text)
-      if (issues.length > 0) throw new Refused('The entry is not valid.', 422, issues)
-      const prepared = await prepare(data, session, repo, base, fetchFn)
-      const [settled] = await settlePersons([{ path, text: data.text }], session, repo, base, prepared.branch, fetchFn)
-      const saved = await call<{ content: { sha: string }; commit: { sha: string } }>(fetchFn, session.access, 'PUT', contentsUrl(repo, path), {
-        message: message(data.message, `${typeof data.sha === 'string' ? 'Update' : 'Add'} ${path}`),
-        content: btoa(String.fromCharCode(...new TextEncoder().encode(settled.text))),
-        branch: prepared.branch,
-        ...(typeof data.sha === 'string' ? { sha: data.sha } : {}),
-      })
-      return json({ path, sha: saved.content.sha, commit: saved.commit.sha, branch: prepared.branch, pull: await afterCommit(prepared, new Repo(session.access, repo, base, fetchFn)) })
-    }
-
     if (route === '/repo/commit' && request.method === 'POST') {
       const data = await readBody(request)
       const writes = Array.isArray(data.writes) ? data.writes : []
@@ -156,7 +118,7 @@ export async function handleRepo(request: Request, route: string, session: Auth,
       })
       const gone = removals.map(entryPath)
       if (new Set([...files.map((f) => f.path), ...gone]).size !== files.length + gone.length) throw new Refused('A path is there twice.')
-      const prepared = await prepare(data, session, repo, base, fetchFn, false)
+      const prepared = await prepare(data, session, repo, fetchFn)
       const repository = new Repo(session.access, repo, base, fetchFn)
       const settled = await settlePersons(files, session, repo, base, prepared.branch, fetchFn)
       // One commit; the branch is made from the base if it is not there yet. Nothing differs (everything written is there already): no commit.
@@ -164,18 +126,6 @@ export async function handleRepo(request: Request, route: string, session: Auth,
       return json({ ...(commit ? { commit } : {}), branch: prepared.branch, pull: await afterCommit(prepared, repository) })
     }
 
-    if (route === '/repo/entry' && request.method === 'DELETE') {
-      const data = await readBody(request)
-      const path = entryPath(data.path)
-      if (typeof data.sha !== 'string') throw new Refused('The sha of the entry to remove is missing.')
-      const prepared = await prepare(data, session, repo, base, fetchFn)
-      const removed = await call<{ commit: { sha: string } }>(fetchFn, session.access, 'DELETE', contentsUrl(repo, path), {
-        message: message(data.message, `Remove ${path}`),
-        sha: data.sha,
-        branch: prepared.branch,
-      })
-      return json({ path, commit: removed.commit.sha, branch: prepared.branch, pull: await afterCommit(prepared, new Repo(session.access, repo, base, fetchFn)) })
-    }
   } catch (error) {
     return failure(error)
   }

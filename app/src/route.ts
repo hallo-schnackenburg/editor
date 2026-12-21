@@ -98,3 +98,11 @@ export function sameStep(from: Route, to: Route): boolean {
   if (from.view === 'edit' && from.submission === to.submission) return true // renamed
   return from.submission === undefined && to.submission !== undefined && from.path === to.path
 }
+
+/**
+ * Whether the address the page was opened with is a link that was followed (or typed): only then is it worth saying that it points to
+ * nothing. Not when the page is loaded again or reached by back and forward, and not for the address kept from before the sign-in.
+ */
+export function openedByLink(hash: string, navigation: string | undefined): boolean {
+  return hash.length > 1 && navigation === 'navigate'
+}

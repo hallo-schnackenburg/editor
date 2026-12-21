@@ -40,6 +40,13 @@ describe('validateRepo', () => {
     expect(shape.some((i) => !i.warning)).toBe(true)
   })
 
+  it('fails when two persons have one handle', () => {
+    const person = (name: string, handle: string): RepoFile => ({ path: entryPath('person', uid(name)), text: `id: ${uid(name)}\ntype: person\nname: ${name}\nhandle: ${handle}\n` })
+    const found = validateRepo([person('anna', 'anna'), person('berta', 'anna'), person('clara', 'clara')])
+    expect(found.map((p) => p.path)).toEqual([entryPath('person', uid('anna')), entryPath('person', uid('berta'))].sort((a, b) => a.localeCompare(b)))
+    expect(found.flatMap((p) => p.issues).every((i) => i.path === '/handle' && !i.warning)).toBe(true)
+  })
+
   it('finds an id that is used twice', () => {
     const erika = files().find((f) => f.path === entryPath('person', EX['erika-mustermann']))!
     const copy = `entities/3/k/${uid('zweite-erika')}.yaml`

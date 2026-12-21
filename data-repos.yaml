@@ -1,8 +1,11 @@
 # The data repositories whose workflow .github/workflows/validate.yml is kept equal to templates/validate.yml (.github/workflows/sync-templates.yml).
 # mode `push`: written to the default branch at once; mode `pr`: pushed to the branch sync/validate-yml and offered as a pull request (for a
 # repository whose default branch is protected).
+# `editor`: the branch of the editor whose state checks and builds the data (the called workflow, `uses: …@main` in the template).
 repos:
   - repo: hallo-schnackenburg/database-dev
     mode: push
+    editor: dev
   - repo: hallo-schnackenburg/database-production
     mode: pr
+    editor: main

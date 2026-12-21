@@ -368,8 +368,8 @@ describe('relations', () => {
       add({ kind: 'resident', with: ID.feuerwehr }),
       add({ with: 'gibts-nicht' }),
       add({ with: ID.feuerwehr, period: 'seit gestern' }),
-      add({ with: ID.feuerwehr, period: '2005/' }),
-      add({ with: ID.feuerwehr, period: '2005/' }),
+      add({ with: ID.feuerwehr, period: '2005/..' }),
+      add({ with: ID.feuerwehr, period: '2005/..' }),
       add({ kind: 'partner', with: ID.erika }),
     ]
     let round = 0
@@ -385,7 +385,7 @@ describe('relations', () => {
       'Die Relation „Mitglied“ gibt es schon.',
       'Ein Eintrag kann keine Relation mit sich selbst haben.',
     ])
-    expect(ws.selected!.data?.relations).toEqual([{ kind: 'member', with: ID.feuerwehr, period: '2005/' }])
+    expect(ws.selected!.data?.relations).toEqual([{ kind: 'member', with: ID.feuerwehr, period: '2005/..' }])
   })
 })
 

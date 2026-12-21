@@ -2,7 +2,6 @@ id: 01kb4z8m3q7xv2n5r6t9c0ev5r
 type: event
 name: Osterfeuer in Schnackenburg
 recurring: true
-schedule: Jährlich am Samstag vor Ostern
 rule:
   rrule: FREQ=YEARLY;BYEASTER=-1
   start: 2020-04-11T20:00

@@ -32,4 +32,9 @@ textarea { resize: vertical; min-height: 4.5em; }
 textarea.wrap { resize: none; min-height: 0; field-sizing: content; }
 .mono { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 0.8667rem; }
 .muted { color: var(--muted); }
+/* A page of its own in the middle (signing in, waiting, a page that did not load): also the one index.html shows before the app is there. */
+main.center { margin: 18vh auto 0; max-width: 26rem; padding: 0 16px; text-align: center; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+main.center h1 { margin: 0; font-size: 1.5rem; }
+main.center p { margin: 0; }
+.signin { background: var(--accent); color: #fff; padding: 9px 18px; border-radius: 6px; text-decoration: none; border: 0; cursor: pointer; font: inherit; }
 .error-box { background: var(--bad-wash); color: var(--bad); border-radius: 6px; padding: 8px 12px; }

@@ -14,6 +14,7 @@
   import DatesField from './DatesField.svelte'
   import FormerField from './FormerField.svelte'
   import RelationsField from './RelationsField.svelte'
+  import PeriodInput from './PeriodInput.svelte'
   import RuleField from './RuleField.svelte'
   import WithinField from './WithinField.svelte'
   import FilesField from './FilesField.svelte'
@@ -23,6 +24,8 @@
 
   /** Fields that are folded until they are opened (open at once when they have a value). */
   const collapsible = new Set(['original'])
+  /** The dates of a life stand beside their places. */
+  const placeOf: Record<string, string> = { born: 'born_in', died: 'died_in' }
   let expanded = $state<Record<string, boolean>>({})
   const isOpen = (name: string): boolean => expanded[name] ?? data(name) !== undefined
   let { ws, ondone }: { ws: Workspace; ondone: () => void } = $props()
@@ -142,6 +145,12 @@
     const now = ws.selected
     const full = now && fullName(now, ws.entries)
     if (now && full && full !== now.data?.[name]) ws.edit(setValue(now, name, 'string', full))
+  }
+  /** A rule says when the event takes place: the words for it go. */
+  function setRule(rule: unknown) {
+    set('rule', 'rule', rule)
+    const now = ws.selected
+    if (now?.path === entry.path && now.data?.rule && now.data.schedule) ws.edit(setValue(now, 'schedule', 'string', ''))
   }
   // An event that is not recurring has neither a schedule nor a rule: they go when "wiederkehrend" is switched off.
   function setFlag(name: string, on: boolean) {
@@ -265,9 +274,15 @@
     <fieldset class="fields" disabled={!editable} use:finishing>
       {#each fieldsInOrder as [name, field] (name)}
         {@const kind = field.kind as FieldKind}
-        {#if !(field as { hidden?: boolean }).hidden && !((field as { readonly?: boolean }).readonly && !data(name)) && !(type === 'folder' && name === 'of') && !(type === 'event' && (name === 'schedule' || name === 'rule') && data('recurring') !== true) && !(type === 'event' && name === 'within' && !host) && !(name === 'parent' && !data(name) && type !== 'folder') && !(type === 'event' && ['recurring', 'schedule', 'rule', 'dates'].includes(name) && host) && applies(field) && !(name === 'files' && noFiles) && !(type === 'folder' && name === 'upload' && !isPhotoAlbum(entry.data)) && !(type === 'folder' && name === 'upload_until' && (data('upload') !== true || !isPhotoAlbum(entry.data))) && !(type === 'folder' && name === 'upload_links')}
+        {#if !(field as { hidden?: boolean }).hidden && !((field as { readonly?: boolean }).readonly && !data(name)) && !(type === 'folder' && name === 'of') && !(type === 'event' && (name === 'schedule' || name === 'rule') && data('recurring') !== true) && !(type === 'event' && name === 'schedule' && data('rule') && !data(name)) && !(type === 'event' && name === 'date' && !data(name) && (data('recurring') === true || host || data('dates')?.length)) && !(type === 'event' && name === 'within' && !host) && !(name === 'parent' && !data(name) && type !== 'folder') && !(type === 'event' && ['recurring', 'schedule', 'rule', 'dates'].includes(name) && host) && applies(field) && !(name === 'files' && noFiles) && !(type === 'folder' && name === 'upload' && !isPhotoAlbum(entry.data)) && !(type === 'folder' && name === 'upload_until' && (data('upload') !== true || !isPhotoAlbum(entry.data))) && !(type === 'folder' && name === 'upload_links')}
         {#if name === 'kind' && Object.keys(subtypes).length > 0}
           <div class="pair">{@render box(name, field, kind)}{@render subtype()}</div>
+        {:else if placeOf[name]}
+          {@const place = placeOf[name]}
+          {@const placeField = (model!.fields as Record<string, { kind: string }>)[place]}
+          <div class="pair">{@render box(name, field, kind)}{@render box(place, placeField as typeof field, placeField.kind as FieldKind)}</div>
+        {:else if type === 'person' && Object.values(placeOf).includes(name)}
+          <!-- beside its date -->
         {:else if type === 'folder' && name === 'name' && data('subtype') !== 'news'}
           {@render box(name, field, kind)}
           {@render subtype()}
@@ -311,6 +326,8 @@
       </select>
     {:else if kind === 'datetime'}
       <input id={`f-${name}`} type="datetime-local" value={berlinLocal(String(data(name) ?? '')) ?? ''} oninput={(event) => set(name, 'string', fromBerlinLocal(event.currentTarget.value) ?? '')} />
+    {:else if kind === 'edtf'}
+      <PeriodInput date={`f-${name}`} value={data(name)} onchange={(date) => set(name, kind, date)} />
     {:else if kind === 'date'}
       <input id={`f-${name}`} type="date" value={data(name) ?? ''} oninput={(event) => set(name, kind, event.currentTarget.value)} />
     {:else if kind === 'boolean'}
@@ -336,7 +353,7 @@
     {:else if kind === 'dates'}
       <DatesField value={data(name) ?? []} onchange={(dates) => set(name, kind, dates)} />
     {:else if kind === 'rule'}
-      <RuleField value={data(name)} onchange={(rule) => set(name, kind, rule)} />
+      <RuleField value={data(name)} onchange={setRule} />
     {:else if kind === 'within'}
       <WithinField value={data(name)} weekday={(day) => weekdayOfDay(entry, ws.entries, day)} onchange={(within) => set(name, kind, within)} />
     {:else if kind === 'text'}

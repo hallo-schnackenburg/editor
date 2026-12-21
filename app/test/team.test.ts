@@ -36,7 +36,7 @@ describe('the messages of the hub', () => {
     socket.onmessage?.({ data: JSON.stringify({ type: 'presence', now: 1, users: [] }) })
     socket.onmessage?.({ data: JSON.stringify({ type: 'push' }) })
     expect(team).toHaveLength(1)
-    expect(news).toHaveLength(2) // once for the opening, once for the push
+    expect(news).toHaveLength(1) // the push (not the first opening)
     live.say({ path: 'q' })
     expect(socket.sent.at(-1)).toBe(JSON.stringify({ type: 'presence', path: 'q' }))
   })

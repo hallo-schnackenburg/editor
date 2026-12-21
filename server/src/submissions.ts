@@ -159,12 +159,9 @@ export async function handleSubmissions(request: Request, route: string, session
 
     if (action === undefined) {
       if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405)
-      let p = await pull(token, repo, number, fetchFn)
-      // GitHub only starts to work out whether a pull request can be merged when it is asked: the first answer after a push is null.
-      if (p.state === 'open' && p.mergeable === null) {
-        await new Promise((resolve) => setTimeout(resolve, 1500))
-        p = await pull(token, repo, number, fetchFn)
-      }
+      // GitHub only starts to work out whether a pull request can be merged when it is asked: the first answer after a push is null. That is
+      // not waited for: the conflict is told with the next reading (the checks of the push bring news a moment later).
+      const p = await pull(token, repo, number, fetchFn)
       const [{ items, truncated }, checks] = await Promise.all([itemsOf(token, repo, p, fetchFn), checksOf(token, repo, p.head.sha, fetchFn)])
       const conflict = p.state === 'open' && typeof p.mergeable === 'boolean' ? { conflict: !p.mergeable } : {}
       return json({ submission: submissionOf(p), items, truncated, checks, ...conflict })

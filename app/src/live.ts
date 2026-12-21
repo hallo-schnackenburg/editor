@@ -9,7 +9,8 @@ import { teamOf, type Doing, type TeamMessage } from './team.js'
 
 /** What the Worker tells: `push` (the database changed), `pull` (a submission changed), `comment` (a comment on a submission). No `type` for news that is not understood. */
 export interface News {
-  type?: 'push' | 'pull' | 'comment'
+  /** `checks`: only how the automatic checks of a branch stand changed. */
+  type?: 'push' | 'pull' | 'comment' | 'checks'
   /** The pull request it is about, if it is known. */
   number?: number
   /** The branch of the submission it is about, if it is known. */
@@ -71,6 +72,8 @@ export class Live {
   #ping: ReturnType<typeof setInterval> | undefined
   #pong: ReturnType<typeof setTimeout> | undefined
   #wanted = false
+  /** Whether a connection was open before: only a connection that comes back may have missed something. */
+  #wasOpen = false
 
   constructor(url: string, onNews: (news?: News) => void, onState: (open: boolean) => void = () => {}, connect: (url: string) => Socket = (u) => new WebSocket(u) as unknown as Socket, onTeam: (message: TeamMessage) => void = () => {}) {
     this.#url = url
@@ -126,7 +129,10 @@ export class Live {
         this.#pong ??= setTimeout(() => lost(), PONG_MS)
       }, PING_MS)
       if (this.#doing) socket.send(JSON.stringify({ type: 'presence', ...this.#doing }))
-      this.#onNews() // something may have happened while there was no connection
+      // Something may have happened while there was no connection. Not on the first one: the app has just read everything (the moment between its
+      // reading and this connection is short).
+      if (this.#wasOpen) this.#onNews()
+      this.#wasOpen = true
     }
     socket.onmessage = (event) => {
       clearTimeout(this.#pong) // it is alive

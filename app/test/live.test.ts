@@ -32,16 +32,21 @@ beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
 
 describe('the live connection', () => {
-  it('reports news once when it opens (something may have happened) and for every message', () => {
+  it('reports news for every message, and when it opens again (something may have happened), not when it opens the first time', () => {
     const { live, sockets, news, states } = setup()
     live.start()
     expect(live.open).toBe(false)
     sockets[0].onopen?.()
     expect(live.open).toBe(true)
     expect(states).toEqual([true])
-    expect(news).toHaveBeenCalledTimes(1)
+    expect(news).not.toHaveBeenCalled() // the app has just read everything
     sockets[0].onmessage?.({ data: '{"type":"push","head":"abc"}' })
+    expect(news).toHaveBeenCalledTimes(1)
+    sockets[0].onclose?.()
+    vi.advanceTimersByTime(RETRY_MS[0])
+    sockets[1].onopen?.()
     expect(news).toHaveBeenCalledTimes(2)
+    expect(news).toHaveBeenLastCalledWith()
   })
 
   it('says "ping" now and then and does not take the answer for news', () => {
@@ -53,7 +58,7 @@ describe('the live connection', () => {
     vi.advanceTimersByTime(PING_MS)
     sockets[0].onmessage?.({ data: 'pong' })
     expect(sockets[0].sent).toEqual(['ping', 'ping'])
-    expect(news).toHaveBeenCalledTimes(1) // only the one from opening
+    expect(news).not.toHaveBeenCalled()
   })
 
   it('takes a connection for dead when a ping is not answered, and opens a new one', () => {

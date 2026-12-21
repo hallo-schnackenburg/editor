@@ -17,4 +17,8 @@ async function makeAgent(): Promise<Agent> {
   return new (await import('./agent.js')).FakeAgent()
 }
 
-mount(App, { target: document.getElementById('app')!, props: { api: await makeApi(), agent: await makeAgent() } })
+const props = { api: await makeApi(), agent: await makeAgent() }
+// index.html shows "Einen Moment ..." until the app is there; the app shows the same while it starts.
+const target = document.getElementById('app')!
+target.replaceChildren()
+mount(App, { target, props })

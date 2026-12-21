@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { handle } from '../src/index.js'
 import { checkBeforeSaving } from '@editor/lib/checks'
+import { entryPath } from '@editor/core'
 import { env, fakeGitHub, request, signIn } from './support.js'
 
 const fixture = (path: string) => readFileSync(new URL(`../../core/test/fixtures/examples/${path}`, import.meta.url), 'utf8')
@@ -12,8 +13,9 @@ async function setup(initial: Record<string, string> = { 'entities/3/k/01kb4z8m3
   return { gh, cookie: await signIn(gh) }
 }
 const BRANCH = 'submission/anna/fest'
-/** A save of a submission called "Fest"; `data` adds to or replaces what is sent. */
-const put = (cookie: string, data: Record<string, unknown>, headers: Record<string, string> = {}) => request(cookie, '/api/repo/entry', { method: 'PUT', body: JSON.stringify({ branch: BRANCH, name: 'Fest', ...data }), headers })
+/** A save of one entry to a submission called "Fest" (one commit); `data` adds to or replaces what is sent. */
+const put = (cookie: string, { path, text, ...data }: Record<string, unknown>, headers: Record<string, string> = {}) =>
+  request(cookie, '/api/repo/commit', { method: 'POST', body: JSON.stringify({ branch: BRANCH, name: 'Fest', writes: [{ path, text }], removals: [], ...data }), headers })
 
 describe('the entries (as the index lists them)', () => {
   it('lists the entries of the base branch, and only entries', async () => {
@@ -36,7 +38,7 @@ describe('the entries (as the index lists them)', () => {
   it('asks GitHub for the texts with variables, not by putting paths into the query', async () => {
     const { gh, cookie } = await setup()
     await handle(request(cookie, '/api/repo/index'), env, gh.fn)
-    const query = gh.calls.find((c) => c.url === '/graphql')!.body
+    const query = gh.calls.find((c) => c.url === '/graphql' && String(c.body.query).includes('text'))!.body
     expect(query.query).not.toContain('erika')
     expect(query.variables.e0).toBe('head-main:entities/3/k/01kb4z8m3q7xv2n5r6t9c0ep3k.yaml')
   })
@@ -69,11 +71,12 @@ describe('saving an entry', () => {
   it('makes the branch of the submission on the first save and commits there, never on the base branch', async () => {
     const { gh, cookie } = await setup()
     const response = await handle(put(cookie, { path: 'entities/a/a/01m8yr78b83bqy7jxhfs8fgfaa.yaml', text: NEW }), env, gh.fn)
-    expect(await response.json()).toMatchObject({ path: 'entities/a/a/01m8yr78b83bqy7jxhfs8fgfaa.yaml', branch: BRANCH, commit: 'commit-put', pull: 1 })
+    expect(await response.json()).toMatchObject({ branch: BRANCH, commit: expect.any(String), pull: 1 })
     expect(gh.branches.get(BRANCH)!.get('entities/a/a/01m8yr78b83bqy7jxhfs8fgfaa.yaml')).toBe(NEW)
     expect(gh.branches.get('main')!.has('entities/a/a/01m8yr78b83bqy7jxhfs8fgfaa.yaml')).toBe(false)
     const created = gh.calls.find((c) => c.method === 'POST' && c.url === '/repos/o/r/git/refs')!.body
-    expect(created).toEqual({ ref: `refs/heads/${BRANCH}`, sha: 'head-main' })
+    // made at the new commit (whose parent is the head of the base branch): branch and commit at once
+    expect(created).toEqual({ ref: `refs/heads/${BRANCH}`, sha: 'commit-tree-0' })
   })
 
   it('opens the pull request as a draft with the name of the submission, once', async () => {
@@ -126,16 +129,13 @@ describe('saving an entry', () => {
     expect(gh.pulls).toHaveLength(2)
   })
 
-  it('does not make a second branch, and a submission needs the sha it is based on', async () => {
+  it('does not make a second branch', async () => {
     const { gh, cookie } = await setup()
     await handle(put(cookie, { path: 'entities/a/a/01m8yr78b83bqy7jxhfs8fgfaa.yaml', text: NEW }), env, gh.fn)
-    const sha = gh.blob(NEW)
     const changed = NEW.replace('Feuerwehrhaus', 'Feuerwehrhaus Schnackenburg')
-    const ok = await handle(put(cookie, { path: 'entities/a/a/01m8yr78b83bqy7jxhfs8fgfaa.yaml', text: changed, sha }), env, gh.fn)
+    const ok = await handle(put(cookie, { path: 'entities/a/a/01m8yr78b83bqy7jxhfs8fgfaa.yaml', text: changed }), env, gh.fn)
     expect(ok.status).toBe(200)
     expect(gh.calls.filter((c) => c.url === '/repos/o/r/git/refs')).toHaveLength(1)
-    const stale = await handle(put(cookie, { path: 'entities/a/a/01m8yr78b83bqy7jxhfs8fgfaa.yaml', text: NEW, sha }), env, gh.fn)
-    expect(stale.status).toBe(409) // somebody (here: the first submission) has changed it since
   })
 
   it('refuses text that is not YAML, with the issues, and writes nothing', async () => {
@@ -143,7 +143,7 @@ describe('saving an entry', () => {
     const response = await handle(put(cookie, { path: 'entities/a/a/01m8yr78b83bqy7jxhfs8fgfaa.yaml', text: 'id: [feuerwehrhaus\ntype: place\n' }), env, gh.fn)
     expect(response.status).toBe(422)
     expect(((await response.json()) as any).issues[0].message).toMatch(/YAML syntax error/)
-    expect(gh.calls.some((c) => c.method === 'PUT')).toBe(false)
+    expect(gh.calls.some((c) => c.url === '/repos/o/r/git/trees')).toBe(false)
     expect(gh.branches.has(BRANCH)).toBe(false)
   })
 
@@ -168,7 +168,7 @@ describe('saving an entry', () => {
       const response = await handle(put(cookie, { path, text: NEW }), env, gh.fn)
       expect(response.status, path).toBe(400)
     }
-    expect(gh.calls.some((c) => c.method === 'PUT')).toBe(false)
+    expect(gh.calls.some((c) => c.url === '/repos/o/r/git/trees')).toBe(false)
   })
 
   it('does not take a submission from another origin', async () => {
@@ -179,12 +179,10 @@ describe('saving an entry', () => {
 })
 
 describe('removing an entry', () => {
-  it('commits the removal on the branch of the submission and needs the sha', async () => {
+  it('commits the removal on the branch of the submission', async () => {
     const { gh, cookie } = await setup()
     const path = 'entities/3/k/01kb4z8m3q7xv2n5r6t9c0ep3k.yaml'
-    const without = await handle(request(cookie, '/api/repo/entry', { method: 'DELETE', body: JSON.stringify({ path, branch: BRANCH, name: 'Fest' }) }), env, gh.fn)
-    expect(without.status).toBe(400)
-    const response = await handle(request(cookie, '/api/repo/entry', { method: 'DELETE', body: JSON.stringify({ path, sha: gh.blob(PERSON), branch: BRANCH, name: 'Fest' }) }), env, gh.fn)
+    const response = await handle(request(cookie, '/api/repo/commit', { method: 'POST', body: JSON.stringify({ writes: [], removals: [path], branch: BRANCH, name: 'Fest' }) }), env, gh.fn)
     expect(response.status).toBe(200)
     expect(gh.branches.get(BRANCH)!.has(path)).toBe(false)
     expect(gh.branches.get('main')!.has(path)).toBe(true)
@@ -221,6 +219,19 @@ it('keeps the handle that the stored version has, also when the form sends none'
   const saved = gh.branches.get(BRANCH)!.get(ANNA_PATH)!
   expect(saved).toContain('handle: anna-mueller')
   expect(saved).toContain('Anna Meier')
+})
+
+it('reads the stored versions of many persons together, not one request each (a rename can write hundreds)', async () => {
+  const { gh, cookie } = await setup()
+  const ids = Array.from({ length: 30 }, (_, i) => `01m8yr78b83bqy7jxhfs8fg${String(i).padStart(3, '0').replace(/0/g, 'a').replace(/1/g, 'b').replace(/[2-9]/g, (d) => 'cdefghjkm'[Number(d) - 2])}`)
+  const writes = ids.map((id) => ({ path: entryPath('person', id), text: `id: ${id}\ntype: person\nname: Person ${id}\n` }))
+  for (const write of writes) gh.branches.get('main')!.set(write.path, `${write.text}handle: h-${write.path.slice(-10, -5)}\n`)
+  const before = gh.calls.length
+  const response = await handle(commit(cookie, { writes }), env, gh.fn)
+  expect(response.status).toBe(200)
+  const reads = gh.calls.slice(before).filter((c) => c.url === '/graphql' && String(c.body.query).includes('text'))
+  expect(reads.length).toBeLessThanOrEqual(2) // the branch, then the base for what the branch lacks
+  for (const write of writes) expect(gh.branches.get(BRANCH)!.get(write.path)).toContain('handle: h-')
 })
 
   it('moves files and rewrites others in one commit on the branch, and opens the draft pull request', async () => {

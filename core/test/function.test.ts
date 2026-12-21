@@ -30,9 +30,9 @@ describe('the function a person is named in', () => {
   })
 
   it('reads as the relation it is, with its period; a relation that is gone still reads', () => {
-    const person = { gender: 'male', relations: [{ kind: 'office', with: 'o', name: 'Samtgemeindebürgermeister', period: '2014/' }, { kind: 'member', with: 'x' }] }
+    const person = { gender: 'male', relations: [{ kind: 'office', with: 'o', name: 'Samtgemeindebürgermeister', period: '2014/..' }, { kind: 'member', with: 'x' }] }
     expect(functionRefOf(person.relations[0]!)).toEqual(office)
-    expect(functionText(office, person)).toEqual({ label: 'Samtgemeindebürgermeister', period: '2014/' })
+    expect(functionText(office, person)).toEqual({ label: 'Samtgemeindebürgermeister', period: '2014/..' })
     expect(functionText({ kind: 'member', with: 'x' }, person)).toEqual({ label: 'Mitglied' })
     expect(functionText(office, { relations: [] })).toEqual({ label: 'Samtgemeindebürgermeister' })
   })

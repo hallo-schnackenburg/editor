@@ -68,8 +68,10 @@
     if (ws.selectedPath) ws.assistant.seen(ws.selectedPath)
   })
   $effect(() => {
-    ws.formOpen = !!creating || (!!selected && (!!model || !selected.data) && editingPath === selected.path && ws.editable)
-    ws.formPath = ws.formOpen ? selected?.path : undefined
+    // Worked out here and only written: reading ws.formOpen back would make this effect depend on what it writes (and its clean-up resets it).
+    const open = !!creating || (!!selected && (!!model || !selected.data) && editingPath === selected.path && ws.editable)
+    ws.formOpen = open
+    ws.formPath = open ? selected?.path : undefined
     return () => {
       ws.formOpen = false
       ws.formPath = undefined
@@ -196,9 +198,9 @@
     })
 
   /** The middle as a route says it (the submission is the right one already). */
-  function middle(route: Route) {
+  function middle(route: Route, byLink = false) {
     const wrong = (message: string) => {
-      ws.error = message
+      if (byLink) ws.error = message
       creating = undefined
       editingPath = undefined
     }
@@ -206,7 +208,7 @@
       editingPath = undefined
       make(route.context)
     } else if ((route.view === 'entry' || route.view === 'edit' || route.view === 'yaml') && route.path) {
-      if (ws.entries.length > 0 && !ws.entries.some((e) => e.path === route.path)) return wrong('Diesen Eintrag gibt es nicht (mehr).')
+      if (ws.entries.length > 0 && !ws.entries.some((e) => e.path === route.path)) return wrong('Unter dieser Adresse gibt es keinen Eintrag.')
       if (route.view === 'edit' && !ws.editable) route = { ...route, view: 'entry' }
       creating = undefined
       editingPath = undefined
@@ -265,7 +267,7 @@
     untrack(() => {
       const route = ws.route
       ws.route = undefined
-      if (route && (route.view === 'edit' || route.view === 'new' || route.path)) middle(route)
+      if (route && (route.view === 'edit' || route.view === 'new' || route.path)) middle(route, ws.routeByLink)
       ready = true
     })
   })
@@ -616,6 +618,8 @@
                   {#each value.filter((n) => n && typeof n === 'object') as n}
                     <div>{n.name}{#if n.period} <span class="muted small">{periodText(n.period)}</span>{/if}</div>
                   {/each}
+                {:else if field.kind === 'edtf'}
+                  {periodText(String(value))}
                 {:else if field.kind === 'boolean'}
                   {value ? 'Ja' : 'Nein'}
                 {:else if field.kind === 'files' && Array.isArray(value)}

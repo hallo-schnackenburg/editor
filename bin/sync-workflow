@@ -6,7 +6,8 @@ repos=("$@")
 [ ${#repos[@]} -eq 0 ] && repos=("$here/../database/dev" "$here/../database/production")
 for repo in "${repos[@]}"; do
   mkdir -p "$repo/.github/workflows"
-  cp "$here/templates/validate.yml" "$repo/.github/workflows/validate.yml"
+  editor=main; [ "$(basename "$repo")" = dev ] && editor=dev # as data-repos.yaml says
+  sed "s#/validate.yml@main#/validate.yml@$editor#" "$here/templates/validate.yml" > "$repo/.github/workflows/validate.yml"
   echo "$repo"
   git -C "$repo" status --short .github
 done

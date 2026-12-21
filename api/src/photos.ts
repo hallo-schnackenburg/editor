@@ -107,7 +107,7 @@ function readFile(raw: unknown, owner?: string): PictureFile {
     if (typeof v.sha256 !== 'string' || !HEX64.test(v.sha256)) throw new Refused('Die Prüfsumme ist ungültig.')
     const vbytes = integer(v.bytes, 1, MAX_PICTURE_BYTES, 'Die Größe')
     const vpath = variantPath(sha256, VARIANTS[kind], v.sha256, 'jpg', owner)
-    variants.push({ kind, path: vpath, sha256: v.sha256, mime: 'image/jpeg', bytes: vbytes, width: integer(v.width, 1, 100_000, 'Die Breite'), height: integer(v.height, 1, 100_000, 'Die Höhe'), generator: { name: 'browser-canvas', version: '1' } })
+    variants.push({ kind, path: vpath, sha256: v.sha256, mime: 'image/jpeg', bytes: vbytes, width: integer(v.width, 1, 100_000, 'Die Breite'), height: integer(v.height, 1, 100_000, 'Die Höhe'), generator: { name: 'browser-canvas', version: '2' } })
     items.push({ path: vpath, mime: 'image/jpeg', bytes: vbytes })
   }
   if (variants.length > 0) entry.variants = variants
@@ -213,23 +213,33 @@ async function commit(ctx: Context, files: { path: string; content: string }[], 
 }
 
 /** The file of the person: made when there is none (the entry that the pictures they uploaded refer to), and its name follows the name the person has in the sign-in service. Only the name, the handle and the mark of a profile go into the data. */
-async function ensurePerson(ctx: Context, person: IdPerson & { handle: string }, fetchFn: typeof fetch): Promise<{ path: string; content: string }[]> {
+async function ensurePerson(ctx: Context, person: IdPerson & { handle: string }, entries: IndexEntry[], fetchFn: typeof fetch): Promise<{ path: string; content: string }[]> {
   const path = entryPath('person', person.sub)
   const name = person.name ?? person.handle
   const existing = await readOne(ctx.token, ctx.repo, ctx.base, undefined, path, fetchFn)
-  if (!existing) return [{ path, content: toYaml({ id: person.sub, type: 'person', name, handle: person.handle, profile: true }) }]
-// What is missing or out of date: the handle (the address of the person's page), and the name as the sign-in service has it.
-const data = readObject(existing.text)
-let text = existing.text
-if (!data?.handle) {
-  const result = setField(text, 'handle', person.handle, data?.handle)
-  if (result.ok) text = result.text
+  const files = await freedHandle(ctx, person, entries, fetchFn)
+  if (!existing) return [...files, { path, content: toYaml({ id: person.sub, type: 'person', name, handle: person.handle, profile: true }) }]
+  // What is out of date: the handle (the address of the person's page), and the name as the sign-in service has it.
+  const data = readObject(existing.text)
+  let text = existing.text
+  if (data?.handle !== person.handle) {
+    const result = setField(text, 'handle', person.handle, data?.handle)
+    if (result.ok) text = result.text
+  }
+  if (person.name && data?.name !== person.name) {
+    const result = setField(text, 'name', person.name, data?.name)
+    if (result.ok) text = result.text
+  }
+  return text === existing.text ? files : [...files, { path, content: text }]
 }
-if (person.name && data?.name !== person.name) {
-  const result = setField(text, 'name', person.name, data?.name)
-  if (result.ok) text = result.text
-}
-return text === existing.text ? [] : [{ path, content: text }]
+
+/** The handle belongs to one person, and the sign-in service says to whom: another one who still has it in the data (an account that is gone, or has a new handle) loses it. */
+async function freedHandle(ctx: Context, person: IdPerson & { handle: string }, entries: IndexEntry[], fetchFn: typeof fetch): Promise<{ path: string; content: string }[]> {
+  const old = entries.find((e) => e.handle === person.handle && e.id !== person.sub)
+  if (!old) return []
+  const stored = await readOne(ctx.token, ctx.repo, ctx.base, undefined, old.path, fetchFn)
+  const result = stored && setField(stored.text, 'handle', undefined, person.handle)
+  return result?.ok ? [{ path: old.path, content: result.text }] : []
 }
 
 /** The name of the folder the folder "Personen" is made in when it is missing (a folder of objects at the top level), and its own name. */
@@ -485,7 +495,7 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
         const planned = await planUpload(prepared.flatMap((x) => x.file.items), storage, fetchFn)
         if (planned.some((a) => !a.exists || ('conflict' in a && a.conflict))) throw new Refused('Eine Datei fehlt noch im Speicher.', 409)
 
-        const files = named ? await ensurePerson(ctx, named, fetchFn) : []
+        const files = named ? await ensurePerson(ctx, named, entries, fetchFn) : []
         const tags = [UPLOAD_TAG, `_link:${album.version}`, ...(named ? [] : [await batchTag(data.batch as string)])]
         const ids: string[] = []
         for (const { p, file } of prepared) {
@@ -514,7 +524,7 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
       const { entries } = await readIndex(ctx.token, ctx.repo, ctx.base, undefined, fetchFn)
       const candidates = entries.filter((e) => isPicture(e) && e.tags?.includes(tag))
       const texts = await readMany(ctx.token, ctx.repo, ctx.base, undefined, candidates.map((e) => e.path), fetchFn)
-      const files = await ensurePerson(ctx, named, fetchFn)
+      const files = await ensurePerson(ctx, named, entries, fetchFn)
       const taken: ReturnType<typeof summary>[] = []
       const byId = new Map(entries.map((e) => [e.id, e]))
       for (const { path, text: before } of texts) {
@@ -535,7 +545,7 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
     if (route === '/photos/mine' && request.method === 'GET') {
       const { entries } = await readIndex(ctx.token, ctx.repo, ctx.base, undefined, fetchFn)
       // The file of the person (name, handle) follows the sign-in service as soon as the person opens their page.
-      const person = await ensurePerson(ctx, named, fetchFn)
+      const person = await ensurePerson(ctx, named, entries, fetchFn)
       if (person.length > 0) await commit(ctx, person, [], `Person ${named.handle}`, fetchFn)
       const mine = await picturesOf(ctx, named.sub, entries, fetchFn)
       const byId = new Map(entries.map((e) => [e.id, e]))
@@ -562,7 +572,7 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
       await refuseTwice(ctx, named.sub, entries, prepared, fetchFn)
       const planned = await planUpload(prepared.flatMap((x) => x.file.items), storage, fetchFn)
       if (planned.some((a) => !a.exists || ('conflict' in a && a.conflict))) throw new Refused('Eine Datei fehlt noch im Speicher.', 409)
-      const files = await ensurePerson(ctx, named, fetchFn)
+      const files = await ensurePerson(ctx, named, entries, fetchFn)
       const stream = await ensureStream(ctx, named, entries, fetchFn)
       files.push(...stream.files)
       const ids: string[] = []

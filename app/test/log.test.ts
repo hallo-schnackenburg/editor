@@ -56,7 +56,7 @@ function stand(answer: (r: AssistRequest) => Promise<AssistAnswer> | AssistAnswe
     setTextOf: (path: string, text: string) => { state.entries = state.entries.map((e) => (e.path === path ? withText(e, text) : e)) },
     make: () => 'x',
   }
-  const assistant = new Assistant(ws as never, { respond: async () => [], assist: async (r) => { state.calls++; return answer(r) } }, 0)
+  const assistant = new Assistant(ws as never, { respond: async () => [], assist: async (r) => { state.calls++; return answer(r) } }, 0, 0)
   return { ws, assistant, journal, state }
 }
 const settle = () => new Promise((resolve) => setTimeout(resolve, 40))
@@ -140,7 +140,7 @@ describe('the helper and a loop in "In"', () => {
       setTextOf: (path: string, text: string) => { state.entries = state.entries.map((e) => (e.path === path ? withText(e, text) : e)) },
       make: () => 'x',
     }
-    const assistant = new Assistant(ws as never, { respond: async () => [], assist: async (r: AssistRequest) => (r.stage === 'kind' ? { fields: { parent: 'prignitz' } } : { fields: {} }) } as never, 0)
+    const assistant = new Assistant(ws as never, { respond: async () => [], assist: async (r: AssistRequest) => (r.stage === 'kind' ? { fields: { parent: 'prignitz' } } : { fields: {} }) } as never, 0, 0)
     assistant.nudge(ws.selected.path)
     await settle()
     expect(state.entries[0].data?.parent ?? '').toBe('')

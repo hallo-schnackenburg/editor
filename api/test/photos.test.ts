@@ -463,6 +463,15 @@ describe('the pictures of a person', () => {
     expect(main_().get(entryPath('person', SUB))).toBe(before)
   })
 
+  it('follows a new handle, and takes it from another person who still has it in the data', async () => {
+    withAlbum()
+    main_().set(entryPath('person', SUB), `id: "${SUB}"\ntype: "person"\nname: "Anna Müller"\nhandle: "anna-alt"\nprofile: true\n`)
+    main_().set(entryPath('person', OTHER), `id: "${OTHER}"\ntype: "person"\nname: "Anna Meier"\nhandle: "anna"\nprofile: true\n`)
+    expect((await call('GET', '/photos/mine', undefined, { name: 'Anna Müller' })).status).toBe(200)
+    expect(dataOf(entryPath('person', SUB)).handle).toBe('anna')
+    expect(dataOf(entryPath('person', OTHER))).toEqual({ id: OTHER, type: 'person', name: 'Anna Meier', profile: true })
+  })
+
   it('changes a picture of the person: title, caption, alt text', async () => {
     withAlbum()
     const id = await addAs(SUB, 'anna')

@@ -14,7 +14,7 @@ async function setup() {
 /** A submission called "Fest" with a new place, as a draft. */
 async function started() {
   const s = await setup()
-  await handle(request(s.cookie, '/api/repo/entry', { method: 'PUT', body: JSON.stringify({ branch: BRANCH, name: 'Fest', path: 'entities/a/c/01m8yr78b83bqy7jxhfs8fgfac.yaml', text: PLACE }) }), env, s.gh.fn)
+  await handle(request(s.cookie, '/api/repo/commit', { method: 'POST', body: JSON.stringify({ branch: BRANCH, name: 'Fest', writes: [{ path: 'entities/a/c/01m8yr78b83bqy7jxhfs8fgfac.yaml', text: PLACE }], removals: [] }) }), env, s.gh.fn)
   return s
 }
 const get = async (s: { gh: ReturnType<typeof fakeGitHub>; cookie: string }, path: string) => {
@@ -63,6 +63,17 @@ describe('a conflict with the main version', () => {
     expect((await get(s, '/1')).body.conflict).toBe(false)
     s.gh.pulls[0].mergeable = false
     expect((await get(s, '/1')).body.conflict).toBe(true)
+  })
+
+  it('is not waited for while GitHub has not worked it out yet: the submission is told at once, without it', async () => {
+    const s = await started()
+    s.gh.pulls[0].draft = false
+    s.gh.pulls[0].mergeable = null
+    const before = s.gh.calls.length
+    const started_at = Date.now()
+    expect((await get(s, '/1')).body.conflict).toBeUndefined()
+    expect(Date.now() - started_at).toBeLessThan(1000)
+    expect(s.gh.calls.slice(before).filter((c) => /\/pulls\/1$/.test(c.url))).toHaveLength(1)
   })
 
   it('is the reason when accepting is refused', async () => {

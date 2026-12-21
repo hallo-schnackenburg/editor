@@ -37,7 +37,30 @@ describe('the index', () => {
     stored(gh, 'head-main', [entry])
     const { data } = await get(gh, cookie, '/api/repo/index')
     expect(data.entries).toEqual([entry])
-    expect(gh.calls.some((c) => c.url === '/graphql')).toBe(false)
+    // One GraphQL request says where the branches and the index stand; no texts are read.
+    expect(gh.calls.some((c) => c.url === '/graphql' && String(c.body.query).includes('text'))).toBe(false)
+  })
+
+  it('asks GitHub once where everything stands: the heads and the index of CI in one request, nothing more while nothing changed', async () => {
+    const { gh, cookie } = await setup()
+    stored(gh, 'head-main', [{ path: 'entities/3/k/01kb4z8m3q7xv2n5r6t9c0ep3k.yaml', sha: gh.blob(PERSON), id: '01kb4z8m3q7xv2n5r6t9c0ep3k', type: 'person', title: 'Aus dem Index' }])
+    await get(gh, cookie, '/api/repo/index')
+    const before = gh.calls.length
+    const { data } = await get(gh, cookie, '/api/repo/index')
+    expect(data.entries[0].title).toBe('Aus dem Index')
+    expect(gh.calls.slice(before).filter((c) => c.url !== '/user' && !c.url.startsWith('/repos/o/r?') && c.url !== '/repos/o/r')).toEqual([expect.objectContaining({ method: 'POST', url: '/graphql' })])
+  })
+
+  it('does not work out again what is newer than the index of CI while the base branch has not moved (CI lags behind for minutes)', async () => {
+    const { gh, cookie } = await setup()
+    stored(gh, 'base-snapshot', [])
+    gh.branches.get('main')!.set('entities/a/a/01m8yr78b83bqy7jxhfs8fgfaa.yaml', PLACE)
+    const first = (await get(gh, cookie, '/api/repo/index')).data
+    expect(first.entries.map((e: any) => e.id)).toEqual(['01m8yr78b83bqy7jxhfs8fgfaa'])
+    const before = gh.calls.length
+    const { data } = await get(gh, cookie, '/api/repo/index')
+    expect(data.entries).toEqual(first.entries)
+    expect(gh.calls.slice(before).some((c) => c.url.includes('/compare/') || c.url.includes('/git/blobs/'))).toBe(false)
   })
 
   it('does not download the index of CI again while it is the same blob', async () => {
@@ -84,25 +107,6 @@ describe('the index', () => {
     const before = await get(gh, cookie, `/api/repo/index?branch=${BRANCH}`)
     expect(before.data).toMatchObject({ exists: false, head: 'head-main' })
     expect((await get(gh, cookie, '/api/repo/index?branch=main')).status).toBe(400)
-  })
-})
-
-describe('one entry', () => {
-  it('is read with its sha, from the branch of the submission if it has it, else from the base branch', async () => {
-    const { gh, cookie } = await setup()
-    gh.branches.set(BRANCH, new Map(gh.branches.get('main')!))
-    gh.branches.get(BRANCH)!.set('entities/a/a/01m8yr78b83bqy7jxhfs8fgfaa.yaml', PLACE)
-    const path = 'entities/a/a/01m8yr78b83bqy7jxhfs8fgfaa.yaml'
-    expect((await get(gh, cookie, `/api/repo/entry?path=${path}`)).status).toBe(404)
-    expect((await get(gh, cookie, `/api/repo/entry?path=${path}&branch=${BRANCH}`)).data).toEqual({ path, sha: gh.blob(PLACE), text: PLACE })
-    const person = await get(gh, cookie, `/api/repo/entry?path=entities/3/k/01kb4z8m3q7xv2n5r6t9c0ep3k.yaml&branch=${BRANCH}`)
-    expect(person.data.text).toBe(PERSON)
-  })
-
-  it('takes only the path of an entry', async () => {
-    const { gh, cookie } = await setup()
-    expect((await get(gh, cookie, '/api/repo/entry?path=README.md')).status).toBe(400)
-    expect((await get(gh, cookie, '/api/repo/entry')).status).toBe(400)
   })
 })
 

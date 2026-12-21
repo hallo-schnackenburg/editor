@@ -3,13 +3,14 @@
 //
 // Two kinds of problems: what is wrong with an entry itself (not readable, wrong shape, wrong path) is an error and fails the check; what is
 // wrong between entries (a reference into the void, a duplicate, a relation that does not match) is only a warning ("Problem"): the clients
-// get along with it, and it is cleaned up piece by piece instead of blocking everybody else's changes.
+// get along with it, and it is cleaned up piece by piece instead of blocking everybody else's changes. A handle that two persons have is an error: their
+// pages would lie at one address.
 
 import { adviseObject, checkRefs, type Lookup } from './consistency.js'
 import { checkParents } from './groups.js'
 import { advisePlace, checkParent, checkSubtype } from './places.js'
 import { adviseRelations } from './relations.js'
-import { checkDuplicates } from './unique.js'
+import { checkDuplicates, checkHandles } from './unique.js'
 import { checkEvent } from './recurrence.js'
 import { ENTRY_PATH, checkPath } from './paths.js'
 import type { Issue } from './types.js'
@@ -69,6 +70,7 @@ export function validateRepo(files: RepoFile[]): RepoProblem[] {
     for (const issue of [...checkRefs(data, lookup), ...checkParent(data, lookup), ...checkParents(data, lookup), ...adviseObject(data), ...advisePlace(data, lookup), ...adviseRelations(data, (id) => index.get(id))]) soft(path, issue)
   }
 
+  for (const [path, issues] of checkHandles(entries)) for (const issue of issues) add(path, issue)
   for (const [path, issues] of checkDuplicates(entries)) for (const issue of issues) soft(path, issue)
 
   return [...problems].map(([path, issues]) => ({ path, issues })).sort((a, b) => a.path.localeCompare(b.path))

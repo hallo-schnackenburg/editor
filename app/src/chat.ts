@@ -4,7 +4,7 @@
 // prepared: the chat shows a question with a button, and the action is done when the person presses it, not by the assistant.
 // The rights and rules are those of the screens: what a button there does not allow, the assistant cannot do.
 
-import { MODEL, isWhen, placeSubtypes, kindSpec, readPeriod, periodText, readValue, relationLabel, ruleProblem, setField, setText, slugify, rolesOf, TEXT_ROLES } from '@editor/core'
+import { MODEL, isDate, isWhen, placeSubtypes, kindSpec, readPeriod, periodText, readValue, relationLabel, ruleProblem, setField, setText, slugify, rolesOf, TEXT_ROLES } from '@editor/core'
 import type { ToolCall } from './agent.js'
 import { SignedOut } from './api.js'
 import { FOLDER_KINDS, autoAddress, cleanRelation, filedAs, holderOf, holds, hostOf, idOf, isFolder, nameFieldOf, namesOf, parentIdOf, relationsOf, setValue, titleOf, typeOf, withFile, withRelation, withText, type Entry, type FolderKind, type Relation } from './logic.js'
@@ -110,6 +110,13 @@ function fitted(def: FieldDef, value: unknown, ids: Set<string>, holder?: string
   if (isEmpty(value)) return { value: undefined }
   const no = (problem: string) => ({ problem: `${def.label}: ${problem}` })
   switch (def.kind) {
+    case 'edtf': {
+      if (typeof value !== 'string') return no('Text erwartet.')
+      // No time of day ("2026-01-05T14:03:22" is "2026-01-05"), and nothing that is none.
+      const day = value.trim().replace(/^(\d{4}-\d{2}-\d{2})T.*$/, '$1')
+      const date = readPeriod(day)
+      return date && isDate(date) ? { value: date } : no(`„${day}“ ist kein Datum (1963, 1963-07, 1963-07-14, 196X, 1963?, 1963~, 1960/1969).`)
+    }
     case 'string':
     case 'date':
       return typeof value === 'string' ? { value } : no('Text erwartet.')
@@ -167,7 +174,7 @@ function fitted(def: FieldDef, value: unknown, ids: Set<string>, holder?: string
         if (typeof item.period === 'string' && item.period) {
           const period = readPeriod(item.period)
           if (!period) return no(`„${item.period}“ ist kein Zeitraum.`)
-          entry.period = item.period
+          entry.period = period
         }
         out.push(entry)
       }
@@ -212,9 +219,6 @@ function fitted(def: FieldDef, value: unknown, ids: Set<string>, holder?: string
 }
 
 /** The entry a reference means: its path, else its id. */
-const PART = String.raw`(?:\d{4}|\d{3}X|\d{2}XX)(?:-(?:\d{2}|XX)(?:-(?:\d{2}|XX))?)?[?~%]?`
-const DATE = new RegExp(`^${PART}(?:/${PART})?$`)
-
 function resolve(ref: string, pool: Entry[]): { entry: Entry } | { problem: string } {
   const wanted = ref.trim()
   const byPath = pool.find((e) => e.path === wanted || e.path === `${wanted}.yaml`)
@@ -340,12 +344,6 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
       const unknown = `Das Feld „${field}“ gibt es bei ${MODEL.types[type].label} nicht.`
       // What the assistant adds to a new entry that does not fit is of no use to the person: it goes to the log only.
       return making ? logged(unknown) : note(unknown)
-    }
-    // The date of an object is an EDTF date: no time of day ("2026-01-05T14:03:22" is "2026-01-05"), and nothing that is none.
-    if (type === 'object' && field === 'date' && typeof value === 'string' && value !== '') {
-      const day = value.trim().replace(/^(\d{4}-\d{2}-\d{2})T.*$/, '$1')
-      if (!DATE.test(day)) return note(`Datum: „${day}“ ist kein Datum (1963, 1963-07, 1963-07-14, 196X, 1963?, 1963~, 1960/1969).`)
-      value = day
     }
     // A part of an event has no schedule of its own, and a placeholder is no value.
     if (hostOf(entry, (id) => ws.entries.find((e) => idOf(e) === id)) && ['recurring', 'schedule', 'rule', 'dates'].includes(field) && !isEmpty(value)) {
