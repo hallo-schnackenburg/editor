@@ -11,6 +11,10 @@ compatibility_date = "2026-09-01"
 # HUB is the hub of the editor's Worker (server/src/hub.ts), told when a picture changed the data; that Worker has to be deployed first.
 # Bindings are not inherited by [env.*]: every environment declares its own.
 
+# Workers Logs (inherited by the environments): the line of the nightly clean-up is read by the dashboard of infra (bin/infra dashboard).
+[observability]
+enabled = true
+
 [[durable_objects.bindings]]
 name = "HUB"
 class_name = "Hub"
