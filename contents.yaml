@@ -879,7 +879,8 @@ defs:
     properties:
       from: { enum: [wordpress, futurehistory, images] }
       id: { type: string, minLength: 1 }
-      url: { type: string, format: uri }
+      # as it was fetched: an old address may have characters a URI may not have (©)
+      url: { type: string, pattern: '^https?://' }
     additionalProperties: false
   checked:
     type: object
