@@ -40,10 +40,10 @@ describe('validateRepo', () => {
     expect(shape.some((i) => !i.warning)).toBe(true)
   })
 
-  it('fails when two persons have one handle', () => {
-    const person = (name: string, handle: string): RepoFile => ({ path: entryPath('person', uid(name)), text: `id: ${uid(name)}\ntype: person\nname: ${name}\nhandle: ${handle}\n` })
-    const found = validateRepo([person('anna', 'anna'), person('berta', 'anna'), person('clara', 'clara')])
-    expect(found.map((p) => p.path)).toEqual([entryPath('person', uid('anna')), entryPath('person', uid('berta'))].sort((a, b) => a.localeCompare(b)))
+  it('fails when two accounts have one handle', () => {
+    const account = (name: string, handle: string): RepoFile => ({ path: entryPath('account', uid(name)), text: `id: ${uid(name)}\ntype: account\nname: ${name}\nhandle: ${handle}\n` })
+    const found = validateRepo([account('anna', 'anna'), account('berta', 'anna'), account('clara', 'clara')])
+    expect(found.map((p) => p.path)).toEqual([entryPath('account', uid('anna')), entryPath('account', uid('berta'))].sort((a, b) => a.localeCompare(b)))
     expect(found.flatMap((p) => p.issues).every((i) => i.path === '/handle' && !i.warning)).toBe(true)
   })
 

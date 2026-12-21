@@ -6,7 +6,7 @@ import { MODEL, type EntryType } from './model.generated.js'
 import type { Issue } from './types.js'
 
 /** An entry file: `<class>/<x>/<y>/<id>.yaml`, the folders being the last two characters of the id (checkPath checks that they are). */
-export const ENTRY_PATH = /^(?:entities|contents|objects|folders)\/[0-9a-z]\/[0-9a-z]\/[0-7][0-9a-hjkmnp-tv-z]{25}\.yaml$/
+export const ENTRY_PATH = /^(?:entities|contents|objects|folders|accounts)\/[0-9a-z]\/[0-9a-z]\/[0-7][0-9a-hjkmnp-tv-z]{25}\.yaml$/
 
 /** Whether the editor keeps a file of this path: an entry. */
 export const isStoredPath = (path: string): boolean => ENTRY_PATH.test(path)

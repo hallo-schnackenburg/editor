@@ -19,7 +19,7 @@ import { Assistant } from './assistant.svelte.js'
 const MAX_STEPS = 8
 import { carryOut, type ChatMessage } from './chat.js'
 import { ApiError, PENDING, SignedOut, type Api, type StagedChange, type RemoteEntry, type Submission, type SubmissionItem, type SubmissionRef, type Comment, type Listener, type News, type User } from './api.js'
-import { autoAddress, planAddresses, idOf, migrated, setValue, withFile, describeIssue, isMarker, issuesOf, makeEntry, makeStub, marker, nameFieldOf, newEntry, parentIdOf, planRemoval, planRemovalOf, refsIn, shownTitle, titleOf, typeOf, withText, type Entry, type ParentMove } from './logic.js'
+import { accountMatches, autoAddress, planAddresses, idOf, migrated, setValue, withFile, describeIssue, isMarker, issuesOf, makeEntry, makeStub, marker, nameFieldOf, newEntry, parentIdOf, planRemoval, planRemovalOf, refsIn, shownTitle, titleOf, typeOf, withText, type Entry, type ParentMove } from './logic.js'
 import { blobSha } from './blob-sha.js'
 import { prepareFile, type FileEntry } from './prepare.js'
 import { MemoryTextStore, type TextStore } from './texts.js'
@@ -1856,13 +1856,13 @@ export class Workspace implements Host {
   /** The groups as they were last worked out, for the entries as `#duplicateKey` tells them apart: not worked out again for every keystroke. */
   #duplicates: { key: string; groups: Entry[][] } | undefined
 
-  /** The entries that exist more than once, in groups. In a group the entry that stays comes first: the person with an account (its id is the one of the sign-in service), then the one most others refer to, then the one that lies in a place, then the older one. */
+  /** The entries that exist more than once, in groups. In a group the entry that stays comes first: the one most others refer to, then the one that lies in a place, then the older one. */
   get duplicateGroups(): Entry[][] {
     // Only what decides who is the same thing counts: typing in other fields does not change the groups.
     let key = ''
     for (const e of this.entries) {
       const d = e.data
-      key += d ? `${e.path}\u0000${d.id ?? ''}\u0000${d.type ?? ''}\u0000${d.name ?? ''}\u0000${d.parent ?? ''}\u0000${d.address ?? ''}\u0000${d.handle ?? ''}\u0001` : `${e.path}\u0001`
+      key += d ? `${e.path}\u0000${d.id ?? ''}\u0000${d.type ?? ''}\u0000${d.name ?? ''}\u0000${d.parent ?? ''}\u0000${d.address ?? ''}\u0001` : `${e.path}\u0001`
     }
     if (this.#duplicates?.key === key) return this.#duplicates.groups
     const groups = this.#duplicateGroupsNow()
@@ -1875,10 +1875,33 @@ export class Workspace implements Host {
     const refs = new Map<string, number>()
     for (const e of this.entries) for (const id of refsIn(e)) refs.set(id, (refs.get(id) ?? 0) + 1)
     const weight = (e: Entry) => refs.get(idOf(e)) ?? 0
-    const account = (e: { data?: Record<string, unknown> }) => Number(!!e.data?.handle)
     return duplicateGroups(withData)
-      .map((g) => [...g.members].sort((a, b) => account(b) - account(a) || weight(b) - weight(a) || Number(!!b.data?.parent) - Number(!!a.data?.parent) || idOf(a).localeCompare(idOf(b))) as Entry[])
+      .map((g) => [...g.members].sort((a, b) => weight(b) - weight(a) || Number(!!b.data?.parent) - Number(!!a.data?.parent) || idOf(a).localeCompare(idOf(b))) as Entry[])
       .sort((a, b) => titleOf(a[0]).localeCompare(titleOf(b[0]), 'de'))
+  }
+
+  /** The accounts that may belong to a person of the entities (see `accountMatches`). */
+  accountMatches = $derived(accountMatches(this.entries))
+
+  /** The account belongs to this person (saved at once). */
+  connectAccount(path: string, person: string): Promise<boolean> {
+    return this.#changeAccount(path, (entry) => setValue(entry, 'person', 'string', person))
+  }
+
+  /** The account belongs to somebody else than this person: it is not asked again (saved at once). */
+  distinguishAccount(path: string, person: string): Promise<boolean> {
+    return this.#changeAccount(path, (entry) => setValue(entry, 'other_persons', 'ref', [...((entry.data?.other_persons as string[] | undefined) ?? []), person]))
+  }
+
+  async #changeAccount(path: string, change: (entry: Entry) => string): Promise<boolean> {
+    if (!this.editable) return false
+    await this.#currentBase()
+    await this.ensure([path])
+    const entry = this.entries.find((e) => e.path === path)
+    if (!entry?.data || entry.unloaded) return false
+    const text = change(entry)
+    this.entries = this.entries.map((e) => (e.path === path ? withText(e, text) : e))
+    return this.sync({ wait: false })
   }
 
   /**

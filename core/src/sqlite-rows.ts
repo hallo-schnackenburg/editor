@@ -47,7 +47,7 @@ export interface SqliteRows {
 }
 
 /** Fields that are for the people who work on the archive. */
-const INTERNAL = ['notes', 'ai_context']
+const INTERNAL = ['notes', 'ai_context', 'other_persons']
 
 const str = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : typeof value === 'number' ? String(value) : undefined)
 const isObj = (x: unknown): x is Data => typeof x === 'object' && x !== null && !Array.isArray(x)
@@ -96,7 +96,7 @@ export function sqliteRows(files: readonly RepoFile[], now: Date = new Date()): 
       data: JSON.stringify(open),
     })
 
-    refFieldsOf(data).forEach((ref, position) => rows.refs.push({ from_id: id, field: ref.field, to_id: ref.id, position, function: null }))
+    refFieldsOf(open).forEach((ref, position) => rows.refs.push({ from_id: id, field: ref.field, to_id: ref.id, position, function: null }))
     for (const tag of new Set(tags)) rows.tags.push({ entry: id, tag })
 
     // The texts: the roles of a content, and the free texts of the other entries.

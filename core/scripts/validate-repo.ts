@@ -24,7 +24,7 @@ function walk(dir: string): string[] {
   })
 }
 
-const files: RepoFile[] = ['entities', 'contents', 'objects', 'folders'].flatMap((top) => {
+const files: RepoFile[] = ['entities', 'contents', 'objects', 'folders', 'accounts'].flatMap((top) => {
   try {
     return walk(join(root, top)).map((file) => ({ path: relative(root, file).split('\\').join('/'), text: readFileSync(file, 'utf8') }))
   } catch {

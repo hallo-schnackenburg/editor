@@ -144,7 +144,10 @@ describe('a suggested event', () => {
 describe('a suggested piece of news', () => {
   const news = (over: Record<string, unknown> = {}) => ({ title: 'Neue Bank am Hafen', text: 'Die Bank steht.\n\nSetzt euch.', ...over })
 
-  it('becomes a submission with the person as author (a new person entry, as there is none of that name), and changes nothing on main', async () => {
+  it('becomes a submission without an author (the account is no person the team knows), makes no person, and changes nothing on main', async () => {
+    const ANNA = '01m9' + 'e'.repeat(22)
+    gh.branches.get('main')!.set(entryPath('person', ANNA), `id: ${ANNA}\ntype: person\nname: Anna Beispiel\n`)
+    gh.branches.get('main')!.set(entryPath('account', SUB), `id: ${SUB}\ntype: account\nname: Anna Beispiel\nhandle: anna\n`)
     const before = new Map(gh.branches.get('main')!)
     const { status, body } = await suggest(news(), { kind: 'news' })
     expect(status).toBe(200)
@@ -153,19 +156,18 @@ describe('a suggested piece of news', () => {
     const [branch] = submissions()
     expect(authorOf(branch)).toBe(`id-${SUB}`)
     const [made] = dataIn(branch, 'content')
-    const [person] = dataIn(branch, 'person')
-    expect(person).toMatchObject({ name: 'Anna Beispiel' })
-    expect(made).toMatchObject({ kind: 'news', title: 'Neue Bank am Hafen', text: { body: 'Die Bank steht.\n\nSetzt euch.' }, authors: [person.id] })
+    expect(dataIn(branch, 'person').map((p) => p.id)).toEqual([ANNA])
+    expect(made).toMatchObject({ kind: 'news', title: 'Neue Bank am Hafen', text: { body: 'Die Bank steht.\n\nSetzt euch.' } })
+    expect(made.authors).toBeUndefined()
     expect(made.published_at).toBeUndefined()
   })
 
-  it('takes the person entry of that name if there is one', async () => {
+  it('has the person as author that the team connected the account with, whatever the account is called', async () => {
     const ANNA = '01m9' + 'e'.repeat(22)
-    gh.branches.get('main')!.set(entryPath('person', ANNA), `id: ${ANNA}\ntype: person\nname: Anna Beispiel\n`)
+    gh.branches.get('main')!.set(entryPath('person', ANNA), `id: ${ANNA}\ntype: person\nname: Anna Müller\n`)
+    gh.branches.get('main')!.set(entryPath('account', SUB), `id: ${SUB}\ntype: account\nname: Anna Beispiel\nhandle: anna\nperson: ${ANNA}\n`)
     expect((await suggest(news(), { kind: 'news' })).status).toBe(200)
-    const [branch] = submissions()
-    expect(dataIn(branch, 'person').map((p) => p.id)).toEqual([ANNA])
-    expect(dataIn(branch, 'content')[0].authors).toEqual([ANNA])
+    expect(dataIn(submissions()[0], 'content')[0].authors).toEqual([ANNA])
   })
 
   it('needs a title and a text', async () => {

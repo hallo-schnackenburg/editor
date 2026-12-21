@@ -98,16 +98,16 @@ export function checkDuplicates(entries: { path: string; data: Data }[]): Map<st
   return found
 }
 
-/** The persons that have the handle of another one, by path: the address of a page (`/~/<handle>/`) belongs to one person. */
+/** The accounts that have the handle of another one, by path: the address of a page (`/~/<handle>/`) belongs to one account. */
 export function checkHandles(entries: { path: string; data: Data }[]): Map<string, Issue[]> {
   const byHandle = new Map<string, { path: string; id: unknown }[]>()
-  for (const { path, data } of entries) if (data.type === 'person' && typeof data.handle === 'string' && data.handle) byHandle.set(data.handle, [...(byHandle.get(data.handle) ?? []), { path, id: data.id }])
+  for (const { path, data } of entries) if (data.type === 'account' && typeof data.handle === 'string' && data.handle) byHandle.set(data.handle, [...(byHandle.get(data.handle) ?? []), { path, id: data.id }])
   const found = new Map<string, Issue[]>()
-  for (const [handle, persons] of byHandle) {
-    for (const person of persons) {
+  for (const [handle, accounts] of byHandle) {
+    for (const account of accounts) {
       // An id used twice is a mistake of its own.
-      const others = persons.filter((p) => p.id !== person.id).map((p) => p.path).sort()
-      if (others.length > 0) found.set(person.path, [{ path: '/handle', message: `"${handle}" is also the handle of ${others.join(', ')}` }])
+      const others = accounts.filter((p) => p.id !== account.id).map((p) => p.path).sort()
+      if (others.length > 0) found.set(account.path, [{ path: '/handle', message: `"${handle}" is also the handle of ${others.join(', ')}` }])
     }
   }
   return found

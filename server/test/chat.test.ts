@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { handle } from '../src/index.js'
-import { BadRequest, SYSTEM_PROMPT, TOOLS, buildModelRequest, parseChatRequest, toToolCalls, type ChatRequest } from '../src/chat.js'
+import { BadRequest, SYSTEM_PROMPT, TOOLS, CHAT_TYPES, buildModelRequest, parseChatRequest, toToolCalls, type ChatRequest } from '../src/chat.js'
 import { env, fakeGitHub, request, signIn } from './support.js'
 
 const TEXT = 'id: 01m8yr78b83bqy7jxhfs8fgfaa\ntype: place\nname: Sportplatz\n'
@@ -497,3 +497,8 @@ describe('what the Worker looks up itself', () => {
   })
 })
 
+
+it('makes no account: those are made by signing in', () => {
+  expect(CHAT_TYPES).toContain('person')
+  expect(CHAT_TYPES).not.toContain('account')
+})

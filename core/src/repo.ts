@@ -3,7 +3,7 @@
 //
 // Two kinds of problems: what is wrong with an entry itself (not readable, wrong shape, wrong path) is an error and fails the check; what is
 // wrong between entries (a reference into the void, a duplicate, a relation that does not match) is only a warning ("Problem"): the clients
-// get along with it, and it is cleaned up piece by piece instead of blocking everybody else's changes. A handle that two persons have is an error: their
+// get along with it, and it is cleaned up piece by piece instead of blocking everybody else's changes. A handle that two accounts have is an error: their
 // pages would lie at one address.
 
 import { adviseObject, checkRefs, type Lookup } from './consistency.js'
@@ -28,7 +28,7 @@ export interface RepoProblem {
 }
 
 /** Where entries may be kept; a file there that is not an entry file is a mistake. Everything else in the repository is not our business. */
-const OURS = /^(?:entities|contents|objects|folders)\//
+const OURS = /^(?:entities|contents|objects|folders|accounts)\//
 
 /** The problems of the files of a repository, by file; none if all is well. Issues marked `warning` are incomplete or inconsistent, not unusable. */
 export function validateRepo(files: RepoFile[]): RepoProblem[] {

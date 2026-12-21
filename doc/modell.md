@@ -47,7 +47,11 @@ Inhalte haben die Typen `news` (Neuigkeit), `article` (Artikel) und `page` (Seit
 
 ## Personen und Ereignisse: Daten
 
-Eine Person hat `born` und `died` (EDTF, auch ungenau) und dazu `born_in` und `died_in`, je ein Ort. `handle` ist die Adresse der Seite einer Person und gehört genau einer Person: zwei gleiche sind ein Fehler der Prüfung. Zuständig ist `id`; der Worker `api` nimmt die Adresse einem anderen Eintrag weg, der sie noch hat.
+Eine Person hat `born` und `died` (EDTF, auch ungenau) und dazu `born_in` und `died_in`, je ein Ort.
+
+## Konten
+
+Ein Konto (`account`, Ordner `accounts/`) ist jemand, der sich anmeldet, und keine Entität: Personen legt nur das Team an, und nur solche von Interesse. `name` und `handle` (die Adresse der Seite, `/~/<handle>/`) kommen von `id` und werden im Editor nicht geändert; der Worker `api` legt das Konto an und hält beides aktuell. Zwei gleiche `handle` sind ein Fehler der Prüfung. `person` verbindet das Konto mit einer Person; das setzt nur das Team, und es gibt keine Rechte. Mehrere Konten einer Person sind erlaubt. `other_persons` (intern) merkt sich, mit wem das Konto nichts zu tun hat. Hochgeladene Bilder gehören dem Konto (`owner`).
 
 Ein einmaliges Ereignis hat `dates` (Tage, die feststehen) oder, wenn der Tag nicht bekannt ist, `date` (EDTF: `1728`, `1945-04`). `schedule` (in Worten) gibt es nur bei einem wiederkehrenden Ereignis ohne Regel.
 

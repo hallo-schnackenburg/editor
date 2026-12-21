@@ -180,7 +180,8 @@ export function parseChatRequest(data: unknown): ChatRequest {
   }
 }
 
-export const CHAT_TYPES = ENTRY_TYPES
+/** What the assistant can make: everything but accounts (those are made by signing in). */
+export const CHAT_TYPES = ENTRY_TYPES.filter((type) => type !== 'account')
 
 const OBJECT_KINDS = (MODEL.types.object as unknown as { kinds: Record<string, { label: string; subtypes: Record<string, string> }> }).kinds
 /** The subtypes of the kinds of objects, as the prompt names them. */

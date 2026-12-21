@@ -15,7 +15,7 @@ describe('contents.yaml', () => {
   })
 
   it('lists the types and the text roles', () => {
-    expect(ENTRY_TYPES).toEqual(['person', 'organization', 'place', 'event', 'thing', 'folder', 'content', 'object'])
+    expect(ENTRY_TYPES).toEqual(['person', 'organization', 'place', 'event', 'thing', 'account', 'folder', 'content', 'object'])
     expect(TEXT_ROLES).toEqual(['body', 'teaser', 'summary'])
     expect(MODEL.types.object.subtypes).toHaveProperty('photo', 'Foto')
     expect(MODEL.types.object.kinds).not.toHaveProperty('group')

@@ -324,7 +324,7 @@ jobs:
         env:
           BASE: ${{ github.base_ref }}
         run: |
-          if git diff --quiet "origin/$BASE" HEAD -- entities contents objects folders; then echo "changed=false" >> "$GITHUB_OUTPUT"; else echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+          if git diff --quiet "origin/$BASE" HEAD -- entities contents objects folders accounts; then echo "changed=false" >> "$GITHUB_OUTPUT"; else echo "changed=true" >> "$GITHUB_OUTPUT"; fi
       - name: Install the tools
         if: steps.changes.outputs.changed == 'true'
         run: npm install --workspace @editor/core --workspace @editor/browser --include-workspace-root

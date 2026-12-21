@@ -240,7 +240,7 @@ describe('POST /photos/album/pictures', () => {
     expect(picture).not.toContain(BATCH)
     expect(picture).not.toContain('owner')
     expect(picture).toContain(`path: "${previewPath(sha('a'), sha('b'))}"`)
-    expect(main_().has(entryPath('person', SUB))).toBe(false)
+    expect(main_().has(entryPath('account', SUB))).toBe(false)
     expect(gh.calls.some((c) => c.method === 'PATCH' && c.url.endsWith('/git/refs/heads/main'))).toBe(true)
   })
 
@@ -254,7 +254,7 @@ describe('POST /photos/album/pictures', () => {
     expect(a.body.ids[0]).not.toBe(b.body.ids[0])
   })
 
-  it('makes the person the owner when they are signed in, and the entry of the person if there is none', async () => {
+  it('makes the person the owner when they are signed in, and makes their account if there is none, never a person', async () => {
     withAlbum()
     ready()
     const answer = await call('POST', '/photos/album/pictures', upload({ token: await linkOf() }))
@@ -263,9 +263,9 @@ describe('POST /photos/album/pictures', () => {
     expect(picture).toContain(`owner: "${SUB}"`)
     expect(picture).toContain('"_upload"')
     expect(picture).not.toContain('_upload:')
-    const person = main_().get(entryPath('person', SUB))!
+    const person = main_().get(entryPath('account', SUB))!
     expect(person).toContain('handle: "anna"')
-    expect(person).toContain('profile: true')
+    expect([...main_().values()].some((file) => /type: "?person/.test(file))).toBe(false)
   })
 
   it('does not write the person again, so what was changed in them stays', async () => {
@@ -273,7 +273,7 @@ describe('POST /photos/album/pictures', () => {
     ready()
     const token = await linkOf()
     await call('POST', '/photos/album/pictures', upload({ token }))
-    const personPath = entryPath('person', SUB)
+    const personPath = entryPath('account', SUB)
     main_().set(personPath, main_().get(personPath)!.replace('name: "anna"', 'name: "Anna Müller"'))
     await call('POST', '/photos/album/pictures', upload({ token }))
     expect(main_().get(personPath)).toContain('name: "Anna Müller"')
@@ -386,21 +386,21 @@ describe('POST /photos/claim', () => {
     expect(answer.body.claimed).toBe(1)
     expect(answer.body.pictures.map((p: { id: string }) => p.id)).toEqual([id])
     expect(dataOf(entryPath('object', id)).owner).toBe(SUB)
-  expect(dataOf(entryPath('person', SUB)).handle).toBe('anna')
+  expect(dataOf(entryPath('account', SUB)).handle).toBe('anna')
   // without a name from the sign-in service the person file falls back to the handle
-  expect(dataOf(entryPath('person', SUB)).name).toBe('anna')
+  expect(dataOf(entryPath('account', SUB)).name).toBe('anna')
 })
 
 it('writes the real name into the person file, and follows a change of it; nothing else of the profile goes there', async () => {
   withAlbum()
   await addAnonymous()
   await call('POST', '/photos/claim', { batch: BATCH }, { name: 'Anna Müller' })
-  expect(dataOf(entryPath('person', SUB)).name).toBe('Anna Müller')
-  expect(main_().get(entryPath('person', SUB))).not.toMatch(/phone|email|last_seen/)
+  expect(dataOf(entryPath('account', SUB)).name).toBe('Anna Müller')
+  expect(main_().get(entryPath('account', SUB))).not.toMatch(/phone|email|last_seen/)
   await addAnonymous()
   await call('POST', '/photos/claim', { batch: BATCH }, { name: 'Anna Meier' })
-  expect(dataOf(entryPath('person', SUB)).name).toBe('Anna Meier')
-  expect(dataOf(entryPath('person', SUB)).handle).toBe('anna')
+  expect(dataOf(entryPath('account', SUB)).name).toBe('Anna Meier')
+  expect(dataOf(entryPath('account', SUB)).handle).toBe('anna')
 })
 
   it('does not take what already is somebody’s, and does nothing for a batch without pictures', async () => {
@@ -452,24 +452,24 @@ describe('the pictures of a person', () => {
 
   it('brings the file of the person up to date when the person opens their page: handle and name from the sign-in service', async () => {
     withAlbum()
-    main_().set(entryPath('person', SUB), `id: "${SUB}"\ntype: "person"\nname: "Anna Müller"\nprofile: true\n`)
+    main_().set(entryPath('account', SUB), `id: "${SUB}"\ntype: "account"\nname: "Anna Müller"\n`)
     const answer = await call('GET', '/photos/mine', undefined, { name: 'Anna Müller' })
     expect(answer.status).toBe(200)
-    expect(dataOf(entryPath('person', SUB)).handle).toBe('anna')
-    expect(dataOf(entryPath('person', SUB)).name).toBe('Anna Müller')
+    expect(dataOf(entryPath('account', SUB)).handle).toBe('anna')
+    expect(dataOf(entryPath('account', SUB)).name).toBe('Anna Müller')
     // nothing to write the second time
-    const before = main_().get(entryPath('person', SUB))
+    const before = main_().get(entryPath('account', SUB))
     await call('GET', '/photos/mine', undefined, { name: 'Anna Müller' })
-    expect(main_().get(entryPath('person', SUB))).toBe(before)
+    expect(main_().get(entryPath('account', SUB))).toBe(before)
   })
 
-  it('follows a new handle, and takes it from another person who still has it in the data', async () => {
+  it('follows a new handle, and takes it from another account that still has it in the data', async () => {
     withAlbum()
-    main_().set(entryPath('person', SUB), `id: "${SUB}"\ntype: "person"\nname: "Anna Müller"\nhandle: "anna-alt"\nprofile: true\n`)
-    main_().set(entryPath('person', OTHER), `id: "${OTHER}"\ntype: "person"\nname: "Anna Meier"\nhandle: "anna"\nprofile: true\n`)
+    main_().set(entryPath('account', SUB), `id: "${SUB}"\ntype: "account"\nname: "Anna Müller"\nhandle: "anna-alt"\n`)
+    main_().set(entryPath('account', OTHER), `id: "${OTHER}"\ntype: "account"\nname: "Anna Meier"\nhandle: "anna"\n`)
     expect((await call('GET', '/photos/mine', undefined, { name: 'Anna Müller' })).status).toBe(200)
-    expect(dataOf(entryPath('person', SUB)).handle).toBe('anna')
-    expect(dataOf(entryPath('person', OTHER))).toEqual({ id: OTHER, type: 'person', name: 'Anna Meier', profile: true })
+    expect(dataOf(entryPath('account', SUB)).handle).toBe('anna')
+    expect(dataOf(entryPath('account', OTHER))).toEqual({ id: OTHER, type: 'account', name: 'Anna Meier' })
   })
 
   it('changes a picture of the person: title, caption, alt text', async () => {

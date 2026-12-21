@@ -244,7 +244,7 @@
     <div class="actions">
       <button onclick={discard}>{dirty ? 'Verwerfen' : 'Abbrechen'}</button>
       {#if duplicates.length > 0}<button onclick={merge} disabled={!editable}>Zusammenführen</button>{/if}
-      <button class="danger" onclick={() => (deleting = true)} disabled={!editable}>Löschen</button>
+      {#if type !== 'account'}<button class="danger" onclick={() => (deleting = true)} disabled={!editable}>Löschen</button>{/if}
       <button class="primary" onclick={done} disabled={!dirty || !editable}>Speichern</button>
     </div>
       {#if ws.assistant.available}
