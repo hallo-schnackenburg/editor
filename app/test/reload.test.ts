@@ -34,6 +34,7 @@ describe('a file of the page that does not come', () => {
   it('loads the page again when a script or style sheet fails, not for a picture, and says why', () => {
     const { state, fire, shown } = page()
     fire('error', { target: { tagName: 'IMG' } })
+    fire('error', { target: { tagName: 'LINK', rel: 'icon' } })
     expect(state.reloads).toBe(0)
     expect(shown()).toBe('')
     fire('error', { target: { tagName: 'SCRIPT' } })
