@@ -79,10 +79,11 @@ export function createHook({ branchPrefix }: HookOptions) {
       news = { type: 'comment', number: number(payload.pull_request?.number) }
     } else if (event === 'check_run' || event === 'check_suite') {
       const branch = event === 'check_run' ? payload.check_run?.check_suite?.head_branch : payload.check_suite?.head_branch
-      if (ours(branch)) news = { type: 'pull', branch }
+      // Only how the checks stand: the browsers read the detail of that submission again, nothing else.
+      if (ours(branch)) news = { type: 'checks', branch }
     } else if (event === 'status') {
       const named = Array.isArray(payload.branches) ? payload.branches.find((b) => ours(b?.name))?.name : undefined
-      if (named) news = { type: 'pull', branch: named }
+      if (named) news = { type: 'checks', branch: named }
     }
     // What the team did goes into the activity stream (the hub writes it down and tells the browsers).
     const activity = activityOf(event ?? '', payload, { branchPrefix, base: env.BASE_BRANCH ?? 'main' })

@@ -3,7 +3,7 @@
 //   POST /hook/github  GitHub tells that something changed; passed on to everybody who has the app open (webhook.ts). Open to everyone, but only a signed call does anything.
 //   /auth/*       sign in with GitHub, who am I, sign out (auth.ts). Open to everyone.
 // and only for a signed-in person who may write to the data repository:
-//   /repo/index, /repo/read, /repo/entry   read the entries, save and remove one (repo.ts).
+//   /repo/index, /repo/read, /repo/commit  read the entries, save and remove them (repo.ts).
 //   /repo/submissions/*              the submissions (pull requests): list, look at, submit, accept, close, comments (submissions.ts).
 //   POST /upload                 which files are not in the bucket yet, with signed URLs to put them there (upload.ts); the files go from the browser straight to the bucket.
 //   GET  /label/image?url=       a picture of the bucket, passed on for shrinking (label.ts).

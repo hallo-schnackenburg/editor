@@ -9,7 +9,8 @@ import { teamOf, type Doing, type TeamMessage } from './team.js'
 
 /** What the Worker tells: `push` (the database changed), `pull` (a submission changed), `comment` (a comment on a submission). No `type` for news that is not understood. */
 export interface News {
-  type?: 'push' | 'pull' | 'comment'
+  /** `checks`: only how the automatic checks of a branch stand changed. */
+  type?: 'push' | 'pull' | 'comment' | 'checks'
   /** The pull request it is about, if it is known. */
   number?: number
   /** The branch of the submission it is about, if it is known. */

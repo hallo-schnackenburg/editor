@@ -93,20 +93,26 @@ export async function readBlobs(token: string, repo: string, expressions: string
   return result
 }
 
-/** Which of the paths are there in the tree of the commit: a few requests of 100, whatever the files hold. */
-export async function existing(token: string, repo: string, commit: string, paths: string[], fetchFn: typeof fetch): Promise<Set<string>> {
+/** The oids of objects named by expressions (`<ref>:<path>`), null where there is none: a few requests of 100, whatever the files hold. */
+export async function readOids(token: string, repo: string, expressions: string[], fetchFn: typeof fetch): Promise<(string | null)[]> {
   const [owner, name] = repo.split('/')
-  const found = new Set<string>()
-  for (let i = 0; i < paths.length; i += CHUNK) {
-    const part = paths.slice(i, i + CHUNK)
+  const result: (string | null)[] = []
+  for (let i = 0; i < expressions.length; i += CHUNK) {
+    const part = expressions.slice(i, i + CHUNK)
     const variables: Record<string, string> = { owner, name }
-    part.forEach((path, j) => (variables[`e${j}`] = `${commit}:${path}`))
+    part.forEach((expression, j) => (variables[`e${j}`] = expression))
     const query = `query($owner:String!,$name:String!${part.map((_, j) => `,$e${j}:String!`).join('')}){repository(owner:$owner,name:$name){${part.map((_, j) => `f${j}:object(expression:$e${j}){oid}`).join(' ')}}}`
     const data = await call<{ data?: { repository?: Record<string, { oid: string } | null> }; errors?: { message: string }[] }>(fetchFn, token, 'POST', '/graphql', { query, variables })
     if (data.errors?.length || !data.data?.repository) throw new GitHubError(data.errors?.[0]?.message ?? 'GitHub could not look up the files.', 502)
-    part.forEach((path, j) => data.data!.repository![`f${j}`] && found.add(path))
+    part.forEach((_, j) => result.push(data.data!.repository![`f${j}`]?.oid ?? null))
   }
-  return found
+  return result
+}
+
+/** Which of the paths are there in the tree of the commit. */
+export async function existing(token: string, repo: string, commit: string, paths: string[], fetchFn: typeof fetch): Promise<Set<string>> {
+  const oids = await readOids(token, repo, paths.map((path) => `${commit}:${path}`), fetchFn)
+  return new Set(paths.filter((_, i) => oids[i]))
 }
 
 export interface Entry {

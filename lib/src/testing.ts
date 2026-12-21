@@ -127,6 +127,12 @@ export function fakeGitHub(initial: Record<string, string> = {}, permissions = {
       }
       const repository: Record<string, unknown> = {}
       Object.entries(body.variables as Record<string, string>).forEach(([k, v]) => {
+        // a branch (`ref(qualifiedName:)`): its head
+        if (/^r\d+$/.test(k)) {
+          const b = v.replace('refs/heads/', '')
+          repository[k] = branches.has(b) ? { target: { oid: `head-${b}` } } : null
+          return
+        }
         if (!/^e\d+$/.test(k)) return
         const [ref, ...p] = v.split(':')
         const text = tree(ref)?.get(p.join(':'))

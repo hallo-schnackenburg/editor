@@ -133,6 +133,10 @@ export class Review {
   /** News: the list was refreshed by the workspace; the open submission and its comments are asked for again if they are the ones that changed. */
   async news(news?: News): Promise<void> {
     if (this.selected === undefined) return
+    if (news?.type === 'checks') {
+      if (news.branch !== undefined && news.branch === this.submission?.branch) await this.#reload(this.selected, { quiet: true })
+      return
+    }
     if (news?.type === 'push' || news?.number === undefined || news.number === this.selected) await this.#reload(this.selected, { quiet: true })
   }
 

@@ -391,10 +391,10 @@ export class Repo {
   /**
    * What changed on the base branch since a commit: its newest commit and the files that differ. Returns null if
    * that cannot be told (the commit is not known, the branch was rewritten, or there are too many changes): then
-   * the caller has to read everything again.
+   * the caller has to read everything again. `known` is the head of the base branch if the caller has it already.
    */
-  async changes(since: string): Promise<{ head: string; files: ChangedFile[] } | null> {
-    const head = await this.head(this.base)
+  async changes(since: string, known?: string): Promise<{ head: string; files: ChangedFile[] } | null> {
+    const head = known ?? (await this.head(this.base))
     if (!head) throw new GitHubError(`The branch ${this.base} does not exist.`, 404)
     if (head === since) return { head, files: [] }
     const found = await this.compare(since, head)
