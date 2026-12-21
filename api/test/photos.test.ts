@@ -435,6 +435,21 @@ describe('the pictures of a person', () => {
     expect(theirs).not.toBe(mine)
   })
 
+  it('reads the file of a picture only once while it does not change, and shows a change at once', async () => {
+    withAlbum()
+    const id = await addAs(SUB, 'anna')
+    const reads = vi.spyOn(gh, 'fn')
+    // The reads of the picture alone (each request here also reads and indexes everything, as a new Worker without the index of CI does).
+    const readsOfPicture = () =>
+      reads.mock.calls.map(([, init]) => String(init?.body ?? '')).filter((body) => body.includes(entryPath('object', id)) && !body.includes(entryPath('folder', ALBUM))).length
+    expect((await call('GET', '/photos/mine')).body.pictures[0].title).toBe('Hafen')
+    const first = readsOfPicture()
+    expect((await call('GET', '/photos/mine')).body.pictures[0].title).toBe('Hafen')
+    expect(readsOfPicture()).toBe(first)
+    await call('PATCH', `/photos/pictures/${id}`, { title: 'Hafen am Abend' })
+    expect((await call('GET', '/photos/mine')).body.pictures[0].title).toBe('Hafen am Abend')
+  })
+
   it('brings the file of the person up to date when the person opens their page: handle and name from the sign-in service', async () => {
     withAlbum()
     main_().set(entryPath('person', SUB), `id: "${SUB}"\ntype: "person"\nname: "Anna Müller"\nprofile: true\n`)

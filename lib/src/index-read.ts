@@ -56,16 +56,15 @@ export async function readStoredIndex(token: string, repo: string, fetchFn: type
   if (!sha) return null
   const known = parsed.get(repo)
   if (known?.sha === sha) return known.index
-  // The blob API (not the contents API) because the index may be larger than the contents API delivers.
-  const blob = await call<{ content: string; encoding: string }>(fetchFn, token, 'GET', `/repos/${repo}/git/blobs/${sha}`)
-  if (blob.encoding !== 'base64') return null
+  // The blob API (not the contents API) because the index may be larger than the contents API delivers; as it is (raw), parsed by the runtime:
+  // no base64 to decode, which cost most of the time of a request.
   try {
-    const text = new TextDecoder().decode(Uint8Array.from(atob(blob.content.replace(/\s/g, '')), (c) => c.charCodeAt(0)))
-    const data = JSON.parse(text) as Partial<RepoIndex>
+    const data = (await (await raw(fetchFn, token, `/repos/${repo}/git/blobs/${sha}`)).json()) as Partial<RepoIndex>
     if (data.version !== 4 || typeof data.commit !== 'string' || !Array.isArray(data.entries)) return null
     parsed.set(repo, { sha, index: data as RepoIndex })
     return data as RepoIndex
-  } catch {
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error
     return null
   }
 }

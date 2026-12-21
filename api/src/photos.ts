@@ -287,15 +287,30 @@ const wasRemoved = (repo: string, path: string, now = Date.now()): boolean => {
   return removed.has(`${repo}:${path}`)
 }
 
+/**
+ * The texts of pictures read here, by the git sha of their file (which names the content, so an entry is never stale): a person who opens their page again
+ * costs no reading and no parsing for the pictures that did not change. At most READ_KEPT, the oldest go first.
+ */
+const read = new Map<string, { text: string; data: Record<string, unknown> | undefined }>()
+const READ_KEPT = 1000
+export const forgetPictures = () => read.clear()
+
 /** The pictures of a person: what lists them in `refs` (the index), checked in the file (`owner`, and the internal tag `_upload`: a lender is the owner of an archive picture too). */
 async function picturesOf(ctx: Context, sub: string, entries: IndexEntry[], fetchFn: typeof fetch): Promise<{ entry: IndexEntry; text: string; data: Record<string, unknown> }[]> {
   const candidates = entries.filter((e) => isPicture(e) && e.refs?.includes(sub) && !wasRemoved(ctx.repo, e.path)).slice(0, MAX_LISTED)
-  const texts = await readMany(ctx.token, ctx.repo, ctx.base, undefined, candidates.map((e) => e.path), fetchFn)
-  const byPath = new Map(texts.map((t) => [t.path, t.text]))
+  const missing = candidates.filter((e) => !read.has(e.sha))
+  const texts = await readMany(ctx.token, ctx.repo, ctx.base, undefined, missing.map((e) => e.path), fetchFn)
+  const bySha = new Map(candidates.flatMap((e) => (read.has(e.sha) ? [[e.sha, read.get(e.sha)!] as const] : [])))
+  for (const { sha, text } of texts) {
+    const known = { text, data: readObject(text) }
+    bySha.set(sha, known)
+    read.delete(sha)
+    read.set(sha, known)
+  }
+  for (const old of [...read.keys()].slice(0, Math.max(0, read.size - READ_KEPT))) read.delete(old)
   const found: { entry: IndexEntry; text: string; data: Record<string, unknown> }[] = []
   for (const entry of candidates) {
-    const text = byPath.get(entry.path)
-    const data = text ? readObject(text) : undefined
+    const { text, data } = bySha.get(entry.sha) ?? {}
     if (text && data && data.owner === sub && Array.isArray(data.tags) && data.tags.includes(UPLOAD_TAG)) found.push({ entry, text, data })
   }
   return found
@@ -345,7 +360,7 @@ async function refuseTwice(ctx: Context, sub: string, entries: IndexEntry[], pre
   }
 }
 
-const summary = (entries: IndexEntry[], entry: IndexEntry, data: Record<string, unknown>) => ({
+const summary = (byId: Map<string, IndexEntry>, entry: IndexEntry, data: Record<string, unknown>) => ({
   id: entry.id,
   sha256: contentOf(data),
   title: typeof data.title === 'string' && data.title ? data.title : entry.title,
@@ -353,7 +368,7 @@ const summary = (entries: IndexEntry[], entry: IndexEntry, data: Record<string, 
   alt: typeof data.alt === 'string' ? data.alt : undefined,
   license: typeof data.license === 'string' ? data.license : undefined,
   // The album the picture was uploaded to; the person's own stream album is no album of the photo site.
-  album: ((parent) => (parent && !isPersonAlbum(parent) ? parent.title : undefined))(entries.find((e) => e.id === entry.parent)),
+  album: ((parent) => (parent && !isPersonAlbum(parent) ? parent.title : undefined))(entry.parent ? byId.get(entry.parent) : undefined),
   preview: previewOf(data),
   web: webOf(data),
   ...sizeOf(data),
@@ -501,6 +516,7 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
       const texts = await readMany(ctx.token, ctx.repo, ctx.base, undefined, candidates.map((e) => e.path), fetchFn)
       const files = await ensurePerson(ctx, named, fetchFn)
       const taken: ReturnType<typeof summary>[] = []
+      const byId = new Map(entries.map((e) => [e.id, e]))
       for (const { path, text: before } of texts) {
         const old = readObject(before)
         if (!old || old.owner !== undefined) continue
@@ -508,7 +524,7 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
         if (!result.ok) continue
         files.push({ path, content: result.text })
         const entry = candidates.find((e) => e.path === path)
-        if (entry) taken.push(summary(entries, entry, old))
+        if (entry) taken.push(summary(byId, entry, old))
       }
       const claimed = taken.length
       if (claimed > 0) await commit(ctx, files, [], `${claimed === 1 ? 'Foto' : `${claimed} Fotos`} übernommen (${named.handle})`, fetchFn)
@@ -522,9 +538,10 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
       const person = await ensurePerson(ctx, named, fetchFn)
       if (person.length > 0) await commit(ctx, person, [], `Person ${named.handle}`, fetchFn)
       const mine = await picturesOf(ctx, named.sub, entries, fetchFn)
+      const byId = new Map(entries.map((e) => [e.id, e]))
       return answer({
         handle: named.handle,
-        pictures: mine.map(({ entry, data }) => summary(entries, entry, data)),
+        pictures: mine.map(({ entry, data }) => summary(byId, entry, data)),
       })
     }
 

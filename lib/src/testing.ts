@@ -1,5 +1,13 @@
 // A fake GitHub for the tests of the packages: it knows one repository, its branches, commits and pull requests.
 
+/** Base64 of a text of any length (spreading a large array into fromCharCode overflows the stack). */
+const base64 = (text: string): string => {
+  const bytes = new TextEncoder().encode(text)
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(binary)
+}
+
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 
 /**
@@ -12,7 +20,12 @@ export function fakeGitHub(initial: Record<string, string> = {}, permissions = {
   const branches = new Map<string, Map<string, string>>([['main', new Map(files)]])
   const snapshot = new Map(files)
   const calls: { method: string; url: string; body?: any }[] = []
-  const blob = (text: string) => `sha-${text.length}-${text.slice(0, 6)}`
+  // Named by the whole content, as git does (a name by length alone would give two texts of one length the same sha).
+  const blob = (text: string) => {
+    let hash = 0x811c9dc5
+    for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193)
+    return `sha-${text.length}-${(hash >>> 0).toString(16)}`
+  }
   const pulls: any[] = []
   const staged: unknown[] = []
   /** The trees that were made without a base (they start a branch of its own). */
@@ -85,7 +98,7 @@ export function fakeGitHub(initial: Record<string, string> = {}, permissions = {
     m = path.match(/^\/repos\/o\/r\/git\/blobs\/(.+)$/)
     if (m) {
       const wantsRaw = /raw/.test(new Headers(init.headers).get('accept') ?? '')
-      for (const t of branches.values()) for (const text of t.values()) if (blob(text) === m[1]) return wantsRaw ? new Response(text) : json({ encoding: 'base64', content: btoa(String.fromCharCode(...new TextEncoder().encode(text))) })
+      for (const t of branches.values()) for (const text of t.values()) if (blob(text) === m[1]) return wantsRaw ? new Response(text) : json({ encoding: 'base64', content: base64(text) })
       return json({ message: 'Not Found' }, 404)
     }
     m = path.match(/^\/repos\/o\/r\/git\/trees\/(.+)$/)
