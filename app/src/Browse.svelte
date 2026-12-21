@@ -94,7 +94,7 @@
   }
   /** The right column while corrections are open: the corrections, or the versions (the list of the submissions). */
   let sideTab = $state<'corrections' | 'versions' | 'files' | 'problems'>('versions')
-  const problemCount = $derived(ws.duplicateGroups.length + ws.danglingRefs.length)
+  const problemCount = $derived(ws.duplicateGroups.length + ws.accountMatches.length + ws.danglingRefs.length)
   $effect(() => {
     if (problemCount === 0) untrack(() => sideTab === 'problems' && (sideTab = 'versions'))
   })
@@ -402,7 +402,8 @@
   const kindLabelOf = $derived(
     selected && model ? (model.fields as unknown as Record<string, { options?: Record<string, string> }>).kind?.options?.[String(selected.data?.kind)] : undefined,
   )
-  const links = $derived((selected && index.back.get(idOf(selected))) || [])
+  /** What refers to the open entry; an account only if it belongs to the person (it also names those it does not belong to). */
+  const links = $derived(((selected && index.back.get(idOf(selected))) || []).filter((e) => typeOf(e) !== 'account' || e.data?.person === idOf(selected!)))
   /** The relations of the open entry, as they are written at it (what is shown below the fields, as a list). */
   const relations = $derived(
     Object.entries(model?.fields ?? {}).flatMap(([name, field]) => {

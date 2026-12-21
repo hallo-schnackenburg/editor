@@ -7,6 +7,7 @@
 
   type Problem =
     | { kind: 'duplicate'; key: string; name: string; group: Entry[] }
+    | { kind: 'account'; key: string; name: string; account: Entry; person: Entry }
     | { kind: 'missing'; key: string; name: string; id: string; referrers: Entry[] }
 
   const typeLabel = (entry: Entry) => {
@@ -23,6 +24,7 @@
   const problems = $derived<Problem[]>(
     [
       ...ws.duplicateGroups.map((group): Problem => ({ kind: 'duplicate', key: group[0]!.path, name: titleOf(group[0]!), group })),
+      ...ws.accountMatches.map((m): Problem => ({ kind: 'account', key: m.account.path, name: titleOf(m.account), ...m })),
       ...ws.danglingRefs.map((p): Problem => ({ kind: 'missing', key: p.id, name: titleOf(p.referrers[0]!), id: p.id, referrers: p.referrers })),
     ].sort((a, b) => a.name.localeCompare(b.name, 'de')),
   )
@@ -40,6 +42,15 @@
           <span class="count">{problem.group.length}×</span>
           <div class="actions">
             <button class="primary" disabled={!ws.editable} onclick={() => void ws.mergeInto(problem.group[0]!.path, problem.group.slice(1).map((e) => e.path))}>Zusammenführen</button>
+          </div>
+        {:else if problem.kind === 'account'}
+          <button class="card" onclick={() => onopen(problem.person.path)}>
+            <span class="name">{problem.name}</span>
+            <span class="meta muted">Konto{' · '}Person „{titleOf(problem.person)}“</span>
+          </button>
+          <div class="actions">
+            <button class="primary" disabled={!ws.editable} onclick={() => void ws.connectAccount(problem.account.path, idOf(problem.person))}>Verbinden</button>
+            <button disabled={!ws.editable} onclick={() => void ws.distinguishAccount(problem.account.path, idOf(problem.person))}>Andere Person</button>
           </div>
         {:else}
           <button class="card" onclick={() => onopen(problem.referrers[0]!.path)}>

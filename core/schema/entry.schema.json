@@ -20,6 +20,7 @@
         "place",
         "event",
         "thing",
+        "account",
         "folder",
         "content",
         "object"
@@ -100,6 +101,21 @@
       },
       "then": {
         "$ref": "#/$defs/entry_thing"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "account"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/entry_account"
       }
     },
     {
@@ -710,15 +726,6 @@
           "type": "string",
           "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
         },
-        "handle": {
-          "type": "string",
-          "minLength": 2,
-          "maxLength": 30,
-          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
-        },
-        "profile": {
-          "type": "boolean"
-        },
         "relations": {
           "$ref": "#/$defs/relations"
         },
@@ -1063,6 +1070,45 @@
         }
       }
     },
+    "entry_account": {
+      "required": [
+        "id",
+        "type",
+        "name"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "subtype": false,
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "handle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 30,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "person": {
+          "description": "Id of: person.",
+          "type": "string",
+          "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "other_persons": {
+          "description": "Ids of: person.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
+          }
+        }
+      }
+    },
     "entry_folder": {
       "required": [
         "id",
@@ -1328,7 +1374,7 @@
           "additionalProperties": false
         },
         "owner": {
-          "description": "Id of: person, organization.",
+          "description": "Id of: person, organization, account.",
           "type": "string",
           "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
         },

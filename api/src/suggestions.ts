@@ -153,14 +153,14 @@ export async function handleSuggestions(request: Request, route: string, env: Su
       const made = files.find((f) => normal(String(readObject(f.content)?.name)) === normal(pick.name) && types.includes(String(readObject(f.content)?.type)))
       if (made) return String(readObject(made.content)!.id)
       const id = newId()
-      files.push({ path: entryPath(make as 'place' | 'organization' | 'person', id), content: toYaml({ id, type: make, name: pick.name }) })
+      files.push({ path: entryPath(make as 'place' | 'organization', id), content: toYaml({ id, type: make, name: pick.name }) })
       return id
     }
     const id = newId()
     if (kind === 'news') {
-      // The person who suggests it is the author: the person entry of that name, or a new one.
-      const [author] = [resolve({ name: who }, ['person'], 'person')]
-      files.push({ path: entryPath('content', id), content: toYaml({ id, type: 'content', kind: 'news', title, text: { body }, authors: [author] }) })
+      // The author is the person the team connected the account with; without one the team decides (the submission names the account).
+      const author = entries.find((e) => e.id === person.sub && typeOf(e) === 'account')?.person
+      files.push({ path: entryPath('content', id), content: toYaml({ id, type: 'content', kind: 'news', title, text: { body }, ...(author ? { authors: [author] } : {}) }) })
     } else {
       const placeIds = [...new Set(places.map((p) => resolve(p, ['place'], 'place')))]
       const organizerIds = [...new Set(organizers.map((p) => resolve(p, ['person', 'organization'], 'organization')))]

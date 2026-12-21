@@ -201,30 +201,23 @@ describe('committing several entries at once', () => {
   const NEW = 'id: 01m8yr78b83bqy7jxhfs8fgfaa\ntype: place\nname: Feuerwehrhaus\n'
   const commit = (cookie: string, data: Record<string, unknown>) => request(cookie, '/api/repo/commit', { method: 'POST', body: JSON.stringify({ branch: BRANCH, name: 'Umbenennung', ...data }) })
 
-const ANNA = 'id: 01m8yr78b83bqy7jxhfs8fgfbb\ntype: person\nname: Anna Müller\nprofile: true\n'
-const ANNA_PATH = 'entities/b/b/01m8yr78b83bqy7jxhfs8fgfbb.yaml'
+const ANNA = 'id: 01m8yr78b83bqy7jxhfs8fgfbb\ntype: account\nname: Anna Müller\nhandle: anna-mueller\n'
+const ANNA_PATH = 'accounts/b/b/01m8yr78b83bqy7jxhfs8fgfbb.yaml'
 
-it('makes no handle of its own for a person with a public profile: that is for the sign-in service', async () => {
+it('keeps the name and the handle of an account as they are stored, and takes the person the team connects it with', async () => {
   const { gh, cookie } = await setup()
-  await handle(commit(cookie, { writes: [{ path: ANNA_PATH, text: ANNA }] }), env, gh.fn)
-  const saved = gh.branches.get(BRANCH)!.get(ANNA_PATH)!
-  expect(saved).not.toContain('handle')
-  expect(saved).toContain('profile: true')
-})
-
-it('keeps the handle that the stored version has, also when the form sends none', async () => {
-  const { gh, cookie } = await setup()
-  gh.branches.get('main')!.set(ANNA_PATH, `${ANNA}handle: anna-mueller\n`)
-  await handle(commit(cookie, { writes: [{ path: ANNA_PATH, text: ANNA.replace('Anna Müller', 'Anna Meier') }] }), env, gh.fn)
+  gh.branches.get('main')!.set(ANNA_PATH, ANNA)
+  await handle(commit(cookie, { writes: [{ path: ANNA_PATH, text: 'id: 01m8yr78b83bqy7jxhfs8fgfbb\ntype: account\nname: Anna Meier\nperson: 01kb4z8m3q7xv2n5r6t9c0ep3k\n' }] }), env, gh.fn)
   const saved = gh.branches.get(BRANCH)!.get(ANNA_PATH)!
   expect(saved).toContain('handle: anna-mueller')
-  expect(saved).toContain('Anna Meier')
+  expect(saved).toContain('name: Anna Müller')
+  expect(saved).toContain('person: 01kb4z8m3q7xv2n5r6t9c0ep3k')
 })
 
-it('reads the stored versions of many persons together, not one request each (a rename can write hundreds)', async () => {
+it('reads the stored versions of many accounts together, not one request each', async () => {
   const { gh, cookie } = await setup()
   const ids = Array.from({ length: 30 }, (_, i) => `01m8yr78b83bqy7jxhfs8fg${String(i).padStart(3, '0').replace(/0/g, 'a').replace(/1/g, 'b').replace(/[2-9]/g, (d) => 'cdefghjkm'[Number(d) - 2])}`)
-  const writes = ids.map((id) => ({ path: entryPath('person', id), text: `id: ${id}\ntype: person\nname: Person ${id}\n` }))
+  const writes = ids.map((id) => ({ path: entryPath('account', id), text: `id: ${id}\ntype: account\nname: Konto ${id}\n` }))
   for (const write of writes) gh.branches.get('main')!.set(write.path, `${write.text}handle: h-${write.path.slice(-10, -5)}\n`)
   const before = gh.calls.length
   const response = await handle(commit(cookie, { writes }), env, gh.fn)

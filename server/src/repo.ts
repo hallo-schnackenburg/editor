@@ -12,7 +12,7 @@
 // base branch and opens the pull request as a draft, with the name the person gave the submission as its title.
 // Nothing invalid is written: an entry has to pass the checks of core (schema, path, files, text) first.
 
-import { isSubmissionBranch, readObject, settleHandle } from '@editor/core'
+import { isSubmissionBranch, readObject, settleAccount } from '@editor/core'
 import { ENTRY_PATH, Refused, failure, headOf, json, readBody } from '@editor/lib/common'
 import { Repo } from '@editor/lib/repository'
 import type { GithubEnv } from '@editor/lib/github'
@@ -41,12 +41,12 @@ function branchOf(value: unknown): string {
   return value
 }
 
-/** The persons among the files that are written: the handle that the stored version has stays (see `settleHandle`); the editor makes none. */
-export async function settlePersons(files: { path: string; text: string }[], session: Auth, repo: string, base: string, branch: string, fetchFn: typeof fetch): Promise<{ path: string; text: string }[]> {
-  // The stored versions of all persons at once (a few requests of 100, not one per person: a rename can write hundreds).
-  const persons = files.filter((file) => readObject(file.text)?.type === 'person')
-  const stored = new Map((await readMany(session.access, repo, base, branch, persons.map((file) => file.path), fetchFn)).map((found) => [found.path, found.text]))
-  return files.map((file) => (persons.includes(file) ? { path: file.path, text: settleHandle(file.text, { before: stored.get(file.path) }) } : file))
+/** The accounts among the files that are written: name and handle stay as the stored version has them (see `settleAccount`); the editor makes none. */
+export async function settleAccounts(files: { path: string; text: string }[], session: Auth, repo: string, base: string, branch: string, fetchFn: typeof fetch): Promise<{ path: string; text: string }[]> {
+  // The stored versions of all accounts at once (a few requests of 100, not one per account).
+  const accounts = files.filter((file) => readObject(file.text)?.type === 'account')
+  const stored = new Map((await readMany(session.access, repo, base, branch, accounts.map((file) => file.path), fetchFn)).map((found) => [found.path, found.text]))
+  return files.map((file) => (accounts.includes(file) ? { path: file.path, text: settleAccount(file.text, { before: stored.get(file.path) }) } : file))
 }
 
 /**
@@ -120,7 +120,7 @@ export async function handleRepo(request: Request, route: string, session: Auth,
       if (new Set([...files.map((f) => f.path), ...gone]).size !== files.length + gone.length) throw new Refused('A path is there twice.')
       const prepared = await prepare(data, session, repo, fetchFn)
       const repository = new Repo(session.access, repo, base, fetchFn)
-      const settled = await settlePersons(files, session, repo, base, prepared.branch, fetchFn)
+      const settled = await settleAccounts(files, session, repo, base, prepared.branch, fetchFn)
       // One commit; the branch is made from the base if it is not there yet. Nothing differs (everything written is there already): no commit.
       const commit = await repository.save(prepared.branch, settled.map((f) => ({ path: f.path, content: f.text })), gone, message(data.message, `Update ${files.length + gone.length} entries`), undefined, { head: prepared.head })
       return json({ ...(commit ? { commit } : {}), branch: prepared.branch, pull: await afterCommit(prepared, repository) })

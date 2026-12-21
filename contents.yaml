@@ -2,9 +2,9 @@
 # Modelled on archive.yaml of archive-editor. `npm run generate` in core turns it into core/schema/entry.schema.json and
 # core/src/model.generated.ts (the app, the worker and the checks read those). Change the model here, then generate.
 #
-# classes     three kinds of entries. An entity is something real (a person, a place, ...). A content is a text,
+# classes     the kinds of entries. An entity is something real (a person, a place, ...). A content is a text,
 #             about entities or not. An object is a piece of the archive (a photo, a letter, a recording, an album): the
-#             YAML file describes it; its files live in the object store, somewhere else, or it has none.
+#             YAML file describes it; its files live in the object store, somewhere else, or it has none. An account is somebody who signs in, not a person of the town.
 # types       the types of entries. `class` says which kind, `dir` where the files of the type are kept (the
 #             folder below the class folder is free for contents, fixed for the others), `id` the rule for the id.
 # text_roles  the purposes a text of a content can be written for; see below.
@@ -42,6 +42,11 @@ classes:
     label: Ordner
     description: "Where entries are filed. A folder holds entries of one kind (contents, objects or one entity type) and other folders of that kind. Places are not filed in folders: they lie in places."
     dir: folders
+
+  account:
+    label: Konto
+    description: "Somebody who signs in. Made and kept by the sign-in service through the Worker `api`; it is not part of what the entities describe. Only the team says which person it is, if any."
+    dir: accounts
 
 ids:
   ulid:
@@ -82,15 +87,6 @@ types:
         label: Sterbeort
         ref: [place]
         single: true
-      handle:
-        label: Profiladresse
-        readonly: true
-        description: "The name in the address of the page of the person (fotos.schnackenburg.de/~/<handle>): lower case letters, digits and hyphens. Unique; made of the name by the sign-in service when the person signs up; it is not edited by hand."
-        schema: { type: string, minLength: 2, maxLength: 30, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$' }
-      profile:
-        label: Öffentliches Profil
-        description: "Only a person who agreed has a public profile page."
-        schema: { type: boolean }
       relations:
         label: Relationen
         schema: { $ref: '#/$defs/relations' }
@@ -363,6 +359,34 @@ types:
         ref: [folder]
         single: true
 
+  account:
+    class: account
+    label: Konto
+    dir: accounts
+    id: ulid
+    fields:
+      name:
+        label: Name
+        required: true
+        readonly: true
+        description: "The name the person chose in the sign-in service. It need not be a real one; it is not edited here."
+        schema: { type: string, minLength: 1 }
+      handle:
+        label: Profiladresse
+        readonly: true
+        description: "The name in the address of the page of the account (fotos.schnackenburg.de/~/<handle>): lower case letters, digits and hyphens. Unique; made of the name by the sign-in service; it is not edited here."
+        schema: { type: string, minLength: 2, maxLength: 30, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$' }
+      person:
+        label: Person
+        description: "The person the account belongs to, set by the team only. It gives no rights. Several accounts may belong to one person."
+        ref: [person]
+        single: true
+      other_persons:
+        label: Andere Personen
+        description: "Internal: persons of a like name the account does not belong to, so that the editor does not ask again. Not in the published database."
+        hidden: true
+        ref: [person]
+
   folder:
     class: folder
     label: Ordner
@@ -552,8 +576,8 @@ types:
           additionalProperties: false
       owner:
         label: Eigentümer
-        description: "Whom the picture or original belongs to: whoever uploaded it through the photo site (set when they sign in or claim the upload), or, for a loan or deposit, the owner of the original who is not its holder. Only the owner may change or remove an uploaded picture there."
-        ref: [person, organization]
+        description: "Whom the picture or original belongs to: the account of whoever uploaded it through the photo site (set when they sign in or claim the upload), or, for a loan or deposit, the owner of the original who is not its holder. Only the owner may change or remove an uploaded picture there."
+        ref: [person, organization, account]
         single: true
       recipient:
         label: Empfänger

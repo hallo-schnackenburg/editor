@@ -158,6 +158,10 @@
   const totalOf = (kind: FolderKind) => [...trees[kind].byId.values()].filter((e) => !isFolder(e) && shown(kind)(e)).length
   const entitiesCount = $derived(placesNode.count + (['thing', 'event', 'organization', 'person'] as const).reduce((n, kind) => n + totalOf(kind), 0))
 
+  /** Who signs in: a plain list at the end, nothing is made or filed there. */
+  const ACCOUNTS = 'accounts'
+  const accounts = $derived(entries.filter((e) => typeOf(e) === 'account' && matches(e)).sort((a, b) => titleOf(a).localeCompare(titleOf(b), 'de')))
+
   let openGroups = $state<Record<string, boolean>>({})
   const groupOpen = (id: string) => (needle ? true : !!openGroups[id])
 
@@ -169,6 +173,7 @@
       for (let at = byId.get(parentIdOf(e) ?? ''), n = 0; at && n < 50; at = byId.get(parentIdOf(at) ?? ''), n++) nodes.push(at.path)
       return { nodes, groups: [] }
     }
+    if (typeOf(e) === 'account') return { nodes: [ACCOUNTS], groups: [] }
     const kind = filedAs(e)
     if (!kind) return { nodes: [], groups: [] }
     const groups: string[] = []
@@ -292,7 +297,7 @@
   }
   /** An event that is no part of another takes events as its parts. */
   const eventTarget = (e: Entry): DropTarget | undefined => (typeOf(e) === 'event' && !hostOf(e, findId) ? { event: e } : undefined)
-  const movableOf = (e?: Entry) => canMove && !!e && typeOf(e) !== undefined
+  const movableOf = (e?: Entry) => canMove && !!e && typeOf(e) !== undefined && typeOf(e) !== 'account'
   /**
    * What a row is as a target at the place of the pointer: in the middle of an entry that holds others, the entry itself (the dragged one
    * lies in it); at its upper or lower edge, and anywhere on one that holds none, what it lies in (the dragged one becomes its sibling).
@@ -648,6 +653,15 @@
   {/if}
   {@render section('content')}
   {@render section('object')}
+  {#if accounts.length > 0}
+    <div class="row" class:active={heading === ACCOUNTS} data-heading={ACCOUNTS}>
+      <button class="folder" style:padding-left="20px" onclick={() => head(ACCOUNTS)} aria-expanded={isOpen(ACCOUNTS)}>
+        <span class="what"><span class="t">Konten</span></span>
+      </button>
+      <button class="num" tabindex="-1" aria-hidden="true" onclick={() => head(ACCOUNTS)}>{accounts.length}</button>
+    </div>
+    {#if isOpen(ACCOUNTS)}{#each accounts as e (idOf(e))}{@render entry(e, 1)}{/each}{/if}
+  {/if}
   {#if brokenEntries.length > 0}
     <div class="row" class:active={heading === 'broken'} data-heading="broken">
       <button class="folder" style:padding-left="20px" onclick={() => head('broken')} aria-expanded={isOpen('broken')}>
@@ -657,7 +671,7 @@
     </div>
     {#if isOpen('broken')}{#each brokenEntries as e (e.path)}{@render entry(e, 1)}{/each}{/if}
   {/if}
-  {#if needle && entitiesCount === 0 && totalOf('object') === 0 && totalOf('content') === 0}<p class="muted pad">Nichts gefunden.</p>{/if}
+  {#if needle && entitiesCount === 0 && totalOf('object') === 0 && totalOf('content') === 0 && accounts.length === 0}<p class="muted pad">Nichts gefunden.</p>{/if}
 </div>
 
 <style>

@@ -17,6 +17,10 @@ export const MODEL = {
     "folder": {
       "label": "Ordner",
       "dir": "folders"
+    },
+    "account": {
+      "label": "Konto",
+      "dir": "accounts"
     }
   },
   "ids": {
@@ -80,19 +84,6 @@ export const MODEL = {
             "place"
           ],
           "single": true
-        },
-        "handle": {
-          "label": "Profiladresse",
-          "kind": "string",
-          "required": false,
-          "description": "The name in the address of the page of the person (fotos.schnackenburg.de/~/<handle>): lower case letters, digits and hyphens. Unique; made of the name by the sign-in service when the person signs up; it is not edited by hand.",
-          "readonly": true
-        },
-        "profile": {
-          "label": "Öffentliches Profil",
-          "kind": "boolean",
-          "required": false,
-          "description": "Only a person who agreed has a public profile page."
         },
         "relations": {
           "label": "Relationen",
@@ -850,6 +841,49 @@ export const MODEL = {
         }
       }
     },
+    "account": {
+      "class": "account",
+      "label": "Konto",
+      "dir": "accounts",
+      "id": "ulid",
+      "subtypes": {},
+      "fields": {
+        "name": {
+          "label": "Name",
+          "kind": "string",
+          "required": true,
+          "description": "The name the person chose in the sign-in service. It need not be a real one; it is not edited here.",
+          "readonly": true
+        },
+        "handle": {
+          "label": "Profiladresse",
+          "kind": "string",
+          "required": false,
+          "description": "The name in the address of the page of the account (fotos.schnackenburg.de/~/<handle>): lower case letters, digits and hyphens. Unique; made of the name by the sign-in service; it is not edited here.",
+          "readonly": true
+        },
+        "person": {
+          "label": "Person",
+          "kind": "ref",
+          "required": false,
+          "ref": [
+            "person"
+          ],
+          "single": true,
+          "description": "The person the account belongs to, set by the team only. It gives no rights. Several accounts may belong to one person."
+        },
+        "other_persons": {
+          "label": "Andere Personen",
+          "kind": "ref",
+          "required": false,
+          "ref": [
+            "person"
+          ],
+          "description": "Internal: persons of a like name the account does not belong to, so that the editor does not ask again. Not in the published database.",
+          "hidden": true
+        }
+      }
+    },
     "folder": {
       "class": "folder",
       "label": "Ordner",
@@ -1165,10 +1199,11 @@ export const MODEL = {
           "required": false,
           "ref": [
             "person",
-            "organization"
+            "organization",
+            "account"
           ],
           "single": true,
-          "description": "Whom the picture or original belongs to: whoever uploaded it through the photo site (set when they sign in or claim the upload), or, for a loan or deposit, the owner of the original who is not its holder. Only the owner may change or remove an uploaded picture there."
+          "description": "Whom the picture or original belongs to: the account of whoever uploaded it through the photo site (set when they sign in or claim the upload), or, for a loan or deposit, the owner of the original who is not its holder. Only the owner may change or remove an uploaded picture there."
         },
         "recipient": {
           "label": "Empfänger",
