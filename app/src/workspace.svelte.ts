@@ -835,8 +835,9 @@ export class Workspace implements Host {
       const held = this.#held === undefined ? undefined : this.submissions.find((c) => c.number === PENDING)
       this.#known.submissions = fetched
       this.#heads.clear()
-      // A submission that is on its way stays in the list until the server has it.
-      this.submissions = held && !fetched.some((c) => c.branch === held.branch) ? [...fetched, held] : fetched
+      // A submission that is on its way stays in the list until the server has it; one that is being proposed shows as proposed.
+      const listed = fetched.map((c) => (c.state === 'draft' && this.#proposing.has(c.number) ? { ...c, state: 'submitted' as const } : c))
+      this.submissions = held && !fetched.some((c) => c.branch === held.branch) ? [...listed, held] : listed
       this.#persist()
     } catch (error) {
       this.#fail(error)
@@ -1812,6 +1813,9 @@ export class Workspace implements Host {
    * Asked for before what takes entries away or makes them one.
    */
   async #currentBase(): Promise<void> {
+    // The entry that is changed shows the work, and its buttons wait (a second click would do it twice).
+    if (this.#changers++ === 0) this.changing = true
+    const handle = this.busy.start('Prüft Verweise')
     try {
       const now = await this.#api.index(undefined)
       if (now.commit === this.#known.base?.commit) return
@@ -1820,8 +1824,14 @@ export class Workspace implements Host {
     } catch (error) {
       if (error instanceof SignedOut) this.signedOut()
       // else: the operation goes on with what is known; the check afterwards (`#dangling`) still holds
+    } finally {
+      handle.end()
+      if (--this.#changers === 0) this.changing = false
     }
   }
+  /** Entries are about to be taken away or made one, and the newest list of the main version is asked for first. */
+  changing = $state(false)
+  #changers = 0
 
   /** The entries (apart from those that are gone) that still refer to one of the ids: what must not be left behind when entries are taken away. */
   #dangling(entries: Entry[], goneIds: string[]): Entry[] {
@@ -2096,36 +2106,73 @@ export class Workspace implements Host {
       return
     }
     if (named === active.name) return
+    // The new name shows at once; a refusal puts the old one back and says so in the header.
+    const before = active.name
+    const call = (to: string) => (this.submissions = this.submissions.map((c) => (c.number === active.number ? { ...c, name: to } : c)))
+    call(named)
+    const handle = this.busy.start(`Benennt „${named}“`)
     try {
       await this.#api.rename(active.number, named)
+      handle.end()
       await this.loadSubmissions()
     } catch (error) {
-      this.#fail(error)
+      call(before)
+      if (error instanceof SignedOut) {
+        handle.end()
+        this.signedOut()
+      } else handle.fail((error as Error).message, () => void this.rename(named))
     }
   }
 
-  /** The submission is proposed: it is not a draft any more, and the team may accept it (what is typed is saved first). Returns whether it worked. */
+  /** The drafts that are being proposed right now: they show as proposed before the server says so. */
+  readonly #proposing = new Set<number>()
+
+  /**
+   * The submission is proposed: it is not a draft any more, and the team may accept it. It shows as proposed at once; saving what is typed
+   * and telling GitHub follow (listed in the header; a failure puts it back and says so there). Returns whether it worked.
+   */
   async submit(): Promise<boolean> {
-    if (!(await this.sync())) return false
+    // A draft that is not on the server yet is made first (the button waits for that; the chat may ask before).
+    if ((!this.draft || this.draft.number === PENDING) && !(await this.sync())) return false
     const draft = this.draft
-    if (!draft) return false
+    if (!draft || draft.number === PENDING) return false
+    const number = draft.number
+    const mark = (state: 'draft' | 'submitted') => (this.submissions = this.submissions.map((c) => (c.number === number ? { ...c, state } : c)))
+    this.#proposing.add(number)
+    mark('submitted')
+    const handle = this.busy.start(`Schlägt „${draft.name}“ vor`, { steps: ['Speichert', 'Vorschlagen'] })
+    const undo = (message: string) => {
+      this.#proposing.delete(number)
+      mark('draft')
+      handle.fail(message, () => void this.submit())
+      return false
+    }
     try {
-      await this.#api.submit(draft.number)
+      if (!(await this.sync())) return undo(this.error ?? 'Nicht alle Einträge sind gespeichert.')
+      handle.step(1)
+      await this.#api.submit(number)
+      this.#proposing.delete(number)
       await this.loadSubmissions()
       // It stays the one that is worked on (it is not a draft any more). Its details open only with "Diffs".
-      await this.review.select(draft.number)
+      await this.review.select(number)
+      handle.end()
       return true
     } catch (error) {
-      this.#fail(error)
-      return false
+      if (error instanceof SignedOut) {
+        this.#proposing.delete(number)
+        mark('draft')
+        handle.end()
+        this.signedOut()
+        return false
+      }
+      return undo((error as Error).message)
     }
   }
 
   /** Proposes the draft and accepts it at once, without waiting for the team: both steps in one. Returns whether it worked (a failed accept leaves it proposed). */
   async acceptNow(): Promise<boolean> {
-    if (!(await this.submit())) return false
-    const number = this.active?.number
-    if (number === undefined) return false
+    const number = this.draft?.number
+    if (number === undefined || !(await this.submit())) return false
     return this.review.act('merge', number)
   }
 
@@ -2202,10 +2249,18 @@ export class Workspace implements Host {
     if (!active || active.number === PENDING || !this.editable || this.updating) return
     this.updating = true
     this.review.error = ''
+    // The card shows the work, the header its steps; a failure shows at the card and in the header, with "Nochmal".
+    const handle = this.busy.start(`Aktualisiert „${active.name}“`, { steps: ['Speichert', 'Hauptfassung übernehmen', 'Laden'] })
+    const again = () => void this.bringUpToDate(answers)
     try {
-      if (!(await this.sync())) return
+      if (!(await this.sync())) {
+        handle.fail(this.error ?? 'Nicht alle Einträge sind gespeichert.', again)
+        return
+      }
+      handle.step(1)
       const result = await this.#api.update(active.number, answers)
       this.conflicts = result.state === 'conflicts' ? result.conflicts : []
+      handle.step(2)
       if (result.state === 'current') this.journal.info('Fassung', 'Die Fassung hat schon alles aus der Hauptfassung.')
       if (result.state === 'updated') {
         this.journal.info('Fassung', `Stand der Hauptfassung übernommen${result.merged > 0 ? ` (${result.merged} ${result.merged === 1 ? 'Eintrag' : 'Einträge'} zusammengeführt)` : ''}${result.cleaned > 0 ? `, Verweise auf gelöschte Einträge entfernt in ${result.cleaned}` : ''}.`)
@@ -2216,9 +2271,15 @@ export class Workspace implements Host {
         await new Promise((resolve) => setTimeout(resolve, 2000))
         await this.review.news()
       }
+      handle.end()
     } catch (error) {
-      if (error instanceof SignedOut) this.signedOut()
-      else this.review.error = (error as Error).message
+      if (error instanceof SignedOut) {
+        handle.end()
+        this.signedOut()
+      } else {
+        this.review.error = (error as Error).message
+        handle.fail(this.review.error, again)
+      }
     } finally {
       this.updating = false
     }

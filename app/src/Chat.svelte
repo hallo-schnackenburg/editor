@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Dots from './Dots.svelte'
   import { tick } from 'svelte'
   import { PromptHistory } from './history.js'
   import { titleOf } from './logic.js'
@@ -145,7 +146,6 @@
       <span class="arrow" aria-hidden="true">{open ? '▾' : '▸'}</span> Chat
     </button>
     {#if subject}<span class="subject" title={subject}>{subject}</span>{/if}
-    {#if ws.thinking}<span class="spinner" role="status" aria-label="Der Assistent arbeitet"></span>{/if}
     <span class="spacer"></span>
     {#if open}<button class="link" onclick={() => (showLog = !showLog)} aria-pressed={showLog}>Protokoll</button>{/if}
     {#if open && ws.chat.length > 0}<button class="link" onclick={() => ws.clearChat()} disabled={ws.thinking}>Neu beginnen</button>{/if}
@@ -176,7 +176,7 @@
                 <button onclick={() => ws.dismiss(message)}>Nein</button>
               </div>
             {:else if message.pending.state === 'running'}
-              <small class="muted">Einen Moment ...</small>
+              <Dots large />
             {:else}
               <small class="muted">{message.pending.state === 'done' ? 'Erledigt.' : 'Nicht gemacht.'}</small>
             {/if}
@@ -203,7 +203,7 @@
           <span>Wobei kann ich helfen?</span>
         </div>
       {/each}
-      {#if ws.thinking}<p class="assistant wait" role="status" aria-label="Der Assistent arbeitet"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></p>{/if}
+      {#if ws.thinking}<p class="assistant wait" role="status" aria-label="Der Assistent arbeitet"><Dots large /></p>{/if}
       {/if}
     </div>
 
@@ -227,8 +227,8 @@
         <input class="search" type="text" bind:this={searchInput} bind:value={search.query} oninput={() => look()} onkeydown={onsearchkey} onblur={() => closeSearch(true)} placeholder="Verlauf durchsuchen ..." aria-label="Verlauf durchsuchen" />
       {/if}
       <textarea bind:this={input} bind:value={text} {onkeydown} rows="1" placeholder="Schreib in den Chat ..."></textarea>
-      <button class="send" onclick={submit} disabled={ws.thinking || (!text.trim() && ready.length === 0)} aria-label="Senden" class:working={ws.thinking}>
-        {#if ws.thinking}<span class="spinner light" aria-hidden="true"></span>{:else}<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7" /></svg>{/if}
+      <button class="send" onclick={submit} disabled={ws.thinking || (!text.trim() && ready.length === 0)} aria-label="Senden">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
       </button>
     </div>
   {/if}
@@ -265,15 +265,6 @@
   .assistant { align-self: flex-start; background: var(--wash); }
   .status { align-self: flex-start; max-width: none; padding: 0 0 0 8px; border-left: 3px solid var(--line); border-radius: 0; color: var(--muted); font-size: 0.8rem; }
   .wait { color: var(--muted); display: flex; align-items: center; gap: 8px; }
-  .spinner { width: 10px; height: 10px; border: 1.5px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
-  .spinner.light { width: 12px; height: 12px; border-color: rgba(255, 255, 255, 0.4); border-top-color: #fff; }
-  .send.working:disabled { background: var(--accent); }
-  .dots { display: inline-flex; gap: 4px; align-items: center; height: 1.4em; }
-  .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); opacity: 0.35; animation: pulse 1.2s ease-in-out infinite; }
-  .dots i:nth-child(2) { animation-delay: 0.2s; }
-  .dots i:nth-child(3) { animation-delay: 0.4s; }
-  @keyframes pulse { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
-  @keyframes spin { to { transform: rotate(360deg); } }
   .empty { margin: auto; text-align: center; display: flex; flex-direction: column; gap: 4px; color: var(--muted); max-width: 30rem; }
   .composer { position: relative; display: flex; margin: 0 12px 10px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
   .search { position: absolute; left: 0; right: 0; bottom: 100%; margin-bottom: 4px; box-sizing: border-box; }

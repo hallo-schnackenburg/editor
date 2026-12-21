@@ -50,7 +50,7 @@
     <button class="signin" onclick={() => lock.take()}>Hier weiterarbeiten</button>
   </main>
 {:else if lock.state === 'checking' || ws.user === undefined}
-  <main class="center"><p class="muted">Einen Moment ...</p></main>
+  <div class="booting working" role="status" aria-label="Lädt"></div>
 {:else if ws.user === null}
   <main class="center">
     <h1>Datenbank</h1>

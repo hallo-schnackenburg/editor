@@ -10,7 +10,7 @@
     <p>„{name}“</p>
     <div class="row">
       <!-- svelte-ignore a11y_autofocus -->
-      <button class="primary" onclick={onsave} disabled={saving} autofocus>Speichern</button>
+      <button class="primary" onclick={onsave} disabled={saving} aria-busy={saving} autofocus>Speichern</button>
       <button class="danger" onclick={ondiscard} disabled={saving}>Verwerfen</button>
       <button onclick={oncancel}>Abbrechen</button>
     </div>

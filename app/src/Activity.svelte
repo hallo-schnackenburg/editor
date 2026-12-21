@@ -1,30 +1,69 @@
 <script lang="ts">
   import type { Workspace } from './workspace.svelte.js'
+  import type { Activity } from './activity.svelte.js'
 
   let { ws }: { ws: Workspace } = $props()
   let open = $state(false)
 
-  const list = $derived(ws.busy.list)
-  const first = $derived(list[0])
-  const text = (a: { label: string; done?: number; total?: number }) => `${a.label}${a.total ? ` · ${a.done ?? 0} / ${a.total}` : ' ...'}`
+  // The clock the header goes by: a work shows once it has run long enough (`visible`), so the time is looked at while something runs.
+  let now = $state(Date.now())
+  $effect(() => {
+    if (ws.busy.list.length === 0) return
+    now = Date.now()
+    const tick = setInterval(() => (now = Date.now()), 250)
+    return () => clearInterval(tick)
+  })
+
+  const list = $derived(ws.busy.visible(now))
+  const failed = $derived(list.filter((a) => a.error !== undefined))
+  const running = $derived(list.filter((a) => a.error === undefined))
+  const first = $derived(failed[0] ?? running[0])
+  const step = (a: Activity) => (a.steps && a.step !== undefined ? a.steps[a.step] : undefined)
+  const text = (a: Activity) => {
+    if (a.error !== undefined) return `${a.label} · fehlgeschlagen`
+    const at = step(a)
+    return `${a.label}${at ? ` · ${at}` : ''}${a.total ? ` · ${a.done ?? 0} von ${a.total}` : ''}`
+  }
   $effect(() => {
     if (list.length === 0) open = false
+  })
+  // A failure is shown open: it is what the person has to read.
+  let seen = new Set<number>()
+  $effect(() => {
+    const fresh = failed.filter((a) => !seen.has(a.id))
+    if (fresh.length === 0) return
+    for (const a of fresh) seen.add(a.id)
+    open = true
   })
 </script>
 
 {#if first}
   <div class="activity">
-    <button type="button" class="summary" onclick={() => (open = !open)} aria-expanded={open} aria-label="Laufende Vorgänge">
-      <span class="spin" role="status"></span>
+    <button type="button" class="summary" class:bad={first.error !== undefined} onclick={() => (open = !open)} aria-expanded={open} aria-label="Laufende Vorgänge">
+      {#if first.error === undefined}<span class="spin" role="status"></span>{:else}<span class="mark" aria-hidden="true">!</span>{/if}
       <span class="line">{text(first)}</span>
+      {#if list.length > 1}<span class="more">+{list.length - 1}</span>{/if}
     </button>
     {#if open}
       <div class="list" role="list">
-        {#each list as a (a.id)}
-          <div class="item" role="listitem">
-            <span>{text(a)}</span>
-            {#if a.detail}<span class="muted small detail">{a.detail}</span>{/if}
-            {#if a.cancel}<button type="button" class="link" onclick={a.cancel}>Abbrechen</button>{/if}
+        {#each [...failed, ...running] as a (a.id)}
+          <div class="item" class:bad={a.error !== undefined} role="listitem">
+            <span class="label">{a.label}{a.total ? ` · ${a.done ?? 0} von ${a.total}` : ''}</span>
+            {#if a.total}<progress class="bar" max={a.total} value={a.done ?? 0}></progress>{/if}
+            {#if a.steps && a.error === undefined}
+              <ol class="steps">
+                {#each a.steps as name, i (name)}
+                  <li class:done={i < (a.step ?? 0)} class:now={i === a.step}>{name}</li>
+                {/each}
+              </ol>
+            {/if}
+            {#if a.detail && a.error === undefined}<span class="muted small detail">{a.detail}</span>{/if}
+            {#if a.error !== undefined}<span class="error">{a.error}</span>{/if}
+            <span class="buttons">
+              {#if a.error !== undefined && a.retry}<button type="button" class="link" onclick={() => ws.busy.again(a.id)}>Nochmal</button>{/if}
+              {#if a.error !== undefined}<button type="button" class="link" onclick={() => ws.busy.dismiss(a.id)}>Schließen</button>{/if}
+              {#if a.cancel && a.error === undefined}<button type="button" class="link" onclick={a.cancel}>Abbrechen</button>{/if}
+            </span>
           </div>
         {/each}
       </div>
@@ -35,11 +74,24 @@
 <style>
   .activity { position: relative; }
   .summary { display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; padding: 2px 6px; color: var(--muted); font-size: 0.9333rem; }
+  .summary.bad { color: var(--bad); }
   .line { max-width: 28rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .more { font-size: 0.8rem; }
   .spin { flex: none; width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
-  @keyframes spin { to { transform: rotate(360deg); } }
+  .mark { flex: none; display: grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; background: var(--bad); color: #fff; font-size: 0.7rem; font-weight: 700; }
   @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
-  .list { position: absolute; z-index: 30; top: 100%; left: 0; min-width: 22rem; margin-top: 4px; padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; background: var(--bg, white); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.1); }
-  .item { display: flex; flex-direction: column; gap: 2px; }
-  .detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .list { position: absolute; z-index: 30; top: 100%; right: 0; width: 22rem; max-width: calc(100vw - 32px); margin-top: 4px; padding: 10px 12px; display: flex; flex-direction: column; gap: 12px; background: var(--paper); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.1); }
+  .item { display: flex; flex-direction: column; gap: 4px; }
+  .item + .item { border-top: 1px solid var(--line); padding-top: 12px; }
+  .item.bad .label { color: var(--bad); }
+  .label { overflow-wrap: anywhere; }
+  .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: 0.8667rem; color: var(--muted); }
+  .steps li::before { content: ''; display: inline-block; width: 1.1em; }
+  .steps li.done::before { content: '✓'; color: var(--ok); }
+  .steps li.now { color: var(--ink); }
+  .steps li.now::before { content: '…'; }
+  .detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8667rem; }
+  .error { color: var(--bad); font-size: 0.8667rem; overflow-wrap: anywhere; }
+  .buttons { display: flex; gap: 14px; }
+  .buttons:empty { display: none; }
 </style>

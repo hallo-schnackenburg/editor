@@ -38,7 +38,7 @@
     return found ? titleOf(found) : undefined
   }
   const nameOf = (i: SubmissionItem) => titleOf(makeEntry(i.path, i.after ?? i.before ?? ''))
-  // What is not known yet is read: what is known is shown at once, the spinner is below it.
+  // What is not known yet is read: what is known is shown at once, the running bar at the top says that more is coming.
   const waiting = $derived(review.detailState === 'loading' || ws.loading)
   const items = $derived([...(review.detail?.items ?? [])].sort((a, b) => ORDER[a.kind] - ORDER[b.kind]))
 
@@ -60,14 +60,40 @@
     editing = undefined
   })
 
+  // Comments show at once, as they were typed; the server follows. A refusal brings the text back (the message is above the list).
+  /** Comments on their way to the server, and the ones that are being changed or taken away. */
+  let sending = $state<{ key: number; body: string }[]>([])
+  let changed = $state<Record<number, string>>({})
+  let removing = $state<number[]>([])
+
   async function change(event: Event) {
     event.preventDefault()
-    if (editing && (await review.editComment(editing.id, editing.text))) editing = undefined
+    if (!editing?.text.trim()) return
+    const { id, text } = editing
+    editing = undefined
+    changed = { ...changed, [id]: text }
+    const ok = await review.editComment(id, text)
+    const { [id]: _, ...rest } = changed
+    changed = rest
+    if (!ok) editing = { id, text }
   }
 
   async function send(event: Event) {
     event.preventDefault()
-    if (await review.comment(draft)) draft = ''
+    const body = draft
+    if (!body.trim()) return
+    const key = Date.now()
+    draft = ''
+    sending = [...sending, { key, body }]
+    const ok = await review.comment(body)
+    sending = sending.filter((c) => c.key !== key)
+    if (!ok && !draft) draft = body
+  }
+
+  async function remove(id: number) {
+    removing = [...removing, id]
+    await review.removeComment(id)
+    removing = removing.filter((r) => r !== id)
   }
 </script>
 
@@ -87,7 +113,7 @@
 
 {#if review.submission}
   {@const submission = review.submission}
-  <div class="sub">
+  <div class="sub" class:working={waiting}>
     <header>
       <div>
         <h1>{submission.name}</h1>
@@ -153,18 +179,16 @@
       {#if review.detail.truncated}<p class="muted">Es sind mehr Einträge betroffen, als hier gezeigt werden.</p>{/if}
     {/if}
 
-    {#if waiting}<div class="wait" role="status" aria-label="Lädt"><span class="spinner" aria-hidden="true"></span></div>{/if}
-
     {#if review.detail || review.comments.length > 0}
       <h2>Kommentare <span class="muted">{review.comments.length}</span></h2>
       <ul class="comments">
-        {#each review.comments as comment (comment.id)}
-          <li>
+        {#each review.comments.filter((c) => !removing.includes(c.id)) as comment (comment.id)}
+          <li class:pending={changed[comment.id] !== undefined}>
             <div class="muted">
               <strong>{comment.author}</strong> · {when(comment.created)}
               {#if comment.author === ws.user?.login && editing?.id !== comment.id}
                 <button class="link" onclick={() => (editing = { id: comment.id, text: comment.body })}>Bearbeiten</button>
-                <button class="link" onclick={() => void review.removeComment(comment.id)}>Löschen</button>
+                <button class="link" onclick={() => void remove(comment.id)}>Löschen</button>
               {/if}
             </div>
             {#if editing?.id === comment.id}
@@ -174,8 +198,14 @@
                 <button type="button" onclick={() => (editing = undefined)}>Abbrechen</button>
               </form>
             {:else}
-              <div class="body">{#each linkify(comment.body) as part}{#if part.href}<a href={part.href} target="_blank" rel="noopener noreferrer">{part.text}</a>{:else}{part.text}{/if}{/each}</div>
+              <div class="body">{#each linkify(changed[comment.id] ?? comment.body) as part}{#if part.href}<a href={part.href} target="_blank" rel="noopener noreferrer">{part.text}</a>{:else}{part.text}{/if}{/each}</div>
             {/if}
+          </li>
+        {/each}
+        {#each sending as c (c.key)}
+          <li class="pending">
+            <div class="muted"><strong>{ws.user?.login}</strong></div>
+            <div class="body">{c.body}</div>
           </li>
         {/each}
       </ul>
@@ -189,9 +219,7 @@
 
 <style>
   .sub { padding: 16px 20px 32px; }
-  .wait { padding: 12px 0; }
-  .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
-  @keyframes spin { to { transform: rotate(360deg); } }
+  .comments li.pending { opacity: 0.6; }
   header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
   h1 { margin: 0 0 2px; font-size: 1.35rem; }
   h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 18px 0 4px; }

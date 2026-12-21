@@ -18,7 +18,7 @@ async function makeAgent(): Promise<Agent> {
 }
 
 const props = { api: await makeApi(), agent: await makeAgent() }
-// index.html shows "Einen Moment ..." until the app is there; the app shows the same while it starts.
+// index.html shows an empty page until the app is there; the app shows the running bar across the top while it starts.
 const target = document.getElementById('app')!
 target.replaceChildren()
 mount(App, { target, props })

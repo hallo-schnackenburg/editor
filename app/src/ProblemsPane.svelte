@@ -28,12 +28,25 @@
       ...ws.danglingRefs.map((p): Problem => ({ kind: 'missing', key: p.id, name: titleOf(p.referrers[0]!), id: p.id, referrers: p.referrers })),
     ].sort((a, b) => a.name.localeCompare(b.name, 'de')),
   )
+  /** The problem that is being solved (the server is asked first): its row shows the work, its buttons wait. */
+  let doing = $state<string>()
+  let chosen = $state<'connect' | 'other'>()
+  async function solve(key: string, work: () => Promise<boolean>) {
+    if (doing) return
+    doing = key
+    try {
+      await work()
+    } finally {
+      doing = undefined
+    }
+  }
 </script>
 
 <aside>
   <ul>
     {#each problems as problem (problem.kind + problem.key)}
-      <li>
+      {@const key = problem.kind + problem.key}
+      <li class:working={doing === key}>
         {#if problem.kind === 'duplicate'}
           <button class="card" onclick={() => onopen(problem.group[0]!.path)}>
             <span class="name">{problem.name}</span>
@@ -41,7 +54,7 @@
           </button>
           <span class="count">{problem.group.length}×</span>
           <div class="actions">
-            <button class="primary" disabled={!ws.editable} onclick={() => void ws.mergeInto(problem.group[0]!.path, problem.group.slice(1).map((e) => e.path))}>Zusammenführen</button>
+            <button class="primary" disabled={!ws.editable || doing !== undefined} aria-busy={doing === key} onclick={() => void solve(key, () => ws.mergeInto(problem.group[0]!.path, problem.group.slice(1).map((e) => e.path)))}>Zusammenführen</button>
           </div>
         {:else if problem.kind === 'account'}
           <button class="card" onclick={() => onopen(problem.person.path)}>
@@ -49,8 +62,8 @@
             <span class="meta muted">Konto{' · '}Person „{titleOf(problem.person)}“</span>
           </button>
           <div class="actions">
-            <button class="primary" disabled={!ws.editable} onclick={() => void ws.connectAccount(problem.account.path, idOf(problem.person))}>Verbinden</button>
-            <button disabled={!ws.editable} onclick={() => void ws.distinguishAccount(problem.account.path, idOf(problem.person))}>Andere Person</button>
+            <button class="primary" disabled={!ws.editable || doing !== undefined} aria-busy={doing === key && chosen === 'connect'} onclick={() => { chosen = 'connect'; void solve(key, () => ws.connectAccount(problem.account.path, idOf(problem.person))) }}>Verbinden</button>
+            <button disabled={!ws.editable || doing !== undefined} aria-busy={doing === key && chosen === 'other'} onclick={() => { chosen = 'other'; void solve(key, () => ws.distinguishAccount(problem.account.path, idOf(problem.person))) }}>Andere Person</button>
           </div>
         {:else}
           <button class="card" onclick={() => onopen(problem.referrers[0]!.path)}>
@@ -58,7 +71,7 @@
             <span class="meta muted">{typeLabel(problem.referrers[0]!)} · Verweis auf einen fehlenden Eintrag</span>
           </button>
           <div class="actions">
-            <button class="primary" disabled={!ws.editable} onclick={() => void ws.dropReference(problem.id)}>Entfernen</button>
+            <button class="primary" disabled={!ws.editable || doing !== undefined} aria-busy={doing === key} onclick={() => void solve(key, () => ws.dropReference(problem.id))}>Entfernen</button>
           </div>
         {/if}
       </li>
