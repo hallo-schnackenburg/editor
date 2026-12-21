@@ -494,11 +494,6 @@
     {:else if selected && model}
       <article>
         <header>
-          <div>
-                        <div class="muted small">{model.label}{#if kindLabelOf && kindLabelOf !== model.label}{' · '}{kindLabelOf}{/if}{#if selected.data?.subtype}{' · '}{model.subtypes[selected.data.subtype as keyof typeof model.subtypes] ?? selected.data.subtype}{/if}</div>
-            <h1>{titleOf(selected)}{#if addedHere}<span class="new">Neu</span>{/if}{#if scheduled}<span class="new planned" title="Erscheint erst dann im Newsfeed">Geplant</span>{/if}{#if selected.data?.recurring === true}<span class="recurring" title="Wiederkehrend" role="img" aria-label="Wiederkehrend">↻</span>{/if}</h1>
-            <div class="muted mono small">{selected.path}</div>
-          </div>
           <div class="head-side">
           <div class="actions">
             <button class:on={yamlPath === selected.path} onclick={() => (yamlPath = yamlPath === selected.path ? undefined : selected.path)}>YAML</button>
@@ -508,6 +503,11 @@
             {#if changedHere.length > 0}<button class:on={changesOpen} aria-pressed={changesOpen} onclick={() => (changesOpen = !changesOpen)}>Diff</button>{/if}
             {#if ws.editable}<button class="primary" onclick={() => edit(selected.path)}>Bearbeiten</button>{/if}
           </div>
+          </div>
+          <div>
+                        <div class="muted small">{model.label}{#if kindLabelOf && kindLabelOf !== model.label}{' · '}{kindLabelOf}{/if}{#if selected.data?.subtype}{' · '}{model.subtypes[selected.data.subtype as keyof typeof model.subtypes] ?? selected.data.subtype}{/if}</div>
+            <h1>{titleOf(selected)}{#if addedHere}<span class="new">Neu</span>{/if}{#if scheduled}<span class="new planned" title="Erscheint erst dann im Newsfeed">Geplant</span>{/if}{#if selected.data?.recurring === true}<span class="recurring" title="Wiederkehrend" role="img" aria-label="Wiederkehrend">↻</span>{/if}</h1>
+            <div class="muted mono small">{selected.path}</div>
           </div>
         </header>
 
@@ -811,12 +811,13 @@
   .detail { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; overflow: auto; }
   article { padding: 18px 22px 28px; }
   .panes.busy, .panes.busy :global(*) { cursor: progress !important; }
-  .head-side { display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; align-self: stretch; flex: 0 1 auto; margin-left: auto; }
+  /* The buttons stand in the top right corner and the title flows around them: its first lines end before them, the later ones use the whole width. */
+  .head-side { float: right; max-width: 100%; margin: 0 0 8px 16px; }
   .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
   .actions .on { background: var(--accent-wash); border-color: var(--accent); }
   .yaml { margin: 0; padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8667rem; background: var(--wash); border-radius: 6px; }
-  article > header > div:first-child { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
-  article > header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; align-items: flex-start; margin-bottom: 14px; }
+  article > header > div:last-child { overflow-wrap: anywhere; }
+  article > header { display: flow-root; margin-bottom: 14px; }
   h1 { margin: 2px 0 4px; font-size: 1.5rem; }
   .planned { background: var(--accent-wash); color: var(--accent); }
   .new { margin-left: 12px; padding: 1px 12px; border-radius: 999px; background: #cfeed7; color: #1d5a2e; font-size: 0.9333rem; font-weight: 500; line-height: 1.5; vertical-align: 0.15em; }
