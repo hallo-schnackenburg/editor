@@ -68,8 +68,10 @@
     if (ws.selectedPath) ws.assistant.seen(ws.selectedPath)
   })
   $effect(() => {
-    ws.formOpen = !!creating || (!!selected && (!!model || !selected.data) && editingPath === selected.path && ws.editable)
-    ws.formPath = ws.formOpen ? selected?.path : undefined
+    // Worked out here and only written: reading ws.formOpen back would make this effect depend on what it writes (and its clean-up resets it).
+    const open = !!creating || (!!selected && (!!model || !selected.data) && editingPath === selected.path && ws.editable)
+    ws.formOpen = open
+    ws.formPath = open ? selected?.path : undefined
     return () => {
       ws.formOpen = false
       ws.formPath = undefined

@@ -29,6 +29,8 @@ function demoSeed(): Plugin {
 
 export default defineConfig({
   plugins: [svelte(), demoSeed()],
+  // Tests in a jsdom document (browse.test.ts) mount components: Svelte for the browser there. The others render on the server.
+  resolve: process.env.VITEST ? { conditions: ['browser'] } : undefined,
   // The Worker only accepts this address (ALLOWED_ORIGIN in server/wrangler.toml).
   // If the port is taken, stop with an error instead of quietly using another one.
   server: {
