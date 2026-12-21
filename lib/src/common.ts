@@ -93,6 +93,22 @@ export async function readBlobs(token: string, repo: string, expressions: string
   return result
 }
 
+/** Which of the paths are there in the tree of the commit: a few requests of 100, whatever the files hold. */
+export async function existing(token: string, repo: string, commit: string, paths: string[], fetchFn: typeof fetch): Promise<Set<string>> {
+  const [owner, name] = repo.split('/')
+  const found = new Set<string>()
+  for (let i = 0; i < paths.length; i += CHUNK) {
+    const part = paths.slice(i, i + CHUNK)
+    const variables: Record<string, string> = { owner, name }
+    part.forEach((path, j) => (variables[`e${j}`] = `${commit}:${path}`))
+    const query = `query($owner:String!,$name:String!${part.map((_, j) => `,$e${j}:String!`).join('')}){repository(owner:$owner,name:$name){${part.map((_, j) => `f${j}:object(expression:$e${j}){oid}`).join(' ')}}}`
+    const data = await call<{ data?: { repository?: Record<string, { oid: string } | null> }; errors?: { message: string }[] }>(fetchFn, token, 'POST', '/graphql', { query, variables })
+    if (data.errors?.length || !data.data?.repository) throw new GitHubError(data.errors?.[0]?.message ?? 'GitHub could not look up the files.', 502)
+    part.forEach((path, j) => data.data!.repository![`f${j}`] && found.add(path))
+  }
+  return found
+}
+
 export interface Entry {
   path: string
   sha: string

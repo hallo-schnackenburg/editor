@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { buildIndex, entryPath, originalPath, variantPath } from '@editor/core'
 import { forgetIndexes } from '../src/index-read.js'
-import { GRACE_MS, MAX_SWEPT, STAGED_BRANCH, deletePicture, filesInUse, sweepStore } from '../src/store.js'
+import { Repo } from '../src/repository.js'
+import { GRACE_MS, MAX_OPEN, MAX_SWEPT, STAGED_BRANCH, deletePicture, filesInUse, sweepStore } from '../src/store.js'
 import { fakeGitHub, fakeStore } from '../src/testing.js'
 
 const config = { endpoint: 'https://nbg1.example.com', bucket: 'b', accessKeyId: 'k', secretAccessKey: 's' }
@@ -63,6 +64,44 @@ describe('filesInUse', () => {
   })
 })
 
+describe('the number of requests', () => {
+  const counted = (fn: typeof fetch) => {
+    const seen = { n: 0 }
+    return { seen, fn: (async (input: RequestInfo | URL, init?: RequestInit) => (seen.n++, fn(input, init))) as typeof fetch }
+  }
+
+  it('of filesInUse does not grow with the open submissions, and it knows what each adds or changes, also with more than one answer lists', async () => {
+    const one = world({ [path('a')]: object('a', 'a') })
+    pull(one.gh, 'submission/anna/s0', { [path('b')]: object('b', 'b') })
+    const few = counted(one.fn)
+    await filesInUse(data, few.fn)
+    forgetIndexes()
+    const many = world({ [path('a')]: object('a', 'a') })
+    // Letters only: a hash of digits alone would be a number in YAML.
+    const ids = 'bcdeghjkmnpq'.split('')
+    const shas = 'bcdef'.split('')
+    for (let i = 0; i < MAX_OPEN; i++) pull(many.gh, `submission/anna/s${i}`, { [path(ids[i])]: object(ids[i], shas[i % shas.length]) })
+    const all = counted(many.fn)
+    expect([...(await filesInUse(data, all.fn))].sort()).toEqual(['a', ...shas].map(sha).sort())
+    expect(all.seen.n).toBe(few.seen.n)
+    forgetIndexes()
+    const big = world({ [path('a')]: object('a', 'a') })
+    const lots = Object.fromEntries(Array.from({ length: 101 }, (_, i) => [entryPath('object', '01m9' + String(i).padStart(22, 'x')), object('x', i === 100 ? 'f' : 'e')]))
+    pull(big.gh, 'submission/anna/gross', lots)
+    expect([...(await filesInUse(data, big.fn))].sort()).toEqual(['a', 'e', 'f'].map(sha))
+  })
+
+  it('of a commit that removes many entries is a few, not one for each', async () => {
+    const files = Object.fromEntries(Array.from({ length: 150 }, (_, i) => [entryPath('object', '01m9' + String(i).padStart(22, 'x')), object('x', 'a')]))
+    const { gh, fn } = world(files)
+    const few = counted(fn)
+    const removals = [...Object.keys(files), entryPath('object', id('z'))]
+    expect(await new Repo('t', 'o/r', 'main', few.fn).save('main', [], removals, (gone) => `${gone.length} entfernt`)).toBeTruthy()
+    expect(gh.branches.get('main')!.size).toBe(0)
+    expect(few.seen.n).toBeLessThanOrEqual(8)
+  })
+})
+
 describe('sweepStore', () => {
   it('deletes what nothing refers to, and leaves what is used, recent or not ours', async () => {
     const { gh, fn } = world({ [path('a')]: object('a', 'a') })
@@ -97,7 +136,7 @@ describe('sweepStore', () => {
     await expect(sweepStore(config, data, world({ [path('b')]: 'kaputt: [' }).fn, { now: NOW })).rejects.toThrow(/cannot be read/)
     forgetIndexes()
     const { fn } = world({})
-    const failing = (async (input: RequestInfo | URL, init?: RequestInit) => (String(input).includes('/pulls') ? new Response('{}', { status: 502 }) : fn(input, init))) as typeof fetch
+    const failing = (async (input: RequestInfo | URL, init?: RequestInit) => (String(init?.body ?? '').includes('pullRequests(') ? new Response('{}', { status: 502 }) : fn(input, init))) as typeof fetch
     await expect(sweepStore(config, data, failing, { now: NOW })).rejects.toThrow()
     expect(keys()).toEqual([original('a')])
   })

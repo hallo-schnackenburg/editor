@@ -3,6 +3,7 @@
 // token (see github.ts).
 
 import { isStoredPath, isSubmissionBranch } from '@editor/core'
+import { existing } from './common.js'
 import { GitHubError, call } from './github.js'
 
 export interface RepoFile {
@@ -124,17 +125,6 @@ export class Repo {
     }
   }
 
-  /** Whether the path exists in the tree of the commit. */
-  private async exists(path: string, commit: string): Promise<boolean> {
-    try {
-      await this.call('GET', `/contents/${path}?ref=${commit}`)
-      return true
-    } catch (error) {
-      if (error instanceof GitHubError && error.status === 404) return false
-      throw error
-    }
-  }
-
   /**
    * Puts the files into one commit on the branch (created from the base branch if it does not exist) and
    * removes the paths in `removals` that exist there. Returns the commit's hash, or null if there was
@@ -155,8 +145,9 @@ export class Repo {
         from = await this.head(this.base)
         if (!from) throw new GitHubError(`The branch ${this.base} does not exist.`, 404)
       }
-      const gone: string[] = []
-      if (from) for (const path of removals) if (await this.exists(path, from)) gone.push(path)
+      // Which of them are there: one request for up to 100 paths, not one each.
+      const present = from && removals.length > 0 ? await existing(this.token, this.repo, from, removals, this.fetchFn) : new Set<string>()
+      const gone = removals.filter((path) => present.has(path))
       if (files.length === 0 && gone.length === 0) return null
 
       const parent = from ? await this.call<{ tree: { sha: string } }>('GET', `/git/commits/${from}`) : undefined
