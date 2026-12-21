@@ -65,6 +65,14 @@ describe('writeSqlite', () => {
     expect(db.prepare('SELECT title FROM entries WHERE id IN (SELECT to_id FROM refs WHERE from_id = ?)').all(FOTO)).toEqual([{ title: 'Erika Müller' }])
   })
 
+  it("has the German names of the model, so that no client keeps a copy, and the folder of the albums of the people", () => {
+    expect(db.prepare("SELECT label, url FROM labels WHERE \"set\" = ? AND key = ?").get("object.license", "cc_by")).toEqual({ label: "CC BY 4.0", url: "https://creativecommons.org/licenses/by/4.0/deed.de" })
+    expect(db.prepare("SELECT label, url FROM labels WHERE \"set\" = ? AND key = ?").get("object.license", "all_rights")).toEqual({ label: "Alle Rechte vorbehalten", url: null })
+    expect(db.prepare("SELECT label FROM labels WHERE \"set\" = ? AND key = ?").get("type", "account")).toEqual({ label: "Konto" })
+    expect(db.prepare("SELECT value FROM meta WHERE key = ?").get("people_folder")).toEqual({ value: "0000000000000000000000pers" })
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 3 })
+  })
+
   it('searches the text, with or without umlauts, and the other names', () => {
     const found = (q: string) => db.prepare('SELECT id FROM search WHERE search MATCH ? ORDER BY id').all(q).map((r) => r.id)
     expect(found('schutzenplatz')).toEqual([PLATZ])

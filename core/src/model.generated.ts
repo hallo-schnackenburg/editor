@@ -1243,6 +1243,12 @@ export const MODEL = {
             "cc_by_nc": "CC BY-NC 4.0",
             "cc0": "Gemeinfrei (CC0)"
           },
+          "urls": {
+            "cc_by": "https://creativecommons.org/licenses/by/4.0/deed.de",
+            "cc_by_sa": "https://creativecommons.org/licenses/by-sa/4.0/deed.de",
+            "cc_by_nc": "https://creativecommons.org/licenses/by-nc/4.0/deed.de",
+            "cc0": "https://creativecommons.org/publicdomain/zero/1.0/deed.de"
+          },
           "description": "What others may do with it. Optional: without one, all rights are reserved."
         },
         "notes": {

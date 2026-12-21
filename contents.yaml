@@ -602,6 +602,11 @@ types:
           cc_by_sa: CC BY-SA 4.0
           cc_by_nc: CC BY-NC 4.0
           cc0: Gemeinfrei (CC0)
+        urls:
+          cc_by: https://creativecommons.org/licenses/by/4.0/deed.de
+          cc_by_sa: https://creativecommons.org/licenses/by-sa/4.0/deed.de
+          cc_by_nc: https://creativecommons.org/licenses/by-nc/4.0/deed.de
+          cc0: https://creativecommons.org/publicdomain/zero/1.0/deed.de
       notes:
         label: Notizen
         description: "Internal notes of the person capturing the object."

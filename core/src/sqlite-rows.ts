@@ -4,6 +4,8 @@
 // underscore) are not in it: the file is published.
 
 import { buildCalendar } from './calendar.js'
+import { MODEL } from './model.generated.js'
+import { PEOPLE_FOLDER_ID } from './people.js'
 import { refFieldsOf } from './consistency.js'
 import { isStoredPath } from './paths.js'
 import { periodYears } from './period.js'
@@ -42,6 +44,10 @@ export interface SqliteRows {
   texts: { entry: string; role: string; markdown: string }[]
   /** The files of an object: where they are in the store, and the small preview of a picture. */
   files: { entry: string; role: string; num: number | null; path: string; preview: string | null; sha256: string }[]
+  /** The German names a client shows, from the model, so that no client keeps a copy: `type` (the types), `<type>.<field>` (the values of a field with a choice, `object.license` with the address of the license). */
+  labels: { set: string; key: string; label: string; url: string | null }[]
+  /** What a client needs to know of the data that is no entry: `people_folder`, the folder of the albums of the people. */
+  meta: Record<string, string>
   /** What the full-text search looks into. */
   search: { id: string; title: string; names: string; tags: string; body: string }[]
 }
@@ -58,9 +64,18 @@ export function yearsOf(date: string | undefined): { from: number | null; to: nu
   return { from: years?.from ?? null, to: years?.to ?? null }
 }
 
+/** The labels of the model: the types, and the values of every field with a choice. */
+export function labelRows(): SqliteRows['labels'] {
+  type Field = { options?: Record<string, string>; urls?: Record<string, string> }
+  return Object.entries(MODEL.types).flatMap(([type, t]) => [
+    { set: 'type', key: type, label: t.label as string, url: null },
+    ...Object.entries(t.fields as Record<string, Field>).flatMap(([field, f]) => Object.entries(f.options ?? {}).map(([key, label]) => ({ set: `${type}.${field}`, key, label, url: f.urls?.[key] ?? null }))),
+  ])
+}
+
 /** `now`: the moment the calendar span of the dates is counted from. */
 export function sqliteRows(files: readonly RepoFile[], now: Date = new Date()): SqliteRows {
-  const rows: SqliteRows = { entries: [], refs: [], dates: [], tags: [], texts: [], files: [], search: [] }
+  const rows: SqliteRows = { entries: [], refs: [], dates: [], tags: [], texts: [], files: [], labels: labelRows(), meta: { people_folder: PEOPLE_FOLDER_ID }, search: [] }
   const seen = new Set<string>()
   const byId = new Map<string, Data>()
   for (const file of [...files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))) {
