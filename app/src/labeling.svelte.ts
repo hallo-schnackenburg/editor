@@ -16,7 +16,7 @@ export interface Proposal {
   type?: 'object' | 'content'
   /** The preview of the picture, to show beside the proposal. */
   picture?: string
-  current: { title: string; subtype: string; date: string; description: string; caption: string; alt: string; teaser?: string; summary?: string; tags: string[] }
+  current: { title: string; subtype: string; date: string; description: string; caption: string; alt: string; teaser?: string; summary?: string; tags: string[]; checked?: Checked }
   /** What the object is ("Bild", "Foto") and the subtypes it could be given (key to name). */
   kind: string
   subtypes: Record<string, string>
@@ -46,19 +46,26 @@ export const BATCH = 20
 
 /** While it plays, pictures are looked at ahead until this many proposals wait for the person. */
 
-/** The internal tag of a picture that was corrected: a new run leaves it out. */
-export const CORRECTED = '_huebsch'
+/** When and by whom an entry was looked at and corrected (`checked`): a new run leaves it out. */
+export type Checked = { at: string; by?: string }
+const checkedOf = (entry: Entry | undefined): Checked | undefined => {
+  const value = entry?.data?.checked as Checked | undefined
+  return typeof value === 'object' && value !== null && typeof value.at === 'string' ? { at: value.at, ...(typeof value.by === 'string' ? { by: value.by } : {}) } : undefined
+}
+/** Whether the entry was corrected by a person: a new run leaves it out. */
+export const isChecked = (entry: Entry | undefined): boolean => checkedOf(entry) !== undefined
 
 /** How long an unfinished correction is kept in the browser. */
 const KEEP_MS = 7 * 24 * 3600 * 1000
 
+const today = (): string => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date())
 const tagsOf = (entry: Entry | undefined): string[] => (Array.isArray(entry?.data?.tags) ? (entry!.data!.tags as unknown[]).filter((t): t is string => typeof t === 'string') : [])
 
 /** Everything the object says besides what is asked for: the fields, and of its files the names and the type (not where they are kept). */
 export function otherFields(entry: Entry): Record<string, unknown> {
   const out: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(entry.data ?? {})) {
-    if (['id', 'type', 'parent', 'title', 'caption', 'alt', 'notes', 'tags'].includes(key)) continue
+    if (['id', 'type', 'parent', 'title', 'caption', 'alt', 'notes', 'tags', 'import', 'checked', 'uploaded'].includes(key)) continue
     if (key === 'files' && Array.isArray(value)) out.files = value.map((f) => Object.fromEntries(Object.entries(f as Record<string, unknown>).filter(([k]) => ['role', 'original_name', 'mime', 'num'].includes(k))))
     else out[key] = value
   }
@@ -206,7 +213,7 @@ export class Labeling {
     this.done = 0
     const first = paths[0]
     // What was corrected before is left out (it can be added: `includeSkipped`).
-    const corrected = (path: string) => tagsOf(this.ws.entries.find((e) => e.path === path)).includes(CORRECTED)
+    const corrected = (path: string) => isChecked(this.ws.entries.find((e) => e.path === path))
     this.skipped = paths.filter(corrected)
     paths = paths.filter((p) => !corrected(p))
     // Only pictures that were corrected before: the person asked for exactly these, so they are looked at again.
@@ -220,7 +227,7 @@ export class Labeling {
     this.#titles = new Map(
       parent
         ? this.ws.entries
-            .filter((e) => e.data?.parent === parent && !paths.includes(e.path) && tagsOf(e).includes(CORRECTED))
+            .filter((e) => e.data?.parent === parent && !paths.includes(e.path) && isChecked(e))
             .slice(-8)
             .map((e) => [e.path, titleOf(e)] as [string, string])
         : [],
@@ -428,7 +435,8 @@ export class Labeling {
       description: text('description'),
       caption: text('caption'),
       alt: text('alt'),
-      tags: Array.isArray(entry.data?.tags) ? (entry.data!.tags as unknown[]).filter((t): t is string => typeof t === 'string') : [],
+      tags: tagsOf(entry),
+      checked: checkedOf(entry),
     }
     const series = this.total > 1 ? { total: this.total, titles: seriesTitles([...this.#titles].filter(([p]) => p !== path).map(([, t]) => t)) } : undefined
     // The KI-Kontext of the folders of the picture and of what it refers to holds for it.
@@ -461,7 +469,7 @@ export class Labeling {
       const fresh = this.ws.entries.find((x) => x.path === e.path)
       return fresh ? [{ title: titleOf(fresh), description: typeof fresh.data?.description === 'string' ? fresh.data.description : undefined }] : []
     })
-    const current = original ?? { title: titleOf(entry), subtype: '', date: '', description: '', caption: '', alt: '', teaser: roleText(entry, 'teaser'), summary: roleText(entry, 'summary'), tags: tagsOf(entry) }
+    const current = original ?? { title: titleOf(entry), subtype: '', date: '', description: '', caption: '', alt: '', teaser: roleText(entry, 'teaser'), summary: roleText(entry, 'summary'), tags: tagsOf(entry), checked: checkedOf(entry) }
     const content = { body: textForModel(entry), teaser: current.teaser ?? '', summary: current.summary ?? '', topic: topicNameOf(entry, this.ws.entries), objects }
     if (!content.body) return undefined
     const answer = await agent.label!({ title: current.title, caption: '', alt: '', notes: '', tags: current.tags, contexts: [], known, hint: [...this.hints, ...extra].join('\n') || undefined, content }, signal)
@@ -537,7 +545,7 @@ export class Labeling {
     if (!entry) return
     const written = (item.written ??= {})
     try {
-      const set = (field: string, kind: 'string' | 'tags', value: unknown) => {
+      const set = (field: string, kind: 'string' | 'tags' | 'group', value: unknown) => {
         this.ws.setTextOf(item.path, setValue(entry!, field, kind, value))
         entry = this.ws.entries.find((e) => e.path === item.path)
       }
@@ -560,12 +568,13 @@ export class Labeling {
       }
       const tagged = !undo && item.pick.tags && (item.answer.tags?.length ?? 0) > 0
       if (tagged || written.tags) written.tags = tagged
-      // Marked as corrected as long as something is entered, so that the next run leaves it out.
-      const marked = Object.values(written).some(Boolean)
-      const base = tagged ? [...new Set([...item.current.tags, ...(item.answer.tags ?? [])])] : [...item.current.tags]
-      const wanted = marked ? [...new Set([...base, CORRECTED])] : base.filter((t) => t !== CORRECTED || item.current.tags.includes(CORRECTED))
+      const wanted = tagged ? [...new Set([...item.current.tags, ...(item.answer.tags ?? [])])] : [...item.current.tags]
       const have = tagsOf(entry)
       if (wanted.length !== have.length || wanted.some((t, i) => t !== have[i])) set('tags', 'tags', wanted)
+      // Checked as long as something is entered, so that the next run leaves it out; taken back, it is as it was.
+      const marked = Object.values(written).some(Boolean)
+      const checked = marked ? (item.current.checked ?? { at: today(), ...(this.ws.user?.login ? { by: this.ws.user.login } : {}) }) : item.current.checked
+      if (JSON.stringify(checked) !== JSON.stringify(checkedOf(entry))) set('checked', 'group', checked ?? {})
     } catch (error) {
       this.failed.push({ title: item.current.title, message: error instanceof Error ? error.message : String(error) })
     }

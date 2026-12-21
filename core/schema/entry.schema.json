@@ -428,6 +428,68 @@
         "additionalProperties": false
       }
     },
+    "import": {
+      "type": "object",
+      "minProperties": 1,
+      "properties": {
+        "from": {
+          "enum": [
+            "wordpress",
+            "futurehistory",
+            "images"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "url": {
+          "type": "string",
+          "pattern": "^https?://"
+        }
+      },
+      "additionalProperties": false
+    },
+    "checked": {
+      "type": "object",
+      "required": [
+        "at"
+      ],
+      "properties": {
+        "at": {
+          "type": "string",
+          "format": "date"
+        },
+        "by": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "uploaded": {
+      "type": "object",
+      "required": [
+        "at"
+      ],
+      "properties": {
+        "at": {
+          "type": "string",
+          "format": "date"
+        },
+        "link": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "pattern": "^[0-9a-z]+$"
+        },
+        "batch": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        }
+      },
+      "additionalProperties": false
+    },
     "upload_links": {
       "type": "array",
       "items": {
@@ -748,6 +810,12 @@
           "description": "Id of: folder.",
           "type": "string",
           "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "import": {
+          "$ref": "#/$defs/import"
+        },
+        "checked": {
+          "$ref": "#/$defs/checked"
         }
       }
     },
@@ -805,6 +873,12 @@
           "description": "Id of: folder.",
           "type": "string",
           "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "import": {
+          "$ref": "#/$defs/import"
+        },
+        "checked": {
+          "$ref": "#/$defs/checked"
         }
       }
     },
@@ -912,6 +986,12 @@
         },
         "ai_context": {
           "type": "string"
+        },
+        "import": {
+          "$ref": "#/$defs/import"
+        },
+        "checked": {
+          "$ref": "#/$defs/checked"
         }
       }
     },
@@ -997,6 +1077,12 @@
           "description": "Id of: folder, event.",
           "type": "string",
           "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "import": {
+          "$ref": "#/$defs/import"
+        },
+        "checked": {
+          "$ref": "#/$defs/checked"
         }
       }
     },
@@ -1067,6 +1153,12 @@
           "description": "Id of: folder.",
           "type": "string",
           "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "import": {
+          "$ref": "#/$defs/import"
+        },
+        "checked": {
+          "$ref": "#/$defs/checked"
         }
       }
     },
@@ -1163,6 +1255,12 @@
         },
         "ai_context": {
           "type": "string"
+        },
+        "import": {
+          "$ref": "#/$defs/import"
+        },
+        "checked": {
+          "$ref": "#/$defs/checked"
         }
       }
     },
@@ -1260,6 +1358,12 @@
         },
         "tags": {
           "$ref": "#/$defs/tags"
+        },
+        "import": {
+          "$ref": "#/$defs/import"
+        },
+        "checked": {
+          "$ref": "#/$defs/checked"
         }
       }
     },
@@ -1429,6 +1533,15 @@
           "items": {
             "$ref": "#/$defs/file"
           }
+        },
+        "import": {
+          "$ref": "#/$defs/import"
+        },
+        "checked": {
+          "$ref": "#/$defs/checked"
+        },
+        "uploaded": {
+          "$ref": "#/$defs/uploaded"
         }
       }
     }

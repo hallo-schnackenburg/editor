@@ -16,7 +16,7 @@ const person = file('entities', ERIKA, 'type: person\nname: Erika Müller\nother
 const photo = file(
   'objects',
   FOTO,
-  `type: object\nkind: image\ntitle: Antreten auf dem Marktplatz\ndate: 196X\ntags:\n  - Schützenfest\n  - _intern\nabout:\n  - ${ERIKA}\nnotes: "not public"\nfiles:\n  - role: main\n    sha256: ${'a'.repeat(64)}\n    path: aa/aa/${'a'.repeat(8)}/original.jpg\n    variants:\n      - kind: preview\n        sha256: ${'b'.repeat(64)}\n        path: aa/aa/x/original.${'b'.repeat(12)}.jpg\n`,
+  `type: object\nkind: image\ntitle: Antreten auf dem Marktplatz\ndate: 196X\ntags:\n  - Schützenfest\n  - _intern\nabout:\n  - ${ERIKA}\nnotes: "not public"\nimport:\n  from: images\n  url: https://example.org/a.jpg\nchecked:\n  at: 2026-12-21\n  by: sven\nuploaded:\n  at: 2026-12-21\nfiles:\n  - role: main\n    sha256: ${'a'.repeat(64)}\n    path: aa/aa/${'a'.repeat(8)}/original.jpg\n    variants:\n      - kind: preview\n        sha256: ${'b'.repeat(64)}\n        path: aa/aa/x/original.${'b'.repeat(12)}.jpg\n`,
 )
 
 describe('yearsOf', () => {
@@ -40,6 +40,7 @@ describe('sqliteRows', () => {
   it('leaves the internal fields and tags out', () => {
     const data = JSON.parse(rows.entries.find((e) => e.id === FOTO)!.data)
     expect(data.notes).toBeUndefined()
+    expect([data.import, data.checked, data.uploaded]).toEqual([undefined, undefined, undefined])
     expect(data.tags).toEqual(['Schützenfest'])
     expect(JSON.parse(rows.entries.find((e) => e.id === ERIKA)!.data).ai_context).toBeUndefined()
     expect(rows.tags).toEqual([{ entry: FOTO, tag: 'Schützenfest' }])
@@ -63,6 +64,14 @@ describe('writeSqlite', () => {
     expect(db.prepare('SELECT count(*) AS n FROM entries').get()).toEqual({ n: 3 })
     expect(db.prepare("SELECT value FROM meta WHERE key = 'commit'").get()).toEqual({ value: 'abc' })
     expect(db.prepare('SELECT title FROM entries WHERE id IN (SELECT to_id FROM refs WHERE from_id = ?)').all(FOTO)).toEqual([{ title: 'Erika Müller' }])
+  })
+
+  it("has the German names of the model, so that no client keeps a copy, and the folder of the albums of the people", () => {
+    expect(db.prepare("SELECT label, url FROM labels WHERE \"set\" = ? AND key = ?").get("object.license", "cc_by")).toEqual({ label: "CC BY 4.0", url: "https://creativecommons.org/licenses/by/4.0/deed.de" })
+    expect(db.prepare("SELECT label, url FROM labels WHERE \"set\" = ? AND key = ?").get("object.license", "all_rights")).toEqual({ label: "Alle Rechte vorbehalten", url: null })
+    expect(db.prepare("SELECT label FROM labels WHERE \"set\" = ? AND key = ?").get("type", "account")).toEqual({ label: "Konto" })
+    expect(db.prepare("SELECT value FROM meta WHERE key = ?").get("people_folder")).toEqual({ value: "0000000000000000000000pers" })
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 3 })
   })
 
   it('searches the text, with or without umlauts, and the other names', () => {

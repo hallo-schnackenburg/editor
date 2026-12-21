@@ -69,7 +69,8 @@ describe('the run', () => {
     await labeling.apply()
     const saved = ws.entries.find((e) => e.path === image.path)!
     expect(titleOf(saved)).toBe('Gemischter Chor, Auftritt in den 1980er Jahren')
-    expect(saved.data?.tags).toEqual(['_import', '_huebsch'])
+    expect(saved.data?.tags).toEqual(['_import'])
+    expect(saved.data?.checked).toEqual({ at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), by: 'anna' })
     expect(labeling.open).toBe(false)
   })
 
@@ -81,7 +82,8 @@ describe('the run', () => {
       await labeling.run([image.path])
       expect(titleOf(entry(ws))).toBe('Chor auf der Bühne')
       expect(entry(ws).data?.caption).toBe('Der Chor singt.')
-      expect(entry(ws).data?.tags).toEqual(['_import', 'Chor', '_huebsch'])
+      expect(entry(ws).data?.tags).toEqual(['_import', 'Chor'])
+      expect(entry(ws).data?.checked).toMatchObject({ at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) })
       expect(labeling.items).toHaveLength(1)
       expect(labeling.open).toBe(true)
     })
@@ -105,6 +107,7 @@ describe('the run', () => {
       await vi.waitFor(() => expect(titleOf(entry(ws))).toBe('1'))
       expect(entry(ws).data?.caption).toBe('Auftritt in den 1980er Jahren')
       expect(entry(ws).data?.tags).toEqual(['_import'])
+      expect(entry(ws).data?.checked).toBeUndefined()
       expect(labeling.items).toHaveLength(0)
     })
 
@@ -269,7 +272,7 @@ describe('the run', () => {
       seen.push(request.title)
       return { title: `Neu ${seen.length}` }
     })
-    const done = { ...image, path: 'objects/a/done.yaml', text: image.text.replace(/id: \S+/, 'id: done').replace('tags:\n', 'tags:\n  - _huebsch\n'), data: { ...image.data, id: 'done', tags: ['_import', '_huebsch'] } }
+    const done = { ...image, path: 'objects/a/done.yaml', text: image.text.replace(/id: \S+/, 'id: done') + 'checked:\n  at: 2026-12-01\n  by: sven\n', data: { ...image.data, id: 'done', checked: { at: '2026-12-01', by: 'sven' } } }
     ws.entries = [...ws.entries, done]
     await labeling.run([image.path, done.path])
     expect(labeling.skipped).toEqual([done.path])
@@ -456,7 +459,8 @@ describe('the run on a content', () => {
     const entry = ws.entries.find((e) => e.path === content.path)!
     expect((entry.data!.text as Record<string, string>).teaser.trim()).toBe('Der Chor in Schnackenburg.')
     expect((entry.data!.text as Record<string, string>).summary.trim()).toBe('Er singt seit Jahrzehnten.')
-    expect(entry.data!.tags).toEqual(['Chor', '_huebsch'])
+    expect(entry.data!.tags).toEqual(['Chor'])
+    expect(entry.data!.checked).toBeDefined()
     expect((entry.data!.text as Record<string, string>).body).toContain('Proben sind donnerstags.')
   })
 })

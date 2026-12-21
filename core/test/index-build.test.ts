@@ -57,6 +57,13 @@ describe('index', () => {
     expect(indexEntry({ path: 'entities/people/x.yaml', text: 'id: x\ntype: person\nname: X\n' }, 'x')).toBeUndefined()
   })
 
+  it('has the hash of the browser that uploaded a picture without an account, and nothing else of the facts of the work', () => {
+    const id = uid('u')
+    const line = indexEntry({ path: entryPath('object', id), text: `id: ${id}\ntype: object:image\ntitle: Hafen\nuploaded:\n  at: 2026-12-21\n  link: "1"\n  batch: ${'a'.repeat(32)}\nimport:\n  from: images\n  url: https://example.org/a.jpg\n` }, 'sha')!
+    expect(line.batch).toBe('a'.repeat(32))
+    expect(JSON.stringify(line)).not.toContain('example.org')
+  })
+
   it('has the postal code of a place', () => {
     const id = uid('schnackenburg')
     const place = indexEntry({ path: entryPath('place', id), text: `id: ${id}\ntype: place\nname: Schnackenburg\nkind: locality\npostal_code: "29493"\n` }, 'x')

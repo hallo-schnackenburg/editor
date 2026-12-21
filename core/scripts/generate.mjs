@@ -60,6 +60,7 @@ export function read(yamlText) {
     for (const [field, spec] of Object.entries(t.fields ?? {})) {
       if (!NAME.test(field) || ['id', 'type', 'subtype'].includes(field)) fail(`types.${type}.fields.${field}: not a usable field name.`)
       if (spec?.options !== undefined && !(isRecord(spec.options) && Array.isArray(spec.schema?.enum) && spec.schema.enum.every((v) => typeof spec.options[v] === 'string'))) fail(`types.${type}.fields.${field}.options must name every value of the enum.`)
+      if (spec?.urls !== undefined && !(isRecord(spec.urls) && isRecord(spec.options) && Object.entries(spec.urls).every(([k, u]) => k in spec.options && /^https:\/\//.test(u)))) fail(`types.${type}.fields.${field}.urls must give https addresses of values of the options.`)
       if (!isRecord(spec) || typeof spec.label !== 'string' || !(isRecord(spec.schema) !== Array.isArray(spec.ref))) fail(`types.${type}.fields.${field} needs a label and either a schema or a ref (a list of types).`)
       if (spec.hidden !== undefined && spec.hidden !== true) fail(`types.${type}.fields.${field}: hidden can only be true.`)
       if (spec.single !== undefined && !(spec.ref && spec.single === true && spec.max === undefined)) fail(`types.${type}.fields.${field}: single (true) belongs to a ref and excludes max.`)
@@ -211,7 +212,7 @@ export function modelOf(model) {
         subtypes: subtypesOf(t),
         ...(t.subtype_kinds ? { subtypeKinds: t.subtype_kinds } : {}),
         ...(t.kind_roles ? { kindRoles: t.kind_roles } : {}),
-        fields: Object.fromEntries(Object.entries(t.fields ?? {}).map(([name, f]) => [name, { label: f.label, kind: kindOf(f), required: Boolean(f.required), ...(f.ref ? { ref: f.ref } : {}), ...(f.max ? { max: f.max } : {}), ...(f.single ? { single: true } : {}), ...(f.options ? { options: f.options } : {}), ...(f.description ? { description: f.description } : {}), ...(f.multiline ? { multiline: true } : {}), ...(f.hidden ? { hidden: true } : {}), ...(f.readonly ? { readonly: true } : {}), ...(f.applies ? { applies: f.applies } : {}), ...(['group', 'relations', 'former'].includes(kindOf(f)) ? { parts: partsOf(f, model) } : {}) }])),
+        fields: Object.fromEntries(Object.entries(t.fields ?? {}).map(([name, f]) => [name, { label: f.label, kind: kindOf(f), required: Boolean(f.required), ...(f.ref ? { ref: f.ref } : {}), ...(f.max ? { max: f.max } : {}), ...(f.single ? { single: true } : {}), ...(f.options ? { options: f.options } : {}), ...(f.urls ? { urls: f.urls } : {}), ...(f.description ? { description: f.description } : {}), ...(f.multiline ? { multiline: true } : {}), ...(f.hidden ? { hidden: true } : {}), ...(f.readonly ? { readonly: true } : {}), ...(f.applies ? { applies: f.applies } : {}), ...(['group', 'relations', 'former'].includes(kindOf(f)) ? { parts: partsOf(f, model) } : {}) }])),
         ...(t.kinds ? { kinds: Object.fromEntries(Object.entries(t.kinds).map(([kind, k]) => [kind, { label: k.label, subtypes: k.subtypes, files: k.files, ...(k.parents ? { parents: k.parents } : {}) }])) } : {}),
       },
     ]),

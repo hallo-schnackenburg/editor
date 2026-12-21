@@ -27,6 +27,9 @@
   /** The dates of a life stand beside their places. */
   const placeOf: Record<string, string> = { born: 'born_in', died: 'died_in' }
   let expanded = $state<Record<string, boolean>>({})
+  /** The lists that hang under the field above them (other names, former places): the "+" of an empty one stands beside that field, on its line. */
+  let lists = $state<Record<string, { add: () => Promise<void> } | undefined>>({})
+  let counts = $state<Record<string, number>>({})
   const isOpen = (name: string): boolean => expanded[name] ?? data(name) !== undefined
   let { ws, ondone }: { ws: Workspace; ondone: () => void } = $props()
   setContext(REF_CREATE, { allowed: () => ws.editable, make: (type: EntryType, label: string) => ws.make(type, label) })
@@ -174,6 +177,10 @@
     return [...first.flatMap((n) => all.filter(([k]) => k === n)), ...all.filter(([k]) => !first.includes(k))]
   })
 
+  /** The field above each such list: the list it carries. */
+  const attachedOf = $derived(Object.fromEntries(fieldsInOrder.flatMap(([name], i) => { const next = fieldsInOrder[i + 1]; return next && (next[1].kind === 'names' || next[1].kind === 'former') ? [[name, next[0]]] : [] })) as Record<string, string>)
+  const listEmpty = (name: string): boolean => (counts[name] ?? (Array.isArray(data(name)) ? data(name).length : 0)) === 0
+
   /** The fields of one paragraph that may be longer than the line. */
 
   // A new entry comes with a name to be replaced: the cursor is there, with the name selected.
@@ -295,10 +302,15 @@
   {/if}
 </article>
 
+{#snippet more(name: string)}
+  {@const list = attachedOf[name]}
+  {#if list && listEmpty(list)}<button type="button" onclick={() => void lists[list]?.add()} title="Hinzufügen" aria-label={list === 'other_names' ? 'Weiteren Namen hinzufügen' : 'Frühere Einträge hinzufügen'}>+</button>{/if}
+{/snippet}
+
 {#snippet box(name: string, field: any, kind: FieldKind)}
   {@const made = ws.assistant.filled[entry.path]?.[name]}
   {@const looking = !!ws.assistant.asking[entry.path]?.includes(name) && (data(name) === undefined || data(name) === null || data(name) === '' || (Array.isArray(data(name)) && data(name).length === 0))}
-  <div class="field" class:names={kind === 'names' || kind === 'former'} class:bad={forField(name).length > 0} class:ai={!!made} data-at={made?.at}>
+  <div class="field" class:names={kind === 'names' || kind === 'former'} class:empty={(kind === 'names' || kind === 'former') && listEmpty(name)} class:bad={forField(name).length > 0} class:ai={!!made} data-at={made?.at}>
     {#if collapsible.has(name)}
       <button type="button" class="fold" aria-expanded={isOpen(name)} onclick={() => (expanded[name] = !isOpen(name))}><span aria-hidden="true">{isOpen(name) ? '▾' : '▸'}</span> {field.label}</button>
     {:else if kind !== 'text' && kind !== 'names' && kind !== 'former'}
@@ -310,10 +322,10 @@
     {:else if kind === 'string' && (field as { multiline?: boolean }).multiline}
       <textarea id={`f-${name}`} rows="5" value={data(name) ?? ''} oninput={(event) => set(name, kind, event.currentTarget.value)}></textarea>
     {:else if kind === 'string'}
-      <div class="ctl">
+      <div class="line"><div class="ctl">
         <textarea id={`f-${name}`} class="wrap" rows="1" autocomplete="off" value={data(name) ?? ''} onkeydown={noNewline} oninput={(event) => ((name === labelField || name === 'address') && type === 'place' ? setName(name, event.currentTarget.value) : set(name, kind, event.currentTarget.value))} onchange={() => name === labelField && type === 'place' && fullNameOf(name)}></textarea>
         {#if looking}<span class="in"><Dots /></span>{/if}
-      </div>
+      </div>{@render more(name)}</div>
       {#if name === labelField && similar.length > 0}
         <div class="similar"><span>Ähnlich:</span>{#each similar as other (other.path)}<button type="button" onclick={() => ws.select(other.path)}>{titleOf(other)}</button>{/each}</div>
       {/if}
@@ -337,15 +349,15 @@
         <!-- One id, a string: the same chooser, with room for one. -->
         <RefField value={data(name) ? [data(name)] : []} targets={(field as { ref: readonly string[] }).ref} max={1} locked={name === 'parent'} top={type === 'folder' && name === 'parent' ? FOLDER_TITLES[String(data('of')) as FolderKind] : undefined} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} onchange={(ids) => set(name, 'string', ids[0] ?? '')} />
       {:else}
-        <RefField value={data(name) ?? []} targets={(field as { ref: readonly string[] }).ref} max={(field as { max?: number }).max} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} functions={withFunctions(name) ? (data('as') ?? {}) : undefined} onchange={(ids, functions) => (withFunctions(name) ? setRefs(name, ids, functions) : set(name, kind, ids))} />
+        <div class="line"><div class="ctl"><RefField value={data(name) ?? []} targets={(field as { ref: readonly string[] }).ref} max={(field as { max?: number }).max} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} functions={withFunctions(name) ? (data('as') ?? {}) : undefined} onchange={(ids, functions) => (withFunctions(name) ? setRefs(name, ids, functions) : set(name, kind, ids))} /></div>{@render more(name)}</div>
       {/if}
     {:else if kind === 'links'}
       <LinksField value={data(name) ?? []} onchange={(links) => set(name, kind, links)} />
     {:else if kind === 'former'}
       {@const parts = Object.fromEntries(partsOf(field))}
-      <FormerField value={data(name) ?? []} entries={ws.entries} self={idOf(entry)} targets={parts.with?.ref ?? []} placeholder={parts.with?.label ?? ''} onchange={(list) => set(name, kind, list)} />
+      <FormerField bind:this={lists[name]} bind:count={counts[name]} value={data(name) ?? []} entries={ws.entries} self={idOf(entry)} targets={parts.with?.ref ?? []} placeholder={parts.with?.label ?? ''} onchange={(list) => set(name, kind, list)} />
     {:else if kind === 'names'}
-      <NamesField value={data(name) ?? []} onchange={(list) => set(name, kind, list)} />
+      <NamesField bind:this={lists[name]} bind:count={counts[name]} value={data(name) ?? []} onchange={(list) => set(name, kind, list)} />
     {:else if kind === 'tags'}
       <TagsField value={data(name) ?? []} suggestions={tags} onchange={(list) => set(name, kind, list)} />
     {:else if kind === 'location'}
@@ -423,6 +435,10 @@
   .fields { display: flex; flex-direction: column; gap: 16px; border: 0; padding: 0; margin: 0; min-width: 0; }
   /* The other names sit right under the name. */
   .field.names { margin-top: -10px; }
+  .field.empty { display: none; }
+  /* A field with the "+" of the list under it, on one line. */
+  .line { display: flex; gap: 6px; align-items: flex-start; }
+  .line > .ctl { flex: 1; min-width: 0; }
   .pair { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
   .fold { border: 0; background: none; padding: 0; font-weight: 600; color: inherit; }
   .static { padding: 0.3rem 0; color: var(--muted); overflow-wrap: anywhere; }

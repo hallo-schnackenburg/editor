@@ -117,8 +117,8 @@ describe('import-futurehistory', () => {
 
     const contents = entries(dir, 'contents')
     expect(contents).toHaveLength(4)
-    const markt = contents.find((c) => c.tags.includes('_fh-5094'))
-    expect(markt).toMatchObject({ title: 'Marktplatz', authors: [person.id], about: ['p5'], published_at: '2024-12-15T00:00:00+01:00', tags: ['Marktplatz', 'Schnackenburg', '_futurehistory', '_import', '_fh-5094'] })
+    const markt = contents.find((c) => c.import?.id === '5094')
+    expect(markt).toMatchObject({ title: 'Marktplatz', authors: [person.id], about: ['p5'], published_at: '2024-12-15T00:00:00+01:00', tags: ['Marktplatz', 'Schnackenburg'], import: { from: 'futurehistory', id: '5094' } })
     expect(markt.text.teaser).toBe('Blick zur Gaststätte "Stadt Hamburg"')
     expect(markt.objects).toHaveLength(3)
     expect(markt.text.body).toBe(`![](object:${markt.objects[0]})\n![](object:${markt.objects[1]})\n\nDer Marktplatz ist *alt*.\n\n© 2026 Stephan Prieß`)
@@ -129,7 +129,9 @@ describe('import-futurehistory', () => {
     expect(main.files[0]).toMatchObject({ role: 'main', original_name: 'ap-1.jpeg', mime: 'image/jpeg' })
     expect(main.files[0].path).toMatch(/^files\/[0-9a-f]{2}\/[0-9a-f]{2}\/[0-9a-f]{64}\/original\.jpg$/)
     expect(readFileSync(join(dir, 'out', main.files[0].path), 'utf8')).toBe(`bytes of ${FILES}/ansicht-pictures/ap-1.jpeg`)
-    expect(main.notes).toBe(`Importiert von ${FILES}/ansicht-pictures/ap-1.jpeg`)
+    expect(main.import).toEqual({ from: 'futurehistory', url: `${FILES}/ansicht-pictures/ap-1.jpeg` })
+    expect(main.notes).toBeUndefined()
+    expect(main.tags).toBeUndefined()
     expect(objects.find((o) => o.kind === 'audio').files[0].mime).toBe('audio/mpeg')
     expect(objects.find((o) => o.kind === 'video').files[0].mime).toBe('video/mp4')
 

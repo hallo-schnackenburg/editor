@@ -14,7 +14,7 @@ const page = [
   widget('spacer', '<div></div>'),
 ].join('\n')
 
-const item = (over: object) => ({ id: 1, slug: 'turm', status: 'publish', date: '2025-01-14T10:00:00', title: { rendered: 'Aussichtst&uuml;rme' }, excerpt: { rendered: '' }, content: { rendered: page }, categories: [], tags: [], parent: 0, ...over })
+const item = (over: object) => ({ id: 1, slug: 'turm', status: 'publish', date: '2025-01-14T10:00:00', title: { rendered: 'Aussichtst&uuml;rme' }, excerpt: { rendered: '' }, content: { rendered: page }, link: 'https://schnackenburg.de/turm/', categories: [], tags: [], parent: 0, ...over })
 const data = (posts: object[], pages: object[] = []) => ({ posts, pages, categories: [{ id: 24, slug: 'natur-erleben', name: 'Natur erleben' }], tags: [{ id: 5, slug: 'turm', name: 'Turm' }] })
 
 describe('elementorToMarkdown', () => {
@@ -28,12 +28,12 @@ describe('plan', () => {
     const { files } = plan(data([item({ categories: [24], tags: [5] })]))
     expect(files).toHaveLength(1)
     expect(files[0].path).toBe('natur/turm.yaml')
-    expect(files[0].entry).toMatchObject({ id: 'turm', type: 'content', title: 'Aussichtstürme', published_at: '2025-01-14T00:00:00+01:00', tags: ['Turm', '_wp-1', '_import'] })
+    expect(files[0].entry).toMatchObject({ id: 'turm', type: 'content', title: 'Aussichtstürme', published_at: '2025-01-14T00:00:00+01:00', tags: ['Turm'], import: { from: 'wordpress', id: '1', url: 'https://schnackenburg.de/turm/' } })
     expect(toYaml(files[0].entry)).toContain('body: |')
   })
 
   it('skips what was imported before', () => {
-    const { files, left } = plan(data([item({})]), [{ path: 'natur/turm.yaml', text: 'tags: [_wp-1]' }])
+    const { files, left } = plan(data([item({})]), [{ path: 'natur/turm.yaml', text: 'import:\n  from: wordpress\n  id: "1"\n' }])
     expect(files).toEqual([])
     expect(left[0].reason).toBe('already imported')
   })

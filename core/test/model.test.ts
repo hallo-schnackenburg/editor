@@ -24,7 +24,10 @@ describe('contents.yaml', () => {
 
   it('tells the editor how each field is shown', () => {
     const kinds = (type: keyof typeof MODEL.types) => Object.fromEntries(Object.entries(MODEL.types[type].fields).map(([name, f]) => [name, f.kind]))
-    expect(kinds('place')).toEqual({ name: 'string', other_names: 'names', description: 'string', kind: 'choice', parent: 'ref', location: 'location', address: 'string', postal_code: 'string', relations: 'relations', tags: 'tags', links: 'links', note: 'string', ai_context: 'string' })
+    expect(kinds('place')).toEqual({ name: 'string', other_names: 'names', description: 'string', kind: 'choice', parent: 'ref', location: 'location', address: 'string', postal_code: 'string', relations: 'relations', tags: 'tags', links: 'links', note: 'string', ai_context: 'string', import: 'other', checked: 'other' })
+    // the facts of the work on an entry are internal: not in the form
+    for (const type of ENTRY_TYPES.filter((t) => t !== 'account')) expect([type, MODEL.types[type].fields.import, MODEL.types[type].fields.checked]).toMatchObject([type, { hidden: true }, { hidden: true }])
+    expect(MODEL.types.object.fields.uploaded).toMatchObject({ hidden: true })
     // the description is written over several lines
     expect(MODEL.types.place.fields.description).toMatchObject({ multiline: true })
     for (const type of ['organization', 'place', 'event'] as const) expect(kinds(type)).toMatchObject({ description: 'string', links: 'links', note: 'string' })
@@ -32,11 +35,11 @@ describe('contents.yaml', () => {
     expect(kinds('event')).toMatchObject({ date: 'edtf', dates: 'dates' })
     expect(MODEL.types.place.fields.kind.options).toMatchObject({ locality: 'Ort', building: 'Gebäude' })
     expect(MODEL.types.place.fields.parent).toMatchObject({ kind: 'ref', single: true })
-    expect(kinds('folder')).toEqual({ of: 'choice', name: 'string', parent: 'ref', upload: 'boolean', upload_until: 'date', upload_links: 'uploadlinks', note: 'string', ai_context: 'string' })
+    expect(kinds('folder')).toEqual({ of: 'choice', name: 'string', parent: 'ref', upload: 'boolean', upload_until: 'date', upload_links: 'uploadlinks', note: 'string', ai_context: 'string', import: 'other', checked: 'other' })
     for (const type of ['person', 'organization', 'thing', 'content', 'object'] as const) expect(MODEL.types[type].fields.parent).toMatchObject({ kind: 'ref', ref: ['folder'], single: true })
     // An event lies in a folder, or in an event as a part of it.
     expect(MODEL.types.event.fields.parent).toMatchObject({ kind: 'ref', ref: ['folder', 'event'], single: true })
-    expect(kinds('content')).toEqual({ kind: 'choice', title: 'string', parent: 'ref', authors: 'ref', about: 'ref', as: 'other', objects: 'ref', published_at: 'datetime', text: 'text', tags: 'tags' })
+    expect(kinds('content')).toEqual({ kind: 'choice', title: 'string', parent: 'ref', authors: 'ref', about: 'ref', as: 'other', objects: 'ref', published_at: 'datetime', text: 'text', tags: 'tags', import: 'other', checked: 'other' })
     expect(kinds('event')).toMatchObject({ recurring: 'boolean', organizers: 'ref' })
     expect(kinds('person')).toMatchObject({ links: 'links' })
     expect(kinds('object')).toMatchObject({ kind: 'choice', files: 'files', alt: 'string', date: 'edtf', origin: 'group', original: 'group', about: 'ref', external: 'other' })

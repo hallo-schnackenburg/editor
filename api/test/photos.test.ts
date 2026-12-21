@@ -16,6 +16,11 @@ const ORIGIN = 'https://fotos.schnackenburg.de'
 const SUB = '01m9' + 'a'.repeat(22)
 const OTHER = '01m9' + 'b'.repeat(22)
 const ALBUM = '01m9' + 'c'.repeat(22)
+/** An archive picture a person lent (its owner), and one without an owner. */
+const LENT = '01m9' + 'e'.repeat(22)
+const ARCHIVE = '01m9' + 'f'.repeat(22)
+/** A picture that only mentions a person. */
+const ABOUT = '01m9' + 'g'.repeat(22)
 const SECRET = 'link-secret'
 const BATCH = 'f'.repeat(32)
 
@@ -94,7 +99,7 @@ const main_ = () => gh.branches.get('main')!
 const upload = (over: Record<string, unknown> = {}) => ({ pictures: [{ title: 'Hafen', file: { ...main(sha('a')), variants: [preview(sha('a'), sha('b'))] } }], ...over })
 const albumYaml = (upload = 'upload: true\n') => `id: "${ALBUM}"\ntype: "folder:album"\nof: "object"\nname: "Lichterfest 2026"\n${upload}`
 const withAlbum = (upload?: string) => main_().set(entryPath('folder', ALBUM), albumYaml(upload))
-const batchTagOf = async (batch: string) => `_upload:${Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(batch))), (b) => b.toString(16).padStart(2, '0')).join('').slice(0, 32)}`
+const batchHashOf = async (batch: string) => `${Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(batch))), (b) => b.toString(16).padStart(2, '0')).join('').slice(0, 32)}`
 const dataOf = (path: string) => readObject(main_().get(path)!)!
 const linkOf = (version = '1') => linkToken(SECRET, ALBUM, version, 'Lichterfest 2026')
 const haveBucket = (path: string, bytes: number) => store.put(path, undefined, bytes)
@@ -235,8 +240,9 @@ describe('POST /photos/album/pictures', () => {
     const picture = main_().get(entryPath('object', answer.body.ids[0]))!
     expect(picture).toContain('type: "object:image"')
     expect(picture).toContain(`parent: "${ALBUM}"`)
-    expect(picture).toContain(`"${await batchTagOf(BATCH)}"`)
-    expect(picture).toContain('"_link:1"')
+    const uploaded = dataOf(entryPath('object', answer.body.ids[0])).uploaded
+    expect(uploaded).toEqual({ at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), link: '1', batch: await batchHashOf(BATCH) })
+    expect(picture).not.toContain('tags')
     expect(picture).not.toContain(BATCH)
     expect(picture).not.toContain('owner')
     expect(picture).toContain(`path: "${previewPath(sha('a'), sha('b'))}"`)
@@ -261,8 +267,7 @@ describe('POST /photos/album/pictures', () => {
     expect(answer.status).toBe(201)
     const picture = main_().get(entryPath('object', answer.body.ids[0]))!
     expect(picture).toContain(`owner: "${SUB}"`)
-    expect(picture).toContain('"_upload"')
-    expect(picture).not.toContain('_upload:')
+    expect(dataOf(entryPath('object', answer.body.ids[0])).uploaded).toEqual({ at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), link: '1' })
     const person = main_().get(entryPath('account', SUB))!
     expect(person).toContain('handle: "anna"')
     expect([...main_().values()].some((file) => /type: "?person/.test(file))).toBe(false)
@@ -386,10 +391,20 @@ describe('POST /photos/claim', () => {
     expect(answer.body.claimed).toBe(1)
     expect(answer.body.pictures.map((p: { id: string }) => p.id)).toEqual([id])
     expect(dataOf(entryPath('object', id)).owner).toBe(SUB)
-  expect(dataOf(entryPath('account', SUB)).handle).toBe('anna')
-  // without a name from the sign-in service the person file falls back to the handle
-  expect(dataOf(entryPath('account', SUB)).name).toBe('anna')
-})
+    expect(dataOf(entryPath('account', SUB)).handle).toBe('anna')
+    // without a name from the sign-in service the person file falls back to the handle
+    expect(dataOf(entryPath('account', SUB)).name).toBe('anna')
+  })
+
+  it('takes only the pictures of that batch, not other pictures without an owner', async () => {
+    withAlbum()
+    const id = await addAnonymous()
+    const other = await addAnonymous('e'.repeat(32))
+    main_().set(entryPath('object', ARCHIVE), `id: "${ARCHIVE}"\ntype: "object:image"\ntitle: "Archiv"\nparent: "${ALBUM}"\n`)
+    const answer = await call('POST', '/photos/claim', { batch: BATCH })
+    expect(answer.body.pictures.map((p: { id: string }) => p.id)).toEqual([id])
+    expect([dataOf(entryPath('object', other)).owner, dataOf(entryPath('object', ARCHIVE)).owner]).toEqual([undefined, undefined])
+  })
 
 it('writes the real name into the person file, and follows a change of it; nothing else of the profile goes there', async () => {
   withAlbum()
@@ -426,13 +441,22 @@ describe('the pictures of a person', () => {
     withAlbum()
     const mine = await addAs(SUB, 'anna')
     const theirs = await addAs(OTHER, 'berta')
-    main_().set(entryPath('object', 'about'), `id: "about"\ntype: "object:image"\ntitle: "Über Anna"\nparent: "${ALBUM}"\nabout:\n  - "${SUB}"\n`)
+    main_().set(entryPath('object', ABOUT), `id: "${ABOUT}"\ntype: "object:image"\ntitle: "Über Anna"\nparent: "${ALBUM}"\nabout:\n  - "${SUB}"\n`)
     const answer = await call('GET', '/photos/mine')
     expect(answer.status).toBe(200)
     expect(answer.body.handle).toBe('anna')
     expect(answer.body.pictures.map((p: any) => p.id)).toEqual([mine])
     expect(answer.body.pictures[0]).toMatchObject({ title: 'Hafen', album: 'Lichterfest 2026', preview: previewPath(sha('a'), sha('b'), SUB), sha256: sha('a') })
     expect(theirs).not.toBe(mine)
+  })
+
+  it('leaves out an archive picture the person lent (owner, but it did not come in on the photo site): it is no picture of theirs to change', async () => {
+    withAlbum()
+    ready()
+    main_().set(entryPath('object', LENT), `id: "${LENT}"\ntype: "object:image"\ntitle: "Geliehen"\nparent: "${ALBUM}"\nowner: "${SUB}"\n`)
+    expect((await call('GET', '/photos/mine')).body.pictures).toEqual([])
+    expect((await call('PATCH', `/photos/pictures/${LENT}`, { title: 'Anders' })).status).toBe(404)
+    expect(dataOf(entryPath('object', LENT)).title).toBe('Geliehen')
   })
 
   it('reads the file of a picture only once while it does not change, and shows a change at once', async () => {
@@ -518,7 +542,8 @@ describe('the own stream: POST /photos/files and /photos/pictures', () => {
     const data = dataOf(entryPath('object', id))
     expect(data).toMatchObject({ title: 'Hafen', caption: 'Am Abend', owner: SUB, license: 'cc_by' })
     expect(data.parent).toBe(personAlbumId(SUB))
-    expect(data.tags).toEqual(['_upload'])
+    expect(data.uploaded).toEqual({ at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) })
+    expect(data.tags).toBeUndefined()
     const mine = await call('GET', '/photos/mine')
     expect(mine.body.pictures.map((p: { id: string }) => p.id)).toEqual([id])
     expect(mine.body.pictures[0].album).toBeUndefined()

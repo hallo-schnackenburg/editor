@@ -47,11 +47,11 @@ describe('import-images', () => {
     expect(group).toMatchObject({ type: 'folder', of: 'object', name: 'Bilder der alten Website' })
     expect(images).toHaveLength(2)
     expect(images[0].parent).toBe(group.id)
-    const file = images.find((o) => o.notes.endsWith('a.png')).files[0]
+    const file = images.find((o) => o.import.url.endsWith('a.png')).files[0]
     expect(file).toMatchObject({ role: 'main', mime: 'image/png', path: expect.stringMatching(/^files\/[0-9a-f]{2}\/[0-9a-f]{2}\/[0-9a-f]{64}\/original\.png$/) })
     expect(existsSync(join(out, file.path))).toBe(true)
     const content = YAML.parse(readFileSync(join(dir, 'contents/ort/kirche.yaml'), 'utf8'))
-    const a = images.find((o) => o.notes.endsWith('a.png')).id
+    const a = images.find((o) => o.import.url.endsWith('a.png')).id
     expect(content.text.body).toContain(`![Dorfkirche ©Kayser](object:${a})`)
     expect(content.text.body).not.toContain('wp-content')
     expect(content.objects).toHaveLength(2)
@@ -146,14 +146,14 @@ describe('titles of pictures', () => {
       const path = join(f.parentPath, f.name)
       const data = YAML.parse(readFileSync(path, 'utf8'))
       if (data.kind !== 'image') continue
-      const old = data.notes.endsWith('a.png') ? '©Kayser' : 'Turm'
+      const old = data.import.url.endsWith('a.png') ? '©Kayser' : 'Turm'
       writeFileSync(path, YAML.stringify({ ...data, title: old, alt: old, caption: old, ...(old === 'Turm' ? { title: 'Von Hand' } : {}) }))
     }
     expect(fixObjects(dir)).toBe(1)
     const all = objects(dir).filter((o) => o.kind === 'image')
-    const a = all.find((o) => o.notes.endsWith('a.png'))
+    const a = all.find((o) => o.import.url.endsWith('a.png'))
     expect(a).toMatchObject({ title: 'A', credit: '©Kayser' })
     expect(a.alt).toBeUndefined()
-    expect(all.find((o) => o.notes.endsWith('b.jpg')).title).toBe('Von Hand')
+    expect(all.find((o) => o.import.url.endsWith('b.jpg')).title).toBe('Von Hand')
   })
 })
