@@ -597,7 +597,7 @@
                   {/each}
                 {:else if field.kind === 'dates' && Array.isArray(value)}
                   {#each value.filter((d) => d && typeof d === 'object') as d}
-                    <div class:cancelled={d.cancelled}>{whenText(d.start)}{#if d.end} – {whenText(d.end)}{/if}{#if d.note} <span class="muted small">{d.note}</span>{/if}{#if d.cancelled} <span class="muted small">ausgefallen</span>{/if}</div>
+                    <div class:cancelled={d.cancelled}>{whenText(d.start)}{#if d.end} – {whenText(d.end)}{/if}{#if d.note}{' '}<span class="muted small">{d.note}</span>{/if}{#if d.cancelled}{' '}<span class="muted small">ausgefallen</span>{/if}</div>
                   {/each}
                 {:else if field.kind === 'rule' && typeof value === 'object' && value}
                   {@const rule = value as { rrule: string; start: string }}
@@ -787,13 +787,14 @@
 
 <style>
   .cancelled { text-decoration: line-through; opacity: 0.6; }
-  .side { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  .side { display: flex; flex-direction: column; min-height: 0; min-width: 0; container-type: inline-size; }
   .gap { height: 12px; flex: none; }
   /* The tabs of the right column: a grey bar, the open tab is a white pill. */
   .sidetabs { display: flex; align-items: center; gap: 2px; margin: 0 0 8px; padding: 3px; flex: none; border-radius: 999px; background: #f0f0ee; }
   .sidetabs button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 1.8rem; padding: 0 16px; border: 1px solid transparent; border-radius: 999px; background: none; color: #666; font-weight: 600; font-size: 0.82rem; }
   .sidetabs button:hover:not(.on) { color: var(--accent); }
   .sidetabs button.on { background: #fff; border-color: var(--line); color: var(--accent); cursor: default; box-shadow: 0 1px 2px rgb(0 0 0 / 0.06); }
+  @container (max-width: 290px) { .sidetabs button { padding: 0 9px; } }
   .sidetabs .logtab { margin-left: auto; }
   .sidetabs .add ~ .logtab { margin-left: 0; }
   .sidetabs .add { margin-left: auto; margin-right: 2px; width: 1.6rem; height: 1.6rem; display: grid; place-items: center; border-radius: 50%; color: var(--accent); font-size: 1.3rem; line-height: 1; cursor: pointer; }
@@ -812,11 +813,12 @@
   .detail { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; overflow: auto; }
   article { padding: 18px 22px 28px; }
   .panes.busy, .panes.busy :global(*) { cursor: progress !important; }
-  .head-side { display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; align-self: stretch; flex: none; }
-  .actions { display: flex; gap: 6px; flex: none; }
+  .head-side { display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; align-self: stretch; flex: 0 1 auto; margin-left: auto; }
+  .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
   .actions .on { background: var(--accent-wash); border-color: var(--accent); }
   .yaml { margin: 0; padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8667rem; background: var(--wash); border-radius: 6px; }
-  article > header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; margin-bottom: 14px; }
+  article > header > div:first-child { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+  article > header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; align-items: flex-start; margin-bottom: 14px; }
   h1 { margin: 2px 0 4px; font-size: 1.5rem; }
   .planned { background: var(--accent-wash); color: var(--accent); }
   .new { margin-left: 12px; padding: 1px 12px; border-radius: 999px; background: #cfeed7; color: #1d5a2e; font-size: 0.9333rem; font-weight: 500; line-height: 1.5; vertical-align: 0.15em; }

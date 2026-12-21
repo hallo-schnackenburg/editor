@@ -410,10 +410,11 @@
 
 <style>
   article { padding: 16px 20px 40px; }
-  header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; align-items: flex-start; }
+  header .title { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
   h1 { margin: 2px 0 4px; font-size: 1.5rem; }
   .small { font-size: 0.8rem; }
-  .actions { display: flex; gap: 8px; flex-shrink: 0; }
+  .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
   nav { display: flex; gap: 6px; align-items: center; margin: 14px 0; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
   nav button { border: 0; background: none; padding: 4px 10px; border-radius: 6px; }
   nav button.on { background: var(--accent-wash); color: var(--accent); }
@@ -435,7 +436,7 @@
   .yaml { min-height: 28rem; }
   input[type='checkbox'] { width: auto; }
   select { width: auto; min-width: 12rem; }
-  .head-side { display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; align-self: stretch; flex: none; }
+  .head-side { display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; align-self: stretch; gap: 8px; flex: 0 1 auto; margin-left: auto; }
   .auto { display: inline-flex; align-items: center; gap: 8px; font-size: 0.8667rem; color: var(--muted); cursor: pointer; user-select: none; }
   .auto input { position: absolute; opacity: 0; width: 0; height: 0; }
   .auto .track { position: relative; width: 26px; height: 15px; border-radius: 999px; background: var(--line); transition: background 0.15s; }

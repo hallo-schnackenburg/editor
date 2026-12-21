@@ -17,6 +17,7 @@
 import { authorOf, isSubmissionBranch, validateRepo } from '@editor/core'
 import { ENTRY_PATH, Refused, failure, json, readBlobs, readBody, refPath } from '@editor/lib/common'
 import { GitHubError, call } from '@editor/lib/github'
+import { readIndex } from '@editor/lib/index-read'
 import { Repo } from '@editor/lib/repository'
 import { answersOf, updateSubmission } from './update.js'
 import type { GithubEnv } from '@editor/lib/github'
@@ -246,6 +247,16 @@ export async function handleSubmissions(request: Request, route: string, session
       const broken = validateRepo(items.filter((i) => i.after !== undefined).map((i) => ({ path: i.path, text: i.after! })))
         .flatMap((r) => r.issues.filter((i) => !i.warning).map((i) => ({ path: r.path, issue: i })))
       if (broken.length > 0) throw new Refused(`Die Fassung enthält ungültige Einträge: ${broken[0]!.path}${broken[0]!.issue.path === '/' ? '' : broken[0]!.issue.path}: ${broken[0]!.issue.message}`, 409)
+      // What the submission removes may have come into use in the main version since: then it would be gone with something still referring to it.
+      const removed = new Set(items.filter((i) => i.kind === 'removed').map((i) => i.path))
+      if (removed.size > 0) {
+        const changed = new Set(items.map((i) => i.path))
+        const { entries } = await readIndex(token, repo, p.base.ref, undefined, fetchFn)
+        for (const gone of entries.filter((e) => removed.has(e.path))) {
+          const user = entries.find((e) => !changed.has(e.path) && e.refs?.includes(gone.id))
+          if (user) throw new Refused(`Die Fassung löscht „${gone.title}“, aber in der Hauptfassung verweist „${user.title}“ darauf.`, 409)
+        }
+      }
       try {
         await call(fetchFn, token, 'PUT', `/repos/${repo}/pulls/${number}/merge`, { merge_method: 'squash', sha: p.head.sha })
       } catch (error) {

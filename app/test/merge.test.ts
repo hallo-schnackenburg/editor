@@ -3,7 +3,7 @@ import { parse } from 'yaml'
 import { entryPath } from '@editor/core'
 import { FakeApi } from '../src/fake.js'
 import { Workspace } from '../src/workspace.svelte.js'
-import { idOf } from '../src/logic.js'
+import { makeStub, idOf } from '../src/logic.js'
 import { uid } from './ids.js'
 
 const KEEP = uid('keep-place')
@@ -78,6 +78,25 @@ describe('merging two entries that are the same thing', () => {
     await ws.start()
     ws.stopLive()
     expect(ws.duplicateGroups.map((g) => g.map((e) => idOf(e)))).toEqual([[b, a]])
+  })
+})
+
+describe('a person with an account', () => {
+  it('is the one that stays, also when more refers to the other one', async () => {
+    const account = uid('mit-konto')
+    const other = uid('ohne-konto')
+    const text = uid('text')
+    const ws = new Workspace(new FakeApi({
+      [entryPath('person', account)]: `id: ${account}\ntype: person\nname: Anna\nhandle: anna\nprofile: true\n`,
+      [entryPath('person', other)]: `id: ${other}\ntype: person\nname: Anna\n`,
+      [entryPath('content', text)]: `id: ${text}\ntype: content:news\ntitle: Neues\nauthors: [${other}]\n`,
+    }))
+    ws.mirror = false
+    ws.bundleFrom = 0
+    await ws.start()
+    ws.stopLive()
+    expect(ws.duplicateGroups.map((g) => g.map((e) => idOf(e)))).toEqual([[account, other]])
+    expect(makeStub({ path: 'x', sha: 's', id: account, type: 'person', title: 'Anna', handle: 'anna' }).data?.handle).toBe('anna')
   })
 })
 

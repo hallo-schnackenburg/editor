@@ -150,7 +150,7 @@
     {#if open}<button class="link" onclick={() => (showLog = !showLog)} aria-pressed={showLog}>Protokoll</button>{/if}
     {#if open && ws.chat.length > 0}<button class="link" onclick={() => ws.clearChat()} disabled={ws.thinking}>Neu beginnen</button>{/if}
     {#if open}
-      <span class="spend">{dollars(spend.session)} · Monat {dollars(spend.month)}</span>
+      <span class="spend">{dollars(spend.session)}<span class="month">{' · '}Monat {dollars(spend.month)}</span></span>
       <select class="model" aria-label="Modell" value={spend.model} onchange={(event) => spend.choose(event.currentTarget.value as ModelChoice)}>
         {#each MODEL_CHOICES as choice (choice.key)}<option value={choice.key}>{choice.label}</option>{/each}
       </select>
@@ -252,6 +252,8 @@
   .title { flex: none; white-space: nowrap; border: 0; background: none; padding: 2px 0; font-weight: 600; cursor: pointer; }
   .arrow { display: inline-block; width: 1em; color: var(--muted); }
   .subject { font-size: 0.8rem; color: var(--accent); background: var(--accent-wash); padding: 1px 8px; border-radius: 999px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  /* In a narrow column there is no room for a readable name and the sum of the month. */
+  @container (max-width: 290px) { .subject, .month { display: none; } }
   .spacer { flex: 1; }
   .spend { flex: none; white-space: nowrap; font-size: 0.78rem; color: #888; }
   .model { flex: none; width: auto; min-width: 0; margin: 0; padding: 2px 4px; font: inherit; font-size: 0.78rem; color: #666; border: 0; border-radius: 4px; background: transparent; box-shadow: none; appearance: none; cursor: pointer; }

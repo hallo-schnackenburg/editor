@@ -1856,13 +1856,13 @@ export class Workspace implements Host {
   /** The groups as they were last worked out, for the entries as `#duplicateKey` tells them apart: not worked out again for every keystroke. */
   #duplicates: { key: string; groups: Entry[][] } | undefined
 
-  /** The entries that exist more than once, in groups. In a group the entry that stays comes first: the one most others refer to, then the one that lies in a place, then the older one. */
+  /** The entries that exist more than once, in groups. In a group the entry that stays comes first: the person with an account (its id is the one of the sign-in service), then the one most others refer to, then the one that lies in a place, then the older one. */
   get duplicateGroups(): Entry[][] {
     // Only what decides who is the same thing counts: typing in other fields does not change the groups.
     let key = ''
     for (const e of this.entries) {
       const d = e.data
-      key += d ? `${e.path}\u0000${d.id ?? ''}\u0000${d.type ?? ''}\u0000${d.name ?? ''}\u0000${d.parent ?? ''}\u0000${d.address ?? ''}\u0001` : `${e.path}\u0001`
+      key += d ? `${e.path}\u0000${d.id ?? ''}\u0000${d.type ?? ''}\u0000${d.name ?? ''}\u0000${d.parent ?? ''}\u0000${d.address ?? ''}\u0000${d.handle ?? ''}\u0001` : `${e.path}\u0001`
     }
     if (this.#duplicates?.key === key) return this.#duplicates.groups
     const groups = this.#duplicateGroupsNow()
@@ -1875,8 +1875,9 @@ export class Workspace implements Host {
     const refs = new Map<string, number>()
     for (const e of this.entries) for (const id of refsIn(e)) refs.set(id, (refs.get(id) ?? 0) + 1)
     const weight = (e: Entry) => refs.get(idOf(e)) ?? 0
+    const account = (e: { data?: Record<string, unknown> }) => Number(!!e.data?.handle)
     return duplicateGroups(withData)
-      .map((g) => [...g.members].sort((a, b) => weight(b) - weight(a) || Number(!!b.data?.parent) - Number(!!a.data?.parent) || idOf(a).localeCompare(idOf(b))) as Entry[])
+      .map((g) => [...g.members].sort((a, b) => account(b) - account(a) || weight(b) - weight(a) || Number(!!b.data?.parent) - Number(!!a.data?.parent) || idOf(a).localeCompare(idOf(b))) as Entry[])
       .sort((a, b) => titleOf(a[0]).localeCompare(titleOf(b[0]), 'de'))
   }
 

@@ -189,6 +189,24 @@ describe('submitting, accepting, closing', () => {
     expect((await post(s, '/1/merge')).status).toBe(200)
   })
 
+  it('refuses to remove an entry that the main version refers to by now, and accepts it when nothing does', async () => {
+    const person = 'entities/a/b/01m8yr78b83bqy7jxhfs8fgfab.yaml'
+    const news = 'contents/a/d/01m8yr78b83bqy7jxhfs8fgfad.yaml'
+    const s = await started()
+    s.gh.branches.get(BRANCH)!.delete(person)
+    s.gh.branches.get('main')!.set(news, 'id: 01m8yr78b83bqy7jxhfs8fgfad\ntype: content:news\ntitle: Galerie\nauthors:\n  - 01m8yr78b83bqy7jxhfs8fgfab\ntext:\n  body: Text.\n')
+    await post(s, '/1/submit')
+    const { status, body } = await post(s, '/1/merge')
+    expect([status, body.error]).toEqual([409, 'Die Fassung löscht „Erika“, aber in der Hauptfassung verweist „Galerie“ darauf.'])
+    expect(s.gh.branches.get('main')!.has(person)).toBe(true)
+
+    const free = await started()
+    free.gh.branches.get(BRANCH)!.delete(person)
+    await post(free, '/1/submit')
+    expect((await post(free, '/1/merge')).status).toBe(200)
+    expect(free.gh.branches.get('main')!.has(person)).toBe(false)
+  })
+
   it('passes on GitHubs refusal when a required check is missing', async () => {
     const s = await started()
     s.gh.options.protect = true
