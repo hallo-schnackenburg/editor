@@ -194,6 +194,24 @@ def meter(count, all)
   %(<span class="meter"><i style="width:#{share}%"></i></span><span class="n">#{count} von #{all}</span>)
 end
 
+# What the draft does to a field of today, in words.
+def to_come(type, field)
+  hits = DRAFT["felder"].select { |t, _, _, from| t == type && from.include?(field) }
+  return if hits.empty?
+  return "Fällt weg" if hits.any? { |_, _, key| key.nil? }
+  return "Mehrere Werte, mit Zeitraum und Quelle" if hits.any? { |_, _, key| key == field }
+
+  "Geht auf in #{hits.map { |_, name| name }.join(' und ')}"
+end
+
+def next_line(type, field) = to_come(type, field)&.then { |text| %(<p class="next"><b>Entwurf</b> #{h text}</p>) }
+
+def added(type)
+  DRAFT["felder"].select { |t, _, _, from| t == type && from.empty? }.map do |_, name, key, _, _, remark|
+    %(<li><div class="what"><b>#{h name}</b><code>#{key}</code></div><div class="says"><p>#{h remark}.</p><p class="next"><b>Entwurf</b> Neues Feld</p></div></li>)
+  end.join
+end
+
 def fields(type)
   all = BY_TYPE.fetch(type, [])
   words = WORDS["typen"][type]["felder"]
@@ -201,11 +219,11 @@ def fields(type)
   rows = own.map do |key, f|
     only = f["applies"] && " Nur bei #{f['applies'].map { |k| (TYPES[type].dig('fields', 'kind', 'options', k) || k) }.join(', ')}."
     %(<li><div class="what"><b>#{h f['label']}</b>#{' <span class="must">Pflicht</span>' if f['required']}<code>#{key}</code></div>) +
-      %(<div class="says"><p>#{h words[key]}.#{h only}</p><p class="form">#{h form(f)}</p></div><div class="use">#{meter(used(all, type, key), all.size)}</div></li>)
+      %(<div class="says"><p>#{h words[key]}.#{h only}</p><p class="form">#{h form(f)}</p>#{next_line(type, key)}</div><div class="use">#{meter(used(all, type, key), all.size)}</div></li>)
   end
   common = TYPES[type]["fields"].keys & COMMON.keys
   also = common.empty? ? "" : %(<p class="also">Dazu wie überall: #{common.map { |k| h TYPES[type]['fields'][k]['label'] }.join(', ')}.</p>)
-  %(<ul class="fields">#{rows.join}</ul>#{also})
+  %(<ul class="fields">#{rows.join}#{added(type)}</ul>#{also})
 end
 
 def subtypes(type)
@@ -245,7 +263,8 @@ GROUPS = WORDS["gruppen"].map do |g|
 end.join
 
 SECTIONS = WORDS["gruppen"].flat_map { |g| g["typen"] }.each_with_index.map { |t, i| %(<div class="band#{' light' if i.even?}"><div class="wrap">#{type_section(t)}</div></div>) }.join
-SENTENCES = [["Matthias Köhler", "war Bürgermeister", "der Stadt Schnackenburg"], ["Stadt Schnackenburg", "besitzt", "die Fähre"], ["Schützengilde", "veranstaltet", "das Schützenfest"], ["Eine Neuigkeit", "handelt von", "der Jahreshauptversammlung"]]
+PERSON = BY_ID.fetch(WORDS["typen"]["person"]["beispiel"])
+SENTENCES = [[title(PERSON["id"]), "#{PERSON["relations"].first["period"].to_s.end_with?("/..") ? "ist" : "war"} #{PERSON["relations"].first["name"]}", "der #{title(PERSON["relations"].first["with"])}"], ["Stadt Schnackenburg", "besitzt", "die Fähre"], ["Schützengilde", "veranstaltet", "das Schützenfest"], ["Eine Neuigkeit", "handelt von", "der Jahreshauptversammlung"]]
               .map { |a, v, b| "<li><b>#{h a}</b><i>#{h v}</i><b>#{h b}</b></li>" }.join
 OPEN = WORDS["fragen"].reject { |q| q["beschlossen"] || q["entwurf"] }.size
 
@@ -274,10 +293,10 @@ File.write(File.join(HERE, "index.html"), <<~HTML)
   </div></div>
   <nav class="band nav"><div class="wrap scroll"><a href="#entwurf">Entwurf</a>#{TYPES.keys.sort_by { |t| WORDS['gruppen'].flat_map { |g| g['typen'] }.index(t) }.map { |t| %(<a href="##{t}">#{h WORDS['typen'][t]['mehrzahl']}</a>) }.join}<a href="#relationen">Relationen</a><a href="#daten">Daten</a><a href="#fragen">Fragen</a></div></nav>
   <div class="band light"><div class="wrap"><h2>Die neun Arten</h2><div class="groups">#{GROUPS}</div>
-  <p class="how">Bei jedem Feld steht, was hineingehört, in welcher Form, und bei wie vielen Einträgen es heute ausgefüllt ist. Der kleine Name daneben ist der in den Dateien. Die Fragen sind nummeriert, damit man sich darauf beziehen kann.</p></div></div>
+  <p class="how">Unten stehen die Felder von heute: was hineingehört, in welcher Form, und bei wie vielen Einträgen es ausgefüllt ist. Wo sich mit dem Entwurf etwas ändert, steht es dabei. Der kleine Name daneben ist der in den Dateien. Die Fragen sind nummeriert, damit man sich darauf beziehen kann.</p></div></div>
   <div class="band"><div class="wrap" id="entwurf">#{draft}</div></div>
   #{SECTIONS}
-  <div class="band"><div class="wrap" id="relationen"><h2>Relationen</h2><p class="lead">Eine Relation verbindet zwei Einträge, meist mit einem Zeitraum: Matthias Köhler, Bürgermeister, Stadt Schnackenburg, 2021 bis 2026. Nur hier kann heute auch eine Quelle stehen. Was in keine Art passt, lässt sich frei benennen.</p>
+  <div class="band"><div class="wrap" id="relationen"><h2>Relationen</h2><p class="lead">Eine Relation verbindet zwei Einträge, meist mit einem Zeitraum: #{h title(PERSON["id"])}, #{h relation(PERSON["relations"].first, PERSON)}. Nur hier kann heute auch eine Quelle stehen. Was in keine Art passt, lässt sich frei benennen.</p>
   <div class="relations">#{relations}</div>#{questions('relationen')}</div></div>
   <div class="band light"><div class="wrap" id="daten"><h2>Daten und Zeiträume</h2><p class="lead">Auch Ungenaues lässt sich eintragen.</p><ul class="dates">#{WORDS['daten'].map { |code, text| "<li><code>#{h code}</code><span>#{h text}</span></li>" }.join}</ul></div></div>
   <div class="band"><div class="wrap" id="fragen"><h2>Fragen</h2><p class="lead">Diese betreffen alle Arten.</p>#{questions('alle')}
