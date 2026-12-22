@@ -660,6 +660,10 @@ export const MODEL = {
         },
         "organizer": {
           "label": "Veranstalter:in",
+          "forms": {
+            "female": "Veranstalterin",
+            "male": "Veranstalter"
+          },
           "kind": "values",
           "required": false,
           "of": "ref",
@@ -822,6 +826,10 @@ export const MODEL = {
         },
         "owner": {
           "label": "Eigentümer:in",
+          "forms": {
+            "female": "Eigentümerin",
+            "male": "Eigentümer"
+          },
           "kind": "values",
           "required": false,
           "of": "ref",
@@ -1140,6 +1148,10 @@ export const MODEL = {
         },
         "author": {
           "label": "Autor:in",
+          "forms": {
+            "female": "Autorin",
+            "male": "Autor"
+          },
           "kind": "values",
           "required": false,
           "of": "ref",
@@ -1274,6 +1286,10 @@ export const MODEL = {
         },
         "made_by": {
           "label": "Urheber:in",
+          "forms": {
+            "female": "Urheberin",
+            "male": "Urheber"
+          },
           "kind": "values",
           "required": false,
           "of": "ref",

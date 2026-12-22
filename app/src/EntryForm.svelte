@@ -2,8 +2,8 @@
   import { onMount, setContext, untrack } from 'svelte'
   import { REF_CREATE } from './refcreate.js'
   import { ENTER_DONE, noNewline } from './text.js'
-  import { MODEL, berlinLocal, valuesIn, fromBerlinLocal, nameOf, placeSubtypes, setField, slugify, sourceKey, sourcesIn, withoutSources, type EntryType, type FunctionRef, type NameValue, type Source, type Sources, type TextRole, type ValuesSpec } from '@editor/core'
-  import { incomingRelations, isPhotoAlbum, FOLDER_TITLES, autoAddress, similarEntries, fullName, holderOf, idOf, calledOf, excludedTargets, fieldOfIssue, issueText, nameFieldOf, setRole, setValue, titleOf, titleOfId, typeOf, usedTexts, withTitle, withValues, type FieldKind, type FolderKind } from './logic.js'
+  import { formOf, MODEL, berlinLocal, valuesIn, fromBerlinLocal, nameOf, placeSubtypes, setField, slugify, sourceKey, sourcesIn, withoutSources, type EntryType, type FunctionRef, type NameValue, type Source, type Sources, type TextRole, type ValuesSpec } from '@editor/core'
+  import { incomingRelations, isPhotoAlbum, FOLDER_TITLES, autoAddress, similarEntries, fullName, holderOf, idOf, calledOf, excludedTargets, fieldOfIssue, issueText, nameFieldOf, setRole, setValue, fieldLabel, titleOf, titleOfId, typeOf, usedTexts, withTitle, withValues, type FieldKind, type FolderKind } from './logic.js'
   import type { Workspace } from './workspace.svelte.js'
   import RefField from './RefField.svelte'
   import LinksField from './LinksField.svelte'
@@ -156,6 +156,8 @@
     const full = now && fullName(now, ws.entries)
     if (now && full && full !== nameOf(now.data)) ws.edit(withTitle(now, full))
   }
+  /** What a field is called here: the word for who stands in it in their form (Eigentümerin). */
+  const labelOf = (name: string) => fieldLabel(entry.data, name, (id) => ws.entries.find((e) => idOf(e) === id)?.data)
   const setNames = (name: string, list: NameValue[]) => (type === 'place' ? setPlace(name, 'names', list) : set(name, 'names', list))
   /** The free texts used in other entries, offered again: labels of names, names of relations. */
   const labels = $derived(usedTexts(ws.entries, 'name_labels'))
@@ -343,7 +345,7 @@
     {#if collapsible.has(name)}
       <button type="button" class="fold" aria-expanded={isOpen(name)} onclick={() => (expanded[name] = !isOpen(name))}><span aria-hidden="true">{isOpen(name) ? '▾' : '▸'}</span> {field.label}</button>
     {:else if kind !== 'text'}
-      <label for={`f-${name}`}>{field.label}{#if field.required}<span class="req" title="Pflichtfeld"> *</span>{/if}{#if looking && kind !== 'string' && kind !== 'location'}<span class="label-dots"><Dots /></span>{/if}{#if made}<button type="button" class="spark" title={`Vom Assistenten eingetragen${made.source ? ` (${made.source})` : ''}: zurücknehmen`} aria-label="Eintrag des Assistenten zurücknehmen" onclick={() => ws.assistant.undo(entry.path, name)}>✦</button>{/if}</label>
+      <label for={`f-${name}`}>{labelOf(name)}{#if field.required}<span class="req" title="Pflichtfeld"> *</span>{/if}{#if looking && kind !== 'string' && kind !== 'location'}<span class="label-dots"><Dots /></span>{/if}{#if made}<button type="button" class="spark" title={`Vom Assistenten eingetragen${made.source ? ` (${made.source})` : ''}: zurücknehmen`} aria-label="Eintrag des Assistenten zurücknehmen" onclick={() => ws.assistant.undo(entry.path, name)}>✦</button>{/if}</label>
     {/if}
     {#if !collapsible.has(name) || isOpen(name)}
     {#if (field as { readonly?: boolean }).readonly}
@@ -384,7 +386,7 @@
     {:else if kind === 'values' && field.function}
       <RefField value={valuesIn(entry.data, name).map((v) => v.value)} targets={field.ref} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} functions={functionsIn(name)} onchange={(ids, functions) => setRefs(name, ids, functions)} />
     {:else if kind === 'values'}
-      <ValuesField {width} id={`f-${name}`} value={valuesIn(entry.data, name)} spec={field as ValuesSpec} labels={name === 'use' ? uses : []} locked={name === 'parent'} sources={sourcesIn(entry.data)} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} make={makeSource} onchange={(list) => set(name, kind, list)} />
+      <ValuesField {width} id={`f-${name}`} value={valuesIn(entry.data, name)} spec={{ ...(field as ValuesSpec), label: labelOf(name) }} labels={name === 'use' ? uses : []} locked={name === 'parent'} sources={sourcesIn(entry.data)} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} make={makeSource} onchange={(list) => set(name, kind, list)} />
     {:else if kind === 'names'}
       <NamesField {width} id={`f-${name}`} value={data(name) ?? []} type={type ?? ''} {labels} sources={sourcesIn(entry.data)} entries={ws.entries} make={makeSource} onchange={(list) => setNames(name, list)} onleave={type === 'place' ? fullNameOf : undefined} />
       {#if similar.length > 0}
@@ -420,7 +422,7 @@
         {/each}
       </div>
     {:else if kind === 'relations'}
-      <RelationsField {width} value={data(name) ?? []} entries={ws.entries} self={idOf(entry)} gender={data('gender')} type={type ?? ''} used={relationNames} sources={sourcesIn(entry.data)} make={makeSource} onchange={(list) => set(name, kind, list)} />
+      <RelationsField {width} value={data(name) ?? []} entries={ws.entries} self={idOf(entry)} gender={formOf(entry.data)} type={type ?? ''} used={relationNames} sources={sourcesIn(entry.data)} make={makeSource} onchange={(list) => set(name, kind, list)} />
       {#if seen.length > 0}<div class="seen"><IncomingRelations {ws} rows={seen} /></div>{/if}
     {:else if kind === 'files'}
       <FilesField value={data(name) ?? []} kind={String(data('kind'))} external={data('storage') === 'external'} base={ws.user?.files} upload={(...args) => ws.upload(...args)} onchange={(files) => set(name, 'files', files)} />

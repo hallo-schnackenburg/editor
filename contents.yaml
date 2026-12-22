@@ -316,6 +316,7 @@ types:
         values: { ref: [place], many: true, period: true, sources: true }
       organizer:
         label: "Veranstalter:in"
+        forms: { female: Veranstalterin, male: Veranstalter }
         values: { ref: [person, organization], many: true, period: true, sources: true }
       relations:
         label: Relationen
@@ -377,6 +378,7 @@ types:
         values: { ref: [place], many: true, period: true, sources: true }
       owner:
         label: "Eigentümer:in"
+        forms: { female: Eigentümerin, male: Eigentümer }
         values: { ref: [person, organization], many: true, period: true, sources: true }
       relations:
         label: Relationen
@@ -535,6 +537,7 @@ types:
         schema: { $ref: '#/$defs/text' }
       author:
         label: "Autor:in"
+        forms: { female: Autorin, male: Autor }
         description: "Who wrote it. `as`: the function the person is named in, one of their relations (the same kind, counterpart and name)."
         values: { ref: [person, organization], many: true, function: true }
       published_at:
@@ -619,6 +622,7 @@ types:
         schema: { type: string, minLength: 1 }
       made_by:
         label: "Urheber:in"
+        forms: { female: Urheberin, male: Urheber }
         description: "Who made it."
         values: { ref: [person, organization], many: true, sources: true }
       made_in:

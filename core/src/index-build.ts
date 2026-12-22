@@ -34,6 +34,8 @@ export interface IndexEntry {
   handle?: string
   /** An account: the person it belongs to. */
   person?: string
+  /** A person: words about them are in this form (Eigentümerin). */
+  gender?: string
   /** An event that repeats by a rule. */
   recurring?: true
   /** The ids the entry refers to: who refers to an entry is found here, without reading the files. */
@@ -93,6 +95,7 @@ export function indexEntry(file: RepoFile, sha: string): IndexEntry | undefined 
     if (handle) entry.handle = handle
     if (person) entry.person = person
   }
+  if (data.type === 'person' && text(data.gender)) entry.gender = data.gender as string
   if (data.recurring === true) entry.recurring = true
   const uploaded = data.uploaded
   if (typeof uploaded === 'object' && uploaded !== null && typeof (uploaded as { batch?: unknown }).batch === 'string') entry.batch = (uploaded as { batch: string }).batch

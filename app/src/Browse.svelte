@@ -6,7 +6,7 @@
   import { fieldChanges } from './diff.js'
   import { untrack } from 'svelte'
   import { MODEL, TEXT_ROLES, berlinLocal, functionText, nameLabel, namesIn, rolesOf, periodText, sourcesIn, statementsIn, valuesIn, type ValuesSpec, relationLabel, type EntryType, type FunctionRef } from '@editor/core'
-  import { freeTextsIn, incomingRelations, isPhotoAlbum, onlyRelates, idOf, isFolder, newLinkVersion, renewedLinks, setValue, nextDates, programmeOf, occurrenceText, parentIdOf, refsIn, shownTitle, sortedTags, sourceText, dayOfWhen, timeOfWhen, titleOf, typeOf, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
+  import { fieldLabel, freeTextsIn, incomingRelations, isPhotoAlbum, onlyRelates, idOf, isFolder, newLinkVersion, renewedLinks, setValue, nextDates, programmeOf, occurrenceText, parentIdOf, refsIn, shownTitle, sortedTags, sourceText, dayOfWhen, timeOfWhen, titleOf, typeOf, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
   import { ruleText } from './ruletext.js'
   import { renderMarkdown } from './markdown.js'
   import { bucketPreview } from './viewer.js'
@@ -381,6 +381,7 @@
     return imagePathsOf(selected, ws.entries).filter((path) => !named(path))
   })
   /** The name of the entry an id leads to (the changes are told by names). */
+  const dataOfId = (id: string) => index.byId.get(id)?.data
   const nameOfId = (id: string) => {
     const found = ws.entries.find((e) => idOf(e) === id)
     return found ? titleOf(found) : undefined
@@ -388,7 +389,7 @@
   /** What the open Fassung changed in the open entry, field by field (before and after); none for a new entry or one it left alone. */
   const changedHere = $derived.by(() => {
     const item = selected && ws.active && ws.review.selected === ws.active.number ? ws.review.detail?.items.find((i) => i.path === selected.path) : undefined
-    return item?.before !== undefined && item.kind === 'modified' ? fieldChanges(item.before, selected!.text, nameOfId) : []
+    return item?.before !== undefined && item.kind === 'modified' ? fieldChanges(item.before, selected!.text, nameOfId, dataOfId) : []
   })
   /** The open entry was made in the open Fassung (it has nothing to compare with). */
   /** A content that is published later than now: the news feed does not show it yet. */
@@ -570,7 +571,7 @@
                 {/if}
               {/each}
             {:else if value !== undefined && field.kind !== 'text' && field.kind !== 'relations' && !(typeOf(selected) === 'place' && name === 'label') && !(name === 'kind' && (field as { options?: unknown }).options) && name !== 'title' && !(name === 'name' && !(field.kind === 'names' && namesSay(selected.data))) && !(name === 'recurring' && value === true)}
-              <dt>{field.label}</dt>
+              <dt>{fieldLabel(selected.data, name, dataOfId)}</dt>
               <dd>
                 {#if field.kind === 'ref' && (Array.isArray(value) || typeof value === 'string')}
                   <span class="refs">

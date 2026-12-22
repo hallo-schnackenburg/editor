@@ -79,6 +79,10 @@ Was sich ändern kann oder umstritten ist, ist wie der Name eine Liste von Werte
 
 In `entries.sqlite` stehen in den Daten eines Eintrags nur die heutigen Werte als einfache Texte, alle Werte in `statements`. `refs` sagt in `current`, ob ein Verweis heute gilt. Alles dazu entscheidet `core/src/values.ts`.
 
+## Wortformen
+
+Beschriftungen wie Eigentümer:in richten sich nach dem, was im Feld steht (`forms` am Feld in `contents.yaml`): bei Personen nach dem Geschlecht, bei Organisationen nach dem Wort im Namen, das sagt, was sie sind (Stadt: Eigentümerin, Verein: Eigentümer; die Wörter stehen in `core/src/forms.ts`). Ohne Eintrag, bei unbekannter Form und bei verschiedenen Formen bleibt die neutrale. Dieselbe Regel gilt für die Bezeichnungen der Relationen.
+
 ## Weitere Angaben
 
 Was kein eigenes Feld hat, steht bei Person, Organisation, Ort, Ereignis und Ding in `other`: je Angabe `label` (die Bezeichnung, etwa Konfession), `value` (Text), `period`, `sources` und `note`. Dieselbe Bezeichnung darf mehrfach vorkommen (die Einwohnerzahl in mehreren Jahren), dieselbe Angabe mit demselben Zeitraum nicht. In `entries.sqlite` steht jede Angabe in `statements` mit dem Feld `other` und der Bezeichnung als `label`. Verbindungen zu anderen Einträgen sind Relationen.

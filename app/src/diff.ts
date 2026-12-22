@@ -1,7 +1,7 @@
 // What a change does to an entry, in a form to read: field by field (what an editor wants to see), or line by line (the YAML).
 
 import { MODEL, functionText, valueFields, valuesIn, nameLabel, namesIn, periodText, readObject, relationLabel, sourcesIn, statementsIn, type RelationData, type EntryType, type EventDate } from '@editor/core'
-import { occurrenceText, sourceText } from './logic.js'
+import { fieldLabel, occurrenceText, sourceText } from './logic.js'
 
 export interface FieldChange {
   /** The field as it is written in the entry ("text.teaser" for a role of the text). */
@@ -114,7 +114,7 @@ function listDiff(before: unknown, after: unknown): Line[] | undefined {
 }
 
 /** The fields that differ between the two versions of an entry (either may be missing: added, removed), in the order of the entry. */
-export function fieldChanges(before: string | undefined, after: string | undefined, nameOf?: (id: string) => string | undefined): FieldChange[] {
+export function fieldChanges(before: string | undefined, after: string | undefined, nameOf?: (id: string) => string | undefined, dataOf?: (id: string) => Record<string, unknown> | undefined): FieldChange[] {
   const read = (text: string | undefined, type?: string): Record<string, unknown> | undefined => {
     const object = text === undefined ? undefined : readObject(text)
     if (!object) return object
@@ -149,16 +149,22 @@ export function fieldChanges(before: string | undefined, after: string | undefin
   const was = read(before)
   const is = read(after, was?.type as string | undefined)
   const type = (is?.type ?? was?.type) as string | undefined
+  // Who stands in a field before and after decides the form of its label (Eigentümerin).
+  const [old, now] = [before, after].map((text) => (text === undefined ? undefined : readObject(text)))
+  const wordFor = (field: string): string => {
+    const labels = new Set([old, now].flatMap((data) => (data?.[field] === undefined ? [] : [fieldLabel({ ...data, type }, field, dataOf ?? (() => undefined))])))
+    return labels.size === 1 && !field.startsWith('text.') && type !== undefined && type in MODEL.types ? [...labels][0] : labelOf(type, field)
+  }
   const a = flatten(was)
   const b = flatten(is)
   const changes: FieldChange[] = []
   for (const field of new Set([...b.keys(), ...a.keys()])) {
     if (a.get(field) === b.get(field)) continue
     // One value on one side and several on the other: both are lists.
-    const [old, now] = [was?.[field], is?.[field]]
-    const list = old !== undefined && now !== undefined && Array.isArray(old) !== Array.isArray(now) ? listDiff(old === undefined ? undefined : [old].flat(), now === undefined ? undefined : [now].flat()) : listDiff(old, now)
+    const [had, has] = [was?.[field], is?.[field]]
+    const list = had !== undefined && has !== undefined && Array.isArray(had) !== Array.isArray(has) ? listDiff([had].flat(), [has].flat()) : listDiff(had, has)
     const parts = !list && a.has(field) && b.has(field) ? wordDiff(a.get(field)!, b.get(field)!) : undefined
-    changes.push({ field, label: labelOf(type, field), ...(list ? { list } : { ...(a.has(field) ? { before: a.get(field) } : {}), ...(b.has(field) ? { after: b.get(field) } : {}), ...(parts ? { parts } : {}) }) })
+    changes.push({ field, label: wordFor(field), ...(list ? { list } : { ...(a.has(field) ? { before: a.get(field) } : {}), ...(b.has(field) ? { after: b.get(field) } : {}), ...(parts ? { parts } : {}) }) })
   }
   return changes
 }

@@ -2,7 +2,7 @@
 // making a new one. The texts stay YAML texts all along, so that comments and the author's formatting survive.
 
 import type { FileEntry } from './prepare.js'
-import { MODEL, KINDS, cleanStatement, statementsIn, type Statement, berlinMoment, parentOf, revalued, valueFields, valuesIn, canLieIn, nameOf, namesIn, renamed, sourcesIn, withoutSources, parseAddress, streetKey, relationLabel, relationName, relationNamesIn, relationProblems, seenAt, seenRelations, type SeenRelation, checkEvent, checkParents, feastDay, occurrences, scheduleOf, spanFor, checkParent, checkSubtype, checkPath, checkRefs, isPersonAlbum, isWhen, periodStart, periodText, refsOf, refFieldsOf, SEEN_FIELDS, entryPath, newId, readObject, slugify, foldText, setField, setText, validateEntryYaml, type EntryType, type IndexEntry as Line, type Issue, type Lookup, type NameValue, type Occurrence, type Source } from '@editor/core'
+import { MODEL, KINDS, wordedFor, type Words, cleanStatement, statementsIn, type Statement, berlinMoment, parentOf, revalued, valueFields, valuesIn, canLieIn, nameOf, namesIn, renamed, sourcesIn, withoutSources, parseAddress, streetKey, relationLabel, relationName, relationNamesIn, relationProblems, seenAt, seenRelations, type SeenRelation, checkEvent, checkParents, feastDay, occurrences, scheduleOf, spanFor, checkParent, checkSubtype, checkPath, checkRefs, isPersonAlbum, isWhen, periodStart, periodText, refsOf, refFieldsOf, SEEN_FIELDS, entryPath, newId, readObject, slugify, foldText, setField, setText, validateEntryYaml, type EntryType, type IndexEntry as Line, type Issue, type Lookup, type NameValue, type Occurrence, type Source } from '@editor/core'
 
 export type Data = Record<string, unknown>
 
@@ -30,6 +30,7 @@ export function makeStub(line: Line): Entry {
   for (const key of ['kind', 'subtype', 'parent', 'of', 'date', 'refs', 'tags', 'relates'] as const) if (line[key] !== undefined) data[key] = line[key]
   if (line.handle) data.handle = line.handle
   if (line.person) data.person = line.person
+  if (line.gender) data.gender = line.gender
   if (line.recurring) data.recurring = true
   for (const key of ['relation_names', 'name_labels', 'use_labels', 'kind_labels', 'other_labels'] as const) if (line[key]) data[key] = line[key]
   if (line.postal) data.postal_code = line.postal
@@ -371,6 +372,13 @@ export function withRelation(entry: Entry, relation: Relation): string {
   const type = typeOf(entry)
   if (!type || relationProblems(type, next).length > 0) throw new Error('Die Relation ist nicht vollständig.')
   return setValue(entry, 'relations', 'relations', [...relationsOf(entry), next])
+}
+
+/** What a field is called at an entry: the word for who stands in it in their form (Eigentümerin), where it has one. */
+export function fieldLabel(data: Data | undefined, name: string, find: (id: string) => Data | undefined): string {
+  const field = (MODEL.types as unknown as Record<string, { fields: Record<string, Words> }>)[String(data?.type)]?.fields[name]
+  if (!field) return name
+  return field.forms ? wordedFor(field, valuesIn(data, name).map((v) => find(v.value))) : field.label
 }
 
 /** Whether a field of an entry is a list of values (what holds now and what did, with sources). */

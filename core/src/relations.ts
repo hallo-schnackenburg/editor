@@ -1,14 +1,9 @@
 // The kinds of relations (relation_kinds in contents.yaml), what a relation needs, and how it reads: at the entry it is written at and at its counterpart.
 // A relation has a kind (few general ones), an exact name (a known one of the kind, stored as its key, or a text of its own) and a counterpart.
 
+import { worded, type Words } from './forms.js'
 import { MODEL } from './model.generated.js'
 import { valuesIn } from './values.js'
-
-interface Words {
-  label: string
-  /** The label for a person of a gender; the label itself is the neutral one. */
-  forms?: { female?: string; male?: string }
-}
 
 /** A known name of a kind of relation. */
 export interface NameSpec extends Words {
@@ -54,7 +49,7 @@ export const functionRefOf = (relation: RelationData): FunctionRef => ({
 })
 
 /** The relation of the person a function is: the label as it reads there, and its period (the relation stays when it ends, so the function can say so). */
-export function functionText(fn: FunctionRef, person?: { relations?: unknown; gender?: unknown }): { label: string; period?: string } {
+export function functionText(fn: FunctionRef, person?: Record<string, unknown>): { label: string; period?: string } {
   const list = Array.isArray(person?.relations) ? (person!.relations as RelationData[]) : []
   const same = list.find((r) => r && r.kind === fn.kind && r.with === fn.with && r.name === fn.name)
   return { label: relationLabel(same ?? fn, person), ...(same?.period ? { period: same.period } : {}) }
@@ -69,10 +64,8 @@ export const nameSpec = (relation: { kind?: string; name?: string }): NameSpec |
   return names && relation.name !== undefined && Object.hasOwn(names, relation.name) ? names[relation.name] : undefined
 }
 
-const worded = (words: Words, holder?: { gender?: unknown }): string => (holder?.gender === 'female' || holder?.gender === 'male' ? words.forms?.[holder.gender] : undefined) ?? words.label
-
 /** What people read: the name in the form of the entry that has the relation; without a name the label of the kind. */
-export function relationLabel(relation: { kind?: string; name?: string }, holder?: { gender?: unknown }): string {
+export function relationLabel(relation: { kind?: string; name?: string }, holder?: Record<string, unknown>): string {
   const known = nameSpec(relation)
   return known ? worded(known, holder) : relation.name || kindSpec(relation)?.label || relation.kind || ''
 }
@@ -87,7 +80,7 @@ export function relationName(kind: string | undefined, text: string): string {
 }
 
 /** The names a kind offers, in the form of the entry that gets the relation. */
-export const namesFor = (kind: string, holder?: { gender?: unknown }): string[] => Object.values(kindSpec({ kind })?.names ?? {}).map((n) => worded(n, holder))
+export const namesFor = (kind: string, holder?: Record<string, unknown>): string[] => Object.values(kindSpec({ kind })?.names ?? {}).map((n) => worded(n, holder))
 
 /** The kinds that can stand at an entry of this type, in the order of the catalog. */
 export const kindsFor = (type: string): [string, KindSpec][] => Object.entries(KINDS).filter(([, spec]) => spec.on.includes(type))

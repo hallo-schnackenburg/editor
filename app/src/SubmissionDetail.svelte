@@ -156,7 +156,7 @@
             <pre class="mono">{#each lineDiff(i.before, i.after) as line}<span class="line {line.kind}">{line.kind === 'add' ? '+ ' : line.kind === 'del' ? '- ' : '  '}{line.text}
 </span>{/each}</pre>
           {:else}
-            {#each fieldChanges(i.before, i.after, nameOfId) as field (field.field)}
+            {#each fieldChanges(i.before, i.after, nameOfId, (id) => ws.entries.find((e) => idOf(e) === id)?.data) as field (field.field)}
               <div class="field">
                 <div class="label">{field.label}</div>
                 {#if field.list}

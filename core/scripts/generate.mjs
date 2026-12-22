@@ -62,6 +62,7 @@ export function read(yamlText) {
       if (spec?.options !== undefined && !(isRecord(spec.options) && Array.isArray(spec.schema?.enum) && spec.schema.enum.every((v) => typeof spec.options[v] === 'string'))) fail(`types.${type}.fields.${field}.options must name every value of the enum.`)
       if (spec?.urls !== undefined && !(isRecord(spec.urls) && isRecord(spec.options) && Object.entries(spec.urls).every(([k, u]) => k in spec.options && /^https:\/\//.test(u)))) fail(`types.${type}.fields.${field}.urls must give https addresses of values of the options.`)
       if (!isRecord(spec) || typeof spec.label !== 'string' || [isRecord(spec.schema), Array.isArray(spec.ref), isRecord(spec.values)].filter(Boolean).length !== 1) fail(`types.${type}.fields.${field} needs a label and one of schema, ref (a list of types) and values.`)
+      if (!worded(spec)) fail(`types.${type}.fields.${field}.forms: only female and male, each a text.`)
       if (spec.values) {
         const { edtf, ref, options, many, free, period, sources, function: fn, ...rest } = spec.values
         if (Object.keys(rest).length > 0) fail(`types.${type}.fields.${field}.values: unknown ${Object.keys(rest).join(', ')}.`)
@@ -88,7 +89,6 @@ export function read(yamlText) {
       if (prop?.ref !== undefined && typeof prop.label !== 'string') fail(`defs.${name}.${part} needs a label.`)
     }
   }
-  const worded = (x) => isRecord(x) && typeof x.label === 'string' && (x.forms === undefined || (isRecord(x.forms) && Object.entries(x.forms).every(([g, form]) => ['female', 'male'].includes(g) && typeof form === 'string')))
   if (!('other' in data.relation_kinds)) fail('relation_kinds needs other, for what fits none.')
   for (const [key, k] of Object.entries(data.relation_kinds)) {
     if (!NAME.test(key) || !isRecord(k) || typeof k.label !== 'string' || !Array.isArray(k.on) || k.on.length === 0) fail(`relation_kinds.${key} needs a lower-case key, a label and on (a list of types).`)
@@ -201,6 +201,11 @@ export function schemaOf(model) {
   }
 }
 
+/** A label, with its forms for a gender if it has some. */
+function worded(x) {
+  return isRecord(x) && typeof x.label === 'string' && (x.forms === undefined || (isRecord(x.forms) && Object.entries(x.forms).every(([g, form]) => ['female', 'male'].includes(g) && typeof form === 'string')))
+}
+
 /** How a field is shown in the editor: from its schema. `other` can only be changed in the YAML. */
 export function kindOf(spec) {
   if (spec.values) return 'values'
@@ -267,7 +272,7 @@ export function modelOf(model) {
         subtypes: subtypesOf(t),
         ...(t.subtype_kinds ? { subtypeKinds: t.subtype_kinds } : {}),
         ...(t.kind_roles ? { kindRoles: t.kind_roles } : {}),
-        fields: Object.fromEntries(Object.entries(t.fields ?? {}).map(([name, f]) => [name, { label: f.label, kind: kindOf(f), required: Boolean(f.required), ...(f.values ? valuesOf(f.values) : {}), ...(f.ref ? { ref: f.ref } : {}), ...(f.max ? { max: f.max } : {}), ...(f.single ? { single: true } : {}), ...(f.options ? { options: f.options } : {}), ...(f.urls ? { urls: f.urls } : {}), ...(f.description ? { description: f.description } : {}), ...(f.multiline ? { multiline: true } : {}), ...(f.hidden ? { hidden: true } : {}), ...(f.readonly ? { readonly: true } : {}), ...(f.applies ? { applies: f.applies } : {}), ...(['group', 'relations', 'sources'].includes(kindOf(f)) ? { parts: partsOf(f, model) } : {}) }])),
+        fields: Object.fromEntries(Object.entries(t.fields ?? {}).map(([name, f]) => [name, { label: f.label, ...(f.forms ? { forms: f.forms } : {}), kind: kindOf(f), required: Boolean(f.required), ...(f.values ? valuesOf(f.values) : {}), ...(f.ref ? { ref: f.ref } : {}), ...(f.max ? { max: f.max } : {}), ...(f.single ? { single: true } : {}), ...(f.options ? { options: f.options } : {}), ...(f.urls ? { urls: f.urls } : {}), ...(f.description ? { description: f.description } : {}), ...(f.multiline ? { multiline: true } : {}), ...(f.hidden ? { hidden: true } : {}), ...(f.readonly ? { readonly: true } : {}), ...(f.applies ? { applies: f.applies } : {}), ...(['group', 'relations', 'sources'].includes(kindOf(f)) ? { parts: partsOf(f, model) } : {}) }])),
         ...(t.kinds ? { kinds: Object.fromEntries(Object.entries(t.kinds).map(([kind, k]) => [kind, { label: k.label, subtypes: k.subtypes, files: k.files, ...(k.parents ? { parents: k.parents } : {}) }])) } : {}),
       },
     ]),
