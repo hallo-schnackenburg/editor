@@ -50,7 +50,7 @@ export function checkParents(entry: unknown, find: GroupLookup): Issue[] {
   } else if (own.type !== 'place') {
     const found = find(parent)
     const wanted = filedAs(own)
-    if (own.type === 'event' && (own as { within?: unknown }).within !== undefined && found) issues.push({ path: '/within', message: 'a time inside an event needs the event it lies in as its parent' })
+    if (own.type === 'event' && (own as { position?: unknown }).position !== undefined && found) issues.push({ path: '/position', message: 'a time inside an event needs the event it lies in as its parent' })
     if (own.type === 'content' && found?.data && found.type === 'folder' && (found.data.subtype === 'news') !== (kind === 'news')) {
       issues.push({ path: '/parent', message: kind === 'news' ? `"${parent}" is not a folder of news` : `"${parent}" is a folder of news; only news lie in it` })
     }

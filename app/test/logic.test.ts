@@ -280,14 +280,14 @@ describe('showing dates', () => {
     expect(setValue(event, 'rule', 'rule', { rrule: 'FREQ=YEARLY', start: '2026-07-17', days: 3 })).toContain('days: 3')
     expect(setValue(event, 'rule', 'rule', { rrule: 'FREQ=YEARLY', start: '2026-07-17', days: 1 })).not.toContain('days')
     expect(setValue(event, 'rule', 'rule', { rrule: 'FREQ=YEARLY', start: '2026-07-17', days: null })).not.toContain('days')
-    expect(setValue(event, 'within', 'within', { day: 2, start: '20:00', end: '23:00' })).toContain('day: 2')
-    expect(setValue(event, 'within', 'within', { day: null, start: '20:00' })).not.toContain('within')
-    expect(setValue(event, 'within', 'within', { day: 2, start: '' })).not.toContain('within')
+    expect(setValue(event, 'position', 'position', { day: 2, start: '20:00', end: '23:00' })).toContain('day: 2')
+    expect(setValue(event, 'position', 'position', { day: null, start: '20:00' })).not.toContain('position')
+    expect(setValue(event, 'position', 'position', { day: 2, start: '' })).not.toContain('position')
   })
 
   it('takes the dates of a part from the event it is part of', () => {
     const fest = makeEntry('entities/e/p/01m9az1veqdq45az92kk4rd68p.yaml', 'id: 01m9az1veqdq45az92kk4rd68p\ntype: event\nname:\n  - value: Schützenfest\nrecurring: true\nrule:\n  rrule: FREQ=YEARLY;BYMONTH=7;BYDAY=3FR\n  start: "2020-01-01"\n  days: 3\n')
-    const tanz = makeEntry('entities/e/q/01m9az1veqdq45az92kk4rd68q.yaml', 'id: 01m9az1veqdq45az92kk4rd68q\ntype: event\nname:\n  - value: Tanzabend\nparent: 01m9az1veqdq45az92kk4rd68p\nwithin:\n  day: 2\n  start: "20:00"\n')
+    const tanz = makeEntry('entities/e/q/01m9az1veqdq45az92kk4rd68q.yaml', 'id: 01m9az1veqdq45az92kk4rd68q\ntype: event\nname:\n  - value: Tanzabend\nparent: 01m9az1veqdq45az92kk4rd68p\nposition:\n  day: 2\n  start: "20:00"\n')
     expect(scheduleOf(tanz, [fest, tanz]).parent?.rule?.days).toBe(3)
     const next = nextOf(tanz, [fest, tanz])
     expect(next).toHaveLength(3)
@@ -562,8 +562,8 @@ describe('a new event below an event', () => {
 describe('the tree of events with parts', () => {
   const ev = (id: string, extra = '') => makeEntry(`entities/e/${id}.yaml`, `id: ${id}\ntype: event\nname:\n  - value: ${id}\n${extra}`)
   const fest = ev('01m9az1veqdq45az92kk4rd68p')
-  const late = ev('01m9az1veqdq45az92kk4rd68q', 'parent: 01m9az1veqdq45az92kk4rd68p\nwithin:\n  day: 2\n  start: "20:00"\n')
-  const early = ev('01m9az1veqdq45az92kk4rd68r', 'parent: 01m9az1veqdq45az92kk4rd68p\nwithin:\n  day: 1\n  start: "15:00"\n')
+  const late = ev('01m9az1veqdq45az92kk4rd68q', 'parent: 01m9az1veqdq45az92kk4rd68p\nposition:\n  day: 2\n  start: "20:00"\n')
+  const early = ev('01m9az1veqdq45az92kk4rd68r', 'parent: 01m9az1veqdq45az92kk4rd68p\nposition:\n  day: 1\n  start: "15:00"\n')
   const other = ev('01m9az1veqdq45az92kk4rd68s')
 
   it('puts a part under the event it is part of, in the order of the programme, and not at the top', () => {
@@ -616,8 +616,8 @@ describe('folderIndex order', () => {
 
 describe('migrated', () => {
   it('turns part_of into the parent of the event and drops its folder', () => {
-    const text = 'id: a\ntype: event\nname:\n  - value: Tanz\nparent: folder1\npart_of: fest1\nwithin:\n  day: 1\n  start: "16:00"\n'
-    expect(migrated(text)).toBe('id: a\ntype: event\nname:\n  - value: Tanz\nparent: fest1\nwithin:\n  day: 1\n  start: "16:00"\n')
+    const text = 'id: a\ntype: event\nname:\n  - value: Tanz\nparent: folder1\npart_of: fest1\nposition:\n  day: 1\n  start: "16:00"\n'
+    expect(migrated(text)).toBe('id: a\ntype: event\nname:\n  - value: Tanz\nparent: fest1\nposition:\n  day: 1\n  start: "16:00"\n')
     expect(migrated('id: a\ntype: event\nname:\n  - value: Fest\nparent: folder1\n')).toBeUndefined()
     expect(migrated('id: a\ntype: place\nname:\n  - value: Ort\npart_of: x\n')).toBeUndefined()
   })

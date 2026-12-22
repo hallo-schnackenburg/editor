@@ -2173,7 +2173,7 @@ export class Workspace implements Host {
     const change = (e: Entry, field: string, value: unknown): Entry => withText(e, setValue(e, field, 'ref', value))
     let moved = change(entry, 'parent', move.parent)
     // The time inside an event goes with the event: a part that is let go of it has none any more.
-    if (typeOf(entry) === 'event' && moved.data?.within !== undefined && this.entries.find((e) => idOf(e) === move.parent)?.data?.type !== 'event') moved = withText(moved, setValue(moved, 'within', 'within', { day: null, start: '' }))
+    if (typeOf(entry) === 'event' && moved.data?.position !== undefined && this.entries.find((e) => idOf(e) === move.parent)?.data?.type !== 'event') moved = withText(moved, setValue(moved, 'position', 'position', { day: null, start: '' }))
     if (typeOf(entry) === 'place' && entry.data) {
       const before = this.entries.find((e) => idOf(e) === parentIdOf(entry))
       const holder = this.entries.find((e) => idOf(e) === move.parent)

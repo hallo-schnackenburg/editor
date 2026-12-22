@@ -2,7 +2,7 @@
 // an event with the dates of that event), the parts of an event under the occurrence of the event they fall into. CI writes it as
 // calendar.json for its clients (scripts/build-calendar.ts, consumers.yaml): the calendar site (repository calendar) and the website make the page and the ICS feed from it.
 
-import { occurrences, type EventDate, type Rule, type Schedule, type Within } from './recurrence.js'
+import { occurrences, type EventDate, type Rule, type Schedule, type EventPosition } from './recurrence.js'
 import { parentOf as parentIdOf } from './groups.js'
 import { nameOf, valuesOf } from './values.js'
 import { readObject } from './yaml/read.js'
@@ -13,12 +13,12 @@ type Data = Record<string, unknown>
 /** What gives the dates of an event: its own rule and dates, or (a part) those of the event it lies in, with its time in that. */
 export function scheduleOf(data: Data, parent?: Data): Schedule {
   const rule = typeof data.rule === 'object' && data.rule !== null ? (data.rule as Rule) : undefined
-  const within = typeof data.within === 'object' && data.within !== null ? (data.within as Within) : undefined
+  const position = typeof data.position === 'object' && data.position !== null ? (data.position as EventPosition) : undefined
   const parentRule = parent && typeof parent.rule === 'object' && parent.rule !== null ? (parent.rule as Rule) : undefined
   return {
     ...(rule ? { rule } : {}),
     ...(Array.isArray(data.dates) ? { dates: data.dates as EventDate[] } : {}),
-    ...(within ? { within } : {}),
+    ...(position ? { position } : {}),
     ...(parent ? { parent: { ...(parentRule ? { rule: parentRule } : {}), ...(Array.isArray(parent.dates) ? { dates: parent.dates as EventDate[] } : {}) } } : {}),
   }
 }

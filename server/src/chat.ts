@@ -232,7 +232,7 @@ function describeField(name: string, field: FieldDef): string {
               ? 'a list of {start, end?, note?, cancelled?}'
               : field.kind === 'rule'
                 ? '{rrule, start, days?}: days is how many days an occurrence lasts (a feast from Friday to Sunday: 3)'
-              : field.kind === 'within'
+              : field.kind === 'position'
                 ? '{day, start, end?}: the day inside each occurrence of the event it lies in (its parent; 1 is the first day) and the times (15:00)'
             : field.kind === 'boolean'
               ? 'true or false'

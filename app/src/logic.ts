@@ -206,7 +206,7 @@ export function groups(entries: Entry[], filter = ''): { type: EntryType; label:
     .filter((g) => g.entries.length > 0)
 }
 
-export type FieldKind = 'string' | 'choice' | 'boolean' | 'date' | 'edtf' | 'datetime' | 'ref' | 'links' | 'tags' | 'location' | 'dates' | 'rule' | 'within' | 'text' | 'files' | 'group' | 'relations' | 'names' | 'values' | 'sources' | 'uploadlinks' | 'other'
+export type FieldKind = 'string' | 'choice' | 'boolean' | 'date' | 'edtf' | 'datetime' | 'ref' | 'links' | 'tags' | 'location' | 'dates' | 'rule' | 'position' | 'text' | 'files' | 'group' | 'relations' | 'names' | 'values' | 'sources' | 'uploadlinks' | 'other'
 
 /** One relation of an entry, read as a sentence: its kind (`kind`, of the catalog; or `role`, free text), the counterpart (`with`, none for "Kneipe"), when, from where. */
 export interface Relation {
@@ -342,7 +342,7 @@ export function setValue(entry: Entry, field: string, kind: FieldKind, value: un
     const { rrule, start, days } = value as { rrule: string; start: string; days?: number | null }
     v = rrule.trim() && start ? { rrule: rrule.trim(), start, ...(typeof days === 'number' && Number.isInteger(days) && days > 1 ? { days } : {}) } : undefined
   }
-  if (kind === 'within') {
+  if (kind === 'position') {
     const { day, start, end } = value as { day: number | null; start: string; end?: string }
     v = typeof day === 'number' && Number.isInteger(day) && day >= 1 && start ? { day, start, ...(end ? { end } : {}) } : undefined
   }
@@ -482,8 +482,8 @@ export function folderIndex(entries: Entry[], kind: FolderKind): GroupIndex {
   const key = (e: Entry) => titleOf(e).replace(/^[^\p{L}\p{N}]+/u, '')
   const order = (a: Entry, b: Entry) => Number(isFolder(b)) - Number(isFolder(a)) || key(a).localeCompare(key(b), 'de', { numeric: true, sensitivity: 'base' }) || titleOf(a).localeCompare(titleOf(b), 'de')
   // The parts of an event in the order of the programme.
-  const day = (e: Entry) => Number((e.data?.within as { day?: number } | undefined)?.day) || Infinity
-  const time = (e: Entry) => String((e.data?.within as { start?: string } | undefined)?.start ?? '')
+  const day = (e: Entry) => Number((e.data?.position as { day?: number } | undefined)?.day) || Infinity
+  const time = (e: Entry) => String((e.data?.position as { start?: string } | undefined)?.start ?? '')
   const programme = (a: Entry, b: Entry) => day(a) - day(b) || time(a).localeCompare(time(b)) || order(a, b)
   // The news of a folder of news: the latest first, those without a moment at the end.
   const published = (e: Entry) => Date.parse(String(e.data?.published_at ?? '')) || -Infinity

@@ -147,10 +147,10 @@ describe('folders', () => {
       termine: { type: 'folder', data: { id: 'termine', type: 'folder', of: 'event' } },
     }
     const look = (id: string) => events[id]
-    expect(checkParents({ id: 'x', type: 'event', parent: 'fest', within: { day: 1, start: '16:00' } }, look)).toEqual([])
+    expect(checkParents({ id: 'x', type: 'event', parent: 'fest', position: { day: 1, start: '16:00' } }, look)).toEqual([])
     expect(checkParents({ id: 'x', type: 'event', parent: 'termine' }, look)).toEqual([])
     expect(checkParents({ id: 'x', type: 'event', parent: 'teil' }, look)).toEqual([{ path: '/parent', message: 'a part of an event has no parts of its own' }])
-    expect(checkParents({ id: 'x', type: 'event', parent: 'termine', within: { day: 1, start: '16:00' } }, look).map((i) => i.path)).toEqual(['/within'])
+    expect(checkParents({ id: 'x', type: 'event', parent: 'termine', position: { day: 1, start: '16:00' } }, look).map((i) => i.path)).toEqual(['/position'])
   })
 
   it('lie in a folder of the same kind', () => {

@@ -163,7 +163,7 @@ function fitted(def: FieldDef, value: unknown, ids: Set<string>, holder?: string
       const problem = ruleProblem({ rrule: value.rrule, start: value.start, ...(days ? { days } : {}) })
       return problem ? no(`Die Regel stimmt nicht (${problem}).`) : { value: { rrule: value.rrule.trim(), start: value.start, ...(days && days > 1 ? { days } : {}) } }
     }
-    case 'within': {
+    case 'position': {
       const time = (t: unknown): t is string => typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t)
       if (!isRecord(value) || !Number.isInteger(value.day) || (value.day as number) < 1 || !time(value.start) || (value.end !== undefined && !time(value.end))) return no('Die Zeit im Fest besteht aus day (ab 1), start und optional end (15:00).')
       if (typeof value.end === 'string' && value.end < (value.start as string)) return no('Das Ende liegt vor dem Beginn.')
@@ -371,7 +371,7 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
       return making ? logged(reason) : note(reason)
     }
     // The time inside a feast is only for a part of an event (its parent is the event); the start of an event that is not a part is its rule or its dates.
-    if (field === 'within' && type === 'event' && !isEmpty(value) && !hostOf(entry, (id) => ws.entries.find((e) => idOf(e) === id))) {
+    if (field === 'position' && type === 'event' && !isEmpty(value) && !hostOf(entry, (id) => ws.entries.find((e) => idOf(e) === id))) {
       const reason = `${def.label}: Nur ein Teil eines Ereignisses hat eine Zeit im Fest; Beginn und Wiederholung stehen in Zeitplan, Regel oder Terminen.`
       return making ? logged(reason) : note(reason)
     }

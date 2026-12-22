@@ -434,12 +434,12 @@
     selected && typeOf(selected) === 'event'
       ? ws.entries
           .filter((e) => typeOf(e) === 'event' && parentIdOf(e) === idOf(selected))
-          .sort((a, b) => dayOf(a) - dayOf(b) || String((a.data?.within as { start?: string } | undefined)?.start ?? '').localeCompare(String((b.data?.within as { start?: string } | undefined)?.start ?? '')) || titleOf(a).localeCompare(titleOf(b), 'de'))
+          .sort((a, b) => dayOf(a) - dayOf(b) || String((a.data?.position as { start?: string } | undefined)?.start ?? '').localeCompare(String((b.data?.position as { start?: string } | undefined)?.start ?? '')) || titleOf(a).localeCompare(titleOf(b), 'de'))
       : [],
   )
   /** Where the entry lies ("In") comes first among the fields, then (a part of an event) the time inside it. */
-  const rank = (name: string) => (name === 'parent' ? 0 : name === 'within' ? 1 : 2)
-  const dayOf = (e: Entry) => Number((e.data?.within as { day?: number } | undefined)?.day) || Infinity
+  const rank = (name: string) => (name === 'parent' ? 0 : name === 'position' ? 1 : 2)
+  const dayOf = (e: Entry) => Number((e.data?.position as { day?: number } | undefined)?.day) || Infinity
   const incoming = $derived(types.map((t) => ({ type: t, entries: links.filter((e) => typeOf(e) === t && !parts.includes(e)) })).filter((g) => g.entries.length > 0))
 
   const roleLabel = (role: string) => MODEL.textRoles[role as keyof typeof MODEL.textRoles]?.label ?? role
@@ -580,7 +580,7 @@
                   </dd>
                 {/if}
               {/each}
-            {:else if value !== undefined && field.kind !== 'text' && field.kind !== 'relations' && !(typeOf(selected) === 'place' && name === 'label') && !(name === 'kind' && (field as { options?: unknown }).options) && name !== 'title' && !(name === 'name' && !(field.kind === 'names' && namesSay(selected.data))) && !(name === 'recurring' && value === true) && !(hostOf(selected, byIdOf) && ['recurring', 'schedule', 'rule', 'dates'].includes(name)) && !(name === 'within' && !hostOf(selected, byIdOf))}
+            {:else if value !== undefined && field.kind !== 'text' && field.kind !== 'relations' && !(typeOf(selected) === 'place' && name === 'label') && !(name === 'kind' && (field as { options?: unknown }).options) && name !== 'title' && !(name === 'name' && !(field.kind === 'names' && namesSay(selected.data))) && !(name === 'recurring' && value === true) && !(hostOf(selected, byIdOf) && ['recurring', 'schedule', 'rule', 'dates'].includes(name)) && !(name === 'position' && !hostOf(selected, byIdOf))}
               <dt>{field.label}</dt>
               <dd>
                 {#if field.kind === 'ref' && (Array.isArray(value) || typeof value === 'string')}
@@ -625,10 +625,10 @@
                   {#if sentence}<div>{sentence}</div>{:else}<div class="mono">{typeof rule.rrule === 'string' ? rule.rrule : ''}</div>{/if}
                   <div class="muted small">ab {whenText(rule.start)}{#if (rule as { days?: number }).days}{' · '}{(rule as { days?: number }).days} Tage{/if}</div>
                   {#each nextDates(rule) as o}<div>{occurrenceText(o)}</div>{/each}
-                {:else if field.kind === 'within' && typeof value === 'object' && value}
-                  {@const within = value as { day: number; start: string; end?: string }}
-                  {@const weekday = weekdayOfDay(selected, ws.entries, within.day)}
-                  <div>Tag {within.day}{#if weekday}{' · '}{weekday}{/if}, {within.start}{#if within.end}–{within.end}{/if} Uhr</div>
+                {:else if field.kind === 'position' && typeof value === 'object' && value}
+                  {@const position = value as { day: number; start: string; end?: string }}
+                  {@const weekday = weekdayOfDay(selected, ws.entries, position.day)}
+                  <div>Tag {position.day}{#if weekday}{' · '}{weekday}{/if}, {position.start}{#if position.end}–{position.end}{/if} Uhr</div>
                   {#each nextOf(selected, ws.entries) as o}<div class="muted small">{occurrenceText(o)}</div>{/each}
                 {:else if field.kind === 'location'}
                   <span>{(value as { lat: number; lon: number }).lat}, {(value as { lat: number; lon: number }).lon}</span>
@@ -709,12 +709,12 @@
             <table class="parts">
               <tbody>
                 {#each parts as e, i (e.path)}
-                  {@const within = e.data?.within as { day?: number; start?: string; end?: string } | undefined}
+                  {@const position = e.data?.position as { day?: number; start?: string; end?: string } | undefined}
                   {@const first = i === 0 || dayOf(parts[i - 1]) !== dayOf(e)}
-                  {@const weekday = within?.day ? weekdayOfDay(e, ws.entries, within.day) : undefined}
+                  {@const weekday = position?.day ? weekdayOfDay(e, ws.entries, position.day) : undefined}
                   <tr class:first>
-                    <td class="day">{#if first && within?.day}{weekday ?? `Tag ${within.day}`}{/if}</td>
-                    <td class="time">{#if within?.start}{within.start}{#if within.end}–{within.end}{/if}{/if}</td>
+                    <td class="day">{#if first && position?.day}{weekday ?? `Tag ${position.day}`}{/if}</td>
+                    <td class="time">{#if position?.start}{position.start}{#if position.end}–{position.end}{/if}{/if}</td>
                     <td><button class="link" onclick={() => ws.select(e.path)}>{titleOf(e)}</button></td>
                   </tr>
                 {/each}

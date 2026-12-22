@@ -323,7 +323,7 @@
       },
       "additionalProperties": false
     },
-    "within": {
+    "position": {
       "description": "The time of an event inside the occurrences of the event it is part of: day (1 is the first day of the occurrence), start and end as times (15:00).",
       "type": "object",
       "required": [
@@ -1190,8 +1190,8 @@
         "rule": {
           "$ref": "#/$defs/recurrence"
         },
-        "within": {
-          "$ref": "#/$defs/within"
+        "position": {
+          "$ref": "#/$defs/position"
         },
         "dates": {
           "$ref": "#/$defs/dates"
