@@ -9,6 +9,7 @@
   import { fieldLabel, freeTextsIn, incomingRelations, isPhotoAlbum, onlyRelates, idOf, isFolder, newLinkVersion, renewedLinks, setValue, nextDates, programmeOf, occurrenceText, parentIdOf, refsIn, shownTitle, sortedTags, sourceText, dayOfWhen, timeOfWhen, titleOf, typeOf, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
   import { ruleText } from './ruletext.js'
   import { renderMarkdown } from './markdown.js'
+  import Linked from './Linked.svelte'
   import { bucketPreview } from './viewer.js'
   import { look as showPictures, tilesOf } from './pictures.svelte.js'
   import Chat from './Chat.svelte'
@@ -565,7 +566,7 @@
                         {/each}
                       </span>
                     {:else}
-                      {String(given)}
+                      <Linked text={String(given)} />
                     {/if}
                   </dd>
                 {/if}
@@ -601,14 +602,14 @@
                       {@const free = spec.free && v.value === 'other'}
                       {@const about = [periodText(v.period), v.note, ...(v.sources ?? []).map(sourceName)].filter(Boolean).join(' · ')}
                       <div class={spec.of === 'ref' ? 'rel' : undefined}>
-                        {#if target}<button class="ref" onclick={() => open(v.value)}>{titleOf(target)}{#if v.as}, {functionText(v.as, target.data).label}{/if}</button>{:else if spec.of === 'ref' && !free}<span class="ref broken" title="Diesen Eintrag gibt es nicht">{v.value}</span>{:else if spec.of === 'edtf'}{periodText(v.value)}{:else}{v.label ?? spec.options?.[v.value] ?? v.value}{/if}
-                        {#if about}{' '}<span class="muted small">{about}</span>{/if}
+                        {#if target}<button class="ref" onclick={() => open(v.value)}>{titleOf(target)}{#if v.as}, {functionText(v.as, target.data).label}{/if}</button>{:else if spec.of === 'ref' && !free}<span class="ref broken" title="Diesen Eintrag gibt es nicht">{v.value}</span>{:else if spec.of === 'edtf'}{periodText(v.value)}{:else}<Linked text={v.label ?? spec.options?.[v.value] ?? v.value} />{/if}
+                        {#if about}{' '}<span class="muted small"><Linked text={about} /></span>{/if}
                       </div>
                     {/each}
                   </div>
                 {:else if field.kind === 'dates' && Array.isArray(value)}
                   {#each value.filter((d) => d && typeof d === 'object') as d}
-                    <div class:cancelled={d.cancelled}>{occurrenceText(d)}{#if d.note || d.sources?.length}{' '}<span class="muted small">{[d.note, ...(d.sources ?? []).map(sourceName)].filter(Boolean).join(' · ')}</span>{/if}{#if d.cancelled}{' '}<span class="muted small">ausgefallen</span>{/if}</div>
+                    <div class:cancelled={d.cancelled}>{occurrenceText(d)}{#if d.note || d.sources?.length}{' '}<span class="muted small"><Linked text={[d.note, ...(d.sources ?? []).map(sourceName)].filter(Boolean).join(' · ')} /></span>{/if}{#if d.cancelled}{' '}<span class="muted small">ausgefallen</span>{/if}</div>
                   {/each}
                 {:else if field.kind === 'rule' && typeof value === 'object' && value}
                   {@const rule = value as { rrule: string; start: string }}
@@ -623,16 +624,16 @@
                 {:else if field.kind === 'names' && Array.isArray(value)}
                   {#each value.filter((n) => n && typeof n === 'object') as n}
                     {@const about = [nameLabel(n), periodText(n.period), n.note, ...(n.sources ?? []).map(sourceName)].filter(Boolean).join(' · ')}
-                    <div>{n.value}{#if about}{' '}<span class="muted small">{about}</span>{/if}</div>
+                    <div>{n.value}{#if about}{' '}<span class="muted small"><Linked text={about} /></span>{/if}</div>
                   {/each}
                 {:else if field.kind === 'statements'}
                   {#each statementsIn(selected.data) as s}
                     {@const about = [periodText(s.period), s.note, ...(s.sources ?? []).map(sourceName)].filter(Boolean).join(' · ')}
-                    <div>{s.label}: {s.value}{#if about}{' '}<span class="muted small">{about}</span>{/if}</div>
+                    <div>{s.label}: <Linked text={s.value} />{#if about}{' '}<span class="muted small"><Linked text={about} /></span>{/if}</div>
                   {/each}
                 {:else if field.kind === 'sources'}
                   {#each Object.values(sourcesIn(selected.data)) as s}
-                    <div>{#if s.entry}{@const target = index.byId.get(s.entry)}{#if target}<button class="ref" onclick={() => open(s.entry!)}>{titleOf(target)}</button>{:else}<span class="ref broken" title="Diesen Eintrag gibt es nicht">{s.entry}</span>{/if}{:else}{s.text}{/if}{#if s.note}{' '}<span class="muted small">{s.note}</span>{/if}</div>
+                    <div>{#if s.entry}{@const target = index.byId.get(s.entry)}{#if target}<button class="ref" onclick={() => open(s.entry!)}>{titleOf(target)}</button>{:else}<span class="ref broken" title="Diesen Eintrag gibt es nicht">{s.entry}</span>{/if}{:else}<Linked text={s.text ?? ''} />{/if}{#if s.note}{' '}<span class="muted small"><Linked text={s.note} /></span>{/if}</div>
                   {/each}
                 {:else if field.kind === 'edtf'}
                   {periodText(String(value))}
@@ -649,7 +650,7 @@
                     </div>
                   {/each}
                 {:else}
-                  {String(value)}
+                  <Linked text={String(value)} />
                 {/if}
               </dd>
             {/if}
@@ -663,9 +664,9 @@
               <div class="rel">
                 {relationLabel(r, selected?.data)}
                 {#if r.with}{#if target}<button class="ref" onclick={() => open(r.with)}>{titleOf(target)}</button>{:else}<span class="ref broken" title="Diesen Eintrag gibt es nicht">{r.with}</span>{/if}{/if}
-                {#if r.note} <span class="muted small">{r.note}</span>{/if}
+                {#if r.note} <span class="muted small"><Linked text={r.note} /></span>{/if}
                 {#if r.period} <span class="muted small">{periodText(r.period)}</span>{/if}
-                {#if r.sources?.length} <span class="muted small">{r.sources.map(sourceName).filter(Boolean).join(' · ')}</span>{/if}
+                {#if r.sources?.length} <span class="muted small"><Linked text={r.sources.map(sourceName).filter(Boolean).join(' · ')} /></span>{/if}
               </div>
             {/each}
             <IncomingRelations {ws} rows={seen} />

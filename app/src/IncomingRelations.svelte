@@ -1,6 +1,7 @@
 <script lang="ts">
   import { periodText, sourcesIn, type SeenRelation } from '@editor/core'
   import { sourceText, titleOf, titleOfId, type Entry } from './logic.js'
+  import Linked from './Linked.svelte'
   import type { Workspace } from './workspace.svelte.js'
 
   // What other entries say of the open one, as it reads here ("Sohn von Anna", "Einwohnerin: Anna"). It is written there: the name leads to it.
@@ -21,7 +22,7 @@
   <div class="seen">
     {#if row.relation}{row.relation.label}{row.relation.colon ? ':' : ''}{/if}
     <button type="button" class="ref" onclick={() => ws.select(row.from.path)}>{titleOf(row.from)}</button>
-    {#if about(row)}<span class="muted small">{about(row)}</span>{/if}
+    {#if about(row)}<span class="muted small"><Linked text={about(row)} /></span>{/if}
   </div>
 {/each}
 
