@@ -3,7 +3,7 @@
 // The state is GitHub's; this only reads it and asks for the actions.
 
 import { validateEntryYaml, type Issue } from '@editor/core'
-import type { Activities } from './activity.svelte.js'
+import type { Activities, Handle } from './activity.svelte.js'
 import { ApiError, PENDING, SignedOut, type Api, type Submission, type SubmissionDetail, type SubmissionItem, type Comment, type News } from './api.js'
 
 export type Action = 'submit' | 'merge' | 'close'
@@ -168,21 +168,27 @@ export class Review {
     return number === undefined ? this.submission : this.#host.submissions.find((c) => c.number === number)
   }
 
-async act(action: Action, number?: number): Promise<boolean> {
+/** `within`: the work is the end of a longer one that is listed already (accepting at once), from its step `first` on. */
+async act(action: Action, number?: number, within?: { handle: Handle; first: number }): Promise<boolean> {
   const submission = this.#target(number)
-  if (!submission || this.acting) return false
+  if (!submission || this.acting) {
+    within?.handle.end()
+    return false
+  }
   this.acting = action
   this.actingOn = submission.number
   this.error = ''
   // The work is listed in the header with its steps (it shows there once it takes a while); the card shows it at once.
   const label = { merge: `Übernimmt „${submission.name}“`, close: `Verwirft „${submission.name}“`, submit: `Schlägt „${submission.name}“ vor` }[action]
-  const handle = this.#host.busy?.start(label, action === 'merge' ? { steps: ['Zusammenführen', 'Hauptfassung laden'] } : {})
+  const first = within?.first ?? 0
+  within?.handle.step(first)
+  const handle = within?.handle ?? this.#host.busy?.start(label, action === 'merge' ? { steps: ['Zusammenführen', 'Hauptfassung laden'] } : {})
   try {
     await this.#api[action](submission.number)
     // Done on the server: the list shows it at once (accepted and closed ones are not listed any more); what follows only reads.
     const state = ({ merge: 'merged', close: 'closed', submit: 'submitted' } as const)[action]
     this.#host.submissions = this.#host.submissions.map((c) => (c.number === submission.number ? { ...c, state } : c))
-    handle?.step(1)
+    handle?.step(first + 1)
     if (action === 'merge') await this.#host.accepted(submission)
     await this.#host.loadSubmissions()
     if (this.selected === submission.number) await this.#reload(submission.number, { quiet: true })

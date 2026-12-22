@@ -50,10 +50,9 @@
   <header>
     <strong>Datenbank</strong>
     <Active {ws} />
-    <span class="spacer"></span>
+    <Activity {ws} />
     {#if ws.saveFailed && ws.dirty.length > 0}<span class="unsaved">{ws.dirty.length} {ws.dirty.length === 1 ? 'Eintrag' : 'Einträge'} nicht gespeichert</span>{/if}
     <Team {ws} />
-    <Activity {ws} />
     <span class="live" class:on={ws.liveOpen} title={ws.liveOpen ? 'Live verbunden' : 'Keine Live-Verbindung: es wird alle Minute nachgefragt.'}>●</span>
     <button onclick={() => void ws.reload()} disabled={ws.loading} aria-busy={ws.loading}>Neu laden</button>
     <span class="muted">{ws.user?.name}</span>
@@ -71,8 +70,7 @@
 
 <style>
   .app { display: flex; flex-direction: column; height: 100vh; }
-  header { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 8px 16px; background: var(--paper); border-bottom: 1px solid var(--line); }
-  .spacer { flex: 1; }
+  header { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 8px 16px; background: var(--paper); border-bottom: 1px solid var(--line); }
   .live { color: var(--line); font-size: 0.8rem; }
   .live.on { color: var(--ok); }
   .banner { margin: 8px 16px 0; }

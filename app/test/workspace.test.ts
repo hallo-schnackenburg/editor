@@ -955,3 +955,68 @@ describe('proposing at once', () => {
     expect(ws.busy.list[0]!.retry).toBeTypeOf('function')
   })
 })
+
+describe('the card is at work from the click to the end', () => {
+  /** Holds a call of the server until it is let go. */
+  const held = (api: FakeApi, method: 'commit' | 'submit' | 'merge') => {
+    let go!: () => void
+    const gate = new Promise<void>((resolve) => (go = resolve))
+    const call = (api[method] as (...args: unknown[]) => Promise<unknown>).bind(api)
+    const spy = vi.fn(async (...args: unknown[]) => {
+      await gate
+      return call(...args)
+    })
+    ;(api as unknown as Record<string, unknown>)[method] = spy
+    return { go, spy }
+  }
+
+  it('while a new submission is made on the server', async () => {
+    const api = new FakeApi()
+    const ws = await started(api)
+    await someChanges(ws)
+    const commit = held(api, 'commit')
+    const saving = ws.finish()
+    await vi.waitFor(() => expect(commit.spy).toHaveBeenCalled())
+    expect(ws.working(ws.active!.number)).toBe(true)
+    commit.go()
+    await saving
+    expect(ws.active!.number).toBeGreaterThan(0)
+    expect(ws.working(ws.active!.number)).toBe(false)
+  })
+
+  it('in both halves of accepting at once, as one work in the header', async () => {
+    const api = new FakeApi()
+    const ws = await started(api)
+    await someChanges(ws)
+    await ws.finish()
+    const number = ws.draft!.number
+    const submit = held(api, 'submit')
+    const merge = held(api, 'merge')
+    const accepting = ws.acceptNow()
+    await vi.waitFor(() => expect(submit.spy).toHaveBeenCalled())
+    expect([ws.working(number), ws.accepting]).toEqual([true, number])
+    const label = ws.busy.list.map((a) => a.label)
+    expect(label).toHaveLength(1)
+    submit.go()
+    await vi.waitFor(() => expect(merge.spy).toHaveBeenCalled())
+    expect([ws.working(number), ws.accepting]).toEqual([true, number])
+    expect(ws.busy.list.map((a) => [a.label, a.step])).toEqual([[label[0], 2]])
+    merge.go()
+    expect(await accepting).toBe(true)
+    expect(ws.working(number)).toBe(false)
+  })
+
+  it('while a draft is proposed, and not after a refusal', async () => {
+    const api = new FakeApi()
+    const ws = await started(api)
+    await someChanges(ws)
+    await ws.finish()
+    const number = ws.draft!.number
+    api.submit = vi.fn(async () => Promise.reject(new Error('Kein Netz.')))
+    const accepting = ws.acceptNow()
+    expect(ws.working(number)).toBe(true)
+    expect(await accepting).toBe(false)
+    expect(ws.working(number)).toBe(false)
+    expect(ws.busy.list).toMatchObject([{ error: 'Kein Netz.' }])
+  })
+})

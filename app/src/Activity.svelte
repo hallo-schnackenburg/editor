@@ -19,11 +19,10 @@
   const running = $derived(list.filter((a) => a.error === undefined))
   const first = $derived(failed[0] ?? running[0])
   const step = (a: Activity) => (a.steps && a.step !== undefined ? a.steps[a.step] : undefined)
-  const text = (a: Activity) => {
-    if (a.error !== undefined) return `${a.label} · fehlgeschlagen`
-    const at = step(a)
-    return `${a.label}${at ? ` · ${at}` : ''}${a.total ? ` · ${a.done ?? 0} von ${a.total}` : ''}`
-  }
+  // The header says only the step a work is at (the thing itself shows which one it is); the whole of it is in the list.
+  const name = (a: Activity) => (a.error === undefined ? step(a) : undefined) ?? a.label
+  // What follows the name is not cut off, the name gives way.
+  const progress = (a: Activity) => (a.error !== undefined ? ' · fehlgeschlagen' : a.total ? ` · ${a.done ?? 0} von ${a.total}` : '')
   $effect(() => {
     if (list.length === 0) open = false
   })
@@ -37,11 +36,12 @@
   })
 </script>
 
-{#if first}
-  <div class="activity">
-    <button type="button" class="summary" class:bad={first.error !== undefined} onclick={() => (open = !open)} aria-expanded={open} aria-label="Laufende Vorgänge">
+<!-- Always there: it takes the free room of the header, so that nothing moves when a work shows. -->
+<div class="activity">
+  {#if first}
+    <button type="button" class="summary" class:bad={first.error !== undefined} onclick={() => (open = !open)} aria-expanded={open} aria-label="Laufende Vorgänge" title={first.label}>
       {#if first.error === undefined}<span class="spin" role="status"></span>{:else}<span class="mark" aria-hidden="true">!</span>{/if}
-      <span class="line">{text(first)}</span>
+      <span class="line">{name(first)}</span><span class="state">{progress(first)}</span>
       {#if list.length > 1}<span class="more">+{list.length - 1}</span>{/if}
     </button>
     {#if open}
@@ -68,19 +68,21 @@
         {/each}
       </div>
     {/if}
-  </div>
-{/if}
+  {/if}
+</div>
 
 <style>
-  .activity { position: relative; }
-  .summary { display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; padding: 2px 6px; color: var(--muted); font-size: 0.9333rem; }
+  .activity { position: relative; flex: 1 1 0; min-width: 28px; display: flex; justify-content: flex-end; }
+  .summary { display: flex; align-items: center; min-width: 0; border: 0; background: none; padding: 2px 6px; color: var(--muted); font-size: 0.9333rem; }
   .summary.bad { color: var(--bad); }
-  .line { max-width: 28rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .more { font-size: 0.8rem; }
+  .line { flex: 0 1000 auto; margin-left: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .state { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+  .more { margin-left: 8px; font-size: 0.8rem; }
   .spin { flex: none; width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
   .mark { flex: none; display: grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; background: var(--bad); color: #fff; font-size: 0.7rem; font-weight: 700; }
   @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
   .list { position: absolute; z-index: 30; top: 100%; right: 0; width: 22rem; max-width: calc(100vw - 32px); margin-top: 4px; padding: 10px 12px; display: flex; flex-direction: column; gap: 12px; background: var(--paper); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.1); }
+  @media (max-width: 700px) { .activity { position: static; } .list { right: 16px; } }
   .item { display: flex; flex-direction: column; gap: 4px; }
   .item + .item { border-top: 1px solid var(--line); padding-top: 12px; }
   .item.bad .label { color: var(--bad); }
