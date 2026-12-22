@@ -637,7 +637,7 @@ export const MODEL = {
           "description": "The dates it takes place on (past ones too): a list of start (2026-04-04 or 2026-04-04T19:00), end (optional, for several days), note (optional) and cancelled (true: it did not take place; takes that date out of the rule). A one-off event needs at least one, or else date; for a recurring one they add to the rule."
         },
         "date": {
-          "label": "Ungenaues Datum",
+          "label": "Datum",
           "kind": "values",
           "required": false,
           "of": "edtf",

@@ -300,7 +300,7 @@ File.write(File.join(SITE, "index.html"), <<~HTML)
   <div class="band"><div class="wrap" id="relationen"><h2>Relationen</h2><p class="lead">Eine Relation verbindet zwei Einträge, meist mit einem Zeitraum: #{h title(PERSON["id"])}, #{h relation(PERSON["relations"].first, PERSON)}. Was in keine Art passt, lässt sich frei benennen.</p>
   <div class="relations">#{relations}</div>#{questions('relationen')}</div></div>
   <div class="band light"><div class="wrap" id="daten"><h2>Daten und Zeiträume</h2><p class="lead">Auch Ungenaues lässt sich eintragen.</p><ul class="dates">#{WORDS['daten'].map { |code, text| "<li><code>#{h code}</code><span>#{h text}</span></li>" }.join}</ul></div></div>
-  <div class="band"><div class="wrap" id="fragen"><h2>Fragen</h2><p class="lead">Was noch offen ist.</p>#{questions('alle')}
+  <div class="band"><div class="wrap" id="fragen"><h2>Fragen</h2><p class="lead">Was offen ist.</p>#{questions('alle')}
   <h3 class="more">Bei den einzelnen Arten</h3><ul class="index">#{WORDS['fragen'].reject { |q| q['bei'] == 'alle' }.map { |q| %(<li><a href="##{q['bei']}"><b>#{q['nr']}</b> #{h q['titel']}</a></li>) }.join}</ul>
   <p class="how">Stand #{Date.today.strftime('%-d.%-m.%Y')}, erzeugt aus contents.yaml und den Daten von dev.</p></div></div>
   </body>

@@ -65,7 +65,7 @@ typen:
       rule: Wann es sich wiederholt, etwa jedes Jahr eine Woche vor dem 1. Advent
       within: Nur für Teile eines Festes, an welchem Tag und um wie viel Uhr
       dates: Einzelne Termine, auch vergangene und abgesagte
-      date: Für Vergangenes, dessen Tag nicht bekannt ist
+      date: Wann es stattfand
       place: Wo es stattfindet, heute und früher
       organizer: Wer es veranstaltet, heute und früher
       relations: Verbindungen zu anderen Einträgen, siehe Relationen
@@ -153,6 +153,6 @@ daten:
   - ["/1970", "bis 1970, der Anfang ist unbekannt"]
 
 fragen:
-  - { nr: 11, bei: relationen, titel: Die Arten werden neu entworfen, text: "Vorbild ist das Amt: eine allgemeine Art, dazu die genaue Bezeichnung. Welche Arten bleiben, und welche fehlen euch?" }
+  - { nr: 11, bei: relationen, titel: Die Relationen werden neu entworfen, text: "Vorbild ist das Amt: eine allgemeine Art, dazu die genaue Bezeichnung. Welche Arten bleiben, und welche fehlen?" }
   - { nr: 17, bei: alle, titel: Welche Arten von Namen?, text: "Es gibt Geburtsname, Spitzname, Künstlername, Abkürzung und im Volksmund, dazu freie Arten. Fehlt eine, die oft vorkommt?" }
   - { nr: 18, bei: place, titel: Auch der Rang eines Ortes ändert sich, text: "Aus einer Gemeinde wird ein Ortsteil. Der Rang hat bisher keinen Zeitraum. Brauchen wir ihn?" }
