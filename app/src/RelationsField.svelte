@@ -6,11 +6,11 @@
   import Combobox from './Combobox.svelte'
   import type { Option } from './combo.js'
   import RefField from './RefField.svelte'
-  import SourceKeys from './SourceKeys.svelte'
+  import Extra, { ONE_LINE } from './Extra.svelte'
   import SuggestField from './SuggestField.svelte'
   import PeriodInput from './PeriodInput.svelte'
 
-  let { value, entries, self, type, gender, anyTarget, titles, sources, make, onchange }: { gender?: unknown; value: Relation[]; entries: Entry[]; self: string; type: string; anyTarget: readonly string[]; titles: readonly string[]; sources: Sources; make: (source: Source) => string; onchange: (relations: Relation[]) => void } = $props()
+  let { width, value, entries, self, type, gender, anyTarget, titles, sources, make, onchange }: { width: number; gender?: unknown; value: Relation[]; entries: Entry[]; self: string; type: string; anyTarget: readonly string[]; titles: readonly string[]; sources: Sources; make: (source: Source) => string; onchange: (relations: Relation[]) => void } = $props()
 
   // A relation is read as a sentence: its kind brings the fields it needs ("Bürgermeister" "Ort" "Zeitraum"). What fits no kind is
   // written with a free role. The sources and the note are behind "…".
@@ -79,17 +79,25 @@
     delete row.with
     emit()
   }
+
+  /** An office has a title too: its row takes more. */
+  const inlineOf = (row: Relation) => width >= (kindSpec(row)?.name ? ONE_LINE + 350 : ONE_LINE)
 </script>
+
+{#snippet extra(row: Relation, inline: boolean)}
+  <Extra keys={row.sources ?? []} note={row.note ?? ''} {sources} {entries} {inline} {make} onkeys={(keys) => { row.sources = keys; emit() }} onnote={(note) => { row.note = note; emit() }} />
+{/snippet}
 
 <div class="rows" bind:this={box}>
   {#each rows as row, i}
     {@const spec = kindSpec(row)}
+    {@const inline = inlineOf(row)}
     <div class="row">
       <div class="line">
         {#if row.kind && spec}
           <button type="button" class="kind" title="Andere Art wählen" onclick={() => clear(row)}>{relationLabel({ kind: row.kind }, { gender })}</button>
           {#if spec.name}
-            <div class="title"><SuggestField label={spec.name.label} text={row.name ?? ''} suggestions={titles} ontext={(text) => { row.name = text; emit() }} onpicked={() => void advance(i)} /></div>
+            <div class="title" class:inline><SuggestField label={spec.name.label} text={row.name ?? ''} suggestions={titles} ontext={(text) => { row.name = text; emit() }} onpicked={() => void advance(i)} /></div>
           {/if}
           {#if spec.with}
             <div class="slot"><RefField value={row.with ? [row.with] : []} targets={spec.with.ref} kinds={spec.with.kinds} placeholder={spec.with.label} max={1} {entries} exclude={[self]} onchange={(ids) => { row.with = ids[0]; emit(); if (ids[0]) void advance(i) }} /></div>
@@ -105,6 +113,7 @@
         {#if row.kind ? spec?.period : row.role !== undefined}
           <PeriodInput value={row.period} onchange={(period) => { row.period = period; emit() }} />
         {/if}
+        {#if inline && ((row.kind || row.role !== undefined) && (more[i] || hasMore(row)))}{@render extra(row, inline)}{/if}
         {#if row.kind || row.role !== undefined}
           <button type="button" class="more" class:on={more[i] || hasMore(row)} title="Quellen und Notiz" onclick={() => (more[i] = !more[i])}>…</button>
         {/if}
@@ -112,12 +121,7 @@
         {#if i === rows.length - 1}<button type="button" onclick={add} title="Hinzufügen" aria-label="Relation hinzufügen">+</button>{/if}
         </span>
       </div>
-      {#if (row.kind || row.role !== undefined) && (more[i] || hasMore(row))}
-        <div class="line extra">
-          <SourceKeys value={row.sources ?? []} {sources} {entries} {make} onchange={(keys) => { row.sources = keys; emit() }} />
-          <textarea class="note wrap" rows="1" autocomplete="off" placeholder="Notiz" aria-label="Notiz" bind:value={row.note} onkeydown={noNewline} oninput={emit}></textarea>
-        </div>
-      {/if}
+      {#if !inline && ((row.kind || row.role !== undefined) && (more[i] || hasMore(row)))}{@render extra(row, inline)}{/if}
     </div>
   {/each}
   {#if rows.length === 0}<button type="button" onclick={add} title="Hinzufügen" aria-label="Relation hinzufügen">+</button>{/if}
@@ -134,10 +138,9 @@
   .role { flex: 0 1 12rem; min-width: 8rem; }
   .slot { flex: 0 1 auto; }
   .slot :global(.combo), .title { width: 16rem; max-width: 100%; }
-  .note { flex: 0 1 16rem; }
+  .title.inline { width: 11rem; }
   .tail { display: flex; gap: 8px; align-items: center; }
   .more, .remove { border: 0; background: none; line-height: 1; padding: 2px 6px; color: var(--muted); }
   .more.on { color: var(--accent); }
   .remove { font-size: 1.2rem; }
-  .extra { padding-left: 4px; }
 </style>

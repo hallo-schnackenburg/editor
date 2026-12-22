@@ -4,13 +4,12 @@
   import { type Entry } from './logic.js'
   import PeriodInput from './PeriodInput.svelte'
   import RefField from './RefField.svelte'
-  import SourceKeys from './SourceKeys.svelte'
+  import Extra, { ONE_LINE } from './Extra.svelte'
   import SuggestField from './SuggestField.svelte'
-  import { noNewline } from './text.js'
 
   // The values of a field that can change or be disputed: dates, entries, or a choice with free entry. One that says nothing more is a plain field;
   // with several each has its period, the sources and the note are behind "…". `locked`: what holds now is set in the tree, only the earlier ones here.
-  let { value, id, spec, labels = [], locked = false, sources, entries, exclude = [], make, onchange }: { value: Value[]; id: string; spec: ValuesSpec; labels?: readonly string[]; locked?: boolean; sources: Sources; entries: Entry[]; exclude?: readonly string[]; make: (source: Source) => string; onchange: (values: Value[]) => void } = $props()
+  let { width, value, id, spec, labels = [], locked = false, sources, entries, exclude = [], make, onchange }: { width: number; value: Value[]; id: string; spec: ValuesSpec; labels?: readonly string[]; locked?: boolean; sources: Sources; entries: Entry[]; exclude?: readonly string[]; make: (source: Source) => string; onchange: (values: Value[]) => void } = $props()
 
   const options = $derived(Object.entries(spec.options ?? {}).filter(([key]) => key !== 'other'))
   const suggestions = $derived([...options.map(([, label]) => label), ...labels.filter((label) => !options.some(([, l]) => l === label))])
@@ -72,12 +71,18 @@
       more = {}
     })
   })
+
+  const inline = $derived(width >= ONE_LINE)
 </script>
+
+{#snippet extra(row: Value)}
+  <Extra keys={row.sources ?? []} note={row.note ?? ''} {sources} {entries} {inline} {make} onkeys={(keys) => set(row, 'sources', keys)} onnote={(note) => set(row, 'note', note)} />
+{/snippet}
 
 <div class="rows" bind:this={box}>
   {#each rows as row, i}
     <div class="row">
-      <div class="line">
+      <div class="line" class:inline>
         <div class="value" class:date={spec.of === 'edtf'} class:ref={spec.of === 'ref'}>
           {#if spec.of === 'edtf'}
             <PeriodInput date={i === 0 ? id : `${id}-${i}`} value={row.value || undefined} onchange={(date) => { row.value = date ?? ''; emit() }} />
@@ -90,17 +95,13 @@
         <!-- The period and the buttons of a row stay together: the "+" never stands alone on a line. -->
         {#if row.value || several || more[i]}<span class="tail">
           {#if spec.period && (several || row.period || more[i])}<PeriodInput value={row.period} onchange={(period) => set(row, 'period', period)} />{/if}
+          {#if inline && (row.value && (more[i] || hasMore(row)))}{@render extra(row)}{/if}
           {#if row.value}<button type="button" class="more" class:on={more[i] || hasMore(row)} title={spec.period ? 'Zeitraum, Quellen und Notiz' : 'Quellen und Notiz'} aria-label={spec.period ? 'Zeitraum, Quellen und Notiz' : 'Quellen und Notiz'} aria-expanded={more[i] || hasMore(row)} onclick={() => (more[i] = !more[i])}>…</button>{/if}
           {#if i !== fixed && (several || (row.value && spec.of !== 'edtf'))}<button type="button" class="remove" title="Entfernen" aria-label="Angabe entfernen" onclick={() => remove(i)}>×</button>{/if}
           {#if i === rows.length - 1 && row.value}<button type="button" onclick={add} title="Hinzufügen" aria-label={`${spec.label}: weitere Angabe hinzufügen`}>+</button>{/if}
         </span>{/if}
       </div>
-      {#if row.value && (more[i] || hasMore(row))}
-        <div class="line extra">
-          <SourceKeys value={row.sources ?? []} {sources} {entries} {make} onchange={(keys) => set(row, 'sources', keys)} />
-          <textarea class="note wrap" rows="1" autocomplete="off" placeholder="Notiz" aria-label="Notiz" value={row.note ?? ''} onkeydown={noNewline} oninput={(event) => set(row, 'note', event.currentTarget.value)}></textarea>
-        </div>
-      {/if}
+      {#if !inline && (row.value && (more[i] || hasMore(row)))}{@render extra(row)}{/if}
     </div>
   {/each}
 </div>
@@ -112,11 +113,10 @@
   .value { flex: 0 1 16rem; min-width: 8rem; }
   .value.date { flex-basis: 12rem; }
   .value.ref { flex: 0 1 auto; }
+  .line.inline { flex-wrap: nowrap; }
   .tail { display: flex; max-width: 100%; gap: 6px; align-items: center; min-height: 2.25rem; min-width: 0; }
   .tail :global(.period) { flex: 0 1 9rem; min-width: 5rem; }
   .more, .remove { border: 0; background: none; line-height: 1; padding: 2px 6px; min-height: 2.25rem; color: var(--muted); }
   .more.on { color: var(--accent); }
   .remove { font-size: 1.2rem; }
-  .extra { padding-left: 4px; }
-  .note { flex: 0 1 16rem; }
 </style>

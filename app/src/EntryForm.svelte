@@ -105,6 +105,8 @@
     const result = setField(entry.text, 'subtype', value || undefined, entry.data?.subtype)
     if (result.ok) ws.edit(result.text)
   }
+  /** The width of the form: the rows of its lists take one line where it is wide enough. */
+  let width = $state(0)
   const setPart = (name: string, part: string, value: unknown) => set(name, 'group', { ...(data(name) ?? {}), [part]: value })
   /** The tags used anywhere (the internal ones are not suggested), the most used first. */
   const tags = $derived.by(() => {
@@ -308,7 +310,7 @@
   {:else if model}
     <!-- Return in a field finishes the form (as "Speichern"); in a text with several lines Cmd/Ctrl+Return does. -->
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-    <fieldset class="fields" disabled={!editable} use:finishing>
+    <fieldset class="fields" disabled={!editable} use:finishing bind:clientWidth={width}>
       {#each fieldsInOrder as [name, field] (name)}
         {@const kind = field.kind as FieldKind}
         {#if !(field as { hidden?: boolean }).hidden && !((field as { readonly?: boolean }).readonly && !data(name)) && !(type === 'folder' && name === 'of') && !(type === 'place' && name === 'label') && !(type === 'event' && (name === 'schedule' || name === 'rule') && data('recurring') !== true) && !(type === 'event' && name === 'schedule' && data('rule') && !data(name)) && !(type === 'event' && name === 'date' && !data(name) && (data('recurring') === true || host || data('dates')?.length)) && !(type === 'event' && name === 'within' && !host) && !(name === 'parent' && !data(name) && type !== 'folder') && !(type === 'event' && ['recurring', 'schedule', 'rule', 'dates'].includes(name) && host) && applies(field) && !(name === 'files' && noFiles) && !(type === 'folder' && name === 'upload' && !isPhotoAlbum(entry.data)) && !(type === 'folder' && name === 'upload_until' && (data('upload') !== true || !isPhotoAlbum(entry.data))) && !(type === 'folder' && name === 'upload_links')}
@@ -380,9 +382,9 @@
     {:else if kind === 'values' && field.function}
       <RefField value={valuesIn(entry.data, name).map((v) => v.value)} targets={field.ref} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} functions={functionsIn(name)} onchange={(ids, functions) => setRefs(name, ids, functions)} />
     {:else if kind === 'values'}
-      <ValuesField id={`f-${name}`} value={valuesIn(entry.data, name)} spec={field as ValuesSpec} labels={name === 'use' ? uses : []} locked={name === 'parent'} sources={sourcesIn(entry.data)} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} make={makeSource} onchange={(list) => set(name, kind, list)} />
+      <ValuesField {width} id={`f-${name}`} value={valuesIn(entry.data, name)} spec={field as ValuesSpec} labels={name === 'use' ? uses : []} locked={name === 'parent'} sources={sourcesIn(entry.data)} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} make={makeSource} onchange={(list) => set(name, kind, list)} />
     {:else if kind === 'names'}
-      <NamesField id={`f-${name}`} value={data(name) ?? []} type={type ?? ''} {labels} sources={sourcesIn(entry.data)} entries={ws.entries} make={makeSource} onchange={(list) => setNames(name, list)} onleave={type === 'place' ? fullNameOf : undefined} />
+      <NamesField {width} id={`f-${name}`} value={data(name) ?? []} type={type ?? ''} {labels} sources={sourcesIn(entry.data)} entries={ws.entries} make={makeSource} onchange={(list) => setNames(name, list)} onleave={type === 'place' ? fullNameOf : undefined} />
       {#if similar.length > 0}
         <div class="similar"><span>Ähnlich:</span>{#each similar as other (other.path)}<button type="button" onclick={() => ws.select(other.path)}>{titleOf(other)}</button>{/each}</div>
       {/if}
@@ -417,7 +419,7 @@
       </div>
     {:else if kind === 'relations'}
       {@const parts = Object.fromEntries(partsOf(field))}
-      <RelationsField value={data(name) ?? []} entries={ws.entries} self={idOf(entry)} gender={data('gender')} type={type ?? ''} anyTarget={parts.with?.ref ?? []} {titles} sources={sourcesIn(entry.data)} make={makeSource} onchange={(list) => set(name, kind, list)} />
+      <RelationsField {width} value={data(name) ?? []} entries={ws.entries} self={idOf(entry)} gender={data('gender')} type={type ?? ''} anyTarget={parts.with?.ref ?? []} {titles} sources={sourcesIn(entry.data)} make={makeSource} onchange={(list) => set(name, kind, list)} />
     {:else if kind === 'files'}
       <FilesField value={data(name) ?? []} kind={String(data('kind'))} external={data('storage') === 'external'} base={ws.user?.files} upload={(...args) => ws.upload(...args)} onchange={(files) => set(name, 'files', files)} />
     {:else}
@@ -464,6 +466,7 @@
   .issues { margin: 0 0 14px; padding: 8px 12px 8px 28px; }
   .fields { display: flex; flex-direction: column; gap: 16px; border: 0; padding: 0; margin: 0; min-width: 0; }
   .pair { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+  .pair > :global(.field) { min-width: 0; max-width: 100%; }
   .fold { border: 0; background: none; padding: 0; font-weight: 600; color: inherit; }
   .static { padding: 0.3rem 0; color: var(--muted); overflow-wrap: anywhere; }
   .field > label { display: block; font-weight: 600; margin-bottom: 4px; }
