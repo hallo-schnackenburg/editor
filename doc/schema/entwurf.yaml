@@ -1,0 +1,84 @@
+# The draft of the schema to come (build.rb): shown beside what is today. Nothing of it is built. `heute` names fields of ../../contents.yaml.
+
+satz: Eine Angabe bekommt so viele Werte, wie es Aussagen darüber gibt, jeder mit Zeitraum und Quelle. Nichts davon ist gebaut.
+
+heute:
+  - [Name, [Anna Schulz]]
+  - [Weitere Namen, [Anna Meier, Änne]]
+  - [Geboren, ["14.5.1888"]]
+  - [Geburtsort, [Schnackenburg]]
+  - [Relationen, ["Lehrerin, Schule Schnackenburg, 1910 bis 1923"]]
+  - [Anmerkungen, ["Geburt laut Kirchenbuch. Die Enkelin sagt 1889. Hieß bis zur Hochzeit 1912 Meier. War evangelisch."]]
+
+# value, what is said about it, sources
+kuenftig:
+  - [Name, [[Anna Schulz, seit 1912, [heiratsurkunde]], [Anna Meier, Geburtsname, [kirchenbuch]], [Änne, Spitzname, [enkelin]]]]
+  - [Geboren, [["14.5.1888", null, [kirchenbuch]], ["1889", null, [enkelin]]]]
+  - [Geburtsort, [[Schnackenburg, null, [kirchenbuch]]]]
+  - [Relationen, [["Lehrerin, Schule Schnackenburg", 1910 bis 1923, [enkelin]]]]
+  - [Konfession, [[evangelisch, freie Angabe, [kirchenbuch]]]]
+quellen:
+  kirchenbuch: Kirchenbuch Schnackenburg, S. 12
+  heiratsurkunde: Heiratsurkunde von 1912
+  enkelin: Gespräch mit der Enkelin, 2024
+
+datei: |
+  name:
+    - value: Anna Schulz
+      period: 1912/..
+      sources: [heiratsurkunde]
+    - value: Anna Meier
+      kind: birth_name
+      sources: [kirchenbuch]
+    - value: Änne
+      kind: nickname
+      sources: [enkelin]
+  born:
+    - value: 1888-05-14
+      sources: [kirchenbuch]
+    - value: 1889
+      sources: [enkelin]
+  other:
+    - label: Konfession
+      value: evangelisch
+      sources: [kirchenbuch]
+  sources:
+    kirchenbuch: { entry: <Objekt>, note: S. 12 }
+    heiratsurkunde: { entry: <Objekt> }
+    enkelin: { text: "Gespräch mit der Enkelin, 2024" }
+
+regeln:
+  - [Was gilt heute?, "Alles, dessen Zeitraum nicht beendet ist. Wo es nur einen Wert geben kann, zählt davon der oberste. Das Team entscheidet also durch die Reihenfolge."]
+  - [Einer oder mehrere, "Eigentümer kann es mehrere zugleich geben, Geburtsdaten nicht. Ein zweites Geburtsdatum ist nur erlaubt, wenn beide eine Quelle haben. Dann ist es ein Widerspruch und kein Versehen."]
+  - [Quellen stehen einmal da, "Jeder Eintrag hat eine Liste seiner Quellen, und die Angaben verweisen darauf. Eine Quelle ist ein Eintrag der Datenbank oder freier Text. Worauf keine Angabe verweist, das gilt für den ganzen Eintrag."]
+  - [Freie Art, "Passt keine Art, wählt man „Andere“ und schreibt sie selbst hin, etwa Hofname. Das gilt für Namen, Relationen, Orte und Nutzungen."]
+  - [Freie Angabe, "Was kein eigenes Feld hat, kommt mit eigener Bezeichnung dazu, auch mit Zeitraum und Quelle. Etwa Konfession."]
+  - [Klären, "Eine Liste zeigt alle freien Bezeichnungen mit ihrer Anzahl. Dort werden sie zugeordnet, vereinheitlicht oder für das Schema vorgemerkt."]
+
+# type, field to come, its name in the files, fields of today, may there be several at the same time, remark
+felder:
+  - [person, Name, name, [name, other_names], false, "Mit Art: Geburtsname, Spitzname, Künstlername"]
+  - [person, Geboren, born, [born], false, null]
+  - [person, Geburtsort, born_in, [born_in], false, null]
+  - [person, Gestorben, died, [died], false, null]
+  - [person, Sterbeort, died_in, [died_in], false, null]
+  - [organization, Name, name, [name, other_names], false, "Mit Art: Abkürzung"]
+  - [organization, Fällt weg, null, [places, former_places], null, "Wo sie ist, sagt die Relation Sitz"]
+  - [place, Name, name, [name, other_names], false, "Mit Art: im Volksmund"]
+  - [place, In, parent, [parent], false, "Zeigt auch Gebietsreformen"]
+  - [place, Nutzung, use, [], true, "Nur bei Gebäuden. Ersetzt die genauere Angabe (Museum, Laden) und die Relationen Kneipe und Geschäft"]
+  - [place, Eigentümer:in, owner, [], true, "Ersetzt die Relation Eigentümer:in"]
+  - [event, Name, name, [name, other_names], false, null]
+  - [event, Ort, place, [places, former_places], true, null]
+  - [event, Veranstalter:in, organizer, [organizers], true, null]
+  - [event, Ungenaues Datum, date, [date], false, null]
+  - [thing, Name, name, [name, other_names], false, null]
+  - [thing, Ort, place, [places, former_places], true, null]
+  - [thing, Eigentümer:in, owner, [owners, former_owners], true, null]
+  - [object, Datum, date, [date], false, null]
+  - [object, Urheber:in, made_by, [origin], true, null]
+  - [object, Entstehungsort, made_in, [origin], false, null]
+  - [content, Autor:in, author, [authors, as], true, "Die Funktion steht direkt bei der Person"]
+  - [content, Erwähnt, about, [about, as], true, "Die Funktion steht direkt bei der Person"]
+
+einfach: "Einfach bleiben Geschlecht, Beschreibung, Titel, Adresse, Koordinaten, Tags, Links, Lizenz, Ordner, Regel und Termine, alles Interne sowie Ordner und Konten selbst."

@@ -14,6 +14,7 @@ DATA = ARGV[0] || File.expand_path("../database/dev", ROOT)
 MODEL = YAML.load_file(File.join(ROOT, "contents.yaml"))
 WORDS = YAML.load_file(File.join(HERE, "texte.yaml"))
 TYPES = MODEL["types"]
+DRAFT = YAML.load_file(File.join(HERE, "entwurf.yaml"))
 COMMON = WORDS["gemeinsam"]
 # YAML 1.1 reads the key `on` as true.
 KINDS = MODEL["relation_kinds"].transform_values { |k| k.transform_keys { |key| key == true ? "on" : key } }
@@ -24,7 +25,9 @@ gaps = TYPES.flat_map do |type, model|
   (have - words - COMMON.keys).map { |f| "#{type}.#{f} has no words" } + (words - have).map { |f| "#{type}.#{f} is not in the model" }
 end
 gaps += (TYPES.keys - WORDS["gruppen"].flat_map { |g| g["typen"] }).map { |t| "#{t} is in no group" }
-gaps += WORDS["fragen"].reject { |q| (q.keys - %w[nr bei titel text beschlossen]).empty? }.map { |q| "question #{q['nr']} has unknown keys (a comma without quotes?)" }
+gaps += WORDS["fragen"].reject { |q| (q.keys - %w[nr bei titel text beschlossen entwurf]).empty? }.map { |q| "question #{q['nr']} has unknown keys (a comma without quotes?)" }
+gaps += DRAFT["felder"].flat_map { |type, _, _, now| (now - TYPES.fetch(type)["fields"].keys).map { |f| "entwurf.yaml: #{type}.#{f} is not in the model" } }
+gaps += DRAFT["kuenftig"].flat_map { |_, values| values.flat_map(&:last) }.reject { |s| DRAFT["quellen"].key?(s) }.map { |s| "entwurf.yaml: no source #{s}" }
 abort "texte.yaml:\n  #{gaps.join("\n  ")}" unless gaps.empty?
 
 ENTRIES = Dir[File.join(DATA, "{entities,contents,objects,folders,accounts}/**/*.yaml")].map { |f| YAML.safe_load(File.read(f), permitted_classes: [Date, Time]) }
@@ -145,8 +148,45 @@ def questions(at)
 end
 
 def question(entry)
-  state = entry["beschlossen"] ? %(<span class="state done">Beschlossen, noch nicht gebaut</span>) : %(<span class="state">Offen</span>)
-  %(<li><b class="nr">#{entry['nr']}</b><div><h3>#{h entry['titel']} #{state}</h3><p>#{h entry['text']}</p></div></li>)
+  answer = entry["entwurf"] && %(<p class="answer"><b>Entwurf:</b> #{h entry['entwurf']}</p>)
+  %(<li><b class="nr">#{entry['nr']}</b><div><h3>#{h entry['titel']} #{state(entry)}</h3><p>#{h entry['text']}</p>#{answer}</div></li>)
+end
+
+def state(entry)
+  return %(<span class="state done">Beschlossen</span>) if entry["beschlossen"]
+
+  entry["entwurf"] ? %(<span class="state draft">Im Entwurf</span>) : %(<span class="state">Offen</span>)
+end
+
+def draft
+  order = DRAFT["quellen"].keys
+  note = ->(key) { %(<sup>#{order.index(key) + 1}</sup>) }
+  now = DRAFT["heute"].map { |name, values| "<div><dt>#{h name}</dt>#{values.map { |v| "<dd>#{h v}</dd>" }.join}</div>" }.join
+  new = DRAFT["kuenftig"].map do |name, values|
+    lines = values.map { |v, about, from| "<dd>#{h v}#{from.map(&note).join}#{" <span>#{h about}</span>" if about}</dd>" }
+    "<div><dt>#{h name}</dt>#{lines.join}</div>"
+  end.join
+  sources = DRAFT["quellen"].values.map { |text| "<li>#{h text}</li>" }.join
+  rules = DRAFT["regeln"].map { |name, text| "<li><h3>#{h name}</h3><p>#{h text}</p></li>" }.join
+  changes = DRAFT["felder"].group_by(&:first).map do |type, list|
+    rows = list.map do |_, name, key, from, many, remark|
+      before = from.empty? ? "<span class=\"form\">neu</span>" : from.map { |f| "<code>#{f}</code>" }.join(" ")
+      after = key ? "<b>#{h name}</b> <code>#{key}</code>" : "<b class=\"gone\">#{h name}</b>"
+      about = [many && "Mehrere zugleich möglich", remark].select(&:itself).join(". ")
+      %(<li><div class="from">#{before}</div><div>#{after}#{"<p>#{h about}</p>" unless about.empty?}</div></li>)
+    end
+    %(<div class="kinds"><h3>#{h WORDS['typen'][type]['mehrzahl']}</h3><ul>#{rows.join}</ul></div>)
+  end.join
+  <<~SECTION
+    <h2>Entwurf: mehrere Werte, mit Zeitraum und Quelle</h2><p class="lead">#{h DRAFT['satz']}</p>
+    <p class="made">Die Person ist erfunden.</p>
+    <div class="stage"><div class="now"><h3>Heute</h3><dl>#{now}</dl></div>
+    <div class="new"><h3>Künftig</h3><dl>#{new}<div><dt>Quellen</dt><dd><ol>#{sources}</ol></dd></div></dl></div></div>
+    <details><summary>So steht es künftig in der Datei</summary><pre>#{h DRAFT['datei']}</pre></details>
+    <ul class="rules">#{rules}</ul>
+    <h3 class="more big">Welche Felder sich ändern</h3><p class="made">Links die Felder von heute, rechts das künftige.</p>
+    <div class="relations changes">#{changes}</div><p class="how">#{h DRAFT['einfach']}</p>
+  SECTION
 end
 
 def meter(count, all)
@@ -204,10 +244,10 @@ GROUPS = WORDS["gruppen"].map do |g|
   %(<div class="group"><h3>#{h g['titel']}</h3><p>#{h g['text']}</p><ul>#{cards.join}</ul></div>)
 end.join
 
-SECTIONS = WORDS["gruppen"].flat_map { |g| g["typen"] }.each_with_index.map { |t, i| %(<div class="band#{' light' if i.odd?}"><div class="wrap">#{type_section(t)}</div></div>) }.join
+SECTIONS = WORDS["gruppen"].flat_map { |g| g["typen"] }.each_with_index.map { |t, i| %(<div class="band#{' light' if i.even?}"><div class="wrap">#{type_section(t)}</div></div>) }.join
 SENTENCES = [["Matthias Köhler", "war Bürgermeister", "der Stadt Schnackenburg"], ["Stadt Schnackenburg", "besitzt", "die Fähre"], ["Schützengilde", "veranstaltet", "das Schützenfest"], ["Eine Neuigkeit", "handelt von", "der Jahreshauptversammlung"]]
               .map { |a, v, b| "<li><b>#{h a}</b><i>#{h v}</i><b>#{h b}</b></li>" }.join
-OPEN = WORDS["fragen"].reject { |q| q["beschlossen"] }.size
+OPEN = WORDS["fragen"].reject { |q| q["beschlossen"] || q["entwurf"] }.size
 
 css = File.read(File.join(HERE, "style.css"))
 File.write(File.join(HERE, "index.html"), <<~HTML)
@@ -217,7 +257,7 @@ File.write(File.join(HERE, "index.html"), <<~HTML)
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Das Schema der Datenbank</title>
-  <meta name="claude:search" content="Das Datenmodell einer Ortsdatenbank in lesbarer Form: jede Eintragsart mit Beispiel, Feldern, Bedeutung und Nutzung, dazu Relationen, Schreibweisen für Daten und nummerierte offene Fragen. Zum Durchsehen und Besprechen gedacht, ähnlich einem Data Dictionary.">
+  <meta name="claude:search" content="Das Datenmodell einer Ortsdatenbank in lesbarer Form: jede Eintragsart mit Beispiel, Feldern, Bedeutung und Nutzung, dazu Relationen, Schreibweisen für Daten ein Entwurf mit Heute und Künftig nebeneinander und nummerierte Fragen. Zum Durchsehen und Besprechen gedacht, ähnlich einem Data Dictionary.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&display=swap" rel="stylesheet">
   <style>
@@ -232,17 +272,19 @@ File.write(File.join(HERE, "index.html"), <<~HTML)
     </div>
     <ul class="sentences">#{SENTENCES}</ul>
   </div></div>
-  <nav class="band nav"><div class="wrap scroll">#{TYPES.keys.sort_by { |t| WORDS['gruppen'].flat_map { |g| g['typen'] }.index(t) }.map { |t| %(<a href="##{t}">#{h WORDS['typen'][t]['mehrzahl']}</a>) }.join}<a href="#relationen">Relationen</a><a href="#daten">Daten</a><a href="#fragen">Offene Fragen</a></div></nav>
+  <nav class="band nav"><div class="wrap scroll"><a href="#entwurf">Entwurf</a>#{TYPES.keys.sort_by { |t| WORDS['gruppen'].flat_map { |g| g['typen'] }.index(t) }.map { |t| %(<a href="##{t}">#{h WORDS['typen'][t]['mehrzahl']}</a>) }.join}<a href="#relationen">Relationen</a><a href="#daten">Daten</a><a href="#fragen">Fragen</a></div></nav>
   <div class="band light"><div class="wrap"><h2>Die neun Arten</h2><div class="groups">#{GROUPS}</div>
   <p class="how">Bei jedem Feld steht, was hineingehört, in welcher Form, und bei wie vielen Einträgen es heute ausgefüllt ist. Der kleine Name daneben ist der in den Dateien. Die Fragen sind nummeriert, damit man sich darauf beziehen kann.</p></div></div>
+  <div class="band"><div class="wrap" id="entwurf">#{draft}</div></div>
   #{SECTIONS}
-  <div class="band light"><div class="wrap" id="relationen"><h2>Relationen</h2><p class="lead">Eine Relation verbindet zwei Einträge, meist mit einem Zeitraum: Matthias Köhler, Bürgermeister, Stadt Schnackenburg, 2021 bis 2026. Nur hier kann heute auch eine Quelle stehen. Was in keine Art passt, lässt sich frei benennen.</p>
+  <div class="band"><div class="wrap" id="relationen"><h2>Relationen</h2><p class="lead">Eine Relation verbindet zwei Einträge, meist mit einem Zeitraum: Matthias Köhler, Bürgermeister, Stadt Schnackenburg, 2021 bis 2026. Nur hier kann heute auch eine Quelle stehen. Was in keine Art passt, lässt sich frei benennen.</p>
   <div class="relations">#{relations}</div>#{questions('relationen')}</div></div>
-  <div class="band"><div class="wrap" id="daten"><h2>Daten und Zeiträume</h2><p class="lead">Auch Ungenaues lässt sich eintragen.</p><ul class="dates">#{WORDS['daten'].map { |code, text| "<li><code>#{h code}</code><span>#{h text}</span></li>" }.join}</ul></div></div>
-  <div class="band light"><div class="wrap" id="fragen"><h2>Offene Fragen</h2><p class="lead">Diese betreffen alle Arten.</p>#{questions('alle')}
-  <h3 class="more">Bei den einzelnen Arten</h3><ul class="index">#{WORDS['fragen'].reject { |q| q['bei'] == 'alle' }.map { |q| %(<li><a href="##{q['bei']}"><b>#{q['nr']}</b> #{h q['titel']}</a> <span class="state#{' done' if q['beschlossen']}">#{q['beschlossen'] ? 'Beschlossen' : 'Offen'}</span></li>) }.join}</ul>
+  <div class="band light"><div class="wrap" id="daten"><h2>Daten und Zeiträume</h2><p class="lead">Auch Ungenaues lässt sich eintragen.</p><ul class="dates">#{WORDS['daten'].map { |code, text| "<li><code>#{h code}</code><span>#{h text}</span></li>" }.join}</ul></div></div>
+  <div class="band"><div class="wrap" id="fragen"><h2>Fragen</h2><p class="lead">Diese betreffen alle Arten.</p>#{questions('alle')}
+  <h3 class="more">Bei den einzelnen Arten</h3><ul class="index">#{WORDS['fragen'].reject { |q| q['bei'] == 'alle' }.map { |q| %(<li><a href="##{q['bei']}"><b>#{q['nr']}</b> #{h q['titel']}</a> #{state(q)}</li>) }.join}</ul>
   <p class="how">Stand #{Date.today.strftime('%-d.%-m.%Y')}, erzeugt aus contents.yaml und den Daten von dev.</p></div></div>
   </body>
   </html>
 HTML
+leak = File.read(File.join(HERE, "index.html"))[/>(?:false|true|nil)\b[^<]*/] and abort "index.html shows a raw value: #{leak}"
 puts "#{File.join(HERE, 'index.html')}: #{TYPES.size} types, #{TYPES.sum { |_, t| t['fields'].size }} fields, #{KINDS.size} kinds of relations, #{ENTRIES.size} entries"

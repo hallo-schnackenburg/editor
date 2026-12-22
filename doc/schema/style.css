@@ -87,3 +87,34 @@ a:focus-visible{outline:3px solid var(--amber);outline-offset:2px;border-radius:
 @media(max-width:600px){.fields li{grid-template-columns:minmax(0,1fr)}.use{display:grid;grid-template-columns:90px auto;gap:10px;align-items:center}.meter{margin:0}
   .sentences li{grid-template-columns:minmax(0,1fr);gap:6px}.sentences i{max-width:none}.type header{grid-template-columns:1fr}
   .kinds li{grid-template-columns:minmax(0,1fr) auto}.kinds li p:nth-child(2){grid-column:1/-1;grid-row:2;padding:0}}
+/* the draft */
+.made{color:var(--muted);font-size:14px;margin-top:20px}
+.stage{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:18px;margin-top:8px}
+.stage>div{border-radius:16px;padding:18px}
+.now{background:var(--surface);border:1px solid var(--line)}
+.new{background:var(--navy);color:#f2f2f5}
+.new h3{color:var(--amber)}
+.stage dl{margin:10px 0 0}
+.stage dl>div{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:0 14px;border-top:1px solid var(--line);padding:8px 0}
+.new dl>div{border-color:#4a5180}
+.stage dt{grid-row:1/span 9;font-size:14px;color:var(--muted);padding-top:1px}
+.new dt,.new dd span{color:#c0c4dd}
+.stage dd{grid-column:2;margin:0}
+.stage dd span{font-size:14px;margin-left:8px}
+.stage sup{font-size:13px;line-height:0;font-weight:700;color:var(--amber);margin-left:3px}
+.stage ol{margin:0;padding-left:1.2em;font-size:15px}
+details{margin-top:14px}
+summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}
+summary::before{content:"+";width:1.2em}
+details[open] summary::before{content:"–"}
+pre{margin:0;overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:24px 40px;margin-top:20px}
+.rules p{margin-top:4px}
+.big{font-size:20px;margin-top:40px}
+.big+.made{margin-top:0}
+.changes{margin-top:16px}
+.changes .kinds li{grid-template-columns:minmax(0,9em) minmax(0,1fr)}
+.from code{display:block}
+.gone{color:var(--muted)}
+.answer{border-top:1px solid var(--line);padding-top:8px;margin-top:8px!important}
+.state.draft{background:var(--surface);color:var(--ink);box-shadow:inset 0 0 0 1px var(--amber)}
