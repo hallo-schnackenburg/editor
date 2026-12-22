@@ -210,7 +210,6 @@ export function kindOf(spec) {
   if (s.$ref === '#/$defs/sources') return 'sources'
   if (s.$ref === '#/$defs/dates') return 'dates'
   if (s.$ref === '#/$defs/recurrence') return 'rule'
-  if (s.$ref === '#/$defs/position') return 'position'
   if (s.$ref === '#/$defs/text') return 'text'
   if (s.$ref === '#/$defs/edtf') return 'edtf'
   if (s.$ref === '#/$defs/period') return 'string'

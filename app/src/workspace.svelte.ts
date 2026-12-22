@@ -20,7 +20,7 @@ import { Assistant } from './assistant.svelte.js'
 const MAX_STEPS = 8
 import { carryOut, type ChatMessage } from './chat.js'
 import { ApiError, PENDING, SignedOut, type Api, type StagedChange, type RemoteEntry, type Submission, type SubmissionItem, type SubmissionRef, type Comment, type Listener, type News, type User } from './api.js'
-import { accountMatches, autoAddress, calledOf, withTitle, withValues, planAddresses, idOf, migrated, setValue, shownValue, withFile, describeIssue, isMarker, issuesOf, makeEntry, makeStub, marker, nameFieldOf, newEntry, parentIdOf, planRemoval, planRemovalOf, refsIn, shownTitle, titleOf, typeOf, withText, type Entry, type ParentMove } from './logic.js'
+import { hostOf, accountMatches, autoAddress, calledOf, withTitle, withValues, planAddresses, idOf, migrated, setValue, shownValue, withFile, describeIssue, isMarker, issuesOf, makeEntry, makeStub, marker, nameFieldOf, newEntry, parentIdOf, planRemoval, planRemovalOf, refsIn, shownTitle, titleOf, typeOf, withText, type Entry, type ParentMove } from './logic.js'
 import { blobSha } from './blob-sha.js'
 import { prepareFile, type FileEntry } from './prepare.js'
 import { MemoryTextStore, type TextStore } from './texts.js'
@@ -1820,7 +1820,9 @@ export class Workspace implements Host {
   async #offerNews(): Promise<string | 'abort' | undefined> {
     const entry = this.selected
     if (!entry || !this.editable || typeOf(entry) !== 'event' || !entry.data) return
-    const changes = this.#changesOf(entry)
+    // A programme item that gets its date is no news of its own (a feast has many); one that moves or is cancelled is.
+    const part = hostOf(entry, (id) => this.entries.find((e) => idOf(e) === id)) !== undefined
+    const changes = this.#changesOf(entry).filter((c) => !part || c.kind !== 'added')
     if (changes.length === 0) return
     const asked = `${entry.path}\0${JSON.stringify(changes)}`
     if (this.#newsAsked.has(asked)) return
@@ -2172,8 +2174,6 @@ export class Workspace implements Host {
   #movedTo(entry: Entry, move: ParentMove): Entry {
     const change = (e: Entry, field: string, value: unknown): Entry => withText(e, setValue(e, field, 'ref', value))
     let moved = change(entry, 'parent', move.parent)
-    // The time inside an event goes with the event: a part that is let go of it has none any more.
-    if (typeOf(entry) === 'event' && moved.data?.position !== undefined && this.entries.find((e) => idOf(e) === move.parent)?.data?.type !== 'event') moved = withText(moved, setValue(moved, 'position', 'position', { day: null, start: '' }))
     if (typeOf(entry) === 'place' && entry.data) {
       const before = this.entries.find((e) => idOf(e) === parentIdOf(entry))
       const holder = this.entries.find((e) => idOf(e) === move.parent)

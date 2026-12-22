@@ -101,6 +101,31 @@ describe('news for a change to an event', () => {
     expect(titleOf(news(ws)[0])).toBe('Neuer Termin: Frühjahrsputz')
   })
 
+  it('does not ask for the date of a programme item, but when it moves', async () => {
+    const id = uid('tanz')
+    const path = entryPath('event', id)
+    const text = (start: string) => `id: ${id}\ntype: event\nname:\n  - value: Tanz\nparent: ${EVENT}\ndates:\n  - start: ${start}\n`
+    const ws = await started()
+    ws.entries = [...ws.entries, makeEntry(path, text('2099-01-29T20:00'))]
+    await ws.select(path)
+    await ws.finish()
+    expect(ws.newsOffer).toBeUndefined()
+    expect(news(ws)).toHaveLength(0)
+
+    const later = new Workspace(new FakeApi({ ...seed, [path]: text('2099-01-29T20:00') }))
+    later.mirror = false
+    later.bundleFrom = 0
+    await later.start()
+    later.stopLive()
+    await later.select(path)
+    later.edit(text('2099-01-29T21:00'))
+    const done = later.finish()
+    await vi.waitFor(() => expect(later.newsOffer).toBeTruthy())
+    expect(later.newsOffer!.lines[0]).toMatch(/^Tanz beginnt/)
+    later.newsOffer!.answer(false)
+    await done
+  })
+
   it('puts in what a small model adds, and keeps the sentence when it changes anything else', async () => {
     const polite = { phrase: async (texts: string[]) => texts.map((t) => t.replace('JHV', 'Die JHV')) } as unknown as Agent
     const ws = await started(polite)

@@ -63,7 +63,6 @@ typen:
       recurring: Ob es wiederkehrt
       schedule: Wann es stattfindet, in Worten, wenn es keine feste Regel gibt
       rule: Wann es sich wiederholt, etwa jedes Jahr eine Woche vor dem 1. Advent
-      position: An welchem Tag des Festes und um wie viel Uhr, nur für Teile eines Festes
       dates: Einzelne Termine, auch vergangene und abgesagte
       date: Wann es stattfand
       place: Wo es stattfindet, heute und früher

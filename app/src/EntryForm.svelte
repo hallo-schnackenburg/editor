@@ -3,7 +3,7 @@
   import { REF_CREATE } from './refcreate.js'
   import { ENTER_DONE, noNewline } from './text.js'
   import { MODEL, berlinLocal, valuesIn, fromBerlinLocal, nameOf, placeSubtypes, setField, slugify, sourceKey, sourcesIn, withoutSources, type EntryType, type FunctionRef, type NameValue, type Source, type Sources, type TextRole, type ValuesSpec } from '@editor/core'
-  import { isPhotoAlbum, FOLDER_TITLES, autoAddress, similarEntries, fullName, holderOf, hostOf, idOf, calledOf, excludedTargets, fieldOfIssue, issueText, nameFieldOf, setRole, setValue, titleOf, titleOfId, typeOf, usedTexts, weekdayOfDay, withTitle, withValues, type FieldKind, type FolderKind } from './logic.js'
+  import { isPhotoAlbum, FOLDER_TITLES, autoAddress, similarEntries, fullName, holderOf, idOf, calledOf, excludedTargets, fieldOfIssue, issueText, nameFieldOf, setRole, setValue, titleOf, titleOfId, typeOf, usedTexts, withTitle, withValues, type FieldKind, type FolderKind } from './logic.js'
   import type { Workspace } from './workspace.svelte.js'
   import RefField from './RefField.svelte'
   import LinksField from './LinksField.svelte'
@@ -18,7 +18,6 @@
   import RelationsField from './RelationsField.svelte'
   import PeriodInput from './PeriodInput.svelte'
   import RuleField from './RuleField.svelte'
-  import PositionField from './PositionField.svelte'
   import FilesField from './FilesField.svelte'
   import TextRoles from './TextRoles.svelte'
   import { rolesOf } from '@editor/core'
@@ -195,13 +194,10 @@
   const inNews = $derived(type === 'content' && data('kind') === 'news' && ws.entries.find((e) => idOf(e) === data('parent'))?.data?.subtype === 'news')
 
   const labelField = $derived(type ? nameFieldOf(type) : undefined)
-  /** The event this one is a part of (its parent, if that is an event). */
-  const host = $derived(hostOf(entry, (id) => ws.entries.find((e) => idOf(e) === id)))
-  /** The fields as they are shown: where the entry lies comes first, of a part of an event then the time inside it. */
+  /** The fields as they are shown: where the entry lies comes first. */
   const fieldsInOrder = $derived.by(() => {
     const all = Object.entries(model?.fields ?? {})
-    const first = host ? ['parent', 'position'] : ['parent']
-    return [...first.flatMap((n) => all.filter(([k]) => k === n)), ...all.filter(([k]) => !first.includes(k))]
+    return [...all.filter(([k]) => k === 'parent'), ...all.filter(([k]) => k !== 'parent')]
   })
 
   /** The fields of one paragraph that may be longer than the line. */
@@ -313,7 +309,7 @@
     <fieldset class="fields" disabled={!editable} use:finishing bind:clientWidth={width}>
       {#each fieldsInOrder as [name, field] (name)}
         {@const kind = field.kind as FieldKind}
-        {#if !(field as { hidden?: boolean }).hidden && !((field as { readonly?: boolean }).readonly && !data(name)) && !(type === 'folder' && name === 'of') && !(type === 'place' && name === 'label') && !(type === 'event' && (name === 'schedule' || name === 'rule') && data('recurring') !== true) && !(type === 'event' && name === 'schedule' && data('rule') && !data(name)) && !(type === 'event' && name === 'date' && !data(name) && (data('recurring') === true || host || data('dates')?.length)) && !(type === 'event' && name === 'position' && !host) && !(name === 'parent' && !data(name) && type !== 'folder') && !(type === 'event' && ['recurring', 'schedule', 'rule', 'dates'].includes(name) && host) && applies(field) && !(name === 'files' && noFiles) && !(type === 'folder' && name === 'upload' && !isPhotoAlbum(entry.data)) && !(type === 'folder' && name === 'upload_until' && (data('upload') !== true || !isPhotoAlbum(entry.data))) && !(type === 'folder' && name === 'upload_links')}
+        {#if !(field as { hidden?: boolean }).hidden && !((field as { readonly?: boolean }).readonly && !data(name)) && !(type === 'folder' && name === 'of') && !(type === 'place' && name === 'label') && !(type === 'event' && (name === 'schedule' || name === 'rule') && data('recurring') !== true) && !(type === 'event' && name === 'schedule' && data('rule') && !data(name)) && !(type === 'event' && name === 'date' && !data(name) && (data('recurring') === true || data('dates')?.length)) && !(name === 'parent' && !data(name) && type !== 'folder') && applies(field) && !(name === 'files' && noFiles) && !(type === 'folder' && name === 'upload' && !isPhotoAlbum(entry.data)) && !(type === 'folder' && name === 'upload_until' && (data('upload') !== true || !isPhotoAlbum(entry.data))) && !(type === 'folder' && name === 'upload_links')}
         {#if name === 'kind'}
           <div class="pair">{@render box(name, field, kind)}{#if Object.keys(subtypes).length > 0}{@render subtype()}{/if}</div>
         {:else if placeOf[name]}
@@ -398,8 +394,6 @@
       <DatesField value={data(name) ?? []} onchange={(dates) => set(name, kind, dates)} />
     {:else if kind === 'rule'}
       <RuleField value={data(name)} onchange={setRule} />
-    {:else if kind === 'position'}
-      <PositionField value={data(name)} weekday={(day) => weekdayOfDay(entry, ws.entries, day)} onchange={(position) => set(name, kind, position)} />
     {:else if kind === 'text'}
       <TextRoles value={data(name) ?? {}} roles={rolesOf(data('kind'))} onchange={(role: TextRole, text: string) => ws.edit(setRole(entry, role, text))} />
     {:else if kind === 'group'}

@@ -323,29 +323,6 @@
       },
       "additionalProperties": false
     },
-    "position": {
-      "description": "The time of an event inside the occurrences of the event it is part of: day (1 is the first day of the occurrence), start and end as times (15:00).",
-      "type": "object",
-      "required": [
-        "day",
-        "start"
-      ],
-      "properties": {
-        "day": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "start": {
-          "type": "string",
-          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
-        },
-        "end": {
-          "type": "string",
-          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
-        }
-      },
-      "additionalProperties": false
-    },
     "tags": {
       "type": "array",
       "uniqueItems": true,
@@ -1189,9 +1166,6 @@
         },
         "rule": {
           "$ref": "#/$defs/recurrence"
-        },
-        "position": {
-          "$ref": "#/$defs/position"
         },
         "dates": {
           "$ref": "#/$defs/dates"

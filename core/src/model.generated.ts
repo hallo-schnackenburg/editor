@@ -622,13 +622,7 @@ export const MODEL = {
           "label": "Regel",
           "kind": "rule",
           "required": false,
-          "description": "Only for a recurring event: the dates it takes place on, as a rule. rrule is an RRULE as in RFC 5545 (FREQ=YEARLY;BYMONTH=4;BYMONTHDAY=30), start is the first date, with the time of day when the event begins at one (2026-04-30 or 2026-04-30T19:00): the time of a recurring event belongs here, not in position. Besides the standard, BYEASTER=-1 (days before or after Easter Sunday, e.g. FREQ=YEARLY;BYEASTER=-1 is the Saturday before Easter) and BYADVENT=-1 (days before or after the first Advent) can be used, each alone with FREQ=YEARLY and INTERVAL, COUNT or UNTIL."
-        },
-        "position": {
-          "label": "Position",
-          "kind": "position",
-          "required": false,
-          "description": "Only for a part of an event (an event whose parent is an event), never for an event of its own: its time inside each occurrence of that event: day (1 is the first day) and start and end as times (15:00). The dates of the event follow from the dates of the event it lies in (its parent); dates listed here replace them for their day."
+          "description": "Only for a recurring event: the dates it takes place on, as a rule. rrule is an RRULE as in RFC 5545 (FREQ=YEARLY;BYMONTH=4;BYMONTHDAY=30), start is the first date, with the time of day when the event begins at one (2026-04-30 or 2026-04-30T19:00). Besides the standard, BYEASTER=-1 (days before or after Easter Sunday, e.g. FREQ=YEARLY;BYEASTER=-1 is the Saturday before Easter) and BYADVENT=-1 (days before or after the first Advent) can be used, each alone with FREQ=YEARLY and INTERVAL, COUNT or UNTIL."
         },
         "dates": {
           "label": "Termine",
@@ -775,7 +769,7 @@ export const MODEL = {
             "event"
           ],
           "single": true,
-          "description": "The folder it lies in, or the event it is a part of (a programme item of a feast). A part has no parts of its own."
+          "description": "The folder it lies in, or the event it is a part of (a programme item of a feast). A part has no parts of its own; its dates are its own dates (or a rule), on days of that event."
         },
         "import": {
           "label": "Import",

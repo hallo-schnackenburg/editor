@@ -147,10 +147,22 @@ describe('folders', () => {
       termine: { type: 'folder', data: { id: 'termine', type: 'folder', of: 'event' } },
     }
     const look = (id: string) => events[id]
-    expect(checkParents({ id: 'x', type: 'event', parent: 'fest', position: { day: 1, start: '16:00' } }, look)).toEqual([])
+    expect(checkParents({ id: 'x', type: 'event', parent: 'fest' }, look)).toEqual([])
     expect(checkParents({ id: 'x', type: 'event', parent: 'termine' }, look)).toEqual([])
     expect(checkParents({ id: 'x', type: 'event', parent: 'teil' }, look)).toEqual([{ path: '/parent', message: 'a part of an event has no parts of its own' }])
-    expect(checkParents({ id: 'x', type: 'event', parent: 'termine', position: { day: 1, start: '16:00' } }, look).map((i) => i.path)).toEqual(['/position'])
+  })
+
+  it('warn about a date of a part outside of the event', () => {
+    const rule = { rrule: 'FREQ=YEARLY;BYMONTH=7;BYDAY=3FR', start: '2026-07-17', days: 3 }
+    const events: Record<string, { type: string; data: Record<string, unknown> }> = {
+      fest: { type: 'event', data: { id: 'fest', type: 'event', recurring: true, rule } },
+      lose: { type: 'event', data: { id: 'lose', type: 'event', recurring: true, schedule: 'im Sommer' } },
+    }
+    const paths = (parent: string, ...starts: string[]) => checkParents({ id: 'x', type: 'event', parent, dates: starts.map((start) => ({ start })) }, (id) => events[id]).map((i) => [i.path, i.warning])
+    expect(paths('fest', '2026-07-18T20:00', '2027-07-19T20:00', '2027-07-18')).toEqual([['/dates/1/start', true]])
+    expect(paths('fest', '2019-07-20T20:00')).toEqual([])
+    expect(checkParents({ id: 'x', type: 'event', parent: 'fest', dates: [{ start: '2027-08-01', cancelled: true }] }, (id) => events[id])).toEqual([])
+    expect(paths('lose', '2026-01-01')).toEqual([])
   })
 
   it('lie in a folder of the same kind', () => {

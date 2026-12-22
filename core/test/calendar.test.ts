@@ -3,8 +3,8 @@ import { buildCalendar, spanFor } from '../src/calendar.js'
 
 const file = (id: string, body: string) => ({ path: `entities/x/${id}.yaml`, text: `id: ${id}\n${body}` })
 const fest = file('fest', 'type: event\nname:\n  - value: Schützenfest\nrecurring: true\nplace:\n  - value: platz\nrule:\n  rrule: FREQ=YEARLY;BYMONTH=7;BYDAY=3FR\n  start: "2020-01-01"\n  days: 3\n')
-const antreten = file('antreten', 'type: event\nname:\n  - value: Antreten\nparent: fest\nposition:\n  day: 1\n  start: "16:00"\n')
-const tanz = file('tanz', 'type: event\nname:\n  - value: Tanz\nparent: fest\nposition:\n  day: 2\n  start: "20:00"\n  end: "23:30"\n')
+const antreten = file('antreten', 'type: event\nname:\n  - value: Antreten\nparent: fest\ndates:\n  - start: "2027-07-16T16:00"\n')
+const tanz = file('tanz', 'type: event\nname:\n  - value: Tanz\nparent: fest\ndates:\n  - start: "2026-07-18T19:00"\n  - start: "2027-07-17T20:00"\n    end: "2027-07-17T23:30"\n')
 const platz = file('platz', 'type: place\nname:\n  - value: Schützenplatz\nkind: square\naddress: Marktplatz 1\nlocation:\n  lat: 53.01\n  lon: 11.05\n')
 const kranz = file('kranz', 'type: event\nname:\n  - value: Kranzniederlegung\ndates:\n  - start: "2027-11-14T11:00"\n  - start: "2020-11-15T11:00"\n')
 
@@ -30,6 +30,11 @@ describe('buildCalendar', () => {
       { id: 'antreten', title: 'Antreten', start: '2027-07-16T16:00' },
       { id: 'tanz', title: 'Tanz', start: '2027-07-17T20:00', end: '2027-07-17T23:30' },
     ])
+  })
+
+  it('keeps the programme of each year apart', () => {
+    const feast = calendar.events.find((e) => e.id === 'fest' && e.start === '2026-07-17')!
+    expect(feast.parts).toEqual([{ id: 'tanz', title: 'Tanz', start: '2026-07-18T19:00' }])
   })
 
   it('has the dates of a yearly rule for the rest of the year and the year after', () => {

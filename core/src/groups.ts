@@ -5,6 +5,7 @@
 import { MODEL } from './model.generated.js'
 import type { Issue } from './types.js'
 import { valueOf } from './values.js'
+import { feastDay, scheduleOf } from './recurrence.js'
 
 export type GroupLookup = (id: string) => { type: string; data?: Record<string, unknown> } | undefined
 
@@ -47,10 +48,16 @@ export function checkParents(entry: unknown, find: GroupLookup): Issue[] {
     // A part of an event: its parent is an event that is no part itself.
     const host = find(parent)!
     if (find(parentOf(host.data ?? {}) ?? '')?.type === 'event') issues.push({ path: '/parent', message: 'a part of an event has no parts of its own' })
+    // A programme item on a day the event does not take place on would be in no calendar. An event without days of its own (a schedule in words), or before its rule begins, says nothing.
+    const feast = scheduleOf(host.data ?? {})
+    if (feast.rule || feast.dates?.length) {
+      scheduleOf(entry as Record<string, unknown>).dates?.forEach((d, i) => {
+        if (d && !d.cancelled && typeof d.start === 'string' && d.start >= (feast.rule?.start ?? '').slice(0, 10) && !feastDay(feast, d.start)) issues.push({ path: `/dates/${i}/start`, message: 'not a day of the event it lies in', warning: true })
+      })
+    }
   } else if (own.type !== 'place') {
     const found = find(parent)
     const wanted = filedAs(own)
-    if (own.type === 'event' && (own as { position?: unknown }).position !== undefined && found) issues.push({ path: '/position', message: 'a time inside an event needs the event it lies in as its parent' })
     if (own.type === 'content' && found?.data && found.type === 'folder' && (found.data.subtype === 'news') !== (kind === 'news')) {
       issues.push({ path: '/parent', message: kind === 'news' ? `"${parent}" is not a folder of news` : `"${parent}" is a folder of news; only news lie in it` })
     }

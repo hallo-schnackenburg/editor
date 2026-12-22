@@ -7,7 +7,7 @@
 import { MODEL, isDate, revalued, valuesIn, type Value, isWhen, sourcesIn, placeSubtypes, kindSpec, readPeriod, periodText, readValue, relationLabel, ruleProblem, setField, setText, slugify, rolesOf, TEXT_ROLES } from '@editor/core'
 import type { ToolCall } from './agent.js'
 import { SignedOut } from './api.js'
-import { FOLDER_KINDS, autoAddress, cleanRelation, filedAs, holderOf, holds, hostOf, idOf, isFolder, nameFieldOf, namesOf, parentIdOf, relationsOf, setValue, titleOf, typeOf, withFile, withRelation, withText, withTitle, type Entry, type FolderKind, type Relation } from './logic.js'
+import { FOLDER_KINDS, autoAddress, cleanRelation, filedAs, holderOf, holds, idOf, isFolder, nameFieldOf, namesOf, parentIdOf, relationsOf, setValue, titleOf, typeOf, withFile, withRelation, withText, withTitle, type Entry, type FolderKind, type Relation } from './logic.js'
 import { imagePathsOf } from './labeling.js'
 import type { FileEntry } from './prepare.js'
 import type { Workspace } from './workspace.svelte.js'
@@ -162,12 +162,6 @@ function fitted(def: FieldDef, value: unknown, ids: Set<string>, holder?: string
       if (days !== undefined && (typeof days !== 'number' || !Number.isInteger(days) || days < 1)) return no('days ist eine ganze Zahl ab 1.')
       const problem = ruleProblem({ rrule: value.rrule, start: value.start, ...(days ? { days } : {}) })
       return problem ? no(`Die Regel stimmt nicht (${problem}).`) : { value: { rrule: value.rrule.trim(), start: value.start, ...(days && days > 1 ? { days } : {}) } }
-    }
-    case 'position': {
-      const time = (t: unknown): t is string => typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t)
-      if (!isRecord(value) || !Number.isInteger(value.day) || (value.day as number) < 1 || !time(value.start) || (value.end !== undefined && !time(value.end))) return no('Die Zeit im Fest besteht aus day (ab 1), start und optional end (15:00).')
-      if (typeof value.end === 'string' && value.end < (value.start as string)) return no('Das Ende liegt vor dem Beginn.')
-      return { value: { day: value.day as number, start: value.start as string, ...(value.end ? { end: value.end as string } : {}) } }
     }
     case 'values': {
       // A plain value is what holds now; an object says more (its period, its sources). Each is checked as the date, reference or choice it is.
@@ -365,16 +359,7 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
       // What the assistant adds to a new entry that does not fit is of no use to the person: it goes to the log only.
       return making ? logged(unknown) : note(unknown)
     }
-    // A part of an event has no schedule of its own, and a placeholder is no value.
-    if (hostOf(entry, (id) => ws.entries.find((e) => idOf(e) === id)) && ['recurring', 'schedule', 'rule', 'dates'].includes(field) && !isEmpty(value)) {
-      const reason = `${def.label}: Ein Teil eines Ereignisses hat keinen eigenen Zeitplan.`
-      return making ? logged(reason) : note(reason)
-    }
-    // The time inside a feast is only for a part of an event (its parent is the event); the start of an event that is not a part is its rule or its dates.
-    if (field === 'position' && type === 'event' && !isEmpty(value) && !hostOf(entry, (id) => ws.entries.find((e) => idOf(e) === id))) {
-      const reason = `${def.label}: Nur ein Teil eines Ereignisses hat eine Zeit im Fest; Beginn und Wiederholung stehen in Zeitplan, Regel oder Terminen.`
-      return making ? logged(reason) : note(reason)
-    }
+    // A placeholder is no value.
     if (typeof value === 'string' && /^(<[^>]*>|unbekannt|unknown|n\/a|\?)$/i.test(value.trim())) {
       const reason = `${def.label}: „${value.trim()}“ ist kein Wert.`
       return making ? logged(reason) : note(reason)

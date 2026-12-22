@@ -2,7 +2,7 @@
 // making a new one. The texts stay YAML texts all along, so that comments and the author's formatting survive.
 
 import type { FileEntry } from './prepare.js'
-import { MODEL, berlinMoment, parentOf, revalued, valueFields, valuesIn, canLieIn, nameOf, namesIn, renamed, sourcesIn, withoutSources, parseAddress, streetKey, relationLabel, relationProblems, checkEvent, checkParents, occurrences, scheduleOf as coreScheduleOf, checkParent, checkSubtype, checkPath, checkRefs, isPersonAlbum, periodStart, refsOf, entryPath, newId, readObject, slugify, foldText, setField, setText, validateEntryYaml, type EntryType, type IndexEntry as Line, type Issue, type Lookup, type NameValue, type Occurrence, type Source, type Schedule } from '@editor/core'
+import { MODEL, berlinMoment, parentOf, revalued, valueFields, valuesIn, canLieIn, nameOf, namesIn, renamed, sourcesIn, withoutSources, parseAddress, streetKey, relationLabel, relationProblems, checkEvent, checkParents, feastDay, occurrences, scheduleOf, spanFor, checkParent, checkSubtype, checkPath, checkRefs, isPersonAlbum, periodStart, refsOf, entryPath, newId, readObject, slugify, foldText, setField, setText, validateEntryYaml, type EntryType, type IndexEntry as Line, type Issue, type Lookup, type NameValue, type Occurrence, type Source } from '@editor/core'
 
 export type Data = Record<string, unknown>
 
@@ -121,6 +121,7 @@ const WORDS: [RegExp, string][] = [
   [/^only for a recurring event without a rule$/, 'Nur bei einem wiederkehrenden Ereignis ohne Regel'],
   [/^the death is before the birth$/, 'Liegt vor der Geburt'],
   [/^not a date$/, 'Kein gültiges Datum'],
+  [/^not a day of the event it lies in$/, 'Liegt außerhalb des Ereignisses'],
   // The pattern of an EDTF date: the only one that knows a year like 188X.
   [/^must match pattern .*\\d\{3\}X/, 'Kein gültiges Datum'],
   [/^the end is before the start$/, 'Das Ende liegt vor dem Beginn'],
@@ -206,7 +207,7 @@ export function groups(entries: Entry[], filter = ''): { type: EntryType; label:
     .filter((g) => g.entries.length > 0)
 }
 
-export type FieldKind = 'string' | 'choice' | 'boolean' | 'date' | 'edtf' | 'datetime' | 'ref' | 'links' | 'tags' | 'location' | 'dates' | 'rule' | 'position' | 'text' | 'files' | 'group' | 'relations' | 'names' | 'values' | 'sources' | 'uploadlinks' | 'other'
+export type FieldKind = 'string' | 'choice' | 'boolean' | 'date' | 'edtf' | 'datetime' | 'ref' | 'links' | 'tags' | 'location' | 'dates' | 'rule' | 'text' | 'files' | 'group' | 'relations' | 'names' | 'values' | 'sources' | 'uploadlinks' | 'other'
 
 /** One relation of an entry, read as a sentence: its kind (`kind`, of the catalog; or `role`, free text), the counterpart (`with`, none for "Kneipe"), when, from where. */
 export interface Relation {
@@ -341,10 +342,6 @@ export function setValue(entry: Entry, field: string, kind: FieldKind, value: un
   if (kind === 'rule') {
     const { rrule, start, days } = value as { rrule: string; start: string; days?: number | null }
     v = rrule.trim() && start ? { rrule: rrule.trim(), start, ...(typeof days === 'number' && Number.isInteger(days) && days > 1 ? { days } : {}) } : undefined
-  }
-  if (kind === 'position') {
-    const { day, start, end } = value as { day: number | null; start: string; end?: string }
-    v = typeof day === 'number' && Number.isInteger(day) && day >= 1 && start ? { day, start, ...(end ? { end } : {}) } : undefined
   }
   if (kind === 'location') {
     const { lat, lon } = value as { lat: number | null; lon: number | null }
@@ -481,14 +478,15 @@ export function folderIndex(entries: Entry[], kind: FolderKind): GroupIndex {
   // Sorted by the name without what comes before its first letter or digit (a space or a quotation mark must not put it on top).
   const key = (e: Entry) => titleOf(e).replace(/^[^\p{L}\p{N}]+/u, '')
   const order = (a: Entry, b: Entry) => Number(isFolder(b)) - Number(isFolder(a)) || key(a).localeCompare(key(b), 'de', { numeric: true, sensitivity: 'base' }) || titleOf(a).localeCompare(titleOf(b), 'de')
-  // The parts of an event in the order of the programme.
-  const day = (e: Entry) => Number((e.data?.position as { day?: number } | undefined)?.day) || Infinity
-  const time = (e: Entry) => String((e.data?.position as { start?: string } | undefined)?.start ?? '')
-  const programme = (a: Entry, b: Entry) => day(a) - day(b) || time(a).localeCompare(time(b)) || order(a, b)
   // The news of a folder of news: the latest first, those without a moment at the end.
   const published = (e: Entry) => Date.parse(String(e.data?.published_at ?? '')) || -Infinity
   const latest = (a: Entry, b: Entry) => published(b) - published(a) || order(a, b)
-  for (const [id, list] of members) list.sort(byId.get(id) && !isFolder(byId.get(id)!) ? programme : byId.get(id)?.data?.subtype === 'news' ? latest : order)
+  for (const [id, list] of members) {
+    const holder = byId.get(id)
+    // The parts of an event in the order of the programme.
+    if (holder && !isFolder(holder)) list.sort(programmeOrder(holder, order))
+    else list.sort(holder?.data?.subtype === 'news' ? latest : order)
+  }
   roots.sort(order)
   return { byId, roots, members, up }
 }
@@ -939,34 +937,53 @@ export function nextDates(rule: { rrule: string; start: string; days?: number },
   }
 }
 
-/** What gives the dates of an event: its own rule and dates, or the dates of the event it is part of (with its time in that). */
-export function scheduleOf(entry: Entry, entries: Entry[]): Schedule {
-  const parent = hostOf(entry, (id) => entries.find((e) => idOf(e) === id))
-  return coreScheduleOf(entry.data ?? {}, parent?.data)
+/** A date as a day or a span ("Fr., 17.07.2026 – So., 19.07.2026"). */
+export const occurrenceText = (o: Occurrence): string => (o.end ? `${whenText(o.start)} – ${whenText(o.end)}` : whenText(o.start))
+
+/** One date of a part of an event, and the occurrence of the event it falls into (none: outside of it). */
+export interface ProgrammeDate {
+  part: Entry
+  start?: string
+  end?: string
+  feast?: string
+  day?: number
 }
 
-/** The upcoming dates of an event (from today on), for what an event of its own or a part of another has. */
-export function nextOf(entry: Entry, entries: Entry[], count = 3): Occurrence[] {
+/** The dates of a part: the listed ones, and those its rule gives this year and the next. */
+function datesOfPart(host: Entry, part: Entry): ProgrammeDate[] {
+  const own = scheduleOf(part.data ?? {})
+  const span = spanFor(today())
   try {
-    return occurrences(scheduleOf(entry, entries), today(), until()).slice(0, count)
+    const listed = (own.dates ?? []).filter((d) => d && !d.cancelled && typeof d.start === 'string')
+    const ruled = own.rule ? occurrences(own, span.from, span.to).filter((o) => o.source === 'rule') : []
+    return [...listed, ...ruled].map((d) => ({ part, start: d.start, ...(d.end ? { end: d.end } : {}), ...feastDay(scheduleOf(host.data ?? {}), d.start) }))
   } catch {
     return []
   }
 }
 
-/** A date as a day or a span ("Fr., 17.07.2026 – So., 19.07.2026"). */
-export const occurrenceText = (o: Occurrence): string => (o.end ? `${whenText(o.start)} – ${whenText(o.end)}` : whenText(o.start))
+/** The programme of an event: the dates of its parts, the latest occurrence first, inside it by day and time; parts without a date at the end. */
+export function programmeOf(host: Entry, entries: Entry[]): ProgrammeDate[] {
+  const rows = entries.filter((e) => typeOf(e) === 'event' && parentIdOf(e) === idOf(host)).flatMap((part) => {
+    const dates = datesOfPart(host, part)
+    return dates.length > 0 ? dates : [{ part }]
+  })
+  const group = (r: ProgrammeDate) => r.feast ?? r.start?.slice(0, 10) ?? ''
+  return rows.sort((a, b) => group(b).localeCompare(group(a)) || (a.start ?? '').localeCompare(b.start ?? '') || titleOf(a.part).localeCompare(titleOf(b.part), 'de'))
+}
 
-/** The weekday of day `day` of the upcoming dates of the event a part belongs to; none when they fall on different weekdays or there are none. */
-export function weekdayOfDay(entry: Entry, entries: Entry[], day: number): string | undefined {
-  const schedule = scheduleOf(entry, entries)
-  if (!schedule.parent || !Number.isInteger(day) || day < 1) return undefined
-  try {
-    const names = new Set(occurrences(schedule.parent, today(), until()).slice(0, 8).map((o) => new Date(new Date(`${o.start.slice(0, 10)}T12:00:00Z`).getTime() + (day - 1) * 86_400_000).toLocaleDateString('de-DE', { weekday: 'long', timeZone: 'UTC' })))
-    return names.size === 1 ? [...names][0] : undefined
-  } catch {
-    return undefined
+/** The order of the parts of an event: by the day of the event and the time of the latest date of each, whatever year it is from. */
+function programmeOrder(host: Entry, order: (a: Entry, b: Entry) => number): (a: Entry, b: Entry) => number {
+  const keys = new Map<Entry, { day: number; time: string }>()
+  const keyOf = (e: Entry) => {
+    const known = keys.get(e)
+    if (known) return known
+    const last = datesOfPart(host, e).sort((a, b) => a.start!.localeCompare(b.start!)).at(-1)
+    const key = { day: last?.day ?? 1e6, time: last?.day ? last.start!.slice(11) : (last?.start ?? '') }
+    keys.set(e, key)
+    return key
   }
+  return (a, b) => keyOf(a).day - keyOf(b).day || keyOf(a).time.localeCompare(keyOf(b).time) || order(a, b)
 }
 
 export { parseAddress, streetKey }

@@ -1,27 +1,14 @@
-// The calendar of the events of a data repository for a span of days: every occurrence of every event (its rule and listed dates, a part of
-// an event with the dates of that event), the parts of an event under the occurrence of the event they fall into. CI writes it as
+// The calendar of the events of a data repository for a span of days: every occurrence of every event (its rule and listed dates), the
+// parts of an event under the occurrence of the event they fall into. CI writes it as
 // calendar.json for its clients (scripts/build-calendar.ts, consumers.yaml): the calendar site (repository calendar) and the website make the page and the ICS feed from it.
 
-import { occurrences, type EventDate, type Rule, type Schedule, type EventPosition } from './recurrence.js'
+import { occurrences, scheduleOf } from './recurrence.js'
 import { parentOf as parentIdOf } from './groups.js'
 import { nameOf, valuesOf } from './values.js'
 import { readObject } from './yaml/read.js'
 import type { RepoFile } from './repo.js'
 
 type Data = Record<string, unknown>
-
-/** What gives the dates of an event: its own rule and dates, or (a part) those of the event it lies in, with its time in that. */
-export function scheduleOf(data: Data, parent?: Data): Schedule {
-  const rule = typeof data.rule === 'object' && data.rule !== null ? (data.rule as Rule) : undefined
-  const position = typeof data.position === 'object' && data.position !== null ? (data.position as EventPosition) : undefined
-  const parentRule = parent && typeof parent.rule === 'object' && parent.rule !== null ? (parent.rule as Rule) : undefined
-  return {
-    ...(rule ? { rule } : {}),
-    ...(Array.isArray(data.dates) ? { dates: data.dates as EventDate[] } : {}),
-    ...(position ? { position } : {}),
-    ...(parent ? { parent: { ...(parentRule ? { rule: parentRule } : {}), ...(Array.isArray(parent.dates) ? { dates: parent.dates as EventDate[] } : {}) } } : {}),
-  }
-}
 
 export interface CalendarPart {
   id: string
@@ -110,12 +97,12 @@ export function buildCalendar(files: readonly RepoFile[], today: string, generat
       return typeof label === 'string' && typeof url === 'string' ? [{ label, url }] : []
     })
 
-  // The parts, with their dates (those of the event they lie in, moved to their day).
+  // The parts, with their dates.
   const parts = new Map<string, (CalendarPart & { day: string })[]>()
   for (const part of events) {
     const host = hostOf(part)
     if (!host || hostOf(host)) continue
-    for (const o of occurrences(scheduleOf(part, host), from, to)) {
+    for (const o of occurrences(scheduleOf(part), from, to)) {
       const list = parts.get(String(host.id)) ?? []
       list.push({ id: String(part.id), title: title(part), start: o.start, ...(o.end ? { end: o.end } : {}), day: day(o.start) })
       parts.set(String(host.id), list)

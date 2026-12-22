@@ -57,7 +57,7 @@ def number(n) = n.to_s.reverse.scan(/\d{1,3}/).join(".").reverse
 LISTS = {
   "names" => "Liste aus Name, Art, Zeitraum, Quellen und Notiz", "sources" => "Liste von Einträgen oder freien Texten, mit Notiz", "relations" => "Liste von Relationen", "links" => "Liste aus Name und Adresse", "tags" => "Liste von Wörtern",
   "edtf" => "Datum, auch ungenau",
-  "recurrence" => "Regel mit Beginn", "position" => "Tag und Uhrzeit", "dates" => "Liste von Terminen", "text" => "Ein Text je Zweck", "upload_links" => "Liste",
+  "recurrence" => "Regel mit Beginn", "dates" => "Liste von Terminen", "text" => "Ein Text je Zweck", "upload_links" => "Liste",
   "import" => "Angaben zum Import", "checked" => "Datum und Name", "uploaded" => "Datum und Link"
 }.freeze
 

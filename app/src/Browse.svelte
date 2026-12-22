@@ -5,7 +5,7 @@
   import { fieldChanges } from './diff.js'
   import { untrack } from 'svelte'
   import { MODEL, TEXT_ROLES, berlinLocal, derivedRelations, functionText, kindSpec, nameLabel, namesIn, rolesOf, periodText, sourcesIn, valuesIn, type ValuesSpec, relationLabel, type EntryType, type FunctionRef } from '@editor/core'
-  import { isPhotoAlbum, hostOf, idOf, isFolder, newLinkVersion, renewedLinks, setValue, nextDates, nextOf, occurrenceText, parentIdOf, refsIn, shownTitle, sortedTags, sourceText, titleOf, typeOf, weekdayOfDay, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
+  import { isPhotoAlbum, idOf, isFolder, newLinkVersion, renewedLinks, setValue, nextDates, programmeOf, occurrenceText, parentIdOf, refsIn, shownTitle, sortedTags, sourceText, titleOf, typeOf, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
   import { ruleText } from './ruletext.js'
   import { renderMarkdown } from './markdown.js'
   import { bucketPreview } from './viewer.js'
@@ -428,19 +428,12 @@
     const source = sourcesIn(selected?.data)[key]
     return source ? sourceText(source, nameOfId) : ''
   }
-  const byIdOf = (id: string) => ws.entries.find((e) => idOf(e) === id)
-  /** The parts of an event (its programme), by day and time. They are listed here and not with the entries that point to it. */
-  const parts = $derived(
-    selected && typeOf(selected) === 'event'
-      ? ws.entries
-          .filter((e) => typeOf(e) === 'event' && parentIdOf(e) === idOf(selected))
-          .sort((a, b) => dayOf(a) - dayOf(b) || String((a.data?.position as { start?: string } | undefined)?.start ?? '').localeCompare(String((b.data?.position as { start?: string } | undefined)?.start ?? '')) || titleOf(a).localeCompare(titleOf(b), 'de'))
-      : [],
-  )
-  /** Where the entry lies ("In") comes first among the fields, then (a part of an event) the time inside it. */
-  const rank = (name: string) => (name === 'parent' ? 0 : name === 'position' ? 1 : 2)
-  const dayOf = (e: Entry) => Number((e.data?.position as { day?: number } | undefined)?.day) || Infinity
-  const incoming = $derived(types.map((t) => ({ type: t, entries: links.filter((e) => typeOf(e) === t && !parts.includes(e)) })).filter((g) => g.entries.length > 0))
+  /** The programme of an event: the dates of its parts. They are listed here and not with the entries that point to it. */
+  const programme = $derived(selected && typeOf(selected) === 'event' ? programmeOf(selected, ws.entries) : [])
+  const parts = $derived(new Set(programme.map((p) => p.part)))
+  /** Where the entry lies ("In") comes first among the fields. */
+  const rank = (name: string) => (name === 'parent' ? 0 : 1)
+  const incoming = $derived(types.map((t) => ({ type: t, entries: links.filter((e) => typeOf(e) === t && !parts.has(e)) })).filter((g) => g.entries.length > 0))
 
   const roleLabel = (role: string) => MODEL.textRoles[role as keyof typeof MODEL.textRoles]?.label ?? role
   const fmtBytes = (n: number) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} kB`)
@@ -580,7 +573,7 @@
                   </dd>
                 {/if}
               {/each}
-            {:else if value !== undefined && field.kind !== 'text' && field.kind !== 'relations' && !(typeOf(selected) === 'place' && name === 'label') && !(name === 'kind' && (field as { options?: unknown }).options) && name !== 'title' && !(name === 'name' && !(field.kind === 'names' && namesSay(selected.data))) && !(name === 'recurring' && value === true) && !(hostOf(selected, byIdOf) && ['recurring', 'schedule', 'rule', 'dates'].includes(name)) && !(name === 'position' && !hostOf(selected, byIdOf))}
+            {:else if value !== undefined && field.kind !== 'text' && field.kind !== 'relations' && !(typeOf(selected) === 'place' && name === 'label') && !(name === 'kind' && (field as { options?: unknown }).options) && name !== 'title' && !(name === 'name' && !(field.kind === 'names' && namesSay(selected.data))) && !(name === 'recurring' && value === true)}
               <dt>{field.label}</dt>
               <dd>
                 {#if field.kind === 'ref' && (Array.isArray(value) || typeof value === 'string')}
@@ -625,11 +618,6 @@
                   {#if sentence}<div>{sentence}</div>{:else}<div class="mono">{typeof rule.rrule === 'string' ? rule.rrule : ''}</div>{/if}
                   <div class="muted small">ab {whenText(rule.start)}{#if (rule as { days?: number }).days}{' · '}{(rule as { days?: number }).days} Tage{/if}</div>
                   {#each nextDates(rule) as o}<div>{occurrenceText(o)}</div>{/each}
-                {:else if field.kind === 'position' && typeof value === 'object' && value}
-                  {@const position = value as { day: number; start: string; end?: string }}
-                  {@const weekday = weekdayOfDay(selected, ws.entries, position.day)}
-                  <div>Tag {position.day}{#if weekday}{' · '}{weekday}{/if}, {position.start}{#if position.end}–{position.end}{/if} Uhr</div>
-                  {#each nextOf(selected, ws.entries) as o}<div class="muted small">{occurrenceText(o)}</div>{/each}
                 {:else if field.kind === 'location'}
                   <span>{(value as { lat: number; lon: number }).lat}, {(value as { lat: number; lon: number }).lon}</span>
                 {:else if field.kind === 'choice'}
@@ -703,19 +691,18 @@
           </div>
         {/if}
 
-        {#if parts.length > 0}
+        {#if programme.length > 0}
           <div class="incoming">
             <h2>Teile</h2>
             <table class="parts">
               <tbody>
-                {#each parts as e, i (e.path)}
-                  {@const position = e.data?.position as { day?: number; start?: string; end?: string } | undefined}
-                  {@const first = i === 0 || dayOf(parts[i - 1]) !== dayOf(e)}
-                  {@const weekday = position?.day ? weekdayOfDay(e, ws.entries, position.day) : undefined}
+                {#each programme as p, i (`${p.part.path} ${p.start}`)}
+                  {@const on = p.start?.slice(0, 10)}
+                  {@const first = i === 0 || programme[i - 1].start?.slice(0, 10) !== on}
                   <tr class:first>
-                    <td class="day">{#if first && position?.day}{weekday ?? `Tag ${position.day}`}{/if}</td>
-                    <td class="time">{#if position?.start}{position.start}{#if position.end}–{position.end}{/if}{/if}</td>
-                    <td><button class="link" onclick={() => ws.select(e.path)}>{titleOf(e)}</button></td>
+                    <td class="day">{#if first && on}{whenText(on)}{/if}</td>
+                    <td class="time">{p.start?.slice(11) ?? ''}{#if p.end && p.end.length > 10}–{p.end.slice(11)}{/if}</td>
+                    <td><button class="link" onclick={() => ws.select(p.part.path)}>{titleOf(p.part)}</button></td>
                   </tr>
                 {/each}
               </tbody>
@@ -861,7 +848,7 @@
   .rel { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 6px; }
   .refs { display: flex; flex-wrap: wrap; gap: 6px; }
   .parts { border-collapse: collapse; font-size: 0.9333rem; }
-  .parts td { padding: 4px 18px 4px 0; vertical-align: baseline; }
+  .parts td { padding: 4px 18px 4px 0; vertical-align: top; }
   .parts tr.first:not(:first-child) td { padding-top: 12px; }
   .parts .day { color: var(--muted); white-space: nowrap; }
   .parts .time { white-space: nowrap; font-variant-numeric: tabular-nums; }
