@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs'
 import { parse } from 'smol-toml'
 
-export const ENVIRONMENTS = ['local', 'dev', 'production']
+export const ENVIRONMENTS = ['local', 'dev', 'test', 'production']
 
 const root = new URL('../', import.meta.url)
 

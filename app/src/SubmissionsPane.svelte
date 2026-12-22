@@ -164,7 +164,7 @@
       <button class="card" onclick={() => void pickMain()}>
         <span class="name">Hauptfassung</span>
       </button>
-      {#if ws.user && ws.branch === undefined && !starting}<label class="direct" title="Direkt in die Hauptfassung speichern"><input type="checkbox" role="switch" checked={ws.direct} onclick={toggleDirect} /> Direkt</label>{/if}
+      {#if ws.user && ws.branch === undefined && !starting}<label class="direct"><input type="checkbox" role="switch" checked={ws.direct} onclick={toggleDirect} /> Direkt</label>{/if}
       {#if ws.editable}<button class="new" title="Neue Fassung" aria-label="Neue Fassung" onclick={() => void start()}>+</button>{/if}
     </li>
     {#if starting}
