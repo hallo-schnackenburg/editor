@@ -133,7 +133,7 @@
     void review.act(action, ws.active?.number)
   }
   /** The card of this submission shows that work is done on it. */
-  const working = (number: number) => review.actingOn === number || (ws.updating && ws.active?.number === number)
+  const working = (number: number) => ws.working(number)
 
   function startRename() {
     name = ws.active?.name ?? ''
@@ -188,14 +188,14 @@
                 {#if review.conflict}
                   <button class="primary" onclick={() => void ws.bringUpToDate()} disabled={!made || !ws.editable || ws.updating} aria-busy={ws.updating}>Aktualisieren</button>
                 {:else}
-                  <span title={review.blocked ?? ''}><button class="primary" disabled={!!review.blocked || working(submission.number)} aria-busy={review.actingOn === submission.number && review.acting === 'merge'} onclick={() => (asking = 'merge')}>Annehmen</button></span>
+                  <span title={review.blocked ?? ''}><button class="primary" disabled={!!review.blocked || working(submission.number)} aria-busy={ws.accepting === submission.number || (review.actingOn === submission.number && review.acting === 'merge')} onclick={() => (asking = 'merge')}>Annehmen</button></span>
                 {/if}
               {/if}
-              <button onclick={startRename} disabled={!made}>Umbenennen</button>
+              <button onclick={startRename} disabled={working(submission.number)}>Umbenennen</button>
               {#if (shortcut || ws.updating) && !(submission.state === 'submitted' && review.conflict)}
                 <button onclick={() => void ws.bringUpToDate()} disabled={!made || !ws.editable || ws.updating} aria-busy={ws.updating}>Aktualisieren</button>
               {/if}
-              <button class="danger" onclick={() => (asking = 'close')} disabled={!made || working(submission.number)} aria-busy={review.actingOn === submission.number && review.acting === 'close'}>Verwerfen</button>
+              <button class="danger" onclick={() => (asking = 'close')} disabled={working(submission.number)} aria-busy={review.actingOn === submission.number && review.acting === 'close'}>Verwerfen</button>
               {#if made}<a href={submission.url} target="_blank" rel="noreferrer">Auf GitHub ansehen</a>{/if}
             {/if}
             {#if review.error}<p class="error">{review.error}</p>{/if}

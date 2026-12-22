@@ -10,6 +10,7 @@ import { bucketPreview } from './viewer.js'
 // what the active branch differs from the base branch in. Another submission is chosen with `switchTo`, which asks about what is not
 // saved. The screens only show all this and call these methods.
 
+import { SvelteSet } from 'svelte/reactivity'
 import { MODEL, MODEL_ID, absorb, duplicateGroups, replaceRefs, eventChanges, eventStanding, keepsText, plainNews, mergeObject, newsOf, readValue, setField, setText, submissionBranch, type Choice, type EntryType, type EventChange, type NewsDraft, type IndexEntry as Line, type Issue } from '@editor/core'
 import type { TreeConflict } from '@editor/core'
 import { ASSIST_VERSION_NEEDED, type Agent, type AppState, type IndexEntry, type TrailStep } from './agent.js'
@@ -2125,13 +2126,23 @@ export class Workspace implements Host {
   }
 
   /** The drafts that are being proposed right now: they show as proposed before the server says so. */
-  readonly #proposing = new Set<number>()
+  readonly #proposing = new SvelteSet<number>()
+  /** The draft that is accepted at once: proposing and merging are one work, from the click to the end. */
+  accepting = $state<number>()
+
+  /**
+   * Work is done on this submission, so its card shows the running bar and its buttons wait: it is being made on the server (the first
+   * save), proposed, accepted, closed or brought up to date.
+   */
+  working(number: number): boolean {
+    return number === PENDING || this.#proposing.has(number) || this.accepting === number || this.review.actingOn === number || (this.updating && this.active?.number === number)
+  }
 
   /**
    * The submission is proposed: it is not a draft any more, and the team may accept it. It shows as proposed at once; saving what is typed
-   * and telling GitHub follow (listed in the header; a failure puts it back and says so there). Returns whether it worked.
+   * and telling GitHub follow (listed in the header; a failure puts it back and says so there). `within`: the work it is the beginning of. Returns whether it worked.
    */
-  async submit(): Promise<boolean> {
+  async submit(within?: { handle: Handle; again: () => void }): Promise<boolean> {
     // A draft that is not on the server yet is made first (the button waits for that; the chat may ask before).
     if ((!this.draft || this.draft.number === PENDING) && !(await this.sync())) return false
     const draft = this.draft
@@ -2140,11 +2151,11 @@ export class Workspace implements Host {
     const mark = (state: 'draft' | 'submitted') => (this.submissions = this.submissions.map((c) => (c.number === number ? { ...c, state } : c)))
     this.#proposing.add(number)
     mark('submitted')
-    const handle = this.busy.start(`Schlägt „${draft.name}“ vor`, { steps: ['Speichert', 'Vorschlagen'] })
+    const handle = within?.handle ?? this.busy.start(`Schlägt „${draft.name}“ vor`, { steps: ['Speichert', 'Vorschlagen'] })
     const undo = (message: string) => {
       this.#proposing.delete(number)
       mark('draft')
-      handle.fail(message, () => void this.submit())
+      handle.fail(message, within?.again ?? (() => void this.submit()))
       return false
     }
     try {
@@ -2155,7 +2166,7 @@ export class Workspace implements Host {
       await this.loadSubmissions()
       // It stays the one that is worked on (it is not a draft any more). Its details open only with "Diffs".
       await this.review.select(number)
-      handle.end()
+      if (!within) handle.end()
       return true
     } catch (error) {
       if (error instanceof SignedOut) {
@@ -2171,9 +2182,17 @@ export class Workspace implements Host {
 
   /** Proposes the draft and accepts it at once, without waiting for the team: both steps in one. Returns whether it worked (a failed accept leaves it proposed). */
   async acceptNow(): Promise<boolean> {
-    const number = this.draft?.number
-    if (number === undefined || !(await this.submit())) return false
-    return this.review.act('merge', number)
+    const draft = this.draft
+    if (!draft || draft.number === PENDING || this.working(draft.number)) return false
+    const number = draft.number
+    this.accepting = number
+    const handle = this.busy.start(`Übernimmt „${draft.name}“`, { steps: ['Speichert', 'Vorschlagen', 'Zusammenführen', 'Hauptfassung laden'] })
+    try {
+      if (!(await this.submit({ handle, again: () => void this.acceptNow() }))) return false
+      return await this.review.act('merge', number, { handle, first: 2 })
+    } finally {
+      this.accepting = undefined
+    }
   }
 
   /** A submission was accepted (here or elsewhere): the base branch changed, and the changes shown are the difference to it. */
