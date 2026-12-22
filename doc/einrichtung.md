@@ -186,8 +186,8 @@ können sie später übernehmen („Als Meine Fotos speichern“, dann `/mein/`)
 7. **Pages-Projekt der Foto-Seite:** `npx wrangler pages project create schnackenburg-photos-dev --production-branch main`; dann im Dashboard (Custom domains)
    `fotos.dev.schnackenburg.de` eintragen und in DNSimple den CNAME `fotos.dev` → `schnackenburg-photos-dev.pages.dev` anlegen. Jede Umgebung hat ein eigenes Projekt, weil eine eigene Domain
    nur auf den Hauptzweig eines Projekts zeigen kann und das Cookie von `id` nur auf Adressen unter `schnackenburg.de` gilt.
-8. **Foto-Seite bauen:** den Workflow `build` in `photos` mit Quelle `hallo-schnackenburg/database-dev` starten. Die Variable `FILES_BASE_URL` muss auf den Bucket der Daten zeigen
-   (für dev `https://schnackenburg-database-dev.nbg1.your-objectstorage.com`), sonst fehlen die Bilder.
+8. **Foto-Seite bauen:** den Workflow `build` in `photos` mit Quelle `hallo-schnackenburg/database-dev` starten. Der Bucket ergibt sich aus der Quelle
+   (für dev `https://schnackenburg-database-dev.nbg1.your-objectstorage.com`).
 
 `id` erlaubt der Foto-Seite den Zugriff über `ALLOWED_ORIGINS` (`https://*.dev.schnackenburg.de`); der Cookie-Name und die Domain stehen in dessen `wrangler.toml`.
 

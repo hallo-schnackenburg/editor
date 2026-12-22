@@ -14,7 +14,8 @@ on:
 env:
   EDITOR_REPO: hallo-schnackenburg/editor
   # The data of dev are checked and built with the state of dev, so that a change of the schema can be tried there before it goes live.
-  EDITOR_REF: ${{ endsWith(github.repository, '-dev') && 'dev' || 'main' }}
+  # So are those of test, which runs the code of dev.
+  EDITOR_REF: ${{ (endsWith(github.repository, '-dev') || endsWith(github.repository, '-test')) && 'dev' || 'main' }}
 
 jobs:
   validate:
@@ -139,7 +140,8 @@ jobs:
   # every time. Without a difference there is nothing to preview.
   previews:
     needs: validate
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    # Not for test: its pull requests are the suggestions of the end-to-end tests, closed again at once.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && !endsWith(github.repository, '-test')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -302,7 +304,8 @@ jobs:
   # there is no page.
   browser-preview:
     needs: validate
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    # Not for test: its pull requests are the suggestions of the end-to-end tests, closed again at once.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && !endsWith(github.repository, '-test')
     runs-on: ubuntu-latest
     permissions:
       contents: read

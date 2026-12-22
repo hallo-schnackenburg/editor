@@ -16,6 +16,7 @@
     "generate": "npm run generate --workspace core",
     "local:api": "npm run local --workspace api",
     "deploy:dev": "npm run deploy:dev --workspace server && npm run deploy:dev --workspace api && npm run deploy:dev --workspace app",
+    "deploy:test": "npm run deploy:test --workspace server && npm run deploy:test --workspace api && npm run deploy:test --workspace app",
     "deploy:production": "npm run deploy:production --workspace server && npm run deploy:production --workspace api && npm run deploy:production --workspace app",
     "local": "npm run local --workspace app",
     "local:fake": "npm run local:fake --workspace app",

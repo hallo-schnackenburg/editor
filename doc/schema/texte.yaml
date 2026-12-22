@@ -1,0 +1,177 @@
+# The German words of the readable schema (build.rb): what every field of ../../contents.yaml means, an example from the data for each type,
+# and what is still open. build.rb stops when a field has no words here, or words have no field.
+
+gemeinsam:
+  links: Verweise auf Seiten im Netz, zum Beispiel Wikipedia
+  tags: Freie Schlagworte
+  description: Ein kurzer Text, der veröffentlicht wird
+  note: Anmerkungen des Teams, nicht veröffentlicht
+  ai_context: Hinweise für den KI-Assistenten, nicht veröffentlicht
+  import: Woher ein importierter Eintrag stammt, nicht veröffentlicht
+  checked: Wann und von wem der Eintrag durchgesehen wurde, nicht veröffentlicht
+
+gruppen:
+  - { titel: Die Realität, text: "Was es in Schnackenburg gibt oder gab. Kurz gehalten: was es ausmacht und womit es verbunden ist.", typen: [person, organization, place, event, thing] }
+  - { titel: Was davon erzählt, text: "Texte und Archivstücke. Sie verweisen auf die Realität.", typen: [content, object] }
+  - { titel: Was Ordnung schafft, text: "Alben und Sammlungen, wie auf dem eigenen Rechner.", typen: [folder] }
+  - { titel: Wer sich anmeldet, text: "Um Bilder hochzuladen oder mitzuarbeiten.", typen: [account] }
+
+typen:
+  person:
+    mehrzahl: Personen
+    satz: Jemand, der für den Ort von Interesse ist oder war. Nur das Team legt Personen an, und nicht alle Einwohner:innen stehen hier.
+    beispiel: 01m8yrf2vajskqe7jdxya3yaqq
+    felder:
+      name: Der heutige Name
+      other_names: Frühere oder andere Namen, etwa ein Geburtsname
+      gender: Steuert die Wortform (Bürgermeisterin, Bürgermeister). Leer heißt unbekannt
+      born: Tag oder Jahr der Geburt
+      born_in: Wo die Person geboren ist
+      died: Tag oder Jahr des Todes
+      died_in: Wo die Person gestorben ist
+      relations: Ämter, Mitgliedschaften, Familie und mehr, siehe Relationen
+      parent: In welchem Ordner der Eintrag liegt
+  organization:
+    mehrzahl: Organisationen
+    satz: Verein, Behörde, Betrieb, Kirchengemeinde. Die Stadt gibt es zweimal, als Ort und als Organisation. Ämter hängen an der Organisation.
+    beispiel: 01m9b570sj3qaakt093bxjtb1x
+    felder:
+      name: Der heutige Name
+      other_names: Frühere oder andere Namen
+      places: Wo sie heute ist
+      former_places: Wo sie früher war
+      relations: Sitz, Betrieb, Eigentum und mehr, siehe Relationen
+      parent: In welchem Ordner der Eintrag liegt
+  place:
+    mehrzahl: Orte
+    satz: Vom Bundesland bis zum einzelnen Gebäude. Jeder Ort liegt in einem anderen, das Gebäude in der Straße, die Straße in der Stadt.
+    beispiel: 01m8yrf2va1hjgnbhyfse2hqvd
+    felder:
+      kind: Was für ein Ort es ist. Ortschaften und Gebäude haben eine genauere Angabe
+      parent: In welchem Ort er heute liegt
+      name: Der heutige Name
+      other_names: Frühere oder andere Namen
+      address: Die Anschrift, wenn sie sich nicht von selbst ergibt
+      location: Punkt auf der Karte
+      postal_code: Gilt auch für alles, was darin liegt
+      relations: Betreiber:in, frühere Zugehörigkeit, Nutzung und mehr, siehe Relationen
+  event:
+    mehrzahl: Ereignisse
+    satz: Etwas Einmaliges oder eine Tradition, die wiederkehrt. Aus den Terminen entsteht der Kalender.
+    beispiel: 01m9b0x7q8e2th72dm8ntsfamc
+    felder:
+      name: Der heutige Name
+      other_names: Frühere oder andere Namen
+      recurring: Ob es wiederkehrt
+      schedule: Wann es stattfindet, in Worten, wenn es keine feste Regel gibt
+      rule: Wann es sich wiederholt, etwa jedes Jahr eine Woche vor dem 1. Advent
+      within: Nur für Teile eines Festes, an welchem Tag und um wie viel Uhr
+      dates: Einzelne Termine, auch vergangene und abgesagte
+      date: Für Vergangenes, dessen Tag nicht bekannt ist
+      places: Wo es heute stattfindet
+      former_places: Wo es früher stattfand
+      organizers: Wer es veranstaltet
+      relations: Verbindungen zu anderen Einträgen, siehe Relationen
+      parent: In welchem Ordner es liegt, oder zu welchem Fest es gehört
+  thing:
+    mehrzahl: Dinge
+    satz: Ein Gegenstand mit eigener Geschichte, etwa eine Fähre, eine Vereinsfahne, ein Denkmal.
+    beispiel: 01mad6g1cx6f3dxehpbne0bm1v
+    felder:
+      name: Der heutige Name
+      other_names: Frühere oder andere Namen
+      places: Wo es heute ist
+      former_places: Wo es früher war
+      owners: Wem es heute gehört
+      former_owners: Wem es früher gehörte
+      relations: Gebaut von, gestiftet von, gewidmet und mehr, siehe Relationen
+      parent: In welchem Ordner der Eintrag liegt
+  content:
+    mehrzahl: Inhalte
+    satz: Ein Text, der auf den Seiten erscheint. Er verweist auf das, wovon er handelt.
+    beispiel: 01m9e6qbnzdj82wyh9tcffbg14
+    felder:
+      kind: Neuigkeit, Artikel oder Seite
+      parent: In welchem Ordner er liegt
+      title: Die Überschrift
+      text: Der Text, bei Artikeln auch Teaser und Zusammenfassung
+      authors: Wer ihn geschrieben hat
+      published_at: Ab wann er erscheint, auch in der Zukunft
+      about: Wovon er handelt
+      as: In welcher Funktion eine Person genannt wird, etwa als Bürgermeister
+      objects: Bilder und andere Archivstücke darin
+  object:
+    mehrzahl: Objekte
+    satz: Ein Archivstück, etwa ein Foto, ein Brief oder eine Tonaufnahme. Oft ist es selbst die Quelle für das, was wir wissen.
+    beispiel: 01m9e2qxmpn7j0rtzffqrp1y6w
+    felder:
+      kind: Was für ein Stück es ist
+      parent: In welchem Ordner oder Album es liegt
+      date: Wann es entstanden ist
+      title: Kurzer Titel
+      description: Was dazu zu sagen ist, mit Anlass und Ort
+      caption: Die Zeile unter dem Bild
+      alt: Was zu sehen ist, für Menschen, die es nicht sehen können
+      origin: Wer es gemacht hat, und wo
+      about: Wen oder was es zeigt oder erwähnt
+      original: Wo das Original liegt, mit Signatur
+      owner: Wem es gehört. Bei hochgeladenen Bildern das Konto, bei Leihgaben die Eigentümer:in
+      recipient: An wen es gerichtet war
+      language: In welcher Sprache es ist
+      credit: Wie die Quelle unter dem Bild genannt wird
+      license: Was andere damit tun dürfen. Ohne Angabe sind alle Rechte vorbehalten
+      notes: Notizen beim Erfassen, nicht veröffentlicht
+      storage: Ob die Datei hier liegt oder anderswo
+      external: Wo es anderswo zu finden ist
+      files: Die Dateien selbst, mit Größe, Aufnahmezeit und Vorschaubildern
+      uploaded: Wann und über welchen Link ein Bild auf der Foto-Seite hochgeladen wurde, nicht veröffentlicht
+  folder:
+    mehrzahl: Ordner
+    satz: Die Ablage, wie auf dem eigenen Rechner. Ein Ordner enthält nur eine Art von Einträgen. Orte brauchen keine Ordner, sie liegen in Orten.
+    beispiel: 01m9e2qxdsp2s87ev2146s4n1s
+    felder:
+      parent: In welchem Ordner er liegt
+      of: Welche Art von Einträgen er enthält
+      name: Der Name
+      upload: Ob man mit einem Link Bilder hineinlegen kann, nur bei Alben
+      upload_until: Bis wann der Link gilt
+      upload_links: Die ausgegebenen Links. Der letzte gilt
+  account:
+    mehrzahl: Konten
+    satz: Jemand, der sich anmeldet. Ein Konto ist keine Person der Ortsgeschichte, das Team kann es aber mit einer verbinden. E-Mail-Adressen stehen hier nicht.
+    beispiel: null
+    felder:
+      name: Selbst gewählter Name, muss nicht der echte sein
+      handle: Der Name in der Adresse der eigenen Seite
+      person: Welche Person es ist, falls das Team es weiß. Gibt keine Rechte
+      other_persons: Weitere Personen, die ausdrücklich nicht gemeint sind
+
+daten:
+  - ["1888", im Jahr 1888]
+  - ["1888-05-14", am 14. Mai 1888]
+  - ["188X", in den 1880er Jahren]
+  - ["1888~", um 1888]
+  - ["1888?", "1888, aber unsicher"]
+  - ["1920/1924", von 1920 bis 1924]
+  - ["2014/..", "seit 2014, bis heute"]
+  - ["1923/", "ab 1923, das Ende ist unbekannt"]
+  - ["/1970", "bis 1970, der Anfang ist unbekannt"]
+
+fragen:
+  - { nr: 1, bei: alle, titel: Woher wissen wir das?, text: "Eine Quelle kann man heute nur bei Relationen nennen. Geburt, Tod, frühere Namen, Orte und Eigentümer stehen ohne Beleg da. Oft stützt eine Quelle mehrere Angaben. Wie halten wir das fest?", entwurf: "Jede Angabe kann Quellen nennen. Sie stehen einmal pro Eintrag da." }
+  - { nr: 2, bei: alle, titel: "Was, wenn sich Quellen widersprechen?", text: "Jedes Feld hat genau einen Wert. „Das Kirchenbuch sagt 1888, die Enkelin 1889“ lässt sich nicht aufschreiben.", entwurf: "Beide Werte stehen da, jeder mit seiner Quelle. Der oberste wird angezeigt." }
+  - { nr: 3, bei: alle, titel: Was sich ändern kann, text: "Fast alles kann sich ändern: Namen, Orte, Eigentümer, Zugehörigkeit. Für manches gibt es ein Feld „früher“, für anderes nicht. Was davon wollen wir über die Zeit festhalten?", entwurf: "Namen, Orte, Eigentümer, Veranstalter und Zugehörigkeit bekommen einen Zeitraum, siehe die Liste der Felder." }
+  - { nr: 4, bei: person, titel: Divers, beschlossen: true, text: "Beim Geschlecht gibt es bisher nur weiblich und männlich. Divers kommt dazu, mit der neutralen Wortform (Bürgermeister:in). Ein früheres Geschlecht wird nicht festgehalten, um niemanden zu outen." }
+  - { nr: 5, bei: organization, titel: Orte einer Organisation, beschlossen: true, text: "Wo sie ist, steht heute an drei Stellen: unter Orte, unter Frühere Orte und in der Relation Sitz. Die beiden Felder sollen wegfallen." }
+  - { nr: 6, bei: place, titel: Zu welchem Ort gehörte ein Ort früher?, text: "„In“ kennt nur das Heute. Gebietsreformen lassen sich nur über Umwege zeigen.", entwurf: "„In“ kann mehrere Werte mit Zeitraum haben." }
+  - { nr: 7, bei: place, titel: Frühere Nutzung eines Gebäudes, text: "Früher Kneipe, heute Wohnhaus. Die Relationen Kneipe und Geschäft waren dafür gedacht, passen aber nicht zu den anderen.", entwurf: "Ein Feld Nutzung mit Zeitraum." }
+  - { nr: 8, bei: event, titel: Feste ändern sich, text: "Regel, Ort und Veranstalter können über die Jahre wechseln. Nur für den Ort gibt es ein Feld „früher“. Reicht das?", entwurf: "Ort und Veranstalter bekommen einen Zeitraum. Die Regel bleibt einfach." }
+  - { nr: 9, bei: thing, titel: Wem gehört etwas?, text: "Bei Dingen steht es in zwei Feldern, bei Orten in einer Relation. Das wird aufgeräumt. Offen ist, wie.", entwurf: "Ein Feld Eigentümer:in mit Zeitraum, gleich bei Dingen und Orten." }
+  - { nr: 10, bei: object, titel: Auch ein Fotodatum kann strittig sein, text: "Datum und Urheber:in eines Objekts sind oft geschätzt. Reicht ein einfaches Feld, oder brauchen auch sie eine Quelle?", entwurf: "Datum und Urheber:in können Quellen haben." }
+  - { nr: 11, bei: relationen, titel: Die Arten werden neu entworfen, text: "Vorbild ist das Amt: eine allgemeine Art, dazu die genaue Bezeichnung. Welche Arten bleiben, und welche fehlen euch?" }
+  - { nr: 13, bei: place, titel: Brauchen wir „Sonstiger Ort“?, text: "Kein Eintrag benutzt ihn. Was fehlt, ist eher eine Art für Gelände: Friedhof, Hafen, Sportplatz, Deich.", entwurf: "Eine freie Art ersetzt ihn, dazu kommt „Gelände“." }
+  - { nr: 14, bei: content, titel: Warum steht die Funktion extra?, text: "In welcher Funktion jemand schreibt oder genannt wird, steht in einem eigenen Feld neben Autoren und Erwähnt. Besser stünde es direkt bei der Person in diesen Listen.", entwurf: "Die Funktion steht bei der Person, in Autor:in und Erwähnt." }
+  - { nr: 15, bei: object, titel: Herkunft ist das falsche Wort, text: "Gemeint ist, wer das Stück gemacht hat und wo. Vorschlag: zwei Felder, Urheber:in und Entstehungsort.", entwurf: "Zwei Felder, Urheber:in und Entstehungsort." }
+  - { nr: 16, bei: alle, titel: "Früher, aber wann?", text: "Dass jemand etwas früher besaß, ist manchmal bekannt, der Zeitraum aber nicht. Dafür fehlt noch eine Schreibweise. Sonst gälte es als heutiger Wert." }
+  - { nr: 17, bei: alle, titel: Welche Arten von Namen?, text: "Im Entwurf stehen Geburtsname, Spitzname, Künstlername, Abkürzung und im Volksmund. Fehlt eine, die oft vorkommt?" }
+  - { nr: 18, bei: place, titel: Auch der Rang eines Ortes ändert sich, text: "Aus einer Gemeinde wird ein Ortsteil. Im Entwurf hat der Rang keinen Zeitraum. Brauchen wir ihn?" }

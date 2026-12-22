@@ -48,6 +48,28 @@ S3_BUCKET = "schnackenburg-database-dev"
 APP_URL = "https://editor.dev.schnackenburg.de"
 PHOTOS_ORIGINS = "https://fotos.dev.schnackenburg.de"
 
+# The environment of the end-to-end tests (infra/e2e): the same code as dev, made-up data.
+[env.test]
+workers_dev = false
+
+[[env.test.durable_objects.bindings]]
+name = "HUB"
+class_name = "Hub"
+
+[[env.test.migrations]]
+tag = "v1"
+new_sqlite_classes = ["Hub"]
+
+[env.test.vars]
+ALLOWED_ORIGIN = "https://editor.test.schnackenburg.de"
+GITHUB_CLIENT_ID = "Iv23likdlA2Okcnpsqm4"
+DATA_REPO = "hallo-schnackenburg/database-test"
+BASE_BRANCH = "main"
+S3_ENDPOINT = "https://nbg1.your-objectstorage.com"
+S3_BUCKET = "schnackenburg-database-test"
+APP_URL = "https://editor.test.schnackenburg.de"
+PHOTOS_ORIGINS = "https://fotos.test.schnackenburg.de"
+
 [env.production]
 workers_dev = false
 
