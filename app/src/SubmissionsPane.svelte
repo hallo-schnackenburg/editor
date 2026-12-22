@@ -32,6 +32,14 @@
     starting = true
   }
 
+  /** Turning "Direkt" on is asked about first (the switch stays off until the answer); turning it off is not. */
+  let askingDirect = $state(false)
+  function toggleDirect(event: MouseEvent) {
+    if (ws.direct) return void (ws.direct = false)
+    event.preventDefault()
+    askingDirect = true
+  }
+
   const when = (iso: string) => new Date(iso).toLocaleDateString('de-DE', { dateStyle: 'short' })
   const canPropose = $derived(ws.editable && ws.draft !== undefined && ws.draft.number !== PENDING && !ws.formOpen)
 
@@ -156,7 +164,7 @@
       <button class="card" onclick={() => void pickMain()}>
         <span class="name">Hauptfassung</span>
       </button>
-      {#if ws.user && ws.branch === undefined && !starting}<label class="direct" title="Direkt in die Hauptfassung speichern"><input type="checkbox" role="switch" bind:checked={ws.direct} /> Direkt</label>{/if}
+      {#if ws.user && ws.branch === undefined && !starting}<label class="direct" title="Direkt in die Hauptfassung speichern"><input type="checkbox" role="switch" checked={ws.direct} onclick={toggleDirect} /> Direkt</label>{/if}
       {#if ws.editable}<button class="new" title="Neue Fassung" aria-label="Neue Fassung" onclick={() => void start()}>+</button>{/if}
     </li>
     {#if starting}
@@ -216,6 +224,18 @@
     danger={asking === 'close'}
     onconfirm={() => confirm(asking!)}
     oncancel={() => (asking = undefined)}
+  />
+{/if}
+
+{#if askingDirect}
+  <ConfirmDialog
+    title="Hauptfassung wirklich direkt bearbeiten?"
+    confirm="Ja, direkt bearbeiten"
+    onconfirm={() => {
+      askingDirect = false
+      ws.direct = true
+    }}
+    oncancel={() => (askingDirect = false)}
   />
 {/if}
 
