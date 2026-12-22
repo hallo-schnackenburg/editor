@@ -140,8 +140,13 @@ export interface Api {
   bundle(): Promise<ReadableStream<Uint8Array> | null>
   /** Several entries at once, from the submission's branch where it has the file there, else from the base branch (those that are not there are left out). */
   read(paths: string[], branch?: string): Promise<RemoteEntry[]>
-  /** Several entries in ONE commit (a renaming: files move, references are rewritten). Returns the pull request if there is one now. */
-  commit(writes: { path: string; text: string }[], removals: string[], submission: SubmissionRef, message?: string, known?: { head: string; pull: number }): Promise<{ pull?: number; commit?: string }>
+  /** Several entries in ONE commit (a renaming: files move, references are rewritten). Returns the pull request if there is one now. `from`: the commit of the base branch a new submission starts at. */
+  commit(writes: { path: string; text: string }[], removals: string[], submission: SubmissionRef, message?: string, known?: { head: string; pull: number }, from?: string): Promise<{ pull?: number; commit?: string }>
+  /**
+   * The same straight into the base branch, without a submission. `saw`: the version (sha) of every path as it was seen here (null: not there);
+   * if one was changed since, nothing is written and the answer is a 412.
+   */
+  direct(writes: { path: string; text: string }[], removals: string[], saw: Record<string, string | null>, message?: string): Promise<{ commit?: string }>
   submissions(): Promise<Submission[]>
   submission(number: number): Promise<SubmissionDetail>
   /** The draft is ready for review. */
@@ -249,8 +254,12 @@ export class HttpApi implements Api {
     return (await this.send<{ entries: RemoteEntry[] }>('POST', '/repo/read', { paths, branch })).entries
   }
 
-  commit(writes: { path: string; text: string }[], removals: string[], submission: SubmissionRef, message?: string, known?: { head: string; pull: number }): Promise<{ pull?: number; commit?: string }> {
-    return this.send('POST', '/repo/commit', { writes, removals, message, branch: submission.branch, name: submission.name, ...(known ? { head: known.head, pull: known.pull } : {}) })
+  commit(writes: { path: string; text: string }[], removals: string[], submission: SubmissionRef, message?: string, known?: { head: string; pull: number }, from?: string): Promise<{ pull?: number; commit?: string }> {
+    return this.send('POST', '/repo/commit', { writes, removals, message, branch: submission.branch, name: submission.name, ...(known ? { head: known.head, pull: known.pull } : {}), ...(from ? { from } : {}) })
+  }
+
+  direct(writes: { path: string; text: string }[], removals: string[], saw: Record<string, string | null>, message?: string): Promise<{ commit?: string }> {
+    return this.send('POST', '/repo/commit', { direct: true, writes, removals, saw, message })
   }
 
   async submissions(): Promise<Submission[]> {

@@ -27,8 +27,17 @@
   async function start() {
     onopen?.()
     if (!(await ws.switchTo(undefined))) return
+    ws.direct = false
     name = ''
     starting = true
+  }
+
+  /** Turning "Direkt" on is asked about first (the switch stays off until the answer); turning it off is not. */
+  let askingDirect = $state(false)
+  function toggleDirect(event: MouseEvent) {
+    if (ws.direct) return void (ws.direct = false)
+    event.preventDefault()
+    askingDirect = true
   }
 
   const when = (iso: string) => new Date(iso).toLocaleDateString('de-DE', { dateStyle: 'short' })
@@ -151,10 +160,11 @@
 
 <aside>
   <ul use:arrowList={{ selector: 'li > button.card', current: 'li.open > button.card', select: land, enter }}>
-    <li class:open={ws.branch === undefined && !starting} class:plain={true}>
+    <li class:open={ws.branch === undefined && !starting} class:straight={ws.straight} class:plain={true}>
       <button class="card" onclick={() => void pickMain()}>
         <span class="name">Hauptfassung</span>
       </button>
+      {#if ws.user && ws.branch === undefined && !starting}<label class="direct" title="Direkt in die Hauptfassung speichern"><input type="checkbox" role="switch" checked={ws.direct} onclick={toggleDirect} /> Direkt</label>{/if}
       {#if ws.editable}<button class="new" title="Neue Fassung" aria-label="Neue Fassung" onclick={() => void start()}>+</button>{/if}
     </li>
     {#if starting}
@@ -217,6 +227,18 @@
   />
 {/if}
 
+{#if askingDirect}
+  <ConfirmDialog
+    title="Hauptfassung wirklich direkt bearbeiten?"
+    confirm="Ja, direkt bearbeiten"
+    onconfirm={() => {
+      askingDirect = false
+      ws.direct = true
+    }}
+    oncancel={() => (askingDirect = false)}
+  />
+{/if}
+
 {#if acceptingNow}
   <ConfirmDialog
     title="Sofort annehmen?"
@@ -251,6 +273,16 @@
   li:hover > .diffs, .diffs:focus-visible, .diffs.on { opacity: 1; }
   .diffs:hover { background: var(--paper); border-color: var(--line); color: inherit; }
   .diffs.on { background: var(--paper); border-color: var(--line); }
+  .direct { position: absolute; top: 6px; right: 48px; display: flex; align-items: center; gap: 6px; height: 22px; font-size: 0.8667rem; color: var(--muted); cursor: pointer; }
+  .direct input { appearance: none; flex: none; width: 26px; height: 16px; margin: 0; border-radius: 999px; background: #c3c9d4; cursor: pointer; transition: background 0.15s; }
+  .direct input::before { content: ''; display: block; width: 12px; height: 12px; margin: 2px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+  .direct input:checked { background: var(--direct); }
+  .direct input:checked::before { transform: translateX(10px); }
+  .direct input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  li.open.straight { border-color: var(--direct); }
+  li.open.straight .card { background: var(--direct-wash); }
+  li.straight .direct { color: var(--direct-ink); }
+  @media (prefers-reduced-motion: reduce) { .direct input, .direct input::before { transition: none; } }
   form.card { display: block; }
   form.card input { width: 100%; box-sizing: border-box; }
   li.open { border-color: var(--accent); }

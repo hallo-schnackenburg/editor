@@ -9,6 +9,10 @@
   --bad: #b42318;
   --bad-wash: #fdecea;
   --ok: #067647;
+  /* Work goes straight into the main version (the switch "Direkt"). */
+  --direct: #b7791f;
+  --direct-wash: #fff6dc;
+  --direct-ink: #7a4d0b;
   font: 14px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif;
   color: var(--ink);
 }
