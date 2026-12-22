@@ -54,7 +54,6 @@ typen:
       location: Punkt auf der Karte
       postal_code: Gilt auch für alles, was darin liegt
       use: Wozu ein Gebäude dient oder diente, etwa als Schule, Kneipe oder Wohnhaus
-      owner: Wem er gehört oder gehörte
       relations: Gebaut von, benannt nach und mehr, siehe Relationen
   event:
     mehrzahl: Ereignisse

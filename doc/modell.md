@@ -71,10 +71,10 @@ Frühere Namen sind keine Relationen. Der Index führt alle weiteren Namen als `
 
 Was sich ändern kann oder umstritten ist, ist wie der Name eine Liste von Werten: `value`, `period`, `sources`, `note`, bei freien Angaben `label`. In `contents.yaml` steht dafür am Feld `values`, mit dem Inhalt (`edtf`, `ref` oder `options`) und dem, was erlaubt ist: `many` (mehrere zugleich), `period`, `sources`, `function`.
 
-- Person: `born`, `born_in`, `died`, `died_in`. Ort: `parent`, `use` (nur Gebäude), `owner`. Ereignis: `place`, `organizer`. Ding: `place`, `owner`. Objekt: `date`, `made_by`, `made_in`. Inhalt: `author`, `about`.
+- Person: `born`, `born_in`, `died`, `died_in`. Ort: `parent`, `use` (nur Gebäude). Ereignis: `place`, `organizer`. Ding: `place`, `owner`. Objekt: `date`, `made_by`, `made_in`. Inhalt: `author`, `about`.
 - Heutig ist ein Wert nach derselben Regel wie beim Namen. Wo nur einer zugleich gelten kann, zählt der oberste, und zwei heutige sind nur erlaubt, wenn beide eine Quelle haben.
 - Derselbe Wert zweimal mit demselben Zeitraum ist ein Fehler.
-- Wo eine Organisation sitzt, sagt nur das Feld „Sitz“. Eigentum an Orten und die Nutzung als Kneipe oder Geschäft sind keine Relationen mehr.
+- Wo eine Organisation sitzt, sagt nur das Feld „Sitz“. Die Nutzung als Kneipe oder Geschäft ist keine Relation mehr. Orte haben keine Eigentümer:in, nur Dinge und Objekte; kommt es einmal vor, ist es eine freie Relation.
 - `parent` von Ereignissen und Ordnern, `owner` und `about` eines Objekts bleiben einfache Verweise.
 
 In `entries.sqlite` stehen in den Daten eines Eintrags nur die heutigen Werte als einfache Texte, alle Werte in `statements`. `refs` sagt in `current`, ob ein Verweis heute gilt. Alles dazu entscheidet `core/src/values.ts`.

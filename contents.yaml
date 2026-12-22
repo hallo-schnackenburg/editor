@@ -240,9 +240,6 @@ types:
         description: "Holds for the place and for everything below it (the nearest place above that has one counts): the address of a building is made of its name, this code and the name of the place that has it."
         schema: { type: string, pattern: '^\d{5}$' }
         applies: [locality]
-      owner:
-        label: "Eigentümer:in"
-        values: { ref: [person, organization], many: true, period: true, sources: true }
       relations:
         label: Relationen
         schema: { $ref: '#/$defs/relations' }

@@ -487,19 +487,6 @@ export const MODEL = {
             "locality"
           ]
         },
-        "owner": {
-          "label": "Eigentümer:in",
-          "kind": "values",
-          "required": false,
-          "of": "ref",
-          "ref": [
-            "person",
-            "organization"
-          ],
-          "many": true,
-          "period": true,
-          "sourced": true
-        },
         "relations": {
           "label": "Relationen",
           "kind": "relations",

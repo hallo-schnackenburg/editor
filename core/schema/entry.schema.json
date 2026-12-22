@@ -1145,34 +1145,6 @@
           "type": "string",
           "pattern": "^\\d{5}$"
         },
-        "owner": {
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "type": "object",
-            "required": [
-              "value"
-            ],
-            "properties": {
-              "value": {
-                "description": "Id of: person, organization.",
-                "type": "string",
-                "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
-              },
-              "period": {
-                "$ref": "#/$defs/period"
-              },
-              "sources": {
-                "$ref": "#/$defs/source_keys"
-              },
-              "note": {
-                "type": "string",
-                "minLength": 1
-              }
-            },
-            "additionalProperties": false
-          }
-        },
         "relations": {
           "$ref": "#/$defs/relations"
         },
