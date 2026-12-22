@@ -32,7 +32,7 @@ describe('contents.yaml', () => {
     expect(MODEL.types.place.fields.description).toMatchObject({ multiline: true })
     for (const type of ['organization', 'place', 'event'] as const) expect(kinds(type)).toMatchObject({ description: 'string', links: 'links', note: 'string' })
     expect(kinds('person')).toMatchObject({ links: 'links', note: 'string', description: 'string', born: 'values', born_in: 'values', died: 'values', died_in: 'values' })
-    expect(kinds('event')).toMatchObject({ date: 'values', dates: 'dates' })
+    expect(kinds('event')).toMatchObject({ dates: 'dates' })
     expect(MODEL.types.person.fields.born).toMatchObject({ of: 'edtf', sourced: true })
     expect(MODEL.types.person.fields.born).not.toHaveProperty('many')
     expect(MODEL.types.event.fields.organizer).toMatchObject({ of: 'ref', ref: ['person', 'organization'], many: true, period: true, sourced: true })

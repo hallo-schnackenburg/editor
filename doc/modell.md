@@ -55,7 +55,7 @@ Eine Person hat `born` und `died` (EDTF, auch ungenau) und dazu `born_in` und `d
 
 Ein Konto (`account`, Ordner `accounts/`) ist jemand, der sich anmeldet, und keine Entität: Personen legt nur das Team an, und nur solche von Interesse. `name` und `handle` (die Adresse der Seite, `/~/<handle>/`) kommen von `id` und werden im Editor nicht geändert; der Worker `api` legt das Konto an und hält beides aktuell. Zwei gleiche `handle` sind ein Fehler der Prüfung. `person` verbindet das Konto mit einer Person; das setzt nur das Team, und es gibt keine Rechte. Mehrere Konten einer Person sind erlaubt. `other_persons` (intern) merkt sich, mit wem das Konto nichts zu tun hat. Hochgeladene Bilder gehören dem Konto (`owner`).
 
-Ein einmaliges Ereignis hat `dates` (Tage, die feststehen) oder, wenn der Tag nicht bekannt ist, `date` (EDTF: `1728`, `1945-04`). `schedule` (in Worten) gibt es nur bei einem wiederkehrenden Ereignis ohne Regel.
+Ein einmaliges Ereignis hat `dates`. Beginn und Ende eines Termins sind ein Tag, ein Tag mit Uhrzeit oder, wenn der Tag nicht bekannt ist, ein ungenaues Datum (EDTF: `1728`, `1945-04`, `1888~`); ein Termin kann Quellen haben. Im Kalender stehen nur Termine mit bekanntem Tag. `schedule` (in Worten) gibt es nur bei einem wiederkehrenden Ereignis ohne Regel.
 
 ## Namen
 
@@ -71,7 +71,7 @@ Frühere Namen sind keine Relationen. Der Index führt alle weiteren Namen als `
 
 Was sich ändern kann oder umstritten ist, ist wie der Name eine Liste von Werten: `value`, `period`, `sources`, `note`, bei freien Angaben `label`. In `contents.yaml` steht dafür am Feld `values`, mit dem Inhalt (`edtf`, `ref` oder `options`) und dem, was erlaubt ist: `many` (mehrere zugleich), `period`, `sources`, `function`.
 
-- Person: `born`, `born_in`, `died`, `died_in`. Ort: `parent`, `use` (nur Gebäude), `owner`. Ereignis: `place`, `organizer`, `date`. Ding: `place`, `owner`. Objekt: `date`, `made_by`, `made_in`. Inhalt: `author`, `about`.
+- Person: `born`, `born_in`, `died`, `died_in`. Ort: `parent`, `use` (nur Gebäude), `owner`. Ereignis: `place`, `organizer`. Ding: `place`, `owner`. Objekt: `date`, `made_by`, `made_in`. Inhalt: `author`, `about`.
 - Heutig ist ein Wert nach derselben Regel wie beim Namen. Wo nur einer zugleich gelten kann, zählt der oberste, und zwei heutige sind nur erlaubt, wenn beide eine Quelle haben.
 - Derselbe Wert zweimal mit demselben Zeitraum ist ein Fehler.
 - Wo eine Organisation sitzt, sagt nur die Relation „Sitz“. Eigentum an Orten und die Nutzung als Kneipe oder Geschäft sind keine Relationen mehr.

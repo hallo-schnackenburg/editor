@@ -1,7 +1,7 @@
 // What a change does to an entry, in a form to read: field by field (what an editor wants to see), or line by line (the YAML).
 
-import { MODEL, functionText, valueFields, valuesIn, nameLabel, namesIn, periodText, readObject, sourcesIn, type EntryType } from '@editor/core'
-import { sourceText } from './logic.js'
+import { MODEL, functionText, valueFields, valuesIn, nameLabel, namesIn, periodText, readObject, sourcesIn, type EntryType, type EventDate } from '@editor/core'
+import { occurrenceText, sourceText } from './logic.js'
 
 export interface FieldChange {
   /** The field as it is written in the entry ("text.teaser" for a role of the text). */
@@ -132,6 +132,7 @@ export function fieldChanges(before: string | undefined, after: string | undefin
       })
       object[field] = values.length === 1 && !spec.many ? values[0] : values
     }
+    if (Array.isArray(object.dates)) object.dates = object.dates.map((d: EventDate) => (typeof d?.start === 'string' ? [occurrenceText(d), d.note, ...known(d.sources), d.cancelled && 'ausgefallen'].filter(Boolean).join(' · ') : d))
     if (object.sources) object.sources = Object.values(sources).map((s) => sourceText(s, title))
     for (const [field, spec] of Object.entries((MODEL.types as unknown as Record<string, { fields: Record<string, { kind: string; options?: Record<string, string> }> }>)[String(type ?? object.type)]?.fields ?? {})) {
       if (spec.kind === 'choice' && typeof object[field] === 'string') object[field] = spec.options?.[object[field] as string] ?? object[field]

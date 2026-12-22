@@ -55,6 +55,15 @@ export function isDate(text: string): boolean {
   return !!period?.from && !!period.to
 }
 
+/** The days a date can mean, as numbers to compare (18880000 to 18889999 for 1888); undefined for what is no single date. */
+export function dateSpan(text: string): [number, number] | undefined {
+  const at = moment(text)
+  if (!at) return undefined
+  const n = (part: string | undefined, fill: string) => Number((part ?? 'XX').replaceAll('X', fill))
+  const key = (fill: string) => n(at.year, fill) * 10000 + n(at.month, fill) * 100 + n(at.day, fill)
+  return [key('0'), key('9')]
+}
+
 /** "2005–2012", "seit 2022", "1923–?" (the end is not known), "bis 1970", "früher" (nothing else is known), "1923?", "1950er"; what is no period is shown as it is. */
 export function periodText(text: string | undefined): string {
   if (!text) return ''
@@ -129,7 +138,12 @@ export function readPeriod(raw: string): string | undefined {
   // A beginning with a dash or dots after it ("2026-", "2026-...", "2026…") goes on.
   if ((m = /^(.*\d.*?)\s*(?:[-–—]\s*(?:\.{2,}|…)?|\.{2,}|…)$/.exec(text))) { const a = readMoment(m[1]); if (a) return `${a}/${ONGOING}` }
   if ((m = /^(?:bis|until)\s+(.+)$/i.exec(text))) { const b = readMoment(m[1]); return b && `/${b}` }
-  const parts = text.split(/\s*(?:–|—|\bbis\b)\s*|\s+-\s+|(?<=\d)\s*-\s*(?=\d{4}\b|heute|jetzt)/i).map((p) => p.trim())
+  // Days of one month or year: "17.–19.7.2026", "31.7.–2.8.2026".
+  if ((m = /^(\d{1,2})\.(?:\s*(\d{1,2})\.)?\s*(?:[-–—]|bis)\s*(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})$/.exec(text))) {
+    const out = `${readMoment(`${m[1]}.${m[2] ?? m[4]}.${m[5]}`)}/${readMoment(`${m[3]}.${m[4]}.${m[5]}`)}`
+    return parsePeriod(out) ? out : undefined
+  }
+  const parts = text.split(/\s*(?:–|—|\bbis\b)\s*|\s+-\s+|(?<=\d)\s*-\s*(?=\d{4}\b|\d{1,2}\.|heute|jetzt)/i).map((p) => p.trim())
   if (parts.length === 2) {
     const [x, y] = parts
     const a = x && !NOT_KNOWN.test(x) ? readMoment(x) : ''

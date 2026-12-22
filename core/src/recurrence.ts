@@ -6,12 +6,16 @@ import * as rrulePackage from 'rrule'
 
 // Node takes the CommonJS build of the library (everything below `default`), a bundler the ES build (named exports).
 const RRule: typeof rrulePackage.RRule = rrulePackage.RRule ?? (Reflect.get(rrulePackage, 'default') as typeof rrulePackage).RRule
+import { dateSpan } from './period.js'
 import type { Issue } from './types.js'
 
+/** A listed date. Its start and its end can be inexact (1728, 1888~); only one with a known day is in the calendar. */
 export interface EventDate {
   start: string
   end?: string
   note?: string
+  /** Keys of the sources of the entry. */
+  sources?: string[]
   cancelled?: boolean
 }
 
@@ -59,6 +63,16 @@ function parseWhen(text: string): Date | undefined {
 
 /** Whether a text is a date (2026-04-04) or a date with the time (2026-04-04T19:00). */
 export const isWhen = (text: unknown): text is string => typeof text === 'string' && parseWhen(text) !== undefined
+
+/** Whether a text says when something was: a day, a day with the time, or an inexact date (1728, 188X, 1888~). */
+export const isMoment = (text: unknown): text is string => typeof text === 'string' && (isWhen(text) || (!withTime(text) && dateSpan(text) !== undefined))
+
+/** Whether the second moment lies before the first: with a time by the minute, else by the days they can mean. */
+function endsBefore(start: string, end: string): boolean {
+  if (isWhen(start) && isWhen(end)) return end < start
+  const [a, b] = [dateSpan(start.slice(0, withTime(start) ? 10 : undefined)), dateSpan(end.slice(0, withTime(end) ? 10 : undefined))]
+  return !!a && !!b && b[1] < a[0]
+}
 
 /** A day (2026-07-17) some days later (or earlier). */
 const shiftDay = (day: string, days: number): string => dayOf(new Date(parseWhen(day.slice(0, 10))!.getTime() + days * DAY))
@@ -186,7 +200,7 @@ export function occurrences(event: Schedule, from: string, to: string): Occurren
   for (const d of listed) {
     const day = parseWhen(d.start.slice(0, 10))!
     if (d.cancelled || day < first || day > last) continue
-    out.push({ start: d.start, ...(d.end ? { end: d.end } : {}), ...(d.note ? { note: d.note } : {}), source: 'date' })
+    out.push({ start: d.start, ...(isWhen(d.end) ? { end: d.end } : {}), ...(d.note ? { note: d.note } : {}), source: 'date' })
   }
   return out.sort((a, b) => a.start.localeCompare(b.start))
 }
@@ -208,21 +222,20 @@ export function feastDay(host: Schedule, when: string): FeastDay | undefined {
   return { feast, day: Math.round((parseWhen(on)!.getTime() - parseWhen(feast)!.getTime()) / DAY) + 1 }
 }
 
-/** What an event needs: a one-off event has a date (a day, or else an inexact `date`); the dates and the rule must make sense (a rule of an event that is not recurring is not looked at). */
+/** What an event needs: a one-off event has a date (a day, or an inexact one); the dates and the rule must make sense (a rule of an event that is not recurring is not looked at). */
 export function checkEvent(entry: unknown): Issue[] {
   if (typeof entry !== 'object' || entry === null) return []
-  const e = entry as { type?: unknown; recurring?: unknown; schedule?: unknown; rule?: unknown; date?: unknown; dates?: unknown }
+  const e = entry as { type?: unknown; recurring?: unknown; schedule?: unknown; rule?: unknown; dates?: unknown }
   if (e.type !== 'event') return []
   const issues: Issue[] = []
   const recurring = e.recurring === true
   const dates = Array.isArray(e.dates) ? (e.dates as EventDate[]) : []
-  if (!recurring && !e.date && dates.filter((d) => !d?.cancelled).length === 0) issues.push({ path: '/dates', message: 'a one-off event needs a date', warning: true })
-  if (e.date && (recurring || dates.length > 0)) issues.push({ path: '/date', message: 'only for a one-off event without dates', warning: true })
+  if (!recurring && dates.filter((d) => !d?.cancelled).length === 0) issues.push({ path: '/dates', message: 'a one-off event needs a date', warning: true })
   if (e.schedule && (!recurring || e.rule)) issues.push({ path: '/schedule', message: 'only for a recurring event without a rule', warning: true })
   dates.forEach((d, i) => {
-    if (typeof d?.start !== 'string' || !parseWhen(d.start)) issues.push({ path: `/dates/${i}/start`, message: 'not a date' })
-    else if (d.end !== undefined && (typeof d.end !== 'string' || !parseWhen(d.end))) issues.push({ path: `/dates/${i}/end`, message: 'not a date' })
-    else if (d.end !== undefined && d.end < d.start) issues.push({ path: `/dates/${i}/end`, message: 'the end is before the start' })
+    if (!isMoment(d?.start)) issues.push({ path: `/dates/${i}/start`, message: 'not a date' })
+    else if (d.end !== undefined && !isMoment(d.end)) issues.push({ path: `/dates/${i}/end`, message: 'not a date' })
+    else if (d.end !== undefined && endsBefore(d.start, d.end)) issues.push({ path: `/dates/${i}/end`, message: 'the end is before the start' })
   })
   if (recurring && typeof e.rule === 'object' && e.rule !== null) {
     const rule = e.rule as Partial<Rule>

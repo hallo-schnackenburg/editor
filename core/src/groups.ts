@@ -5,7 +5,7 @@
 import { MODEL } from './model.generated.js'
 import type { Issue } from './types.js'
 import { valueOf } from './values.js'
-import { feastDay, scheduleOf } from './recurrence.js'
+import { feastDay, isWhen, scheduleOf } from './recurrence.js'
 
 export type GroupLookup = (id: string) => { type: string; data?: Record<string, unknown> } | undefined
 
@@ -50,9 +50,9 @@ export function checkParents(entry: unknown, find: GroupLookup): Issue[] {
     if (find(parentOf(host.data ?? {}) ?? '')?.type === 'event') issues.push({ path: '/parent', message: 'a part of an event has no parts of its own' })
     // A programme item on a day the event does not take place on would be in no calendar. An event without days of its own (a schedule in words), or before its rule begins, says nothing.
     const feast = scheduleOf(host.data ?? {})
-    if (feast.rule || feast.dates?.length) {
+    if (feast.rule || feast.dates?.some((d) => isWhen(d?.start))) {
       scheduleOf(entry as Record<string, unknown>).dates?.forEach((d, i) => {
-        if (d && !d.cancelled && typeof d.start === 'string' && d.start >= (feast.rule?.start ?? '').slice(0, 10) && !feastDay(feast, d.start)) issues.push({ path: `/dates/${i}/start`, message: 'not a day of the event it lies in', warning: true })
+        if (d && !d.cancelled && isWhen(d.start) && d.start >= (feast.rule?.start ?? '').slice(0, 10) && !feastDay(feast, d.start)) issues.push({ path: `/dates/${i}/start`, message: 'not a day of the event it lies in', warning: true })
       })
     }
   } else if (own.type !== 'place') {

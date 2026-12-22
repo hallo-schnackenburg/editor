@@ -4,7 +4,7 @@
 // prepared: the chat shows a question with a button, and the action is done when the person presses it, not by the assistant.
 // The rights and rules are those of the screens: what a button there does not allow, the assistant cannot do.
 
-import { MODEL, isDate, revalued, valuesIn, type Value, isWhen, sourcesIn, placeSubtypes, kindSpec, readPeriod, periodText, readValue, relationLabel, ruleProblem, setField, setText, slugify, rolesOf, TEXT_ROLES } from '@editor/core'
+import { MODEL, isDate, isMoment, revalued, valuesIn, type Value, isWhen, sourcesIn, placeSubtypes, kindSpec, readPeriod, periodText, readValue, relationLabel, ruleProblem, setField, setText, slugify, rolesOf, TEXT_ROLES } from '@editor/core'
 import type { ToolCall } from './agent.js'
 import { SignedOut } from './api.js'
 import { FOLDER_KINDS, autoAddress, cleanRelation, filedAs, holderOf, holds, idOf, isFolder, nameFieldOf, namesOf, parentIdOf, relationsOf, setValue, titleOf, typeOf, withFile, withRelation, withText, withTitle, type Entry, type FolderKind, type Relation } from './logic.js'
@@ -152,9 +152,11 @@ function fitted(def: FieldDef, value: unknown, ids: Set<string>, holder?: string
       return isRecord(value) && typeof value.lat === 'number' && typeof value.lon === 'number' ? { value: { lat: value.lat, lon: value.lon } } : no('Breite und Länge als Zahlen erwartet.')
     case 'dates': {
       const list = Array.isArray(value) ? value : []
-      const good = list.filter((d) => isRecord(d) && isWhen(d.start) && (d.end === undefined || isWhen(d.end)))
-      if (good.length !== list.length) return no('Jeder Termin braucht einen Beginn als Datum (2026-04-04) oder mit Uhrzeit (2026-04-04T19:00).')
-      return { value: list.map((d) => ({ start: d.start, ...(d.end ? { end: d.end } : {}), ...(typeof d.note === 'string' && d.note ? { note: d.note } : {}), ...(d.cancelled === true ? { cancelled: true } : {}) })) }
+      const good = list.filter((d) => isRecord(d) && isMoment(d.start) && (d.end === undefined || isMoment(d.end)))
+      if (good.length !== list.length) return no('Jeder Termin braucht einen Beginn als Datum (2026-04-04) oder mit Uhrzeit (2026-04-04T19:00), auch ungenau (1728, 1945-04, 1888~).')
+      const unknown = list.flatMap((d) => (Array.isArray(d.sources) ? d.sources : [])).find((key) => !sources.has(key))
+      if (unknown !== undefined) return no(`Die Quelle „${String(unknown)}“ gibt es im Eintrag nicht.`)
+      return { value: list.map((d) => ({ start: d.start, ...(d.end ? { end: d.end } : {}), ...(typeof d.note === 'string' && d.note ? { note: d.note } : {}), ...(Array.isArray(d.sources) && d.sources.length > 0 ? { sources: d.sources } : {}), ...(d.cancelled === true ? { cancelled: true } : {}) })) }
     }
     case 'rule': {
       if (!isRecord(value) || typeof value.rrule !== 'string' || typeof value.start !== 'string') return no('Eine Regel besteht aus rrule und start.')

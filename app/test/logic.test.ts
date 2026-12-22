@@ -260,6 +260,11 @@ describe('showing dates', () => {
     expect(whenText('2026-04-04T20:00')).toContain('20:00 Uhr')
     expect(whenText(undefined)).toBe('')
     expect(whenText('bald')).toBe('bald')
+    expect(whenText('1888~')).toBe('um 1888')
+    expect(occurrenceText({ start: '2026-07-18T20:00', end: '2026-07-18T23:00' })).toMatch(/18\.07\.2026, 20:00–23:00 Uhr$/)
+    expect(occurrenceText({ start: '2026-07-17T15:30', end: '2026-07-19T23:00' })).toMatch(/15:30 Uhr – .*19\.07\.2026, 23:00 Uhr$/)
+    expect(occurrenceText({ start: '1939', end: '1945' })).toBe('1939–1945')
+    expect(whenText('1963-07')).toBe('Juli 1963')
   })
 
   it('has no upcoming dates for a rule that is not right, instead of an error', () => {

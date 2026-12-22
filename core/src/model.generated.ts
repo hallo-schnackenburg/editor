@@ -628,15 +628,7 @@ export const MODEL = {
           "label": "Termine",
           "kind": "dates",
           "required": false,
-          "description": "The dates it takes place on (past ones too): a list of start (2026-04-04 or 2026-04-04T19:00), end (optional, for several days), note (optional) and cancelled (true: it did not take place; takes that date out of the rule). A one-off event needs at least one, or else date; for a recurring one they add to the rule."
-        },
-        "date": {
-          "label": "Datum",
-          "kind": "values",
-          "required": false,
-          "of": "edtf",
-          "sourced": true,
-          "description": "When a one-off event took place, when the day is not known (1728, 1888~, 188X, 1945-04). An event with a known day has dates instead."
+          "description": "The dates it takes place on (past ones too): a list of start (2026-04-04 or 2026-04-04T19:00; an inexact date when the day is not known: 1728, 1888~, 188X, 1945-04), end (optional, in the same form), note (optional), sources (optional, keys of the sources of the entry) and cancelled (true: it did not take place; takes that date out of the rule). A one-off event needs at least one; for a recurring one they add to the rule. Only dates with a known day are in the calendar."
         },
         "place": {
           "label": "Ort",

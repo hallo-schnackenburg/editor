@@ -5,7 +5,7 @@
   import { fieldChanges } from './diff.js'
   import { untrack } from 'svelte'
   import { MODEL, TEXT_ROLES, berlinLocal, derivedRelations, functionText, kindSpec, nameLabel, namesIn, rolesOf, periodText, sourcesIn, valuesIn, type ValuesSpec, relationLabel, type EntryType, type FunctionRef } from '@editor/core'
-  import { isPhotoAlbum, idOf, isFolder, newLinkVersion, renewedLinks, setValue, nextDates, programmeOf, occurrenceText, parentIdOf, refsIn, shownTitle, sortedTags, sourceText, titleOf, typeOf, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
+  import { isPhotoAlbum, idOf, isFolder, newLinkVersion, renewedLinks, setValue, nextDates, programmeOf, occurrenceText, parentIdOf, refsIn, shownTitle, sortedTags, sourceText, dayOfWhen, timeOfWhen, titleOf, typeOf, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
   import { ruleText } from './ruletext.js'
   import { renderMarkdown } from './markdown.js'
   import { bucketPreview } from './viewer.js'
@@ -610,7 +610,7 @@
                   </div>
                 {:else if field.kind === 'dates' && Array.isArray(value)}
                   {#each value.filter((d) => d && typeof d === 'object') as d}
-                    <div class:cancelled={d.cancelled}>{whenText(d.start)}{#if d.end} – {whenText(d.end)}{/if}{#if d.note}{' '}<span class="muted small">{d.note}</span>{/if}{#if d.cancelled}{' '}<span class="muted small">ausgefallen</span>{/if}</div>
+                    <div class:cancelled={d.cancelled}>{occurrenceText(d)}{#if d.note || d.sources?.length}{' '}<span class="muted small">{[d.note, ...(d.sources ?? []).map(sourceName)].filter(Boolean).join(' · ')}</span>{/if}{#if d.cancelled}{' '}<span class="muted small">ausgefallen</span>{/if}</div>
                   {/each}
                 {:else if field.kind === 'rule' && typeof value === 'object' && value}
                   {@const rule = value as { rrule: string; start: string }}
@@ -697,11 +697,11 @@
             <table class="parts">
               <tbody>
                 {#each programme as p, i (`${p.part.path} ${p.start}`)}
-                  {@const on = p.start?.slice(0, 10)}
-                  {@const first = i === 0 || programme[i - 1].start?.slice(0, 10) !== on}
+                  {@const on = dayOfWhen(p.start)}
+                  {@const first = i === 0 || dayOfWhen(programme[i - 1].start) !== on}
                   <tr class:first>
                     <td class="day">{#if first && on}{whenText(on)}{/if}</td>
-                    <td class="time">{p.start?.slice(11) ?? ''}{#if p.end && p.end.length > 10}–{p.end.slice(11)}{/if}</td>
+                    <td class="time">{timeOfWhen(p.start)}{#if timeOfWhen(p.end)}–{timeOfWhen(p.end)}{/if}</td>
                     <td><button class="link" onclick={() => ws.select(p.part.path)}>{titleOf(p.part)}</button></td>
                   </tr>
                 {/each}

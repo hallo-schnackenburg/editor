@@ -229,7 +229,7 @@ function describeField(name: string, field: FieldDef): string {
           : field.kind === 'location'
             ? '{lat, lon}'
             : field.kind === 'dates'
-              ? 'a list of {start, end?, note?, cancelled?}'
+              ? 'a list of {start, end?, note?, sources?, cancelled?}; start and end are a day, a day with the time, or an inexact date as EDTF (1728, 1945-04, 188X, 1888~); sources are keys of the sources of the entry'
               : field.kind === 'rule'
                 ? '{rrule, start, days?}: days is how many days an occurrence lasts (a feast from Friday to Sunday: 3)'
             : field.kind === 'boolean'

@@ -2,6 +2,7 @@
 // app offers to make a news item for it (a content in the folder "Neuigkeiten") when the person saves the event; the text is made from the
 // data, not by the assistant, and is a draft the person can change.
 
+import { isWhen } from './recurrence.js'
 import { valuesOf } from './values.js'
 
 type Data = Record<string, unknown>
@@ -16,7 +17,8 @@ export interface NewsDraft {
 }
 
 const isObj = (v: unknown): v is Data => typeof v === 'object' && v !== null && !Array.isArray(v)
-const datesOf = (data: Data): When[] => (Array.isArray(data.dates) ? data.dates.filter((d): d is When => isObj(d) && typeof d.start === 'string') : [])
+/** The dates with a known day: an inexact one is no news. */
+const datesOf = (data: Data): When[] => (Array.isArray(data.dates) ? data.dates.filter((d): d is When => isObj(d) && isWhen(d.start)) : [])
 
 /**
  * What changed for the readers between two versions of an event, from `today` on: a listed date that is cancelled now, a listed date that has

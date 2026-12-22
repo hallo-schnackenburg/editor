@@ -12,6 +12,12 @@ describe('fieldChanges', () => {
     ])
   })
 
+  it('shows the dates of an event as people read them', () => {
+    const event = (dates: string) => `id: a\ntype: event\nname:\n  - value: Brand\nsources:\n  chronik: { text: Chronik }\n${dates}`
+    const [change] = fieldChanges(event(''), event('dates:\n  - start: 1888~\n    sources: [chronik]\n  - start: 2026-07-18T20:00\n    end: 2026-07-18T23:00\n    cancelled: true\n'))
+    expect(change.list?.map((l) => l.text)).toEqual(['um 1888 · Chronik', 'Sa., 18.07.2026, 20:00–23:00 Uhr · ausgefallen'])
+  })
+
   it('shows the roles of a text one by one', () => {
     const before = 'id: a\ntype: content\ntitle: A\ntext:\n  body: |\n    x\n'
     const after = 'id: a\ntype: content\ntitle: A\ntext:\n  body: |\n    x\n  teaser: |\n    Kurz.\n'

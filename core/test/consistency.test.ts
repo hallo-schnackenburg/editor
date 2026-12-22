@@ -162,6 +162,10 @@ describe('folders', () => {
     expect(paths('fest', '2026-07-18T20:00', '2027-07-19T20:00', '2027-07-18')).toEqual([['/dates/1/start', true]])
     expect(paths('fest', '2019-07-20T20:00')).toEqual([])
     expect(checkParents({ id: 'x', type: 'event', parent: 'fest', dates: [{ start: '2027-08-01', cancelled: true }] }, (id) => events[id])).toEqual([])
+    // An inexact date says nothing about the day; an event that has only such dates has no days to be outside of.
+    expect(paths('fest', '2027', '2027-08', '2027-08-01?')).toEqual([])
+    events.alt = { type: 'event', data: { id: 'alt', type: 'event', dates: [{ start: '1950~' }] } }
+    expect(paths('alt', '1950-05-01')).toEqual([])
     expect(paths('lose', '2026-01-01')).toEqual([])
   })
 

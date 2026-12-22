@@ -99,11 +99,20 @@ describe('checking an event', () => {
     expect(checkEvent(event({ recurring: true }))).toEqual([])
   })
 
-  it('takes an inexact date for a one-off event of which the day is not known, and only for that', () => {
-    expect(checkEvent(event({ date: '1728' }))).toEqual([])
-    const wrong = [{ path: '/date', message: 'only for a one-off event without dates', warning: true }]
-    expect(checkEvent(event({ date: '1728', dates: [{ start: '2026-07-10' }] }))).toEqual(wrong)
-    expect(checkEvent(event({ date: '1728', recurring: true }))).toEqual(wrong)
+  it('takes an inexact date for a day that is not known', () => {
+    for (const start of ['1728', '1945-04', '188X', '18XX', '1888~', '1888?', '1945-04-12?']) expect(checkEvent(event({ dates: [{ start }] })), start).toEqual([])
+    for (const start of ['bald', '1939/1945', '1945-13', '1945-02-30', '1945T10:00', '1888~T10:00', '']) expect(checkEvent(event({ dates: [{ start }] })), start).toEqual([{ path: '/dates/0/start', message: 'not a date' }])
+  })
+
+  it('compares an inexact end with the start by the days they can mean', () => {
+    const end = (start: string, end: string) => checkEvent(event({ dates: [{ start, end }] })).map((i) => i.message)
+    for (const [a, b] of [['1939', '1945'], ['1945-04', '1945'], ['1945', '1945-04'], ['1945-04-12T10:00', '1945-04'], ['1950', '195X']]) expect(end(a, b), `${a} ${b}`).toEqual([])
+    for (const [a, b] of [['1945', '1939'], ['1945-04', '1945-03'], ['1945-04-12T10:00', '1945-04-11?'], ['196X', '1959']]) expect(end(a, b), `${a} ${b}`).toEqual(['the end is before the start'])
+  })
+
+  it('has only days that are known in the calendar', () => {
+    const dates = [{ start: '2026' }, { start: '2026-07' }, { start: '2026-07-10?' }, { start: '2026-07-11', end: '2026-08' }, { start: '2026-07-12T10:00' }]
+    expect(occurrences({ dates }, '2026-01-01', '2026-12-31')).toEqual([{ start: '2026-07-11', source: 'date' }, { start: '2026-07-12T10:00', source: 'date' }])
   })
 
   it('wants the words for the time only for a recurring event without a rule', () => {

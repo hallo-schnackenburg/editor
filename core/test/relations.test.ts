@@ -125,6 +125,12 @@ describe('a period', () => {
     expect(readPeriod('früher')).toBe('/')
   })
 
+  it('takes the days of one month or of two with the year once', () => {
+    for (const text of ['17.–19.7.2026', '17.-19.7.2026', '17. - 19.07.2026', '17.7.–19.7.2026', '17.7.2026-19.7.2026', '17. bis 19.7.2026']) expect(readPeriod(text), text).toBe('2026-07-17/2026-07-19')
+    expect(readPeriod('31.7.–2.8.2026')).toBe('2026-07-31/2026-08-02')
+    expect(readPeriod('31.–32.7.2026')).toBeUndefined()
+  })
+
   it('ends before it begins', () => {
     expect(periodProblem('2012/2005')).toMatch(/before/)
     expect(periodProblem('2005/2012')).toBeUndefined()

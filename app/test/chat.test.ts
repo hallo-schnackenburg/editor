@@ -150,6 +150,14 @@ describe('changing a field', () => {
     expect(texts(ws).join('\n')).toContain('Termine: Jeder Termin braucht einen Beginn')
   })
 
+  it('sets an inexact date of an event, and refuses a source that is not there', async () => {
+    const ws = await started(new Scripted([{ tool: 'patch', field: 'dates', value: [{ start: '1888~' }] }, { tool: 'patch', field: 'dates', value: [{ start: '1889', sources: ['chronik'] }] }]))
+    await ws.select(PATH.osterfeuer)
+    await ws.send('Das war um 1888')
+    expect(ws.selected!.text).toContain('start: 1888~')
+    expect(texts(ws).join('\n')).toContain('Die Quelle „chronik“ gibt es im Eintrag nicht')
+  })
+
   it('changes the entry that was open when the message was sent, also if another is open when the answer comes', async () => {
     let ws!: Workspace
     const agent = new Scripted(async () => {

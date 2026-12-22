@@ -141,6 +141,13 @@ describe('dates and functions', () => {
     expect(JSON.parse(rows.dates[0]!.data).places[0]).toMatchObject({ id: PLATZ, name: 'Schützenplatz' })
   })
 
+  it('states every date with its sources, also an inexact one, which the calendar does not have', () => {
+    const fire = file('entities', FEST, `type: event\nname:\n  - value: Brand\nsources:\n  chronik: { text: Chronik }\ndates:\n  - start: "1728"\n    end: "1729"\n    sources: [chronik]\n  - start: "1888~"\n  - start: 2026-04-04\n    cancelled: true\n`)
+    const found = sqliteRows([fire], new Date('2026-12-19T12:00:00Z'))
+    expect(found.statements.filter((s) => s.field === 'dates').map((s) => [s.value, s.sources])).toEqual([['1728/1729', '[{"text":"Chronik"}]'], ['1888~', null]])
+    expect(found.dates).toEqual([])
+  })
+
   it('is written into the file', () => {
     const path = join(mkdtempSync(join(tmpdir(), 'sqlite-dates-')), 'entries.sqlite')
     writeSqlite(path, rows)

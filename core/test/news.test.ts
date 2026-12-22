@@ -12,6 +12,12 @@ describe('eventChanges', () => {
     expect(eventChanges(event({ dates }), event({ dates: [{ start: '2027-01-29T19:00' }] }), TODAY)).toEqual([{ kind: 'moved', from: '2027-01-29T18:00', to: '2027-01-29T19:00' }])
   })
 
+  it('finds no news in an inexact date, and a new date when its day is known', () => {
+    expect(eventChanges(event({}), event({ dates: [{ start: '2027-07' }] }), TODAY)).toEqual([])
+    expect(eventChanges(event({ dates: [{ start: '2027-07' }] }), event({ dates: [{ start: '2027-07-17' }] }), TODAY)).toEqual([{ kind: 'added', start: '2027-07-17', places: [] }])
+    expect(eventChanges(event({ dates }), event({ dates: [{ start: '2027-07' }] }), TODAY)).toEqual([])
+  })
+
   it('finds a cancelled date', () => {
     expect(eventChanges(event({ dates }), event({ dates: [{ start: '2027-01-29T18:00', cancelled: true }] }), TODAY)).toEqual([{ kind: 'cancelled', start: '2027-01-29T18:00' }])
   })

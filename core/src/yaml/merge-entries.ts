@@ -104,9 +104,11 @@ export function absorb(keep: string, gone: string): string {
   const specs = new Map(valueFields(mine.type))
   let changed = false
   for (const [field, value] of Object.entries(theirs)) {
-    if (field === 'id' || field === 'type' || field === 'parent' || field === 'dates') continue
+    if (field === 'id' || field === 'type' || field === 'parent') continue
     const have = mine[field]
     const empty = have === undefined || have === null || have === '' || (Array.isArray(have) && have.length === 0)
+    // The dates of an event are its own: they come along only when it has none.
+    if (field === 'dates' && !empty) continue
     if (empty) {
       if (value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0)) continue
       doc.set(field, doc.createNode(value))

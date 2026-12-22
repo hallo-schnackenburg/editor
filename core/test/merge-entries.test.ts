@@ -61,6 +61,13 @@ describe('absorb', () => {
     expect(data.tags).toEqual(['land', 'nord'])
   })
 
+  it('takes over the dates of an event only when it has none, with their sources', () => {
+    const fire = (id: string, more: string) => `id: ${id}\ntype: event\nname:\n  - value: Brand\n${more}`
+    const gone = fire(B, 'sources:\n  chronik: { text: Chronik }\ndates:\n  - start: "1728"\n    sources: [chronik]\n')
+    expect(parse(absorb(fire(A, ''), gone))).toMatchObject({ dates: [{ start: '1728', sources: ['chronik'] }], sources: { chronik: { text: 'Chronik' } } })
+    expect(parse(absorb(fire(A, 'dates:\n  - start: 1730-05-01\n'), gone)).dates).toHaveLength(1)
+  })
+
   it('keeps a single value that both have', () => {
     const keep = `id: ${A}\ntype: place\nkind: locality\nname:\n  - value: X\naddress: eins\n`
     const gone = `id: ${B}\ntype: place\nkind: locality\nname:\n  - value: X\naddress: zwei\n`

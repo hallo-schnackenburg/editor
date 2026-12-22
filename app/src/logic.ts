@@ -2,7 +2,7 @@
 // making a new one. The texts stay YAML texts all along, so that comments and the author's formatting survive.
 
 import type { FileEntry } from './prepare.js'
-import { MODEL, berlinMoment, parentOf, revalued, valueFields, valuesIn, canLieIn, nameOf, namesIn, renamed, sourcesIn, withoutSources, parseAddress, streetKey, relationLabel, relationProblems, checkEvent, checkParents, feastDay, occurrences, scheduleOf, spanFor, checkParent, checkSubtype, checkPath, checkRefs, isPersonAlbum, periodStart, refsOf, entryPath, newId, readObject, slugify, foldText, setField, setText, validateEntryYaml, type EntryType, type IndexEntry as Line, type Issue, type Lookup, type NameValue, type Occurrence, type Source } from '@editor/core'
+import { MODEL, berlinMoment, parentOf, revalued, valueFields, valuesIn, canLieIn, nameOf, namesIn, renamed, sourcesIn, withoutSources, parseAddress, streetKey, relationLabel, relationProblems, checkEvent, checkParents, feastDay, occurrences, scheduleOf, spanFor, checkParent, checkSubtype, checkPath, checkRefs, isPersonAlbum, isWhen, periodStart, periodText, refsOf, entryPath, newId, readObject, slugify, foldText, setField, setText, validateEntryYaml, type EntryType, type IndexEntry as Line, type Issue, type Lookup, type NameValue, type Occurrence, type Source } from '@editor/core'
 
 export type Data = Record<string, unknown>
 
@@ -117,7 +117,6 @@ const WORDS: [RegExp, string][] = [
   [/^an entry cannot be in itself/, 'Ein Eintrag kann nicht in sich selbst liegen'],
   [/^not a valid id: a ULID/, 'Keine gültige ID (ULID in Kleinbuchstaben, 26 Zeichen)'],
   [/^a one-off event needs a date$/, 'Ein einmaliges Ereignis braucht mindestens einen Termin'],
-  [/^only for a one-off event without dates$/, 'Nur bei einem einmaligen Ereignis ohne Termine'],
   [/^only for a recurring event without a rule$/, 'Nur bei einem wiederkehrenden Ereignis ohne Regel'],
   [/^the death is before the birth$/, 'Liegt vor der Geburt'],
   [/^not a date$/, 'Kein gültiges Datum'],
@@ -918,12 +917,16 @@ export function planRemovalOf(id: string, type: EntryType | undefined, all: Entr
   return changes
 }
 
-/** A date (or date with a time) the way people read it: "Sa., 04.04.2026, 20:00 Uhr". What is no date is shown as it is. */
+/** A date (or date with a time) the way people read it: "Sa., 04.04.2026, 20:00 Uhr". An inexact one as a period is read (um 1888). */
 export function whenText(when: unknown): string {
-  if (typeof when !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(when)) return String(when ?? '')
+  if (!isWhen(when)) return typeof when === 'string' ? periodText(when) : String(when ?? '')
   const day = new Date(`${when.slice(0, 10)}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })
   return when.length > 10 ? `${day}, ${when.slice(11, 16)} Uhr` : day
 }
+
+/** The day of a moment without its time (an inexact date as it is), and its time (none: empty). */
+export const dayOfWhen = (when: string | undefined): string | undefined => (isWhen(when) ? when.slice(0, 10) : when)
+export const timeOfWhen = (when: string | undefined): string => (isWhen(when) ? when.slice(11) : '')
 
 const today = () => new Date().toISOString().slice(0, 10)
 const until = () => `${Number(today().slice(0, 4)) + 15}-12-31`
@@ -937,8 +940,13 @@ export function nextDates(rule: { rrule: string; start: string; days?: number },
   }
 }
 
-/** A date as a day or a span ("Fr., 17.07.2026 – So., 19.07.2026"). */
-export const occurrenceText = (o: Occurrence): string => (o.end ? `${whenText(o.start)} – ${whenText(o.end)}` : whenText(o.start))
+/** A date as a day or a span ("Fr., 17.07.2026 – So., 19.07.2026", "Sa., 18.07.2026, 20:00–23:00 Uhr", "1939–1945"). */
+export function occurrenceText({ start, end }: { start: string; end?: string }): string {
+  if (!end || end === start) return whenText(start)
+  if (!isWhen(start) && !isWhen(end)) return periodText(`${start}/${end}`)
+  if (timeOfWhen(start) && timeOfWhen(end) && dayOfWhen(start) === dayOfWhen(end)) return `${whenText(start).replace(/ Uhr$/, '')}–${timeOfWhen(end)} Uhr`
+  return `${whenText(start)} – ${whenText(end)}`
+}
 
 /** One date of a part of an event, and the occurrence of the event it falls into (none: outside of it). */
 export interface ProgrammeDate {
