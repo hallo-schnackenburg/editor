@@ -32,7 +32,10 @@ a:focus-visible{outline:3px solid var(--amber);outline-offset:2px;border-radius:
 .scroll a{flex:none;display:flex;align-items:center;min-height:48px;text-decoration:none}
 .scroll a:hover{text-decoration:underline}
 @media(min-width:900px){.nav{position:sticky;top:0;z-index:1}}
-.groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:28px 40px;margin-top:24px}
+.groups{display:grid;gap:28px 40px;margin-top:24px}
+/* what is real on the left, the two small groups one under the other on the right */
+@media(min-width:640px){.groups{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto 1fr}.group{grid-column:2}.group:first-child{grid-column:1;grid-row:1/4}}
+@media(min-width:960px){.groups{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto 1fr}.group:first-child{grid-row:1/3}.group:nth-child(2){grid-row:1/3}.group:nth-child(n+3){grid-column:3}}
 .group p{color:var(--muted);margin:4px 0 12px}
 .group li{border-top:1px solid var(--line)}
 .group a{display:flex;justify-content:space-between;align-items:center;min-height:44px;text-decoration:none}

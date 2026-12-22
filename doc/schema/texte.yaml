@@ -13,8 +13,8 @@ gemeinsam:
 gruppen:
   - { titel: Die Realität, text: "Was es in Schnackenburg gibt oder gab. Kurz gehalten: was es ausmacht und womit es verbunden ist.", typen: [person, organization, place, event, thing] }
   - { titel: Was davon erzählt, text: "Texte und Archivstücke. Sie verweisen auf die Realität.", typen: [content, object] }
-  - { titel: Ordner, text: "Die Ablage. Sagt nichts über Schnackenburg aus.", typen: [folder] }
-  - { titel: Konten, text: "Wer sich anmeldet. Sagt nichts über Schnackenburg aus.", typen: [account] }
+  - { titel: Was Ordnung schafft, text: "Die Ablage. Sagt nichts über Schnackenburg aus.", typen: [folder] }
+  - { titel: Wer sich anmeldet, text: "Sagt nichts über Schnackenburg aus.", typen: [account] }
 
 typen:
   person:
