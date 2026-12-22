@@ -1,14 +1,19 @@
 # frozen_string_literal: true
 
-# The readable form of the schema: ruby editor/doc/schema/build.rb [data repository]  =>  editor/doc/schema/index.html
+# The readable form of the schema: ruby editor/doc/schema/build.rb [data repository]  =>  editor/doc/schema/site/
 # The structure comes from contents.yaml, the German words from texte.yaml, the examples and the counts from the data (database/dev). A field without
-# words, or words without a field, stop it.
+# words, or words without a field, stop it. The folder `site` is what schema.schnackenburg.de serves (.github/workflows/schema.yml); font and icon come from
+# the shared style. `made-of` in the page is the digest of its sources: core/test/schema-page.test.ts says when the page has to be built again.
 require "cgi"
 require "date"
+require "digest"
+require "fileutils"
 require "yaml"
 
 Encoding.default_external = Encoding::UTF_8
 HERE = __dir__
+SITE = File.join(HERE, "site")
+STYLE = File.expand_path("../../../style", HERE)
 ROOT = File.expand_path("../..", HERE)
 DATA = ARGV[0] || File.expand_path("../database/dev", ROOT)
 MODEL = YAML.load_file(File.join(ROOT, "contents.yaml"))
@@ -260,16 +265,21 @@ SENTENCES = [[title(PERSON["id"]), "#{PERSON["relations"].first["period"].to_s.e
 OPEN = WORDS["fragen"].size
 
 css = File.read(File.join(HERE, "style.css"))
-File.write(File.join(HERE, "index.html"), <<~HTML)
+sources = ["../../contents.yaml", "build.rb", "entwurf.yaml", "style.css", "texte.yaml"].map { |f| File.binread(File.join(HERE, f)) }
+FileUtils.mkdir_p(SITE)
+FileUtils.cp([File.join(STYLE, "fonts/inter-opsz.woff2"), File.join(STYLE, "icons/schema.svg")], SITE)
+FileUtils.chmod(0o644, Dir[File.join(SITE, "*")])
+File.write(File.join(SITE, "_headers"), "/*\n  X-Robots-Tag: noindex\n")
+File.write(File.join(SITE, "index.html"), <<~HTML)
   <!DOCTYPE html>
   <html lang="de">
   <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Das Schema der Datenbank</title>
-  <meta name="claude:search" content="Das Datenmodell einer Ortsdatenbank in lesbarer Form: jede Eintragsart mit Beispiel, Feldern, Bedeutung und Nutzung, dazu Relationen, Schreibweisen für Daten, ein Entwurf mit Heute und Künftig nebeneinander und nummerierte Fragen. Zum Durchsehen und Besprechen gedacht, ähnlich einem Data Dictionary.">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&display=swap" rel="stylesheet">
+  <meta name="robots" content="noindex">
+  <meta name="made-of" content="#{Digest::SHA256.hexdigest(sources.join)}">
+  <link rel="icon" href="schema.svg" type="image/svg+xml">
   <style>
   #{css}</style>
   </head>
@@ -296,5 +306,5 @@ File.write(File.join(HERE, "index.html"), <<~HTML)
   </body>
   </html>
 HTML
-leak = File.read(File.join(HERE, "index.html"))[/>(?:false|true|nil)\b[^<]*/] and abort "index.html shows a raw value: #{leak}"
-puts "#{File.join(HERE, 'index.html')}: #{TYPES.size} types, #{TYPES.sum { |_, t| t['fields'].size }} fields, #{KINDS.size} kinds of relations, #{ENTRIES.size} entries"
+leak = File.read(File.join(SITE, "index.html"))[/>(?:false|true|nil)\b[^<]*/] and abort "index.html shows a raw value: #{leak}"
+puts "#{File.join(SITE, 'index.html')}: #{TYPES.size} types, #{TYPES.sum { |_, t| t['fields'].size }} fields, #{KINDS.size} kinds of relations, #{ENTRIES.size} entries"

@@ -2,7 +2,7 @@
 
 Quelle ist `contents.yaml`. `npm run generate` macht daraus das JSON-Schema und `core/src/model.generated.ts`.
 
-Lesbare Fassung zum Durchsehen: `doc/schema/index.html`, gemacht mit `ruby doc/schema/build.rb` aus `contents.yaml`, den Texten in `doc/schema/texte.yaml` und den Daten von dev.
+Lesbare Fassung zum Durchsehen: https://schema.schnackenburg.de (`doc/schema/site`, ausgeliefert vom Branch `dev`), gemacht mit `ruby doc/schema/build.rb` aus `contents.yaml`, den Texten in `doc/schema/texte.yaml` und den Daten von dev.
 
 ## Klassen
 
