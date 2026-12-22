@@ -212,6 +212,7 @@ export function kindOf(spec) {
   if (s.$ref === '#/$defs/tags') return 'tags'
   if (s.$ref === '#/$defs/names') return 'names'
   if (s.$ref === '#/$defs/sources') return 'sources'
+  if (s.$ref === '#/$defs/statements') return 'statements'
   if (s.$ref === '#/$defs/dates') return 'dates'
   if (s.$ref === '#/$defs/recurrence') return 'rule'
   if (s.$ref === '#/$defs/text') return 'text'

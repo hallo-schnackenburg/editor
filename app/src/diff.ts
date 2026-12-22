@@ -1,6 +1,6 @@
 // What a change does to an entry, in a form to read: field by field (what an editor wants to see), or line by line (the YAML).
 
-import { MODEL, functionText, valueFields, valuesIn, nameLabel, namesIn, periodText, readObject, relationLabel, sourcesIn, type RelationData, type EntryType, type EventDate } from '@editor/core'
+import { MODEL, functionText, valueFields, valuesIn, nameLabel, namesIn, periodText, readObject, relationLabel, sourcesIn, statementsIn, type RelationData, type EntryType, type EventDate } from '@editor/core'
 import { occurrenceText, sourceText } from './logic.js'
 
 export interface FieldChange {
@@ -132,6 +132,7 @@ export function fieldChanges(before: string | undefined, after: string | undefin
       })
       object[field] = values.length === 1 && !spec.many ? values[0] : values
     }
+    if (Array.isArray(object.other)) object.other = statementsIn(object).map((s) => [`${s.label}: ${s.value}`, periodText(s.period), ...known(s.sources), s.note].filter(Boolean).join(' · '))
     if (Array.isArray(object.relations)) object.relations = object.relations.map((r: RelationData) => (r && typeof r === 'object' ? [[relationLabel(r, object), r.with && (title(r.with) ?? r.with)].filter(Boolean).join(' '), periodText(r.period), ...known(r.sources), r.note].filter(Boolean).join(' · ') : r))
     if (Array.isArray(object.dates)) object.dates = object.dates.map((d: EventDate) => (typeof d?.start === 'string' ? [occurrenceText(d), d.note, ...known(d.sources), d.cancelled && 'ausgefallen'].filter(Boolean).join(' · ') : d))
     if (object.sources) object.sources = Object.values(sources).map((s) => sourceText(s, title))

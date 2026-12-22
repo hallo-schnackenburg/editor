@@ -4,6 +4,7 @@
 gemeinsam:
   links: Verweise auf Seiten im Netz, zum Beispiel Wikipedia
   tags: Freie Schlagworte
+  other: Was kein eigenes Feld hat, mit eigener Bezeichnung, etwa die Konfession
   sources: Woher man es weiß. Worauf keine Angabe verweist, das gilt für den ganzen Eintrag
   description: Ein kurzer Text, der veröffentlicht wird
   note: Anmerkungen des Teams, nicht veröffentlicht

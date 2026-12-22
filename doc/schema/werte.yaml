@@ -1,21 +1,14 @@
-# What of the schema is still a draft (build.rb): free entries and Klären, shown beside what is today. The values with period and source are built.
+# How the values of an entry are written (build.rb): an invented person as an example, the same in the file, and the rules.
 
-satz: Eine Angabe hat so viele Werte, wie es Aussagen darüber gibt, jeder mit Zeitraum und Quelle. Das ist gebaut. Es fehlt noch ein Platz für Angaben, die kein eigenes Feld haben.
+satz: Eine Angabe hat so viele Werte, wie es Aussagen darüber gibt, jeder mit Zeitraum und Quelle. Was kein eigenes Feld hat, steht in den weiteren Angaben.
 
 # value, what is said about it, sources
-heute:
+beispiel:
   - [Name, [[Anna Schulz, seit 1912, [heiratsurkunde]], [Anna Meier, Geburtsname, [kirchenbuch]], [Änne, Spitzname, [enkelin]]]]
   - [Geboren, [["14.5.1888", null, [kirchenbuch]], ["1889", null, [enkelin]]]]
   - [Geburtsort, [[Schnackenburg, null, [kirchenbuch]]]]
   - [Relationen, [["Lehrerin, Schule Schnackenburg", 1910 bis 1923, [enkelin]]]]
-  - [Anmerkungen, [["War evangelisch, laut Kirchenbuch.", null, []]]]
-
-kuenftig:
-  - [Name, [[Anna Schulz, seit 1912, [heiratsurkunde]], [Anna Meier, Geburtsname, [kirchenbuch]], [Änne, Spitzname, [enkelin]]]]
-  - [Geboren, [["14.5.1888", null, [kirchenbuch]], ["1889", null, [enkelin]]]]
-  - [Geburtsort, [[Schnackenburg, null, [kirchenbuch]]]]
-  - [Relationen, [["Lehrerin, Schule Schnackenburg", 1910 bis 1923, [enkelin]]]]
-  - [Konfession, [[evangelisch, freie Angabe, [kirchenbuch]]]]
+  - [Weitere Angaben, [["Konfession: evangelisch", null, [kirchenbuch]]]]
 quellen:
   kirchenbuch: Kirchenbuch Schnackenburg, S. 12
   heiratsurkunde: Heiratsurkunde von 1912
@@ -46,13 +39,13 @@ datei: |
     heiratsurkunde: { entry: <Objekt> }
     enkelin: { text: "Gespräch mit der Enkelin, 2024" }
 
-# name, text, whether it is still a draft
+# name, text
 regeln:
   - [Was gilt heute?, "Alles, dessen Zeitraum nicht beendet ist. Wo es nur einen Wert geben kann, zählt davon der oberste. Das Team entscheidet also durch die Reihenfolge."]
   - [Einer oder mehrere, "Eigentümer kann es mehrere zugleich geben, Geburtsdaten nicht. Ein zweites Geburtsdatum ist nur erlaubt, wenn beide eine Quelle haben. Dann ist es ein Widerspruch und kein Versehen."]
   - [Quellen stehen einmal da, "Jeder Eintrag hat eine Liste seiner Quellen, und die Angaben verweisen darauf. Eine Quelle ist ein Eintrag der Datenbank oder freier Text. Worauf keine Angabe verweist, das gilt für den ganzen Eintrag."]
   - [Freie Art, "Passt keine Art, schreibt man sie selbst hin, etwa Hofname. Das gilt für Namen, Relationen, Orte und Nutzungen von Gebäuden."]
-  - [Freie Angabe, "Was kein eigenes Feld hat, kommt mit eigener Bezeichnung dazu, auch mit Zeitraum und Quelle. Etwa Konfession.", true]
-  - [Klären, "Eine Liste zeigt alle freien Bezeichnungen mit ihrer Anzahl. Dort werden sie zugeordnet, vereinheitlicht oder für das Schema vorgemerkt.", true]
+  - [Weitere Angaben, "Was kein eigenes Feld hat, kommt mit eigener Bezeichnung dazu, auch mit Zeitraum und Quelle. Etwa Konfession, oder die Einwohnerzahl in mehreren Jahren."]
+  - [Klären, "Eine Liste in der Datenbank zeigt alle freien Bezeichnungen und Typen mit ihrer Anzahl. Was oft vorkommt, kann eine feste Art oder ein eigenes Feld werden."]
 
 einfach: "Einfach bleiben Geschlecht, Beschreibung, Titel, Adresse, Koordinaten, Tags, Links, Lizenz, Ordner, Regel und Termine, alles Interne sowie Ordner und Konten selbst."

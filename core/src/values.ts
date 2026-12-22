@@ -48,6 +48,15 @@ export interface NameValue {
   note?: string
 }
 
+/** What is known of an entry and has no field of its own (`other`): what it is about in words (Konfession), and the value as a text. */
+export interface Statement {
+  label: string
+  value: string
+  period?: string
+  sources?: string[]
+  note?: string
+}
+
 /** Where something is known from: an entry (with the page, …) or a free text. */
 export interface Source {
   entry?: string
@@ -154,6 +163,16 @@ function calledBy(names: readonly NameValue[]): NameValue | undefined {
 /** What an entry is called today. */
 export const nameOf = (data: Data | undefined): string | undefined => calledBy(namesIn(data))?.value
 
+/** The statements of an entry that have no field of their own, in their order. */
+export const statementsIn = (data: Data | undefined): Statement[] => (Array.isArray(data?.other) ? data.other.filter((s): s is Statement & Data => isObj(s) && !!text(s.label) && !!text(s.value)) : [])
+
+/** A statement without the parts that are empty; nothing when neither its label nor its value is there (one of them missing is an issue, not nothing). */
+export function cleanStatement(s: Partial<Statement>): Partial<Statement> | undefined {
+  const [label, value, note] = [s.label?.trim(), s.value?.trim(), s.note?.trim()]
+  if (!label && !value) return undefined
+  return { ...(label ? { label } : {}), ...(value ? { value } : {}), ...(s.period ? { period: s.period } : {}), ...(s.sources?.length ? { sources: s.sources } : {}), ...(note ? { note } : {}) }
+}
+
 /** The value of the field `name` of an entry that is called `value` from now on (a correction, no history): in the form its type has. */
 export function renamed(data: Data, value: string): string | NameValue[] {
   const field = (MODEL.types as unknown as Record<string, { fields: Record<string, { kind: string }> }>)[String(data.type)]?.fields.name
@@ -238,6 +257,15 @@ export function checkValues(entry: unknown): Issue[] {
       if (seen.has(key)) issues.push({ path: `/${field}/${i}`, message: 'the same value twice' })
       seen.add(key)
     }
+  }
+  const told = new Set<string>()
+  if (Array.isArray(entry.other)) {
+    entry.other.forEach((s: unknown, i) => {
+      if (!isObj(s) || !text(s.label) || !text(s.value)) return
+      const key = JSON.stringify([s.label, s.value, s.period])
+      if (told.has(key)) issues.push({ path: `/other/${i}`, message: 'the same value twice' })
+      told.add(key)
+    })
   }
   const known = sourcesIn(entry)
   for (const field of sourced(entry)) {

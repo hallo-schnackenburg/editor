@@ -11,7 +11,7 @@ import { parentOf } from './groups.js'
 import { isStoredPath } from './paths.js'
 import { periodYears } from './period.js'
 import { functionText, type FunctionRef } from './relations.js'
-import { isCurrent, nameLabel, nameOf, namesIn, sourcesIn, today as asToday, valueFields, valueOf, valuesIn, type Value } from './values.js'
+import { isCurrent, nameLabel, nameOf, namesIn, sourcesIn, statementsIn, today as asToday, valueFields, valueOf, valuesIn, type Value } from './values.js'
 import { scheduleOf } from './recurrence.js'
 import { readObject } from './yaml/read.js'
 import type { RepoFile } from './repo.js'
@@ -138,6 +138,9 @@ export function sqliteRows(files: readonly RepoFile[], now: Date = new Date()): 
     if (Array.isArray(data.name)) state('name', names, nameLabel)
     // Who wrote a text and what it is about is no statement that changes: these are in `refs`.
     for (const [field, spec] of valueFields(data.type)) if (!spec.function) state(field, valuesIn(data, field), (v) => v.label ?? spec.options?.[v.value])
+
+    // What has no field of its own: what it is about is the label.
+    state('other', statementsIn(data), (v) => v.label)
 
     // When it took place: every listed date, one with an end as start/end.
     if (data.type === 'event') state('dates', (scheduleOf(data).dates ?? []).filter((d) => d && !d.cancelled && typeof d.start === 'string').map((d) => ({ value: d.end ? `${d.start}/${d.end}` : d.start, ...(d.sources ? { sources: d.sources } : {}), ...(d.note ? { note: d.note } : {}) })), () => undefined)

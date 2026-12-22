@@ -406,6 +406,21 @@ describe('relations', () => {
     expect(notes(ws).at(-1)).toBe('Die Relation steht schon bei „Erika Mustermann“.')
   })
 
+  it('adds what has no field of its own with its label, and refuses what is not complete or has an unknown source', async () => {
+    let round = 0
+    const patch = (value: unknown, add = true): ToolCall[] => [{ tool: 'patch', entry: ID.erika, field: 'other', value, add }]
+    const ws = await started(new Rounds((request) => (request.trail.length > 0 ? [] : [patch([{ label: 'Konfession', value: 'evangelisch' }]), patch([{ label: 'Konfession', value: 'evangelisch' }, { label: 'Kinder', value: 3, period: 'seit 1950' }]), patch([{ value: 'x' }]), patch([{ label: 'Beruf', value: 'Lehrerin', sources: ['buch'] }])][round++])))
+    const other = () => ws.entries.find((e) => e.path === ERIKA)!.data?.other
+    await ws.send('a')
+    expect(other()).toEqual([{ label: 'Konfession', value: 'evangelisch' }])
+    await ws.send('b')
+    const both = [{ label: 'Konfession', value: 'evangelisch' }, { label: 'Kinder', value: '3', period: '1950/..' }]
+    expect(other()).toEqual(both)
+    await ws.send('c')
+    await ws.send('d')
+    expect(other()).toEqual(both)
+  })
+
   it('writes where a person lives as a place, or as the text of an address', async () => {
     let round = 0
     const patch = (value: unknown): ToolCall[] => [{ tool: 'patch', entry: ID.erika, field: 'residence', value }]

@@ -370,6 +370,39 @@
         "additionalProperties": false
       }
     },
+    "statements": {
+      "description": "What is known of an entry and has no field of its own: what it is about (`label`, a German word such as Konfession, Einwohnerzahl), the `value` as a text, the `period` it holds, the `sources` it is known from and a `note`. The same label can be there several times (the number of inhabitants in several years). What connects two entries is a relation.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "label",
+          "value"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "value": {
+            "type": "string",
+            "minLength": 1
+          },
+          "period": {
+            "$ref": "#/$defs/period"
+          },
+          "sources": {
+            "$ref": "#/$defs/source_keys"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    },
     "source_keys": {
       "description": "The keys of the sources (`sources` of the entry) that say so.",
       "type": "array",
@@ -891,6 +924,9 @@
         "relations": {
           "$ref": "#/$defs/relations"
         },
+        "other": {
+          "$ref": "#/$defs/statements"
+        },
         "sources": {
           "$ref": "#/$defs/sources"
         },
@@ -971,6 +1007,9 @@
         },
         "relations": {
           "$ref": "#/$defs/relations"
+        },
+        "other": {
+          "$ref": "#/$defs/statements"
         },
         "sources": {
           "$ref": "#/$defs/sources"
@@ -1148,6 +1187,9 @@
         "relations": {
           "$ref": "#/$defs/relations"
         },
+        "other": {
+          "$ref": "#/$defs/statements"
+        },
         "sources": {
           "$ref": "#/$defs/sources"
         },
@@ -1260,6 +1302,9 @@
         "relations": {
           "$ref": "#/$defs/relations"
         },
+        "other": {
+          "$ref": "#/$defs/statements"
+        },
         "sources": {
           "$ref": "#/$defs/sources"
         },
@@ -1364,6 +1409,9 @@
         },
         "relations": {
           "$ref": "#/$defs/relations"
+        },
+        "other": {
+          "$ref": "#/$defs/statements"
         },
         "sources": {
           "$ref": "#/$defs/sources"

@@ -2,7 +2,7 @@
 // making a new one. The texts stay YAML texts all along, so that comments and the author's formatting survive.
 
 import type { FileEntry } from './prepare.js'
-import { MODEL, berlinMoment, parentOf, revalued, valueFields, valuesIn, canLieIn, nameOf, namesIn, renamed, sourcesIn, withoutSources, parseAddress, streetKey, relationLabel, relationName, relationNamesIn, relationProblems, seenAt, seenRelations, type SeenRelation, checkEvent, checkParents, feastDay, occurrences, scheduleOf, spanFor, checkParent, checkSubtype, checkPath, checkRefs, isPersonAlbum, isWhen, periodStart, periodText, refsOf, refFieldsOf, SEEN_FIELDS, entryPath, newId, readObject, slugify, foldText, setField, setText, validateEntryYaml, type EntryType, type IndexEntry as Line, type Issue, type Lookup, type NameValue, type Occurrence, type Source } from '@editor/core'
+import { MODEL, KINDS, cleanStatement, statementsIn, type Statement, berlinMoment, parentOf, revalued, valueFields, valuesIn, canLieIn, nameOf, namesIn, renamed, sourcesIn, withoutSources, parseAddress, streetKey, relationLabel, relationName, relationNamesIn, relationProblems, seenAt, seenRelations, type SeenRelation, checkEvent, checkParents, feastDay, occurrences, scheduleOf, spanFor, checkParent, checkSubtype, checkPath, checkRefs, isPersonAlbum, isWhen, periodStart, periodText, refsOf, refFieldsOf, SEEN_FIELDS, entryPath, newId, readObject, slugify, foldText, setField, setText, validateEntryYaml, type EntryType, type IndexEntry as Line, type Issue, type Lookup, type NameValue, type Occurrence, type Source } from '@editor/core'
 
 export type Data = Record<string, unknown>
 
@@ -31,7 +31,7 @@ export function makeStub(line: Line): Entry {
   if (line.handle) data.handle = line.handle
   if (line.person) data.person = line.person
   if (line.recurring) data.recurring = true
-  for (const key of ['relation_names', 'name_labels', 'use_labels', 'kind_labels'] as const) if (line[key]) data[key] = line[key]
+  for (const key of ['relation_names', 'name_labels', 'use_labels', 'kind_labels', 'other_labels'] as const) if (line[key]) data[key] = line[key]
   if (line.postal) data.postal_code = line.postal
   if (line.hint) data[line.type === 'content' ? 'published_at' : 'address'] = line.hint
   const text = marker(line.sha)
@@ -129,6 +129,8 @@ const WORDS: [RegExp, string][] = [
   [/^another value needs a label$/, 'Die Angabe fehlt'],
   [/^two values at the same time: /, 'Zwei Angaben zur selben Zeit: der Zeitraum fehlt, oder beide brauchen eine Quelle'],
   [/^two values: /, 'Zwei Angaben: beide brauchen eine Quelle'],
+  [/^missing field "label"$/, 'Die Bezeichnung fehlt'],
+  [/^missing field "value"$/, 'Der Wert fehlt'],
   [/^the same value twice$/, 'Zweimal dieselbe Angabe'],
   [/^another kind of place needs a label$/, 'Die Bezeichnung fehlt'],
   [/^only a building has a use$/, 'Gibt es nur bei Gebäuden'],
@@ -161,7 +163,7 @@ export function describeIssue(entry: Entry, issue: Issue): string {
   const type = typeOf(entry)
   const fields = (type ? MODEL.types[type].fields : {}) as Record<string, { label: string }>
   const missing = /^missing field "(.+)"$/.exec(issue.message)
-  if (missing) return `${fields[missing[1]]?.label ?? missing[1]} fehlt`
+  if (missing && issue.path === '/') return `${fields[missing[1]]?.label ?? missing[1]} fehlt`
   const label = fields[fieldOfIssue(issue) ?? '']?.label
   return label ? `${label}: ${issueText(issue.message)}` : issueText(issue.message)
 }
@@ -205,7 +207,7 @@ export function groups(entries: Entry[], filter = ''): { type: EntryType; label:
     .filter((g) => g.entries.length > 0)
 }
 
-export type FieldKind = 'string' | 'choice' | 'boolean' | 'date' | 'edtf' | 'datetime' | 'ref' | 'links' | 'tags' | 'location' | 'dates' | 'rule' | 'text' | 'files' | 'group' | 'relations' | 'names' | 'values' | 'sources' | 'uploadlinks' | 'other'
+export type FieldKind = 'string' | 'choice' | 'boolean' | 'date' | 'edtf' | 'datetime' | 'ref' | 'links' | 'tags' | 'location' | 'dates' | 'rule' | 'text' | 'files' | 'group' | 'relations' | 'names' | 'values' | 'statements' | 'sources' | 'uploadlinks' | 'other'
 
 /** One relation of an entry: its kind (of the catalog), its exact name (the key of a known one, or a text), the counterpart, when, from where. */
 export interface Relation {
@@ -270,15 +272,56 @@ export const sourceOptions = (entries: readonly Entry[], taken: ReadonlySet<stri
       .sort((a, b) => a.label.localeCompare(b.label, 'de')),
   )
 
-/** The free texts used so far, to be offered again: the names of relations (with their kind, `function:Küster`), the labels of names, uses and places of an own kind (from the index for an entry that is not read). */
-export function usedTexts(entries: readonly Entry[], what: 'relation_names' | 'name_labels' | 'use_labels' | 'kind_labels'): string[] {
-  const texts = entries.flatMap((e) => {
+/** The free texts used so far, to be offered again: the names of relations (with their kind, `function:Küster`), the labels of names, uses, places of an own kind and statements without a field (from the index for an entry that is not read). */
+export function usedTexts(entries: readonly Entry[], what: FreeTexts): string[] {
+  return [...new Set(entries.flatMap((e) => freeTexts(e, what)))].sort((a, b) => a.localeCompare(b, 'de'))
+}
+
+export type FreeTexts = 'relation_names' | 'name_labels' | 'use_labels' | 'kind_labels' | 'other_labels'
+
+/** The free texts of one entry, each once. */
+function freeTexts(e: Entry, what: FreeTexts): string[] {
+  const texts = (() => {
     if (e.unloaded) return (e.data?.[what] as string[] | undefined) ?? []
+    if (what === 'other_labels') return statementsIn(e.data).map((s) => s.label)
     if (what === 'kind_labels') return typeOf(e) === 'place' && typeof e.data?.label === 'string' ? [e.data.label] : []
     if (what === 'use_labels') return valuesIn(e.data, 'use').flatMap((v) => (v.value === 'other' && v.label ? [v.label] : []))
     return what === 'relation_names' ? relationNamesIn(e.data) : namesIn(e.data).flatMap((n) => (n.kind === 'other' && n.label ? [n.label] : []))
-  })
-  return [...new Set(texts)].sort((a, b) => a.localeCompare(b, 'de'))
+  })()
+  return [...new Set(texts)]
+}
+
+/** A free text of the entries, for the overview: what it says, where it stands (Name, Nutzung, …), and the entries that have it. */
+export interface FreeText {
+  what: FreeTexts
+  text: string
+  where: string
+  entries: Entry[]
+}
+
+const kindLabel = (kind: string): string => (KINDS as Record<string, { label: string }>)[kind]?.label ?? kind
+
+/** All free texts in use, the most frequent first: the names of what is said (of names, relations, statements), and the own types of places and uses. */
+export function freeTextsIn(entries: readonly Entry[]): { labels: FreeText[]; types: FreeText[] } {
+  const collect = (whats: readonly FreeTexts[]): FreeText[] => {
+    const found = new Map<string, FreeText>()
+    for (const what of whats) {
+      for (const e of entries) {
+        for (const full of freeTexts(e, what)) {
+          // The name of a relation comes with its kind (`function:Küster`).
+          const at = what === 'relation_names' ? full.indexOf(':') : -1
+          const where = what === 'relation_names' ? `Relation · ${kindLabel(full.slice(0, at))}` : { name_labels: 'Name', other_labels: 'Weitere Angabe', use_labels: 'Nutzung', kind_labels: 'Ort' }[what]
+          const row = found.get(`${what} ${full}`) ?? { what, text: full.slice(at + 1), where, entries: [] }
+          row.entries.push(e)
+          found.set(`${what} ${full}`, row)
+        }
+      }
+    }
+    const rows = [...found.values()]
+    for (const row of rows) row.entries.sort((a, b) => titleOf(a).localeCompare(titleOf(b), 'de'))
+    return rows.sort((a, b) => b.entries.length - a.entries.length || a.text.localeCompare(b.text, 'de') || a.where.localeCompare(b.where, 'de'))
+  }
+  return { labels: collect(['name_labels', 'relation_names', 'other_labels']), types: collect(['kind_labels', 'use_labels']) }
 }
 
 /** The text of an entry with several fields changed at once (`undefined` takes one out). */
@@ -338,6 +381,10 @@ export function setValue(entry: Entry, field: string, kind: FieldKind, value: un
   let v: unknown = value
   if (kind === 'links') v = (value as { label: string; url: string }[]).filter((l) => l.label.trim() && l.url.trim())
   if (kind === 'names') v = (value as NameValue[]).flatMap((n) => cleanName(n) ?? [])
+  if (kind === 'statements') {
+    const list = (value as Partial<Statement>[]).flatMap((s) => cleanStatement(s) ?? [])
+    v = list.length > 0 ? list : undefined
+  }
   if (kind === 'sources') v = Object.keys(value as object).length > 0 ? value : undefined
   if (kind === 'tags') v = [...new Set((value as string[]).map((t) => t.trim()).filter(Boolean))]
   if (kind === 'dates') v = (value as { start: string }[]).filter((d) => d.start)

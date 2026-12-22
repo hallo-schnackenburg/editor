@@ -123,9 +123,9 @@ export function absorb(keep: string, gone: string): string {
       const known = new Set(have.map((v) => JSON.stringify(v)))
       const called = field === 'name' ? new Set(namesIn(mine).map((n) => n.value)) : undefined
       const spec = specs.get(field)
-      const said = new Set(spec ? have.map((v) => (isObj(v) ? `${String(v.value)}\0${String(v.label ?? '')}` : '')) : [])
+      const said = new Set(spec || field === 'other' ? have.map((v) => (isObj(v) ? `${String(v.value)}\0${String(v.label ?? '')}` : '')) : [])
       // Of the names those come along that say what they are (a kind, a period that is over); what the entry that goes was called is not a second name of the one that stays.
-      const more = value.filter((v) => !known.has(JSON.stringify(v)) && !(called && isObj(v) && (called.has(String(v.value)) || (!v.kind && isCurrent(v.period as string | undefined)))) && !(spec && isObj(v) && (said.has(`${String(v.value)}\0${String(v.label ?? '')}`) || (!spec.many && isCurrent(v.period as string | undefined)))))
+      const more = value.filter((v) => !known.has(JSON.stringify(v)) && !(called && isObj(v) && (called.has(String(v.value)) || (!v.kind && isCurrent(v.period as string | undefined)))) && !((spec || field === 'other') && isObj(v) && (said.has(`${String(v.value)}\0${String(v.label ?? '')}`) || (spec && !spec.many && isCurrent(v.period as string | undefined)))))
       if (more.length > 0) {
         doc.set(field, doc.createNode([...have, ...more]))
         changed = true

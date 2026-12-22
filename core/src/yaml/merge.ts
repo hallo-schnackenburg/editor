@@ -82,15 +82,17 @@ export function mergeObject(base: string, mine: string, theirs: string, options:
   const doc = docs[1]
   const conflicts: Conflict[] = []
   const taken: string[] = []
-  const many = new Set(valueFields(m.type).flatMap(([field, spec]) => (spec.many ? [field] : [])))
+  const many = new Set(['other', ...valueFields(m.type).flatMap(([field, spec]) => (spec.many ? [field] : []))])
+  /** What a value is about: the same one written differently by both sides is a question. */
+  const about = (field: string, v: unknown): unknown => (field === 'other' ? JSON.stringify([(v as Entry).label, (v as Entry).period]) : (v as Entry).value)
   /** A list that is merged as a set: plain values, or values of which several hold, unless both sides wrote something else about the same one. */
   const isSet = (field: string): boolean => {
     if ([m[field], t[field]].every(plain) && (b[field] === undefined || plain(b[field]))) return true
     if (!many.has(field) || ![m[field], t[field]].every(Array.isArray)) return false
     const was = new Set(listOf(b[field]).map((v) => JSON.stringify(v)))
     const fresh = (list: unknown) => listOf(list).filter((v) => !was.has(JSON.stringify(v)))
-    const mineOf = new Map(fresh(m[field]).map((v) => [(v as Entry).value, JSON.stringify(v)]))
-    return fresh(t[field]).every((v) => (mineOf.get((v as Entry).value) ?? JSON.stringify(v)) === JSON.stringify(v))
+    const mineOf = new Map(fresh(m[field]).map((v) => [about(field, v), JSON.stringify(v)]))
+    return fresh(t[field]).every((v) => (mineOf.get(about(field, v)) ?? JSON.stringify(v)) === JSON.stringify(v))
   }
 
   const set = (field: string, value: unknown) => {

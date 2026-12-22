@@ -6,7 +6,7 @@ import { refsOf } from './consistency.js'
 import { parentOf } from './groups.js'
 import { isStoredPath } from './paths.js'
 import { relationNamesIn, seenAt } from './relations.js'
-import { nameOf, namesIn, valueOf, valuesIn } from './values.js'
+import { nameOf, namesIn, statementsIn, valueOf, valuesIn } from './values.js'
 import { readObject } from './yaml/read.js'
 import type { RepoFile } from './repo.js'
 
@@ -52,6 +52,8 @@ export interface IndexEntry {
   /** A place: the free uses it has (`use`), and what a place of another kind is (`label`). */
   use_labels?: string[]
   kind_labels?: string[]
+  /** The labels of the statements that have no field of their own (Konfession). */
+  other_labels?: string[]
   /** The file is not readable YAML (or not a mapping): the line only tells that it exists, its title is the file name. */
   broken?: true
   /** The sha256 of the files of an object (its `files`): whether a file in the store is still in use is found here. */
@@ -107,6 +109,8 @@ export function indexEntry(file: RepoFile, sha: string): IndexEntry | undefined 
   const uses = valuesIn(data, 'use').flatMap((v) => (v.value === 'other' && v.label ? [v.label] : []))
   if (uses.length > 0) entry.use_labels = [...new Set(uses)]
   if (data.type === 'place' && text(data.label)) entry.kind_labels = [data.label as string]
+  const others = statementsIn(data).map((s) => s.label)
+  if (others.length > 0) entry.other_labels = [...new Set(others)]
   if (Array.isArray(data.files)) {
     const hashes = data.files.flatMap((f: unknown) => (typeof f === 'object' && f !== null && typeof (f as { sha256?: unknown }).sha256 === 'string' ? [(f as { sha256: string }).sha256] : []))
     if (hashes.length > 0) entry.files = hashes

@@ -1,9 +1,9 @@
 <script lang="ts">
   import { MODEL } from '@editor/core'
-  import { idOf, parentIdOf, titleOf, typeOf, type Entry } from './logic.js'
+  import { idOf, parentIdOf, titleOf, typeOf, type Entry, type FreeText } from './logic.js'
   import type { Workspace } from './workspace.svelte.js'
 
-  let { ws, onopen }: { ws: Workspace; onopen: (path: string) => void } = $props()
+  let { ws, free, onopen }: { ws: Workspace; free: { labels: FreeText[]; types: FreeText[] }; onopen: (path: string) => void } = $props()
 
   type Problem =
     | { kind: 'duplicate'; key: string; name: string; group: Entry[] }
@@ -32,6 +32,8 @@
   /** The problem that is being solved (the server is asked first): its row shows the work, its buttons wait. */
   let doing = $state<string>()
   let chosen = $state<'connect' | 'other'>()
+  /** The free texts whose entries are listed. */
+  let opened = $state<Record<string, boolean>>({})
   async function solve(key: string, work: () => Promise<boolean>) {
     if (doing) return
     doing = key
@@ -43,8 +45,31 @@
   }
 </script>
 
+{#snippet texts(title: string, list: FreeText[])}
+  {#if list.length > 0}
+    <h2>{title}</h2>
+    <ul>
+      {#each list as row (row.where + row.text)}
+        {@const key = row.where + row.text}
+        <li>
+          <button class="card" aria-expanded={opened[key] === true} onclick={() => (opened[key] = !opened[key])}>
+            <span class="name">{row.text}</span>
+            <span class="meta muted">{row.where}</span>
+          </button>
+          <span class="count">{row.entries.length}×</span>
+          {#if opened[key]}
+            <div class="entries">
+              {#each row.entries as entry (entry.path)}<button class="ref" onclick={() => onopen(entry.path)}>{titleOf(entry)}</button>{/each}
+            </div>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+  {/if}
+{/snippet}
+
 <aside>
-  <ul>
+  {#if problems.length > 0}<ul>
     {#each problems as problem (problem.kind + problem.key)}
       {@const key = problem.kind + problem.key}
       <li class:working={doing === key}>
@@ -77,12 +102,15 @@
         {/if}
       </li>
     {/each}
-  </ul>
+  </ul>{/if}
+  {@render texts('Freie Bezeichnungen', free.labels)}
+  {@render texts('Freie Typen', free.types)}
 </aside>
 
 <style>
-  aside { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; min-height: 0; flex: 1; }
-  ul { list-style: none; margin: 0; padding: 6px; overflow: auto; display: grid; gap: 6px; align-content: start; }
+  aside { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; min-height: 0; flex: 1; overflow: auto; }
+  h2 { margin: 10px 14px 0; font-size: 0.8667rem; font-weight: 600; color: var(--muted); }
+  ul { list-style: none; margin: 0; padding: 6px; display: grid; gap: 6px; align-content: start; }
   li { position: relative; border: 1px solid var(--line); border-radius: 6px; }
   .card { display: grid; gap: 2px; width: 100%; text-align: left; border: 0; padding: 7px 8px; border-radius: 6px 6px 0 0; background: none; }
   :global(html:not(.keys)) .card:hover { background: var(--wash); }
@@ -90,5 +118,7 @@
   .name { font-weight: 600; overflow-wrap: anywhere; padding-right: 3rem; }
   .meta { font-size: 0.8667rem; }
   .count { position: absolute; top: 7px; right: 8px; padding: 0 8px; line-height: 1.5; font-size: 0.8rem; border-radius: 999px; background: var(--wash); color: var(--muted); }
+  .ref { border: 0; border-radius: 999px; padding: 2px 10px; font-size: 0.8667rem; background: var(--wash); text-align: left; overflow-wrap: anywhere; }
+  .entries { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border-top: 1px solid var(--line); }
   .actions { display: flex; gap: 8px; padding: 8px; border-top: 1px solid var(--line); }
 </style>

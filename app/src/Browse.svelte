@@ -5,8 +5,8 @@
   import { isChecked } from './labeling.svelte.js'
   import { fieldChanges } from './diff.js'
   import { untrack } from 'svelte'
-  import { MODEL, TEXT_ROLES, berlinLocal, functionText, nameLabel, namesIn, rolesOf, periodText, sourcesIn, valuesIn, type ValuesSpec, relationLabel, type EntryType, type FunctionRef } from '@editor/core'
-  import { incomingRelations, isPhotoAlbum, onlyRelates, idOf, isFolder, newLinkVersion, renewedLinks, setValue, nextDates, programmeOf, occurrenceText, parentIdOf, refsIn, shownTitle, sortedTags, sourceText, dayOfWhen, timeOfWhen, titleOf, typeOf, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
+  import { MODEL, TEXT_ROLES, berlinLocal, functionText, nameLabel, namesIn, rolesOf, periodText, sourcesIn, statementsIn, valuesIn, type ValuesSpec, relationLabel, type EntryType, type FunctionRef } from '@editor/core'
+  import { freeTextsIn, incomingRelations, isPhotoAlbum, onlyRelates, idOf, isFolder, newLinkVersion, renewedLinks, setValue, nextDates, programmeOf, occurrenceText, parentIdOf, refsIn, shownTitle, sortedTags, sourceText, dayOfWhen, timeOfWhen, titleOf, typeOf, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
   import { ruleText } from './ruletext.js'
   import { renderMarkdown } from './markdown.js'
   import { bucketPreview } from './viewer.js'
@@ -96,8 +96,11 @@
   /** The right column while corrections are open: the corrections, or the versions (the list of the submissions). */
   let sideTab = $state<'corrections' | 'versions' | 'files' | 'problems'>('versions')
   const problemCount = $derived(ws.duplicateGroups.length + ws.accountMatches.length + ws.danglingRefs.length)
+  /** The own words of the team, only to look at: they are no problems, so they are not counted. */
+  const free = $derived(freeTextsIn(ws.entries))
+  const toClear = $derived(problemCount > 0 || free.labels.length > 0 || free.types.length > 0)
   $effect(() => {
-    if (problemCount === 0) untrack(() => sideTab === 'problems' && (sideTab = 'versions'))
+    if (!toClear) untrack(() => sideTab === 'problems' && (sideTab = 'versions'))
   })
   $effect(() => {
     if (ws.labeling.open) untrack(() => (sideTab = 'corrections'))
@@ -621,6 +624,11 @@
                     {@const about = [nameLabel(n), periodText(n.period), n.note, ...(n.sources ?? []).map(sourceName)].filter(Boolean).join(' · ')}
                     <div>{n.value}{#if about}{' '}<span class="muted small">{about}</span>{/if}</div>
                   {/each}
+                {:else if field.kind === 'statements'}
+                  {#each statementsIn(selected.data) as s}
+                    {@const about = [periodText(s.period), s.note, ...(s.sources ?? []).map(sourceName)].filter(Boolean).join(' · ')}
+                    <div>{s.label}: {s.value}{#if about}{' '}<span class="muted small">{about}</span>{/if}</div>
+                  {/each}
                 {:else if field.kind === 'sources'}
                   {#each Object.values(sourcesIn(selected.data)) as s}
                     <div>{#if s.entry}{@const target = index.byId.get(s.entry)}{#if target}<button class="ref" onclick={() => open(s.entry!)}>{titleOf(target)}</button>{:else}<span class="ref broken" title="Diesen Eintrag gibt es nicht">{s.entry}</span>{/if}{:else}{s.text}{/if}{#if s.note}{' '}<span class="muted small">{s.note}</span>{/if}</div>
@@ -720,7 +728,7 @@
       {#if ws.labeling.open}<button role="tab" aria-selected={sideTab === 'corrections'} class:on={sideTab === 'corrections'} onclick={() => (sideTab = 'corrections')}>Hübschen <span class="n">{ws.labeling.items.length}</span></button>{/if}
       <button role="tab" aria-selected={sideTab === 'versions'} class:on={sideTab === 'versions'} onclick={() => (sideTab = 'versions')}>Fassungen</button>
       <button role="tab" aria-selected={sideTab === 'files'} class:on={sideTab === 'files'} onclick={() => (sideTab = 'files')}>Dateien{#if ws.listed.length > 0} <span class="n">{ws.listed.length}</span>{/if}</button>
-      {#if problemCount > 0}<button role="tab" aria-selected={sideTab === 'problems'} class:on={sideTab === 'problems'} onclick={() => (sideTab = 'problems')}>Klären <span class="n">{problemCount}</span></button>{/if}
+      {#if toClear}<button role="tab" aria-selected={sideTab === 'problems'} class:on={sideTab === 'problems'} onclick={() => (sideTab = 'problems')}>Klären{#if problemCount > 0} <span class="n">{problemCount}</span>{/if}</button>{/if}
       {#if sideTab === 'files'}
         <label class="add" title="Dateien hinzufügen" aria-label="Dateien hinzufügen">
           +
@@ -734,7 +742,7 @@
     {:else if sideTab === 'files'}
       <StagedPane {ws} />
     {:else if sideTab === 'problems'}
-      <ProblemsPane {ws} onopen={look} />
+      <ProblemsPane {ws} {free} onopen={look} />
     {:else}
       <SubmissionsPane {ws} onopen={() => (creating = undefined)} onlook={look} />
     {/if}

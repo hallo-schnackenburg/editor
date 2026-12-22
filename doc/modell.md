@@ -79,6 +79,12 @@ Was sich ändern kann oder umstritten ist, ist wie der Name eine Liste von Werte
 
 In `entries.sqlite` stehen in den Daten eines Eintrags nur die heutigen Werte als einfache Texte, alle Werte in `statements`. `refs` sagt in `current`, ob ein Verweis heute gilt. Alles dazu entscheidet `core/src/values.ts`.
 
+## Weitere Angaben
+
+Was kein eigenes Feld hat, steht bei Person, Organisation, Ort, Ereignis und Ding in `other`: je Angabe `label` (die Bezeichnung, etwa Konfession), `value` (Text), `period`, `sources` und `note`. Dieselbe Bezeichnung darf mehrfach vorkommen (die Einwohnerzahl in mehreren Jahren), dieselbe Angabe mit demselben Zeitraum nicht. In `entries.sqlite` steht jede Angabe in `statements` mit dem Feld `other` und der Bezeichnung als `label`. Verbindungen zu anderen Einträgen sind Relationen.
+
+„Klären“ zeigt alle freien Bezeichnungen (Namen, Relationen, weitere Angaben) und freien Typen (Orte, Nutzungen) mit Anzahl und Einträgen, ohne Aktionen: Vereinheitlicht oder ins Schema übernommen wird außerhalb des Editors (`freeTextsIn` in `app/src/logic.ts`).
+
 ## Quellen
 
 Dieselben Arten haben `sources`: je Quelle ein kurzer Schlüssel mit `entry` (ein Inhalt oder Objekt) oder `text` (freier Text) und `note` (etwa die Seite). Namen, Werte und Relationen verweisen mit dem Schlüssel darauf. Worauf nichts verweist, das gilt für den ganzen Eintrag.

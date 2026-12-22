@@ -17,6 +17,7 @@
   import SuggestField from './SuggestField.svelte'
   import IncomingRelations from './IncomingRelations.svelte'
   import RelationsField from './RelationsField.svelte'
+  import StatementsField from './StatementsField.svelte'
   import PeriodInput from './PeriodInput.svelte'
   import RuleField from './RuleField.svelte'
   import FilesField from './FilesField.svelte'
@@ -159,6 +160,8 @@
   /** The free texts used in other entries, offered again: labels of names, names of relations. */
   const labels = $derived(usedTexts(ws.entries, 'name_labels'))
   const uses = $derived(usedTexts(ws.entries, 'use_labels'))
+  /** Of the statements without a field: those used at entries of the same type. */
+  const statementLabels = $derived(usedTexts(ws.entries.filter((e) => typeOf(e) === type), 'other_labels'))
   const relationNames = $derived(usedTexts(ws.entries, 'relation_names'))
   /** What other entries say of this one: written there, shown here. */
   const seen = $derived(incomingRelations(entry, ws.entries))
@@ -387,6 +390,8 @@
       {#if similar.length > 0}
         <div class="similar"><span>Ähnlich:</span>{#each similar as other (other.path)}<button type="button" onclick={() => ws.select(other.path)}>{titleOf(other)}</button>{/each}</div>
       {/if}
+    {:else if kind === 'statements'}
+      <StatementsField {width} id={`f-${name}`} value={data(name) ?? []} labels={statementLabels} sources={sourcesIn(entry.data)} entries={ws.entries} make={makeSource} onchange={(list) => set(name, kind, list)} />
     {:else if kind === 'sources'}
       <SourcesField value={sourcesIn(entry.data)} entries={ws.entries} make={makeSource} onchange={setSources} />
     {:else if kind === 'tags'}

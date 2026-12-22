@@ -4,7 +4,7 @@
 // prepared: the chat shows a question with a button, and the action is done when the person presses it, not by the assistant.
 // The rights and rules are those of the screens: what a button there does not allow, the assistant cannot do.
 
-import { MODEL, isDate, isMoment, revalued, valuesIn, type Value, isWhen, sourcesIn, placeSubtypes, kindSpec, nameSpec, readPeriod, periodText, readValue, relationLabel, ruleProblem, setField, setText, slugify, rolesOf, TEXT_ROLES } from '@editor/core'
+import { MODEL, isDate, isMoment, revalued, valuesIn, cleanStatement, type Statement, type Value, isWhen, sourcesIn, placeSubtypes, kindSpec, nameSpec, readPeriod, periodText, readValue, relationLabel, ruleProblem, setField, setText, slugify, rolesOf, TEXT_ROLES } from '@editor/core'
 import type { ToolCall } from './agent.js'
 import { SignedOut } from './api.js'
 import { FOLDER_KINDS, autoAddress, cleanRelation, filedAs, holderOf, holds, idOf, isFolder, nameFieldOf, namesOf, parentIdOf, relationsOf, setValue, titleOf, typeOf, withFile, withRelation, withText, withTitle, type Entry, type FolderKind, type Relation } from './logic.js'
@@ -198,6 +198,20 @@ function fitted(def: FieldDef, value: unknown, ids: Set<string>, holder?: string
       }
       return { value: out }
     }
+    case 'statements': {
+      const out: Partial<Statement>[] = []
+      for (const item of Array.isArray(value) ? value : [value]) {
+        const said: Record<string, unknown> = isRecord(item) ? { ...item, ...(typeof item.value === 'number' ? { value: String(item.value) } : {}) } : {}
+        if (typeof said.label !== 'string' || !said.label.trim() || typeof said.value !== 'string' || !said.value.trim()) return no('Jede Angabe braucht eine Bezeichnung und einen Wert.')
+        const period = typeof said.period === 'string' && said.period ? readPeriod(said.period) : undefined
+        if (said.period && !period) return no(`„${String(said.period)}“ ist kein Zeitraum.`)
+        const keys = Array.isArray(said.sources) ? said.sources.filter((key): key is string => typeof key === 'string') : []
+        const missing = keys.find((key) => !sources.has(key))
+        if (missing !== undefined) return no(`Die Quelle „${missing}“ gibt es in diesem Eintrag nicht.`)
+        out.push(cleanStatement({ label: said.label, value: said.value, period, sources: keys, note: typeof said.note === 'string' ? said.note : undefined })!)
+      }
+      return { value: out }
+    }
     case 'group': {
       // A field made of parts (the original: who has it, its number): each part is checked as its own field; the parts that are empty are left out.
       if (!isRecord(value) || !def.parts) return no('Ein Objekt mit Teilen erwartet.')
@@ -377,7 +391,7 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
       def.kind === 'values'
         ? revalued(entry.data, field, add ? [...valuesIn(entry.data, field), ...list.filter((v) => typeof v !== 'string' || !valuesIn(entry.data, field).some((h) => h.value === v))] : fit.value)
         : add && Array.isArray(fit.value) && Array.isArray(have)
-          ? [...new Set([...have, ...fit.value])]
+          ? [...have, ...(fit.value as unknown[]).filter((v) => !have.some((h) => JSON.stringify(h) === JSON.stringify(v)))]
           : fit.value
     try {
       const result = setField(entry.text, field, merged, add && Array.isArray(have) ? have : old)

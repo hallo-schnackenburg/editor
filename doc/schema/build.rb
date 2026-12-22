@@ -19,7 +19,7 @@ DATA = ARGV[0] || File.expand_path("../database/dev", ROOT)
 MODEL = YAML.load_file(File.join(ROOT, "contents.yaml"))
 WORDS = YAML.load_file(File.join(HERE, "texte.yaml"))
 TYPES = MODEL["types"]
-DRAFT = YAML.load_file(File.join(HERE, "entwurf.yaml"))
+VALUES = YAML.load_file(File.join(HERE, "werte.yaml"))
 COMMON = WORDS["gemeinsam"]
 # YAML 1.1 reads the key `on` as true.
 KINDS = MODEL["relation_kinds"].transform_values { |k| k.transform_keys { |key| key == true ? "on" : key } }
@@ -31,7 +31,7 @@ gaps = TYPES.flat_map do |type, model|
 end
 gaps += (TYPES.keys - WORDS["gruppen"].flat_map { |g| g["typen"] }).map { |t| "#{t} is in no group" }
 gaps += WORDS["fragen"].reject { |q| (q.keys - %w[nr bei titel text]).empty? }.map { |q| "question #{q['nr']} has unknown keys (a comma without quotes?)" }
-gaps += (DRAFT["heute"] + DRAFT["kuenftig"]).flat_map { |_, values| values.flat_map(&:last) }.reject { |s| DRAFT["quellen"].key?(s) }.map { |s| "entwurf.yaml: no source #{s}" }
+gaps += VALUES["beispiel"].flat_map { |_, values| values.flat_map(&:last) }.reject { |s| VALUES["quellen"].key?(s) }.map { |s| "werte.yaml: no source #{s}" }
 abort "texte.yaml:\n  #{gaps.join("\n  ")}" unless gaps.empty?
 
 ENTRIES = Dir[File.join(DATA, "{entities,contents,objects,folders,accounts}/**/*.yaml")].map { |f| YAML.safe_load(File.read(f), permitted_classes: [Date, Time]) }
@@ -182,25 +182,22 @@ def question(entry)
   %(<li><b class="nr">#{entry['nr']}</b><div><h3>#{h entry['titel']}</h3><p>#{h entry['text']}</p></div></li>)
 end
 
-def draft
-  order = DRAFT["quellen"].keys
+def values
+  order = VALUES["quellen"].keys
   note = ->(key) { %(<sup>#{order.index(key) + 1}</sup>) }
-  now, new = DRAFT.values_at("heute", "kuenftig").map do |list|
-    list.map do |name, values|
-      lines = values.map { |v, about, from| "<dd>#{h v}#{from.map(&note).join}#{" <span>#{h about}</span>" if about}</dd>" }
-      "<div><dt>#{h name}</dt>#{lines.join}</div>"
-    end.join
-  end
-  sources = DRAFT["quellen"].values.map { |text| "<li>#{h text}</li>" }.join
-  rules = DRAFT["regeln"].map { |name, text, open| "<li><h3>#{h name}#{' <span class="state draft">Im Entwurf</span>' if open}</h3><p>#{h text}</p></li>" }.join
+  person = VALUES["beispiel"].map do |name, list|
+    lines = list.map { |v, about, from| "<dd>#{h v}#{from.map(&note).join}#{" <span>#{h about}</span>" if about}</dd>" }
+    "<div><dt>#{h name}</dt>#{lines.join}</div>"
+  end.join
+  sources = VALUES["quellen"].values.map { |text| "<li>#{h text}</li>" }.join
+  rules = VALUES["regeln"].map { |name, text| "<li><h3>#{h name}</h3><p>#{h text}</p></li>" }.join
   <<~SECTION
-    <h2>Mehrere Werte, mit Zeitraum und Quelle</h2><p class="lead">#{h DRAFT['satz']}</p>
+    <h2>Mehrere Werte, mit Zeitraum und Quelle</h2><p class="lead">#{h VALUES['satz']}</p>
     <p class="made">Die Person ist erfunden.</p>
-    <div class="stage"><div class="now"><h3>Heute</h3><dl>#{now}<div><dt>Quellen</dt><dd><ol>#{sources}</ol></dd></div></dl></div>
-    <div class="new"><h3>Künftig</h3><dl>#{new}<div><dt>Quellen</dt><dd><ol>#{sources}</ol></dd></div></dl></div></div>
-    <details><summary>So steht es künftig in der Datei</summary><pre>#{h DRAFT['datei']}</pre></details>
+    <div class="stage"><div class="new"><h3>Im Eintrag</h3><dl>#{person}<div><dt>Quellen</dt><dd><ol>#{sources}</ol></dd></div></dl></div>
+    <div class="file"><h3>In der Datei</h3><pre>#{h VALUES['datei']}</pre></div></div>
     <ul class="rules">#{rules}</ul>
-    <p class="how">#{h DRAFT['einfach']}</p>
+    <p class="how">#{h VALUES['einfach']}</p>
   SECTION
 end
 
@@ -272,7 +269,7 @@ SENTENCES = [[title(PERSON["id"]), "#{PERSON["relations"].first["period"].to_s.e
 OPEN = WORDS["fragen"].size
 
 css = File.read(File.join(HERE, "style.css"))
-sources = ["../../contents.yaml", "build.rb", "entwurf.yaml", "style.css", "texte.yaml"].map { |f| File.binread(File.join(HERE, f)) }
+sources = ["../../contents.yaml", "build.rb", "style.css", "texte.yaml", "werte.yaml"].map { |f| File.binread(File.join(HERE, f)) }
 FileUtils.mkdir_p(SITE)
 FileUtils.cp([File.join(STYLE, "fonts/inter-opsz.woff2"), File.join(STYLE, "icons/schema.svg")], SITE)
 FileUtils.chmod(0o644, Dir[File.join(SITE, "*")])
@@ -299,10 +296,10 @@ File.write(File.join(SITE, "index.html"), <<~HTML)
     </div>
     <ul class="sentences">#{SENTENCES}</ul>
   </div></div>
-  <nav class="band nav"><div class="wrap scroll"><a href="#entwurf">Werte</a>#{TYPES.keys.sort_by { |t| WORDS['gruppen'].flat_map { |g| g['typen'] }.index(t) }.map { |t| %(<a href="##{t}">#{h WORDS['typen'][t]['mehrzahl']}</a>) }.join}<a href="#relationen">Relationen</a><a href="#daten">Daten</a><a href="#fragen">Fragen</a></div></nav>
+  <nav class="band nav"><div class="wrap scroll"><a href="#werte">Werte</a>#{TYPES.keys.sort_by { |t| WORDS['gruppen'].flat_map { |g| g['typen'] }.index(t) }.map { |t| %(<a href="##{t}">#{h WORDS['typen'][t]['mehrzahl']}</a>) }.join}<a href="#relationen">Relationen</a><a href="#daten">Daten</a><a href="#fragen">Fragen</a></div></nav>
   <div class="band light"><div class="wrap"><h2>Die neun Arten</h2><div class="groups">#{GROUPS}</div>
   <p class="how">Unten stehen die Felder von heute: was hineingehört, in welcher Form, und bei wie vielen Einträgen es ausgefüllt ist. Der kleine Name daneben ist der in den Dateien. Die Fragen sind nummeriert, damit man sich darauf beziehen kann.</p></div></div>
-  <div class="band"><div class="wrap" id="entwurf">#{draft}</div></div>
+  <div class="band"><div class="wrap" id="werte">#{values}</div></div>
   #{SECTIONS}
   <div class="band"><div class="wrap" id="relationen"><h2>Relationen</h2><p class="lead">Eine Relation verbindet zwei Einträge: #{h title(PERSON["id"])}, #{h relation(PERSON["relations"].first, PERSON)}. Sie wird einmal eingetragen und steht an beiden. Zeitraum, Quellen und Notiz gibt es überall, und statt der bekannten Bezeichnungen geht immer auch eine eigene.</p>
   <div class="relations">#{relations}</div>#{questions('relationen')}</div></div>

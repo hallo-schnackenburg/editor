@@ -140,6 +140,11 @@ export const MODEL = {
             }
           }
         },
+        "other": {
+          "label": "Weitere Angaben",
+          "kind": "statements",
+          "required": false
+        },
         "sources": {
           "label": "Quellen",
           "kind": "sources",
@@ -282,6 +287,11 @@ export const MODEL = {
               "kind": "string"
             }
           }
+        },
+        "other": {
+          "label": "Weitere Angaben",
+          "kind": "statements",
+          "required": false
         },
         "sources": {
           "label": "Quellen",
@@ -526,6 +536,11 @@ export const MODEL = {
             }
           }
         },
+        "other": {
+          "label": "Weitere Angaben",
+          "kind": "statements",
+          "required": false
+        },
         "sources": {
           "label": "Quellen",
           "kind": "sources",
@@ -695,6 +710,11 @@ export const MODEL = {
             }
           }
         },
+        "other": {
+          "label": "Weitere Angaben",
+          "kind": "statements",
+          "required": false
+        },
         "sources": {
           "label": "Quellen",
           "kind": "sources",
@@ -851,6 +871,11 @@ export const MODEL = {
               "kind": "string"
             }
           }
+        },
+        "other": {
+          "label": "Weitere Angaben",
+          "kind": "statements",
+          "required": false
         },
         "sources": {
           "label": "Quellen",
