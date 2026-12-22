@@ -85,6 +85,10 @@ types:
       died_in:
         label: Sterbeort
         values: { ref: [place], sources: true }
+      occupation:
+        label: Beruf
+        description: "What the person does or did for a living, a German word in the form of their gender (Fischerin). The post somebody has at an organization of the database is a relation (function)."
+        values: { text: true, many: true, period: true, sources: true }
       residence:
         label: Wohnort
         description: "Where the person lives or lived: a place (a town, also a building), or an address as a text (`other` with a `label`). The place shows who lives there."

@@ -30,6 +30,7 @@ typen:
       born_in: Wo die Person geboren ist
       died: Tag oder Jahr des Todes
       died_in: Wo die Person gestorben ist
+      occupation: Was die Person beruflich macht oder gemacht hat, etwa Fischerin. Die Stelle an einer Organisation ist eine Funktion, siehe Relationen
       residence: Wo die Person wohnt oder gewohnt hat. Ein Ort, auch ein Gebäude, oder eine Adresse als Text
       relations: Funktionen, Mitgliedschaften, Familie und mehr, siehe Relationen
       parent: In welchem Ordner der Eintrag liegt

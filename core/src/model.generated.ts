@@ -88,6 +88,16 @@ export const MODEL = {
           ],
           "sourced": true
         },
+        "occupation": {
+          "label": "Beruf",
+          "kind": "values",
+          "required": false,
+          "of": "text",
+          "many": true,
+          "period": true,
+          "sourced": true,
+          "description": "What the person does or did for a living, a German word in the form of their gender (Fischerin). The post somebody has at an organization of the database is a relation (function)."
+        },
         "residence": {
           "label": "Wohnort",
           "kind": "values",

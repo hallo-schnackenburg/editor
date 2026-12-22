@@ -421,6 +421,12 @@ describe('relations', () => {
     expect(other()).toEqual(both)
   })
 
+  it('writes an occupation as the text it is', async () => {
+    const ws = await started(new Rounds((request) => (request.trail.length > 0 ? [] : [{ tool: 'patch', entry: ID.erika, field: 'occupation', value: ['Fischerin', { value: 'Magd', period: 'bis 1910' }] }])))
+    await ws.send('a')
+    expect(ws.entries.find((e) => e.path === ERIKA)!.data?.occupation).toEqual([{ value: 'Fischerin' }, { value: 'Magd', period: '/1910' }])
+  })
+
   it('writes where a person lives as a place, or as the text of an address', async () => {
     let round = 0
     const patch = (value: unknown): ToolCall[] => [{ tool: 'patch', entry: ID.erika, field: 'residence', value }]

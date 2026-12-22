@@ -28,6 +28,8 @@ describe('contents.yaml', () => {
     // the facts of the work on an entry are internal: not in the form
     for (const type of ENTRY_TYPES.filter((t) => t !== 'account')) expect([type, MODEL.types[type].fields.import, MODEL.types[type].fields.checked]).toMatchObject([type, { hidden: true }, { hidden: true }])
     expect(MODEL.types.object.fields.uploaded).toMatchObject({ hidden: true })
+    // a value that is a text, not a choice with an own one
+    expect(MODEL.types.person.fields.occupation).toMatchObject({ kind: 'values', of: 'text', many: true })
     // the description is written over several lines
     expect(MODEL.types.place.fields.description).toMatchObject({ multiline: true })
     for (const type of ['organization', 'place', 'event'] as const) expect(kinds(type)).toMatchObject({ description: 'string', links: 'links', note: 'string' })
@@ -58,7 +60,7 @@ describe('contents.yaml', () => {
 
   it('refuses values that do not say what they are', () => {
     const born = "        values: { edtf: true, sources: true }"
-    expect(() => read(source.replace(born, '        values: { sources: true }'))).toThrow(/needs one of edtf, ref and options/)
+    expect(() => read(source.replace(born, '        values: { sources: true }'))).toThrow(/needs one of edtf, ref, options and text/)
     expect(() => read(source.replace(born, '        values: { edtf: true, sauces: true }'))).toThrow(/unknown sauces/)
     expect(() => read(source.replace(born, '        values: { edtf: true, many: yes please }'))).toThrow(/can only be true/)
   })

@@ -69,10 +69,11 @@ Frühere Namen sind keine Relationen. Der Index führt alle weiteren Namen als `
 
 ## Werte
 
-Was sich ändern kann oder umstritten ist, ist wie der Name eine Liste von Werten: `value`, `period`, `sources`, `note`, bei freien Angaben `label`. In `contents.yaml` steht dafür am Feld `values`, mit dem Inhalt (`edtf`, `ref` oder `options`) und dem, was erlaubt ist: `many` (mehrere zugleich), `period`, `sources`, `function`.
+Was sich ändern kann oder umstritten ist, ist wie der Name eine Liste von Werten: `value`, `period`, `sources`, `note`, bei freien Angaben `label`. In `contents.yaml` steht dafür am Feld `values`, mit dem Inhalt (`edtf`, `ref`, `options` oder `text`) und dem, was erlaubt ist: `many` (mehrere zugleich), `period`, `sources`, `function`.
 
-- Person: `born`, `born_in`, `died`, `died_in`. Ort: `parent`, `use` (nur Gebäude). Ereignis: `place`, `organizer`. Ding: `place`, `owner`. Objekt: `date`, `made_by`, `made_in`. Inhalt: `author`, `about`.
+- Person: `born`, `born_in`, `died`, `died_in`, `occupation`, `residence`. Ort: `parent`, `use` (nur Gebäude). Ereignis: `place`, `organizer`. Ding: `place`, `owner`. Objekt: `date`, `made_by`, `made_in`. Inhalt: `author`, `about`.
 - Heutig ist ein Wert nach derselben Regel wie beim Namen. Wo nur einer zugleich gelten kann, zählt der oberste, und zwei heutige sind nur erlaubt, wenn beide eine Quelle haben.
+- `occupation` (Beruf) ist freier Text in der Form der Person (Fischerin), mehrere zugleich sind möglich. Eine Stelle an einer Organisation ist eine Funktion.
 - Derselbe Wert zweimal mit demselben Zeitraum ist ein Fehler.
 - Wo eine Organisation sitzt, sagt nur das Feld „Sitz“. Die Nutzung als Kneipe oder Geschäft ist keine Relation mehr. Orte haben keine Eigentümer:in, nur Dinge und Objekte; kommt es einmal vor, ist es eine freie Relation.
 - `parent` von Ereignissen und Ordnern, `owner` und `about` eines Objekts bleiben einfache Verweise.

@@ -46,3 +46,14 @@ describe('the free texts of the entries', () => {
     expect(usedTexts(list, 'other_labels')).toEqual(['Konfession'])
   })
 })
+
+describe('the occupation of a person', () => {
+  it('is written as a text, offered again, and is no free name to be cleared', () => {
+    const fisher = withText(anna, setValue(anna, 'occupation', 'values', [{ value: ' Fischerin ' }, { value: '' }]))
+    expect(fisher.data?.occupation).toEqual([{ value: 'Fischerin' }])
+    const stub = makeStub({ path: 'entities/a/b/y.yaml', sha: 'x', id: 'y', type: 'person', title: 'Y', occupations: ['Schmied'] })
+    expect(usedTexts([fisher, stub], 'occupations')).toEqual(['Fischerin', 'Schmied'])
+    expect(freeTextsIn([fisher, stub])).toEqual({ labels: [], types: [] })
+    expect(fieldChanges(anna.text, fisher.text)).toMatchObject([{ label: 'Beruf' }])
+  })
+})

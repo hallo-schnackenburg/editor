@@ -51,7 +51,7 @@ interface FieldDef {
   label: string
   kind: string
   /** A field with values: what they are, whether several hold at the same time, whether they have a period. */
-  of?: 'edtf' | 'ref' | 'choice'
+  of?: 'edtf' | 'ref' | 'choice' | 'text'
   many?: boolean
   /** A text can stand instead of an entry (an address). */
   free?: boolean
@@ -175,7 +175,7 @@ function fitted(def: FieldDef, value: unknown, ids: Set<string>, holder?: string
         if (typeof plain !== 'string' || !plain) return no('Jede Angabe braucht einen Wert.')
         // A text of its own: what is no option, or (an address) no id of an entry.
         const free = def.of === 'choice' ? !(plain in (def.options ?? {})) : def.free === true && (plain === 'other' || !(ids.has(plain) || ID.test(plain)))
-        const fit = free ? { value: 'other' } : fitted({ ...def, kind: def.of!, single: true }, plain, ids, holder)
+        const fit = free ? { value: 'other' } : def.of === 'text' ? { value: plain.trim() } : fitted({ ...def, kind: def.of!, single: true }, plain, ids, holder)
         if ('problem' in fit) return fit
         const said: Value = { value: String(fit.value) }
         if (free) said.label = plain

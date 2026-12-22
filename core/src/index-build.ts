@@ -54,6 +54,8 @@ export interface IndexEntry {
   /** A place: the free uses it has (`use`), and what a place of another kind is (`label`). */
   use_labels?: string[]
   kind_labels?: string[]
+  /** The occupations of a person. */
+  occupations?: string[]
   /** The labels of the statements that have no field of their own (Konfession). */
   other_labels?: string[]
   /** The file is not readable YAML (or not a mapping): the line only tells that it exists, its title is the file name. */
@@ -112,6 +114,8 @@ export function indexEntry(file: RepoFile, sha: string): IndexEntry | undefined 
   const uses = valuesIn(data, 'use').flatMap((v) => (v.value === 'other' && v.label ? [v.label] : []))
   if (uses.length > 0) entry.use_labels = [...new Set(uses)]
   if (data.type === 'place' && text(data.label)) entry.kind_labels = [data.label as string]
+  const occupations = [...new Set(valuesIn(data, 'occupation').map((v) => v.value))]
+  if (occupations.length > 0) entry.occupations = occupations
   const others = statementsIn(data).map((s) => s.label)
   if (others.length > 0) entry.other_labels = [...new Set(others)]
   if (Array.isArray(data.files)) {

@@ -1,6 +1,6 @@
 // What is known of an entry and has no field of its own: `other`, a list of a label with a value.
 import { describe, expect, it } from 'vitest'
-import { absorb, cleanStatement, entryPath, indexEntry, mergeObject, readObject, sqliteRows, statementsIn, validateEntryYaml } from '../src/index.js'
+import { absorb, cleanStatement, entryPath, indexEntry, mergeObject, readObject, sqliteRows, statementsIn, validateEntryYaml, valuesOf } from '../src/index.js'
 import { uid } from './fixtures.js'
 import { checkValues, sourceKeysOf } from '../src/values.js'
 
@@ -53,5 +53,24 @@ describe('statements without a field of their own', () => {
     const kept = person('other:\n  - label: Konfession\n    value: evangelisch\n')
     const text = absorb(kept, person('other:\n  - label: Konfession\n    value: evangelisch\n    note: laut Buch\n  - label: Beruf\n    value: Fischerin\n').replace(A, uid('anne')))
     expect(statementsIn(readObject(text)).map((s) => s.label)).toEqual(['Konfession', 'Beruf'])
+  })
+})
+
+describe('the occupation of a person', () => {
+  const at = (list: string) => person(`occupation:\n${list}`)
+
+  it('is a text, several at once and earlier ones with their period, but not twice the same', () => {
+    const both = at('  - value: Fischerin\n  - value: Gastwirtin\n  - value: Magd\n    period: /1910\n')
+    expect(validateEntryYaml(both)).toEqual([])
+    expect(checkValues(readObject(both))).toEqual([])
+    expect(valuesOf(readObject(both), 'occupation')).toEqual(['Fischerin', 'Gastwirtin'])
+    expect(checkValues(readObject(at('  - value: Fischerin\n  - value: Fischerin\n')))).toHaveLength(1)
+    expect(validateEntryYaml(at('  - value: Fischerin\n    label: x\n'))).not.toEqual([])
+  })
+
+  it('is in the index and in the database', () => {
+    const file = { path: entryPath('person', A), text: at('  - value: Fischerin\n    period: 1900/1910\n') }
+    expect(indexEntry(file, 'x')?.occupations).toEqual(['Fischerin'])
+    expect(sqliteRows([file]).statements.find((s) => s.field === 'occupation')).toMatchObject({ value: 'Fischerin', period: '1900/1910', current: 0 })
   })
 })

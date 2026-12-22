@@ -161,6 +161,7 @@
   const setNames = (name: string, list: NameValue[]) => (type === 'place' ? setPlace(name, 'names', list) : set(name, 'names', list))
   /** The free texts used in other entries, offered again: labels of names, names of relations. */
   const labels = $derived(usedTexts(ws.entries, 'name_labels'))
+  const occupations = $derived(usedTexts(ws.entries, 'occupations'))
   const uses = $derived(usedTexts(ws.entries, 'use_labels'))
   /** Of the statements without a field: those used at entries of the same type. */
   const statementLabels = $derived(usedTexts(ws.entries.filter((e) => typeOf(e) === type), 'other_labels'))
@@ -386,7 +387,7 @@
     {:else if kind === 'values' && field.function}
       <RefField value={valuesIn(entry.data, name).map((v) => v.value)} targets={field.ref} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} functions={functionsIn(name)} onchange={(ids, functions) => setRefs(name, ids, functions)} />
     {:else if kind === 'values'}
-      <ValuesField {width} id={`f-${name}`} value={valuesIn(entry.data, name)} spec={{ ...(field as ValuesSpec), label: labelOf(name) }} labels={name === 'use' ? uses : []} locked={name === 'parent'} sources={sourcesIn(entry.data)} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} make={makeSource} onchange={(list) => set(name, kind, list)} />
+      <ValuesField {width} id={`f-${name}`} value={valuesIn(entry.data, name)} spec={{ ...(field as ValuesSpec), label: labelOf(name) }} labels={name === 'use' ? uses : name === 'occupation' ? occupations : []} locked={name === 'parent'} sources={sourcesIn(entry.data)} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} make={makeSource} onchange={(list) => set(name, kind, list)} />
     {:else if kind === 'names'}
       <NamesField {width} id={`f-${name}`} value={data(name) ?? []} type={type ?? ''} {labels} sources={sourcesIn(entry.data)} entries={ws.entries} make={makeSource} onchange={(list) => setNames(name, list)} onleave={type === 'place' ? fullNameOf : undefined} />
       {#if similar.length > 0}

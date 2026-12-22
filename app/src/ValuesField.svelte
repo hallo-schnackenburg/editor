@@ -8,7 +8,7 @@
   import Extra, { ONE_LINE } from './Extra.svelte'
   import SuggestField from './SuggestField.svelte'
 
-  // The values of a field that can change or be disputed: dates, entries, or a choice with free entry. One that says nothing more is a plain field;
+  // The values of a field that can change or be disputed: dates, entries, texts, or a choice with free entry. One that says nothing more is a plain field;
   // with several each has its period, the sources and the note are behind "…". `locked`: what holds now is set in the tree, only the earlier ones here.
   let { width, value, id, spec, labels = [], locked = false, sources, entries, exclude = [], make, onchange }: { width: number; value: Value[]; id: string; spec: ValuesSpec; labels?: readonly string[]; locked?: boolean; sources: Sources; entries: Entry[]; exclude?: readonly string[]; make: (source: Source) => string; onchange: (values: Value[]) => void } = $props()
 
@@ -40,16 +40,20 @@
     const fields = [...(box?.querySelectorAll(':scope > .row')[i]?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('.line:first-child input, .line:first-child textarea') ?? [])]
     fields.find((f) => f.value === '')?.focus()
   }
-  const emit = () => onchange($state.snapshot(rows).filter((r) => r.value))
+  const emit = () => onchange($state.snapshot(rows).filter((r) => r.value.trim()))
 
   function setText(row: Value, text: string) {
+    if (spec.of === 'text') {
+      row.value = text
+      return emit()
+    }
     const known = options.find(([, label]) => label.toLowerCase() === text.trim().toLowerCase())
     delete row.label
     row.value = known ? known[0] : text ? 'other' : ''
     if (!known && text) row.label = text
     emit()
   }
-  const shown = (row: Value): string => (row.value === 'other' ? (row.label ?? '') : (spec.options?.[row.value] ?? row.value))
+  const shown = (row: Value): string => (row.value === 'other' && spec.of !== 'text' ? (row.label ?? '') : (spec.options?.[row.value] ?? row.value))
   function set<K extends 'period' | 'note' | 'sources'>(row: Value, part: K, now: Value[K]) {
     if (now === undefined || now.length === 0) delete row[part]
     else row[part] = now

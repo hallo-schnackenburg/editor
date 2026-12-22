@@ -63,7 +63,7 @@ LISTS = {
 
 # What a field with values holds, in words.
 def values_form(spec)
-  what = spec["edtf"] ? "Datum, auch ungenau" : spec["ref"] ? "Verweis auf #{ref_names(spec['ref'])}#{' oder Adresse als Text' if spec['free']}" : spec["options"].values.join(" · ")
+  what = spec["text"] ? "Text" : spec["edtf"] ? "Datum, auch ungenau" : spec["ref"] ? "Verweis auf #{ref_names(spec['ref'])}#{' oder Adresse als Text' if spec['free']}" : spec["options"].values.join(" · ")
   with = [("Zeitraum" if spec["period"]), ("Quellen" if spec["sources"]), ("Funktion" if spec["function"])].compact.join(" und ")
   "#{what}. #{spec['many'] ? 'Mehrere Werte zugleich' : 'Ein Wert zurzeit'}#{", mit #{with}" unless with.empty?}"
 end
@@ -71,7 +71,7 @@ end
 # The values of an entry in words: what it is, and its period.
 def values_text(spec, list)
   list.map do |v|
-    text = spec["edtf"] ? day(v["value"]) : spec["ref"] && v["value"] != "other" ? title(v["value"]) : v["label"] || spec["options"].fetch(v["value"])
+    text = spec["text"] ? v["value"] : spec["edtf"] ? day(v["value"]) : spec["ref"] && v["value"] != "other" ? title(v["value"]) : v["label"] || spec["options"].fetch(v["value"])
     [text, v["period"] && period(v["period"])].compact.join(", ")
   end.join("; ")
 end

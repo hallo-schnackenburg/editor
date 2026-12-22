@@ -32,7 +32,7 @@ export function makeStub(line: Line): Entry {
   if (line.person) data.person = line.person
   if (line.gender) data.gender = line.gender
   if (line.recurring) data.recurring = true
-  for (const key of ['relation_names', 'name_labels', 'use_labels', 'kind_labels', 'other_labels'] as const) if (line[key]) data[key] = line[key]
+  for (const key of ['relation_names', 'name_labels', 'use_labels', 'kind_labels', 'other_labels', 'occupations'] as const) if (line[key]) data[key] = line[key]
   if (line.postal) data.postal_code = line.postal
   if (line.hint) data[line.type === 'content' ? 'published_at' : 'address'] = line.hint
   const text = marker(line.sha)
@@ -273,17 +273,18 @@ export const sourceOptions = (entries: readonly Entry[], taken: ReadonlySet<stri
       .sort((a, b) => a.label.localeCompare(b.label, 'de')),
   )
 
-/** The free texts used so far, to be offered again: the names of relations (with their kind, `function:Küster`), the labels of names, uses, places of an own kind and statements without a field (from the index for an entry that is not read). */
+/** The free texts used so far, to be offered again: the names of relations (with their kind, `function:Küster`), the labels of names, uses, places of an own kind and statements without a field, and the occupations (from the index for an entry that is not read). */
 export function usedTexts(entries: readonly Entry[], what: FreeTexts): string[] {
   return [...new Set(entries.flatMap((e) => freeTexts(e, what)))].sort((a, b) => a.localeCompare(b, 'de'))
 }
 
-export type FreeTexts = 'relation_names' | 'name_labels' | 'use_labels' | 'kind_labels' | 'other_labels'
+export type FreeTexts = 'relation_names' | 'name_labels' | 'use_labels' | 'kind_labels' | 'other_labels' | 'occupations'
 
 /** The free texts of one entry, each once. */
 function freeTexts(e: Entry, what: FreeTexts): string[] {
   const texts = (() => {
     if (e.unloaded) return (e.data?.[what] as string[] | undefined) ?? []
+    if (what === 'occupations') return valuesIn(e.data, 'occupation').map((v) => v.value)
     if (what === 'other_labels') return statementsIn(e.data).map((s) => s.label)
     if (what === 'kind_labels') return typeOf(e) === 'place' && typeof e.data?.label === 'string' ? [e.data.label] : []
     if (what === 'use_labels') return valuesIn(e.data, 'use').flatMap((v) => (v.value === 'other' && v.label ? [v.label] : []))
@@ -304,7 +305,7 @@ const kindLabel = (kind: string): string => (KINDS as Record<string, { label: st
 
 /** All free texts in use, the most frequent first: the names of what is said (of names, relations, statements), and the own types of places and uses. */
 export function freeTextsIn(entries: readonly Entry[]): { labels: FreeText[]; types: FreeText[] } {
-  const collect = (whats: readonly FreeTexts[]): FreeText[] => {
+  const collect = (whats: readonly Exclude<FreeTexts, 'occupations'>[]): FreeText[] => {
     const found = new Map<string, FreeText>()
     for (const what of whats) {
       for (const e of entries) {

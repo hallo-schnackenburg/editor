@@ -11,7 +11,7 @@ type Data = Record<string, unknown>
 const isObj = (x: unknown): x is Data => typeof x === 'object' && x !== null && !Array.isArray(x)
 const text = (x: unknown): string | undefined => (typeof x === 'string' && x !== '' ? x : undefined)
 
-/** One value of a field: a date, the id of an entry, or one of the options; `other` with a `label` is a text of its own. */
+/** One value of a field: a date, the id of an entry, a text, or one of the options; `other` with a `label` is a text of its own. */
 export interface Value {
   value: string
   label?: string
@@ -26,7 +26,7 @@ export interface Value {
 export interface ValuesSpec {
   label: string
   kind: 'values'
-  of: 'edtf' | 'ref' | 'choice'
+  of: 'edtf' | 'ref' | 'choice' | 'text'
   ref?: readonly string[]
   options?: Record<string, string>
   many?: true
