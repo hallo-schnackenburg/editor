@@ -94,7 +94,7 @@ def value(key, field, val, entry)
     when "other_names" then val.map { |n| [n["name"], n["period"] && period(n["period"])].compact.join(", ") }.join("; ")
     when "links" then val.map { |l| l["label"] }.join(", ")
     when "location" then "#{val['lat']}, #{val['lon']}"
-    when "rule" then "nach Regel, erster Termin #{day(val['start'])}"
+    when "rule" then rule(val)
     when "dates" then val.map { |d| day(d["start"]) }.join(", ")
     when "text" then cut(val.values.first.gsub(/[~*_#]+/, "").strip)
     when "published_at" then day(val)
@@ -104,6 +104,19 @@ def value(key, field, val, entry)
     else val == true ? "Ja" : val == false ? "Nein" : cut(val.is_a?(Array) ? val.join(", ") : val.to_s.strip)
     end
   end
+end
+
+WEEKDAYS = { "MO" => "Montag", "TU" => "Dienstag", "WE" => "Mittwoch", "TH" => "Donnerstag", "FR" => "Freitag", "SA" => "Samstag", "SU" => "Sonntag" }.freeze
+MONTHS = %w[Januar Februar März April Mai Juni Juli August September Oktober November Dezember].freeze
+PLACES = { "1" => "am ersten", "2" => "am zweiten", "3" => "am dritten", "4" => "am vierten", "-1" => "am letzten" }.freeze
+
+# The rule in words, for the one form an example has: the nth weekday of a month, every year.
+def rule(val)
+  parts = val["rrule"].split(";").to_h { |p| p.split("=") }
+  nth, weekday = parts["BYDAY"].to_s.match(/\A(-?\d)([A-Z]{2})\z/)&.captures
+  raise "no words for the rule #{val['rrule']}" unless parts.keys.sort == %w[BYDAY BYMONTH FREQ] && parts["FREQ"] == "YEARLY" && nth
+
+  "Jedes Jahr #{PLACES.fetch(nth)} #{WEEKDAYS.fetch(weekday)} im #{MONTHS[parts['BYMONTH'].to_i - 1]}, #{val['start'].to_s[/T(\d\d:\d\d)/, 1]} Uhr"
 end
 
 def day(val)
