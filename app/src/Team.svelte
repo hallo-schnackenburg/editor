@@ -4,6 +4,9 @@
 
   let { ws }: { ws: Workspace } = $props()
 
+  /** The inbox is hidden for now (Sven, 2026-12-22); the events are still kept. */
+  const INBOX: boolean = false
+
   let open = $state(false)
   let filter = $state<'inbox' | 'all'>('inbox')
 
@@ -22,15 +25,18 @@
   }
 </script>
 
+{#if INBOX || others.length > 0}
 <div class="team">
   {#each others as person (person.login)}
     <span class="person" title={doing(person)}>
       {#if person.avatar}<img src={person.avatar} alt={person.name} />{:else}{person.name.slice(0, 1)}{/if}
     </span>
   {/each}
+  {#if INBOX}
   <button class="bell" onclick={toggle} aria-label="Aktivität" aria-expanded={open}>
     ✉{#if ws.unread.length > 0}<span class="badge">{ws.unread.length}</span>{/if}
   </button>
+  {/if}
   {#if open}
     <div class="panel">
       <div class="filters">
@@ -50,6 +56,7 @@
     </div>
   {/if}
 </div>
+{/if}
 
 <style>
   .team { display: flex; align-items: center; gap: 6px; position: relative; }
