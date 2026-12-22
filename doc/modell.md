@@ -2,6 +2,8 @@
 
 Quelle ist `contents.yaml`. `npm run generate` macht daraus das JSON-Schema und `core/src/model.generated.ts`.
 
+Lesbare Fassung zum Durchsehen: `doc/schema/index.html`, gemacht mit `ruby doc/schema/build.rb` aus `contents.yaml`, den Texten in `doc/schema/texte.yaml` und den Daten von dev.
+
 ## Klassen
 
 - **Entität**: etwas Reales (Person, Organisation, Ort, Ereignis, Ding). Kurz gehalten: was sie ausmacht und wie sie verbunden ist.
