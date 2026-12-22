@@ -52,11 +52,11 @@ main.center p { margin: 0; }
 button[aria-busy='true'] { pointer-events: none; }
 button[aria-busy='true']:disabled { opacity: 1; }
 button[aria-busy='true']::before { content: ''; display: inline-block; width: 0.8em; height: 0.8em; margin-right: 0.45em; vertical-align: -0.1em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; opacity: 0; animation: spin 0.7s linear infinite, appear 0s 0.3s forwards; }
-/* The running bar: three pixels at the top edge of what is at work (a card, an entry, a column). */
+/* The running bar: two quiet pixels at the top edge of what is at work (a card, an entry, a column). */
 .working { position: relative; }
-.working::after { content: ''; position: absolute; z-index: 2; top: 0; left: 0; right: 0; height: 3px; border-top-left-radius: inherit; border-top-right-radius: inherit; background: linear-gradient(var(--accent), var(--accent)) no-repeat; background-size: 35% 100%; opacity: 0; pointer-events: none; animation: run 1.2s ease-in-out infinite, appear 0s 0.3s forwards; }
+.working::after { --run: color-mix(in srgb, var(--accent) 50%, transparent); content: ''; position: absolute; z-index: 2; top: 0; left: 0; right: 0; height: 2px; border-top-left-radius: inherit; border-top-right-radius: inherit; background: linear-gradient(var(--run), var(--run)) no-repeat; background-size: 35% 100%; opacity: 0; pointer-events: none; animation: run 1.8s ease-in-out infinite, appear 0s 0.3s forwards; }
 /* The app starts: the running bar across the top of the window, nothing else. */
-.booting { position: fixed; top: 0; left: 0; right: 0; height: 3px; }
+.booting { position: fixed; top: 0; left: 0; right: 0; height: 2px; }
 /* Grey shapes where content of a known shape is still on its way. */
 .skeleton { display: block; height: 0.9em; border-radius: 4px; background: var(--line); animation: pulse 1.4s ease-in-out infinite; }
 /* Something is done: it glows once, at the thing itself. */
