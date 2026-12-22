@@ -6,6 +6,8 @@
 //   POST   /repo/read                        {paths, branch?}: the texts and shas of several entries at once (of the submission's branch where it has them, else of the base branch)
 //   POST   /repo/commit                      {branch, name, message, writes: [{path, text}], removals: [path], head?, pull?}: several entries in ONE commit
 //                                            (with the head commit and the pull request the app knows, the branch and the pull request are not looked up first)
+//                                            (from: the commit of the base branch a new submission starts at, instead of its newest)
+//                                            (direct: true, saw: {path: sha or null}: into the base branch itself, see direct.ts)
 //                                            (a renaming rewrites the entries that mention the name: the branch must never be half renamed)
 //
 // A submission is a branch `submission/<login>/<slug>` with a pull request (submissions.ts). The first save makes the branch from the
@@ -18,6 +20,7 @@ import { Repo } from '@editor/lib/repository'
 import type { GithubEnv } from '@editor/lib/github'
 import { readBundle, readIndex, readMany } from '@editor/lib/index-read'
 import { checkBeforeSaving } from '@editor/lib/checks'
+import { saveDirect } from './direct.js'
 import { pullFor } from './submissions.js'
 import type { Auth } from '@editor/lib/session'
 
@@ -36,13 +39,16 @@ function entryPath(value: unknown): string {
   return value
 }
 
+/** A commit the app names (none: nothing, or nothing that looks like one). */
+const commitOf = (value: unknown) => (typeof value === 'string' && /^[\w-]{7,64}$/.test(value) ? value : undefined)
+
 function branchOf(value: unknown): string {
   if (!isSubmissionBranch(value)) throw new Refused('Not the branch of a submission (submission/<login>/<name>).')
   return value
 }
 
 /** The accounts among the files that are written: name and handle stay as the stored version has them (see `settleAccount`); the editor makes none. */
-export async function settleAccounts(files: { path: string; text: string }[], session: Auth, repo: string, base: string, branch: string, fetchFn: typeof fetch): Promise<{ path: string; text: string }[]> {
+export async function settleAccounts(files: { path: string; text: string }[], session: Auth, repo: string, base: string, branch: string | undefined, fetchFn: typeof fetch): Promise<{ path: string; text: string }[]> {
   // The stored versions of all accounts at once (a few requests of 100, not one per account).
   const accounts = files.filter((file) => readObject(file.text)?.type === 'account')
   const stored = new Map((await readMany(session.access, repo, base, branch, accounts.map((file) => file.path), fetchFn)).map((found) => [found.path, found.text]))
@@ -118,11 +124,16 @@ export async function handleRepo(request: Request, route: string, session: Auth,
       })
       const gone = removals.map(entryPath)
       if (new Set([...files.map((f) => f.path), ...gone]).size !== files.length + gone.length) throw new Refused('A path is there twice.')
+      if (data.direct === true) {
+        const settled = await settleAccounts(files, session, repo, base, undefined, fetchFn)
+        const commit = await saveDirect(session.access, repo, base, { files: settled, removals: gone, message: message(data.message, `Update ${files.length + gone.length} entries`), saw: data.saw }, fetchFn)
+        return json({ ...(commit ? { commit } : {}), branch: null })
+      }
       const prepared = await prepare(data, session, repo, fetchFn)
       const repository = new Repo(session.access, repo, base, fetchFn)
       const settled = await settleAccounts(files, session, repo, base, prepared.branch, fetchFn)
       // One commit; the branch is made from the base if it is not there yet. Nothing differs (everything written is there already): no commit.
-      const commit = await repository.save(prepared.branch, settled.map((f) => ({ path: f.path, content: f.text })), gone, message(data.message, `Update ${files.length + gone.length} entries`), undefined, { head: prepared.head })
+      const commit = await repository.save(prepared.branch, settled.map((f) => ({ path: f.path, content: f.text })), gone, message(data.message, `Update ${files.length + gone.length} entries`), undefined, { head: prepared.head }, { from: commitOf(data.from) })
       return json({ ...(commit ? { commit } : {}), branch: prepared.branch, pull: await afterCommit(prepared, repository) })
     }
 

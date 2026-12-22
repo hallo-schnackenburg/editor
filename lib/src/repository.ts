@@ -132,7 +132,7 @@ export class Repo {
    * it saw (`expected`): then a moved branch is a 409.
    */
   /** `message` may be made from the paths that were really removed (those that were not there are left out). */
-  async save(branch: string, files: RepoFile[], removals: string[], message: string | ((removed: string[]) => string), expected?: string, known?: { head: string | undefined }, options: { orphan?: boolean } = {}): Promise<string | null> {
+  async save(branch: string, files: RepoFile[], removals: string[], message: string | ((removed: string[]) => string), expected?: string, known?: { head: string | undefined }, options: { orphan?: boolean; from?: string } = {}): Promise<string | null> {
     for (let attempt = 0; ; attempt++) {
       // What the caller read of the branch a moment ago is not asked for again (only on a second try, after somebody else was faster).
       const head = known && attempt === 0 ? known.head ?? null : await this.head(branch)
@@ -142,7 +142,8 @@ export class Repo {
       const root = options.orphan === true && !head
       let from = head
       if (!from && !root) {
-        from = await this.head(this.base)
+        // `from`: a new branch starts at the commit the caller saw, so that what the base branch changed since shows as a conflict.
+        from = options.from ?? (await this.head(this.base))
         if (!from) throw new GitHubError(`The branch ${this.base} does not exist.`, 404)
       }
       // Which of them are there: one request for up to 100 paths, not one each.

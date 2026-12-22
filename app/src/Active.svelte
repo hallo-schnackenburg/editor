@@ -10,19 +10,22 @@
   const active = $derived(ws.active)
 </script>
 
-<span class="chip" class:main={!active} class:done={active?.state === 'merged' || active?.state === 'closed'}>
+<span class="chip" class:main={!active && !ws.straight} class:straight={ws.straight} class:done={active?.state === 'merged' || active?.state === 'closed'}>
   {#if active}
     <strong>{active.name}</strong>
     <span class="state">{STATE[active.state]}</span>
     <span class="owner">{authorLabel(active.author)}</span>
   {:else}
     <strong>Hauptfassung</strong>
+    {#if ws.straight}<span class="state">direkt</span>{/if}
   {/if}
 </span>
 
 <style>
   .chip { display: inline-flex; align-items: center; gap: 8px; padding: 2px 10px; border: 1px solid var(--accent, #36c); border-radius: 12px; font-size: 0.8667rem; }
   .chip.main, .chip.done { border-color: var(--line); color: var(--muted); }
+  .chip.straight { border-color: var(--direct); background: var(--direct-wash); }
   .state, .owner { color: var(--muted); }
+  .chip.straight .state { color: var(--direct-ink); }
   .owner::before { content: '·'; margin-right: 8px; }
 </style>

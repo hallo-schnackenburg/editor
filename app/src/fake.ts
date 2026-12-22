@@ -8,6 +8,7 @@ import type { FileEntry } from './prepare.js'
 import type { ActivityEvent, Doing, TeamMessage } from './team.js'
 import { FakeStore, type UploadResult, type Variants } from './uploader.js'
 import { ApiError, type Api, type StagedChange, type StagedItem, type Submission, type SubmissionDetail, type SubmissionItem, type SubmissionRef, type Comment, type IndexResult, type RemoteEntry, type Listener, type News, type UpdateResult, type User } from './api.js'
+import { blobSha } from './blob-sha.js'
 
 const SEED = import.meta.glob('../../core/test/fixtures/examples/**/*.yaml', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 
@@ -167,6 +168,24 @@ export class FakeApi implements Api {
     const number = this.afterCommit(submission, files, pull)
     this.tell({ type: 'pull', number })
     return { pull: number }
+  }
+
+  async direct(writes: { path: string; text: string }[], removals: string[], saw: Record<string, string | null>): Promise<{ commit?: string }> {
+    for (const w of writes) {
+      const issues = [...validateEntryYaml(w.text), ...checkPath(w.path, readObject(w.text) ?? {})].filter((i) => !i.warning)
+      if (issues.length > 0) throw new ApiError(`${w.path} ist nicht gültig.`, 422, issues)
+    }
+    const texts = new Map(writes.map((w) => [w.path, w.text]))
+    for (const path of [...texts.keys(), ...removals]) {
+      const now = this.main.get(path)
+      const seen = saw[path]
+      if (now !== texts.get(path) && seen !== (now === undefined ? null : sha(now)) && seen !== (now === undefined ? null : await blobSha(now))) throw new ApiError('Der Eintrag wurde inzwischen geändert.', 412)
+    }
+    this.main = new Map(this.main)
+    for (const path of removals) this.main.delete(path)
+    for (const [path, text] of texts) this.main.set(path, text)
+    this.tell({ type: 'push' })
+    return {}
   }
 
   async submissions(): Promise<Submission[]> {

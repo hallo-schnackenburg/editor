@@ -11,7 +11,7 @@ import { bucketPreview } from './viewer.js'
 // saved. The screens only show all this and call these methods.
 
 import { SvelteSet } from 'svelte/reactivity'
-import { MODEL, MODEL_ID, absorb, duplicateGroups, replaceRefs, eventChanges, eventStanding, keepsText, plainNews, mergeObject, newsOf, readValue, setField, setText, submissionBranch, type Choice, type EntryType, type EventChange, type NewsDraft, type IndexEntry as Line, type Issue } from '@editor/core'
+import { MODEL, MODEL_ID, absorb, duplicateGroups, replaceRefs, eventChanges, eventStanding, keepsText, plainNews, mergeObject, newsOf, readValue, setField, setText, submissionBranch, validateEntryYaml, type Choice, type EntryType, type EventChange, type NewsDraft, type IndexEntry as Line, type Issue } from '@editor/core'
 import type { TreeConflict } from '@editor/core'
 import { ASSIST_VERSION_NEEDED, type Agent, type AppState, type IndexEntry, type TrailStep } from './agent.js'
 import { Assistant } from './assistant.svelte.js'
@@ -36,6 +36,10 @@ interface Job {
   removals: string[]
   ref: SubmissionRef
   made: boolean
+  /** It goes straight into the base branch (`ref` is not used), see `Workspace.direct`. */
+  direct?: boolean
+  /** The commit of the base branch the texts are changes of: a submission that is made instead starts there. */
+  from?: string
   /** The saved texts before it (an entry save takes them back if it fails). */
   before?: Map<string, string>
   /** What to take back if it fails, when it is not entries (a topic). */
@@ -166,6 +170,13 @@ export class Workspace implements Host {
   #savesDone = 0
   /** The branch that is worked on; none: a new draft (it shows the base branch, and the first save makes the branch). */
   branch = $state<string>()
+  /**
+   * What is done on the base branch is saved straight into it, without a submission (the switch "Direkt" at the Hauptfassung). Only for this
+   * page: it is off again after a reload, so that nobody forgets it. While a submission is worked on it does nothing.
+   */
+  direct = $state(false)
+  /** What is done now goes straight into the base branch. */
+  straight = $derived(this.direct && this.branch === undefined)
   /** A switch to another branch (or to a new draft) that waits for the answer about what is not saved. */
   switching = $state<{ branch: string | undefined }>()
   /** The submissions as the server has them. */
@@ -224,9 +235,11 @@ export class Workspace implements Host {
   /** The newest commit this editor made on a branch: the next save says which commit it saw (the server then asks nothing before it). Forgotten when the lists are read again. */
   readonly #heads = new Map<string, string>()
   /** Texts this editor committed, until the index shows them (an index that is read right after can still be older). */
-  readonly #committed = new Map<string, { sha: string | undefined; text: string; at: number; branch: string }>()
+  readonly #committed = new Map<string, { sha: string | undefined; text: string; at: number; branch: string | undefined }>()
   /** Entries this editor deleted, until the index no longer lists them (an index that is read right after can still be older). */
-  readonly #deleted = new Map<string, { at: number; branch: string }>()
+  readonly #deleted = new Map<string, { at: number; branch: string | undefined }>()
+  /** The submission that takes what could not go straight into the base branch, as long as saves that were meant for it are on their way. */
+  #instead: SubmissionRef | undefined
   /** The conversation with the assistant; it lasts as long as the page. */
   chat = $state<ChatMessage[]>([])
   /** What the assistant did, in words, with the time: the chat only says "Erledigt.". */
@@ -927,6 +940,7 @@ export class Workspace implements Host {
       for (const [path, e] of keep) versions.set(path, e.text)
       for (const path of held) versions.delete(path) // deleted already: nothing to delete again
       this.#saved = versions
+      if (from === undefined) this.#base = new Map(versions) // the base branch does not differ from itself, whatever is held here
       this.entries = entries.map((e) => (typed.has(e.path) ? e : { ...e, saved: e.text }))
       void this.#migrate()
     } catch (error) {
@@ -1428,7 +1442,7 @@ export class Workspace implements Host {
     clearTimeout(this.#refreshTimer)
     this.#refreshTimer = setTimeout(() => {
       if (this.#pending > 0 || this.#retryTimer) return this.#refreshSoon()
-      void Promise.all([this.loadSubmissions(), this.review.news()]).catch(() => undefined)
+      void Promise.all([this.loadSubmissions(), this.review.news(), ...(this.#baseKnown ? [] : [this.load({ quiet: true })])]).catch(() => undefined)
     }, REFRESH_QUIET)
   }
 
@@ -1437,6 +1451,11 @@ export class Workspace implements Host {
     if (this.active) return { branch: this.active.branch, name: this.active.name }
     // The branch was made by an earlier save, but GitHub has no pull request for it yet (it did not differ from the base).
     if (this.branch !== undefined) return { branch: this.branch, name: this.#named || this.#wanted.trim() || defaultName(this.user?.name || this.user?.login) }
+    return this.#newRef()
+  }
+
+  /** A submission that is not there yet. */
+  #newRef(): SubmissionRef {
     const name = this.#nameForNew(this.user!.login)
     this.#named = name
     return { branch: submissionBranch(this.user!.login, name), name }
@@ -1455,15 +1474,33 @@ export class Workspace implements Host {
       this.error = `Das YAML von „${shownTitle(bad)}“ ist kaputt, so lässt es sich nicht speichern.`
       return 'refused'
     }
-    const job: Job = { writes: writes.map((e) => ({ path: e.path, text: e.text })), removals, ref: this.#submissionRef(), made: this.branch === undefined, before: this.#saved }
+    const direct = this.straight
+    if (direct) {
+      // Nobody looks at it before it is in the base branch: it has to be complete.
+      const open = writes.flatMap((e) => validateEntryYaml(e.text).filter((i) => !i.warning).slice(0, 1).map((issue) => ({ entry: e, issue })))[0]
+      if (open) {
+        this.error = `„${shownTitle(open.entry)}“ ist noch nicht vollständig: ${describeIssue(open.entry, open.issue)}`
+        return 'refused'
+      }
+    }
+    const count = writes.length + removals.length
+    const job: Job = {
+      writes: writes.map((e) => ({ path: e.path, text: e.text })),
+      removals,
+      ref: direct ? { branch: '', name: '' } : this.#submissionRef(),
+      made: !direct && this.branch === undefined,
+      before: this.#saved,
+      ...(direct ? { direct, from: this.#known.base?.commit, message: count > 1 ? `${count} Einträge` : writes[0] ? titleOf(writes[0]) : `${this.#baseLines.get(removals[0]!)?.title ?? 'Eintrag'} gelöscht` } : {}),
+    }
+    const branch = direct ? undefined : job.ref.branch
     for (const w of job.writes) this.#inFlight.set(w.path, { text: w.text, from: this.#saved.get(w.path) })
     for (const p of removals) this.#inFlightGone.add(p)
     this.error = undefined
     this.refused = []
-    this.branch = job.ref.branch
+    this.branch = branch
     // From now on the texts count as written here: a reload while the save is on its way must not bring back older ones (no version known yet).
-    for (const w of job.writes) this.#committed.set(w.path, { sha: undefined, text: w.text, at: Date.now(), branch: job.ref.branch })
-    for (const p of removals) this.#deleted.set(p, { at: Date.now(), branch: job.ref.branch })
+    for (const w of job.writes) this.#committed.set(w.path, { sha: undefined, text: w.text, at: Date.now(), branch })
+    for (const p of removals) this.#deleted.set(p, { at: Date.now(), branch })
     if (job.made) this.#hold(job.ref)
     if (only || (!withForm && this.formPath !== undefined)) {
       // Only these are counted as saved; what else is unsaved stays so (the open form's entry, for one).
@@ -1479,6 +1516,38 @@ export class Workspace implements Host {
     }
     this.#wanted = ''
     return job
+  }
+
+  /** Sends a job straight into the base branch. If somebody else changed one of its entries since, it becomes a job for a submission; returns the names of its entries then. */
+  async #straight(job: Job): Promise<{ commit?: string } | undefined> {
+    const saw: Record<string, string | null> = {}
+    for (const path of [...job.writes.map((w) => w.path), ...job.removals]) {
+      const text = job.before?.get(path)
+      saw[path] = text === undefined ? null : isMarker(text) ? text.slice(1) : await blobSha(text)
+    }
+    try {
+      return await this.#api.direct(job.writes, job.removals, saw, job.message)
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 412) throw error
+      return undefined
+    }
+  }
+
+  /** What was meant for the base branch goes into a submission that starts where the texts were read, so that nothing of anybody else is written over. */
+  #turnAside(job: Job): void {
+    const first = this.#instead === undefined
+    const ref = (this.#instead ??= this.#newRef())
+    job.direct = false
+    job.ref = ref
+    job.made = first
+    for (const w of job.writes) {
+      const held = this.#committed.get(w.path)
+      if (held) this.#committed.set(w.path, { ...held, branch: ref.branch })
+    }
+    for (const p of job.removals) if (this.#deleted.has(p)) this.#deleted.set(p, { at: Date.now(), branch: ref.branch })
+    if (!first || this.branch !== undefined) return
+    this.branch = ref.branch
+    this.#hold(ref)
   }
 
   /** Shows the submission that the first save makes at once: its card is there while the branch and the pull request are made. */
@@ -1507,24 +1576,34 @@ export class Workspace implements Host {
   /** Sends what `#plan` made to the server. If that fails, the entries are unsaved again. */
   async #commit(job: Job): Promise<boolean> {
     let pull: number | undefined
+    let aside = false
     try {
       const texts = job.writes.map((w) => w.text)
       if (this.staged.some((s) => s.sha256 && !s.registered && texts.some((t) => t.includes(s.sha256!)))) await this.#filesReady(texts)
       // A submission the server has and that is open: its head commit and number are known, so the server needs no look-up before the commit.
+      if (job.direct && this.#instead) this.#turnAside(job)
+      const straight = job.direct ? await this.#straight(job) : undefined
+      if (job.direct && !straight) {
+        this.#turnAside(job)
+        aside = true
+      }
       const seen = this.submissions.find((c) => c.branch === job.ref.branch && isOpen(c) && c.number !== PENDING)
       const head = seen && (this.#heads.get(job.ref.branch) ?? seen.head)
-      const result = await this.#api.commit(job.writes, job.removals, job.ref, job.message, seen && head ? { head, pull: seen.number } : undefined)
+      const result: { pull?: number; commit?: string } = straight ?? (await this.#api.commit(job.writes, job.removals, job.ref, aside ? undefined : job.message, seen && head ? { head, pull: seen.number } : undefined, job.made ? job.from : undefined))
       pull = result.pull
       if (result.commit) {
         this.#own = [...this.#own, result.commit].slice(-500)
-        this.#heads.set(job.ref.branch, result.commit)
+        if (!job.direct) this.#heads.set(job.ref.branch, result.commit)
       }
       const at = Date.now()
       for (const w of job.writes) {
+        const sha = await blobSha(w.text).catch(() => undefined)
+        if (sha) this.#known.keepText(sha, w.text) // the next list names it by this version: it need not be read
         const now = this.#committed.get(w.path)
-        if (now?.text === w.text) this.#committed.set(w.path, { sha: await blobSha(w.text).catch(() => undefined), text: w.text, at, branch: job.ref.branch })
+        if (now?.text === w.text) this.#committed.set(w.path, { sha, text: w.text, at, branch: job.direct ? undefined : job.ref.branch })
       }
-      this.#known.forget(job.ref.branch)
+      if (job.direct) this.#baseHas(job)
+      else this.#known.forget(job.ref.branch)
       this.journal.info('Speichern', `${job.writes.length + job.removals.length} ${job.writes.length + job.removals.length === 1 ? 'Eintrag' : 'Einträge'} gespeichert${result.commit ? ` (${result.commit.slice(0, 7)})` : ''}.`)
       this.#failures = 0
       this.saveFailed = false
@@ -1548,22 +1627,42 @@ export class Workspace implements Host {
       this.#savesDone++
       if (--this.#pending === 0) {
         this.saving = false
+        this.#instead = undefined
         this.#saveHandle?.end()
       }
     }
     if (job.made) this.#held = undefined
+    if (aside) {
+      const what = job.writes.length + job.removals.length > 1 ? 'Einer der Einträge' : `„${this.#nameOf(job.writes[0]?.path ?? job.removals[0]!)}“`
+      this.busy.start('Direkt speichern').fail(`${what} wurde inzwischen von jemand anderem geändert. Deine Änderung liegt in der Fassung „${job.ref.name}“.`)
+    }
     this.#releaseSaved(job.writes.map((w) => w.path))
     // The submission that the first save made is the one worked on: its details are the ones kept up to date. The server told its number, so
     // the list and the details are read together.
     const own = job.made && pull !== undefined && this.branch === job.ref.branch
     // The details of the open submission are read again (a save that is not the first changes them, and what GitHub told before is old).
     if (job.quick && !job.made) this.#refreshSoon()
+    else if (job.direct) await this.load({ quiet: true })
     else {
       await Promise.all([this.loadSubmissions(), own ? this.review.select(pull) : this.review.news()])
       if (job.made && !own && this.active) await this.review.select(this.active.number)
     }
     await this.#closeIfEmpty()
     return true
+  }
+
+  #nameOf(path: string): string {
+    const entry = this.entries.find((e) => e.path === path)
+    return entry ? shownTitle(entry) : (this.#baseLines.get(path)?.title ?? 'Der Eintrag')
+  }
+
+  /** The base branch has what was saved straight into it: it is no change any more. Its list is read again soon. */
+  #baseHas(job: Job): void {
+    const base = new Map(this.#base)
+    for (const w of job.writes) base.set(w.path, w.text)
+    for (const p of job.removals) base.delete(p)
+    this.#base = base
+    this.#baseKnown = false
   }
 
   /**
@@ -2104,6 +2203,7 @@ export class Workspace implements Host {
     const active = this.active
     if (!active || !isOpen(active)) {
       this.#wanted = named
+      this.direct = false // a name is for a submission
       return
     }
     if (named === active.name) return
@@ -2420,6 +2520,7 @@ export class Workspace implements Host {
     this.staged = []
     this.picked = []
     this.branch = undefined
+    this.direct = false
     this.switching = undefined
     this.#picked = false
     this.select(undefined)
