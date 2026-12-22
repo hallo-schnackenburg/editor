@@ -1,12 +1,27 @@
 <script lang="ts">
+  import { flushSync } from 'svelte'
   import { matching } from './combo.js'
   import { noNewline } from './text.js'
 
   // One field for a choice with free entry: it takes any text and offers what is known already (the kinds of names, the titles of offices used so far).
   // What is typed counts at once; the list only saves typing. `text` is what stands in the field, `onpicked` runs after a choice from the list.
-  let { text, suggestions, label, placeholder = label, ontext, onpicked }: { text: string; suggestions: readonly string[]; label: string; placeholder?: string; ontext: (text: string) => void; onpicked?: () => void } = $props()
+  // `late`: what is typed counts only when the field is left (or Return is pressed), for a choice that other fields hang on.
+  let { id: field, text: given, suggestions, label, placeholder = label, late = false, ontext, onpicked }: { id?: string; late?: boolean; text: string; suggestions: readonly string[]; label: string; placeholder?: string; ontext: (text: string) => void; onpicked?: () => void } = $props()
 
   let open = $state(false)
+  /** What is typed and does not count yet. */
+  let draft = $state<string>()
+  const text = $derived(draft ?? given)
+  function enter(value: string) {
+    if (late) draft = value
+    else ontext(value)
+  }
+  function settle() {
+    if (draft === undefined) return
+    const value = draft
+    draft = undefined
+    if (value !== given) ontext(value)
+  }
   /** The row the arrow keys are on; none at first, so that Return never replaces what was typed. */
   let active = $state(-1)
   /** Something was typed since the field got the cursor: only then the list is narrowed. */
@@ -15,6 +30,9 @@
   const shown = $derived(open && rows.length > 0)
   const id = `suggest-${Math.random().toString(36).slice(2, 8)}`
 
+  /** The field got the cursor just now: its text is selected, so that typing replaces it; the next click sets the cursor. */
+  let fresh = false
+
   function show() {
     open = true
     typed = false
@@ -22,6 +40,7 @@
   }
 
   function pick(value: string) {
+    draft = undefined
     ontext(value)
     open = false
     onpicked?.()
@@ -41,12 +60,18 @@
     } else if (event.key === 'Escape' && shown) {
       event.stopPropagation()
       open = false
-    } else noNewline(event)
+    } else {
+      if (event.key === 'Enter') settle()
+      // The other fields are there before the cursor moves on to one of them.
+      if (event.key === 'Tab') flushSync(settle)
+      noNewline(event)
+    }
   }
 </script>
 
 <div class="suggest">
   <textarea
+    id={field}
     class="wrap"
     rows="1"
     role="combobox"
@@ -61,11 +86,15 @@
       typed = true
       open = true
       active = -1
-      ontext(event.currentTarget.value)
+      enter(event.currentTarget.value)
     }}
-    onfocus={show}
-    onclick={() => !open && show()}
-    onblur={() => (open = false)}
+    onfocus={(event) => { show(); fresh = true; event.currentTarget.select() }}
+    onclick={(event) => {
+      if (!open) show()
+      if (fresh) event.currentTarget.select()
+      fresh = false
+    }}
+    onblur={() => { open = false; settle() }}
     onkeydown={key}
   ></textarea>
   {#if shown}

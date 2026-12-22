@@ -2,7 +2,7 @@
 // making a new one. The texts stay YAML texts all along, so that comments and the author's formatting survive.
 
 import type { FileEntry } from './prepare.js'
-import { MODEL, berlinMoment, canLieIn, nameOf, namesIn, renamed, sourcesIn, withoutSources, parseAddress, streetKey, relationLabel, relationProblems, checkEvent, checkParents, occurrences, scheduleOf as coreScheduleOf, checkParent, checkSubtype, checkPath, checkRefs, isPersonAlbum, periodStart, refsOf, entryPath, newId, readObject, slugify, foldText, setField, setText, validateEntryYaml, type EntryType, type IndexEntry as Line, type Issue, type Lookup, type NameValue, type Occurrence, type Source, type Schedule } from '@editor/core'
+import { MODEL, berlinMoment, parentOf, revalued, valueFields, valuesIn, canLieIn, nameOf, namesIn, renamed, sourcesIn, withoutSources, parseAddress, streetKey, relationLabel, relationProblems, checkEvent, checkParents, occurrences, scheduleOf as coreScheduleOf, checkParent, checkSubtype, checkPath, checkRefs, isPersonAlbum, periodStart, refsOf, entryPath, newId, readObject, slugify, foldText, setField, setText, validateEntryYaml, type EntryType, type IndexEntry as Line, type Issue, type Lookup, type NameValue, type Occurrence, type Source, type Schedule } from '@editor/core'
 
 export type Data = Record<string, unknown>
 
@@ -32,7 +32,7 @@ export function makeStub(line: Line): Entry {
   if (line.person) data.person = line.person
   if (line.recurring) data.recurring = true
   if (line.offices) data.offices = line.offices
-  if (line.name_labels) data.name_labels = line.name_labels
+  for (const key of ['name_labels', 'use_labels', 'kind_labels'] as const) if (line[key]) data[key] = line[key]
   if (line.postal) data.postal_code = line.postal
   if (line.hint) data[line.type === 'content' ? 'published_at' : 'address'] = line.hint
   const text = marker(line.sha)
@@ -59,7 +59,7 @@ export const isDirty = (entry: Entry) => entry.text !== entry.saved
 export const idOf = (entry: Entry): string => (typeof entry.data?.id === 'string' ? entry.data.id : (entry.path.split('/').pop() ?? '').replace(/\.yaml$/, ''))
 
 /** The id of the place or folder an entry lies in (`parent`). */
-export const parentIdOf = (entry: Entry | undefined): string | undefined => (typeof entry?.data?.parent === 'string' && entry.data.parent ? entry.data.parent : undefined)
+export const parentIdOf = (entry: Entry | undefined): string | undefined => (entry?.data ? parentOf(entry.data) : undefined)
 
 /** A part of an event in the older shape (the event in `part_of`, the folder in `parent`): its text in the shape of now (the event is its `parent`). */
 export function migrated(text: string): string | undefined {
@@ -127,6 +127,12 @@ const WORDS: [RegExp, string][] = [
   [/ is not a kind of name of this type$/, 'Diese Art von Name gibt es hier nicht'],
   [/^another kind of name needs a label$/, 'Die Art fehlt'],
   [/^two names at the same time: /, 'Zwei Namen zur selben Zeit: Art oder Zeitraum fehlt, oder beide brauchen eine Quelle'],
+  [/^another value needs a label$/, 'Die Angabe fehlt'],
+  [/^two values at the same time: /, 'Zwei Angaben zur selben Zeit: der Zeitraum fehlt, oder beide brauchen eine Quelle'],
+  [/^two values: /, 'Zwei Angaben: beide brauchen eine Quelle'],
+  [/^the same value twice$/, 'Zweimal dieselbe Angabe'],
+  [/^another kind of place needs a label$/, 'Die Bezeichnung fehlt'],
+  [/^only a building has a use$/, 'Gibt es nur bei Gebäuden'],
   [/^the source ".*" is not in the list of sources$/, 'Diese Quelle fehlt in der Liste'],
   [/^the start of the rule is no date$/, 'Der Beginn der Regel ist kein Datum'],
   [/^the rule is not an RRULE$/, 'Das ist keine RRULE'],
@@ -200,7 +206,7 @@ export function groups(entries: Entry[], filter = ''): { type: EntryType; label:
     .filter((g) => g.entries.length > 0)
 }
 
-export type FieldKind = 'string' | 'choice' | 'boolean' | 'date' | 'edtf' | 'datetime' | 'ref' | 'links' | 'tags' | 'location' | 'dates' | 'rule' | 'within' | 'text' | 'files' | 'group' | 'relations' | 'names' | 'former' | 'sources' | 'uploadlinks' | 'other'
+export type FieldKind = 'string' | 'choice' | 'boolean' | 'date' | 'edtf' | 'datetime' | 'ref' | 'links' | 'tags' | 'location' | 'dates' | 'rule' | 'within' | 'text' | 'files' | 'group' | 'relations' | 'names' | 'values' | 'sources' | 'uploadlinks' | 'other'
 
 /** One relation of an entry, read as a sentence: its kind (`kind`, of the catalog; or `role`, free text), the counterpart (`with`, none for "Kneipe"), when, from where. */
 export interface Relation {
@@ -266,10 +272,12 @@ export const sourceOptions = (entries: readonly Entry[], taken: ReadonlySet<stri
       .sort((a, b) => a.label.localeCompare(b.label, 'de')),
   )
 
-/** The free texts used so far, to be offered again: the titles of offices, the labels of names of an own kind (from the index for an entry that is not read). */
-export function usedTexts(entries: readonly Entry[], what: 'offices' | 'name_labels'): string[] {
+/** The free texts used so far, to be offered again: the titles of offices, the labels of names, uses and places of an own kind (from the index for an entry that is not read). */
+export function usedTexts(entries: readonly Entry[], what: 'offices' | 'name_labels' | 'use_labels' | 'kind_labels'): string[] {
   const texts = entries.flatMap((e) => {
     if (e.unloaded) return (e.data?.[what] as string[] | undefined) ?? []
+    if (what === 'kind_labels') return typeOf(e) === 'place' && typeof e.data?.label === 'string' ? [e.data.label] : []
+    if (what === 'use_labels') return valuesIn(e.data, 'use').flatMap((v) => (v.value === 'other' && v.label ? [v.label] : []))
     return what === 'offices' ? relationsOf(e).flatMap((r) => (r.kind === 'office' && r.name ? [r.name] : [])) : namesIn(e.data).flatMap((n) => (n.kind === 'other' && n.label ? [n.label] : []))
   })
   return [...new Set(texts)].sort((a, b) => a.localeCompare(b, 'de'))
@@ -319,7 +327,10 @@ export function withRelation(entry: Entry, relation: Relation): string {
   return setValue(entry, 'relations', 'relations', [...relationsOf(entry), next])
 }
 
-/** Sets one field. An empty value takes the field out of the entry. The text is the one thing it is based on, so nothing can clash. */
+/** Whether a field of an entry is a list of values (what holds now and what did, with sources). */
+export const hasValues = (entry: Entry, field: string): boolean => valueFields(entry.data?.type).some(([name]) => name === field)
+
+/** Sets one field. An empty value takes the field out of the entry; a plain text or a list of them for a field with values is what holds now. The text is the one thing it is based on, so nothing can clash. */
 export function setValue(entry: Entry, field: string, kind: FieldKind, value: unknown): string {
   let v: unknown = value
   if (kind === 'links') v = (value as { label: string; url: string }[]).filter((l) => l.label.trim() && l.url.trim())
@@ -343,10 +354,7 @@ export function setValue(entry: Entry, field: string, kind: FieldKind, value: un
     const list = completeRelations(typeOf(entry), value as Relation[])
     v = list.length > 0 ? list : undefined
   }
-  if (kind === 'former') {
-    const list = (value as { with?: unknown; period?: unknown }[]).filter((r) => typeof r.with === 'string' && r.with !== '').map((r) => ({ with: r.with, ...(typeof r.period === 'string' && r.period ? { period: r.period } : {}) }))
-    v = list.length > 0 ? list : undefined
-  }
+  if (hasValues(entry, field)) v = revalued(entry.data, field, value)
   if (kind === 'uploadlinks') v = (value as unknown[]).length > 0 ? value : undefined
   if (kind === 'boolean' && value === false) v = undefined
   if (kind === 'files' && (value as unknown[]).length === 0) v = undefined
@@ -419,7 +427,7 @@ export function newEntry(type: EntryType, label: string, options: NewOptions = {
   const field = nameFieldOf(type)
   const of = options.of && 'of' in t.fields ? `of: ${options.of}\n` : ''
   const published = type === 'content' && (options.kind === 'news' || options.kind === 'article') ? `published_at: ${berlinMoment(options.now)}\n` : ''
-  const extra = `${options.kind && 'kind' in t.fields ? `kind: ${options.kind}\n` : ''}${options.parent && 'parent' in t.fields ? `parent: ${options.parent}\n` : ''}${published}`
+  const extra = `${options.kind && 'kind' in t.fields ? `kind: ${options.kind}\n` : ''}${options.parent && 'parent' in t.fields ? (type === 'place' ? `parent:\n  - value: ${options.parent}\n` : `parent: ${options.parent}\n`) : ''}${published}`
   return makeEntry(entryPath(type, id), foldText(`id: ${id}\ntype: ${type}\n${of}${field}:${hasNames(type) ? '\n  - value:' : ''} ${JSON.stringify(label.trim())}\n${extra}`), undefined, '')
 }
 
@@ -485,11 +493,11 @@ export function folderIndex(entries: Entry[], kind: FolderKind): GroupIndex {
   return { byId, roots, members, up }
 }
 
-/** A place that other places lie in: a locality, a street or a square. */
-export const holds = (e?: Entry): e is Entry => !!e && typeOf(e) === 'place' && ['locality', 'street', 'square'].includes(String(e.data?.kind))
+/** A place that other places lie in: a locality, a street, a square or grounds. */
+export const holds = (e?: Entry): e is Entry => !!e && typeOf(e) === 'place' && ['locality', 'street', 'square', 'grounds'].includes(String(e.data?.kind))
 
-/** What a new place in a street or on a square is: a building. */
-const kindIn = (parent: Entry | undefined) => (['street', 'square'].includes(String(parent?.data?.kind)) ? 'building' : undefined)
+/** What a new place in a street, on a square or on grounds is: a building. */
+const kindIn = (parent: Entry | undefined) => (['street', 'square', 'grounds'].includes(String(parent?.data?.kind)) ? 'building' : undefined)
 
 /**
  * What a new entry at the node `path` of the tree is like. `own`: the entry the node stands for. A new place gets that place as its
@@ -741,10 +749,11 @@ export function fullName(entry: Entry, entries: readonly Entry[]): string | unde
   return above ? `${above} ${number}` : name
 }
 
-/** The kind a place has from how its name ends ("Elbstraße" is a street, "Marktplatz" a square, "…brücke" a crossing); nothing if the name says nothing clear. */
-export function kindFromName(name: string): 'street' | 'square' | 'crossing' | 'water' | undefined {
+/** The kind a place has from how its name ends ("Elbstraße" is a street, "Marktplatz" a square, "Friedhof" grounds, "…brücke" a crossing); nothing if the name says nothing clear. */
+export function kindFromName(name: string): 'street' | 'square' | 'grounds' | 'crossing' | 'water' | undefined {
   const n = name.trim()
   if (/\d$/.test(n)) return undefined
+  if (/(friedhof|sportplatz|campingplatz|spielplatz|hafen|deich|park)$/i.test(n)) return 'grounds'
   if (/(straße|strasse|str\.|allee|gasse|chaussee|damm)$/i.test(n)) return 'street'
   if (/platz$/i.test(n)) return 'square'
   if (/(brücke|fähre|fähranleger)$/i.test(n)) return 'crossing'
@@ -862,8 +871,8 @@ export function planRemovalOf(id: string, type: EntryType | undefined, all: Entr
         if (keys.size > 0) text = withValues(withText(other, text), withoutSources(readObject(text) ?? {}, keys))
         continue
       }
-      // A group of fields with references of their own (`origin.by`, `original.holder`): taken out of it; a group that is empty then goes.
-      if (spec.parts && spec.kind !== 'relations' && spec.kind !== 'former') {
+      // A group of fields with references of their own (`original.holder`): taken out of it; a group that is empty then goes.
+      if (spec.parts && spec.kind !== 'relations') {
         const group = other.data[field]
         if (typeof group !== 'object' || group === null || Array.isArray(group)) continue
         const copy: Record<string, unknown> = { ...(group as Record<string, unknown>) }
@@ -881,7 +890,15 @@ export function planRemovalOf(id: string, type: EntryType | undefined, all: Entr
         if (result.ok) text = result.text
         continue
       }
-      if (spec.kind === 'relations' || spec.kind === 'former') {
+      if (spec.kind === 'values') {
+        const list = valuesIn(other.data, field)
+        const next = list.filter((v) => v.value !== id).map((v) => (v.as?.with === id ? { ...v, as: undefined } : v))
+        if (JSON.stringify(next) === JSON.stringify(list)) continue
+        const result = setField(text, field, revalued(undefined, field, next), other.data[field])
+        if (result.ok) text = result.text
+        continue
+      }
+      if (spec.kind === 'relations') {
         const list = other.data[field]
         if (!Array.isArray(list)) continue
         const next = withoutTarget(list as Relation[], id)

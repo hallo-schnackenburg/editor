@@ -4,11 +4,12 @@
 
 import { MODEL } from './model.generated.js'
 import type { Issue } from './types.js'
+import { valueOf } from './values.js'
 
 export type GroupLookup = (id: string) => { type: string; data?: Record<string, unknown> } | undefined
 
-/** The id of the entry this one lies in. */
-export const parentOf = (entry: { parent?: unknown }): string | undefined => (typeof entry.parent === 'string' && entry.parent ? entry.parent : undefined)
+/** The id of the entry this one lies in now (a place can have lain in others before). */
+export const parentOf = (entry: { type?: unknown; parent?: unknown }): string | undefined => valueOf(entry as Record<string, unknown>, 'parent')
 
 /** What an entry is filed as: a folder by what it holds, any other entry by its type (a content, an object, a person, ...). */
 export const filedAs = (entry: { type?: unknown; of?: unknown }): string | undefined => (entry.type === 'folder' ? (typeof entry.of === 'string' ? entry.of : undefined) : typeof entry.type === 'string' ? entry.type : undefined)

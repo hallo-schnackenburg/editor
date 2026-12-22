@@ -1,6 +1,6 @@
 <script lang="ts">
   import { MODEL } from '@editor/core'
-  import { idOf, titleOf, typeOf, type Entry } from './logic.js'
+  import { idOf, parentIdOf, titleOf, typeOf, type Entry } from './logic.js'
   import type { Workspace } from './workspace.svelte.js'
 
   let { ws, onopen }: { ws: Workspace; onopen: (path: string) => void } = $props()
@@ -17,7 +17,8 @@
   /** What tells a group of duplicates apart from others of the same name: the type, and for a place the one above it. */
   function sub(group: Entry[]): string {
     const first = group[0]!
-    const above = first.data?.parent ? ws.entries.find((e) => idOf(e) === first.data!.parent) : undefined
+    const up = parentIdOf(first)
+    const above = up ? ws.entries.find((e) => idOf(e) === up) : undefined
     return above ? `${typeLabel(first)} · ${titleOf(above)}` : typeLabel(first)
   }
 

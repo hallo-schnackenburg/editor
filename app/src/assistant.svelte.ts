@@ -11,14 +11,14 @@ import { calledOf, idOf, inheritedPostalCode, parentIdOf, kindFromName, rankFrom
 import type { Log } from './log.svelte.js'
 import type { Workspace } from './workspace.svelte.js'
 
-type FieldDef = { kind: string; multiline?: boolean; single?: boolean; applies?: readonly string[] }
+type FieldDef = { kind: string; of?: string; multiline?: boolean; single?: boolean; applies?: readonly string[] }
 const defsOf = (entry: Entry): Record<string, FieldDef> | undefined => {
   const type = typeOf(entry)
   return type && MODEL.types[type].class === 'entity' ? (MODEL.types[type].fields as unknown as Record<string, FieldDef>) : undefined
 }
 
 /** What the model fills: texts, choices, references and tags. */
-const FILLABLE = new Set(['string', 'choice', 'ref', 'tags'])
+const FILLABLE = new Set(['string', 'choice', 'ref', 'tags', 'values'])
 /** What the second question (map and Wikipedia) is about; the address and the link only for what they make sense for. */
 const FROM_THE_WEB = ['location', 'postal_code', 'address', 'links']
 /** Where the switch is kept (per browser). */
@@ -252,6 +252,8 @@ export class Assistant {
         if (name === 'parent' && type === 'place') return false
         // Facts about a person are never guessed.
         if (type === 'person' && ['born_in', 'died_in', 'description'].includes(name)) return false
+        if (def.kind === 'values' && def.of === 'edtf') return false
+        if (def.applies && !def.applies.includes(kind)) return false
         return FILLABLE.has(def.kind) && !FROM_THE_WEB.includes(name)
       })
       .map(([name]) => name)
@@ -378,7 +380,7 @@ export class Assistant {
     if (!agent?.assist || !now) return
     const kind = now.data?.kind
     const preset = this.ws.isNew(path) && kind === 'locality' && empty(now.data?.subtype)
-    const open = [...(empty(kind) || preset ? ['kind'] : []), ...(empty(now.data?.subtype) && (empty(kind) || kind === 'locality' || kind === 'building') ? ['subtype'] : []), ...(empty(now.data?.parent) ? ['parent'] : []), ...(empty(now.data?.address) && (empty(kind) || kind === 'building') ? ['address'] : []), ...(empty(now.data?.location) ? ['location'] : []), ...(empty(now.data?.links) ? ['links'] : []), ...(empty(now.data?.postal_code) && (empty(kind) || kind === 'locality') && !inheritedPostalCode(now, this.ws.entries) ? ['postal_code'] : [])]
+    const open = [...(empty(kind) || preset ? ['kind'] : []), ...(empty(now.data?.subtype) && (empty(kind) || kind === 'locality') ? ['subtype'] : []), ...(empty(now.data?.use) && (empty(kind) || preset || kind === 'building') ? ['use'] : []), ...(empty(now.data?.parent) ? ['parent'] : []), ...(empty(now.data?.address) && (empty(kind) || kind === 'building') ? ['address'] : []), ...(empty(now.data?.location) ? ['location'] : []), ...(empty(now.data?.links) ? ['links'] : []), ...(empty(now.data?.postal_code) && (empty(kind) || kind === 'locality') && !inheritedPostalCode(now, this.ws.entries) ? ['postal_code'] : [])]
     // The place it lies in may be incomplete (no rank, no place above it) even when this one is complete: it is looked at too.
     const parentId = parentIdOf(now)
     if (parentId) this.#later(parentId, path)
@@ -539,7 +541,7 @@ export class Assistant {
     const def = now && defsOf(now)?.[field]
     if (!now || now.path !== path || !def) return
     const kind = (def.kind === 'ref' && def.single ? 'string' : def.kind === 'choice' ? 'string' : def.kind) as FieldKind
-    const blank = kind === 'location' ? { lat: null, lon: null } : kind === 'tags' || (kind === 'ref' && !def.single) ? [] : ''
+    const blank = kind === 'location' ? { lat: null, lon: null } : kind === 'tags' || kind === 'values' || (kind === 'ref' && !def.single) ? [] : ''
     try {
       this.ws.edit(setValue(now, field, kind, blank))
     } catch {

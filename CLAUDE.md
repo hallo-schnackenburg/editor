@@ -6,7 +6,7 @@ Minimalist work tool: functions are clear from context and precision, not from e
 - Fully operable by keyboard alone and by mouse alone (a mouse selection takes effect at once). After choosing a value the cursor goes to the next empty field of the row. Field labels are top-aligned. In list fields the add button is just "+".
 - Return in a text field means "Speichern". A form ends via "Speichern" or "Verwerfen"; leaving it with unsaved changes asks Speichern / Verwerfen / Abbrechen. No "unsaved" dots in the tree. A new entry with changes but no name gets an automatic name ("Neu: Ort 1").
 - Free text that can exceed the pane width (titles, captions, alt text, names, addresses, sources, links, notes) is a wrapping, auto-growing textarea, never a single-line input.
-- Hierarchy attributes ("Teil von", "Ordner", "In") are never set by hand in the form: only via "+" in the tree and drag and drop.
+- Hierarchy attributes ("Teil von", "Ordner", "In") are never set by hand in the form: only via "+" in the tree and drag and drop. Where a place lay earlier is entered in the form ("+" at "In").
 - Changes to the entry whose form is open stay in the form until "Speichern", also those by the assistant or Hübschen; changes to other entries are saved at once.
 
 ## Tree, lists, panes

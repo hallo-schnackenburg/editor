@@ -4,7 +4,7 @@
 // prepared: the chat shows a question with a button, and the action is done when the person presses it, not by the assistant.
 // The rights and rules are those of the screens: what a button there does not allow, the assistant cannot do.
 
-import { MODEL, isDate, isWhen, sourcesIn, placeSubtypes, kindSpec, readPeriod, periodText, readValue, relationLabel, ruleProblem, setField, setText, slugify, rolesOf, TEXT_ROLES } from '@editor/core'
+import { MODEL, isDate, revalued, valuesIn, type Value, isWhen, sourcesIn, placeSubtypes, kindSpec, readPeriod, periodText, readValue, relationLabel, ruleProblem, setField, setText, slugify, rolesOf, TEXT_ROLES } from '@editor/core'
 import type { ToolCall } from './agent.js'
 import { SignedOut } from './api.js'
 import { FOLDER_KINDS, autoAddress, cleanRelation, filedAs, holderOf, holds, hostOf, idOf, isFolder, nameFieldOf, namesOf, parentIdOf, relationsOf, setValue, titleOf, typeOf, withFile, withRelation, withText, withTitle, type Entry, type FolderKind, type Relation } from './logic.js'
@@ -50,6 +50,11 @@ export interface ChatMessage {
 interface FieldDef {
   label: string
   kind: string
+  /** A field with values: what they are, whether several hold at the same time, whether they have a period. */
+  of?: 'edtf' | 'ref' | 'choice'
+  many?: boolean
+  period?: boolean
+  function?: boolean
   options?: Record<string, string>
   single?: boolean
   parts?: Record<string, FieldDef>
@@ -164,24 +169,39 @@ function fitted(def: FieldDef, value: unknown, ids: Set<string>, holder?: string
       if (typeof value.end === 'string' && value.end < (value.start as string)) return no('Das Ende liegt vor dem Beginn.')
       return { value: { day: value.day as number, start: value.start as string, ...(value.end ? { end: value.end as string } : {}) } }
     }
-    case 'former': {
-      const list = Array.isArray(value) ? value : []
-      const out: { with: string; period?: string }[] = []
+    case 'values': {
+      // A plain value is what holds now; an object says more (its period, its sources). Each is checked as the date, reference or choice it is.
+      const list = Array.isArray(value) ? value : [value]
+      const out: (string | Value)[] = []
       for (const item of list) {
-        if (!isRecord(item) || typeof item.with !== 'string') return no('Jeder Eintrag braucht „with“ (die ID).')
-        if (!ids.has(item.with)) return no(`Den Eintrag „${item.with}“ gibt es nicht.`)
-        const entry: { with: string; period?: string } = { with: item.with }
-        if (typeof item.period === 'string' && item.period) {
-          const period = readPeriod(item.period)
-          if (!period) return no(`„${item.period}“ ist kein Zeitraum.`)
-          entry.period = period
+        const plain = isRecord(item) ? item.value : item
+        if (typeof plain !== 'string' || !plain) return no('Jede Angabe braucht einen Wert.')
+        const free = def.of === 'choice' && !(plain in (def.options ?? {}))
+        const fit = free ? { value: 'other' } : fitted({ ...def, kind: def.of!, single: true }, plain, ids, holder)
+        if ('problem' in fit) return fit
+        const said: Value = { value: String(fit.value) }
+        if (free) said.label = plain
+        if (isRecord(item)) {
+          if (typeof item.label === 'string' && said.value === 'other') said.label = item.label
+          if (typeof item.period === 'string' && item.period) {
+            if (!def.period) return no('Hier gibt es keinen Zeitraum.')
+            const period = readPeriod(item.period)
+            if (!period) return no(`„${item.period}“ ist kein Zeitraum.`)
+            said.period = period
+          }
+          if (typeof item.note === 'string') said.note = item.note
+          if (Array.isArray(item.sources)) said.sources = item.sources.filter((key): key is string => typeof key === 'string')
+          if (def.function && isRecord(item.as)) said.as = item.as
+          const missing = said.sources?.find((key) => !sources.has(key))
+          if (missing !== undefined) return no(`Die Quelle „${missing}“ gibt es in diesem Eintrag nicht.`)
         }
-        out.push(entry)
+        if (said.value === 'other' && !said.label) return no('„other“ braucht eine Bezeichnung (label).')
+        out.push(Object.keys(said).length === 1 ? said.value : said)
       }
       return { value: out }
     }
     case 'group': {
-      // A field made of parts (the origin: by whom, where): each part is checked as its own field; the parts that are empty are left out.
+      // A field made of parts (the original: who has it, its number): each part is checked as its own field; the parts that are empty are left out.
       if (!isRecord(value) || !def.parts) return no('Ein Objekt mit Teilen erwartet.')
       const out: Record<string, unknown> = {}
       for (const [key, part] of Object.entries(value)) {
@@ -363,7 +383,13 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
     if ('problem' in fit) return note(fit.problem)
     // A list that is added to keeps what it has.
     const have = entry.data[field]
-    const merged = add && Array.isArray(fit.value) && Array.isArray(have) ? [...new Set([...have, ...fit.value])] : fit.value
+    const list = Array.isArray(fit.value) ? (fit.value as (string | Value)[]) : []
+    const merged =
+      def.kind === 'values'
+        ? revalued(entry.data, field, add ? [...valuesIn(entry.data, field), ...list.filter((v) => typeof v !== 'string' || !valuesIn(entry.data, field).some((h) => h.value === v))] : fit.value)
+        : add && Array.isArray(fit.value) && Array.isArray(have)
+          ? [...new Set([...have, ...fit.value])]
+          : fit.value
     try {
       const result = setField(entry.text, field, merged, add && Array.isArray(have) ? have : old)
       if (!result.ok) return note(`${def.label}: Das hast du inzwischen geändert; ich lasse es, wie es ist.`)
@@ -653,8 +679,8 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
         if (madeEntry && isFolder(madeEntry)) lastGroup = idOf(madeEntry)
         else if (usedGroup) lastGroup = usedGroup
         logged(`${MODEL.types[call.type].label} „${call.name}“ angelegt.`)
-        // The rank belongs to a locality, the use to a building: the kind follows from the subtype.
-        if (call.type === 'place' && call.subtype) patch(path, 'kind', call.fields?.kind ?? (call.subtype in placeSubtypes('building') ? 'building' : 'locality'), undefined, true)
+        // The rank belongs to a locality, the use to a building, a free name of a kind to another place: the kind follows from them.
+        if (call.type === 'place' && !call.fields?.kind && (call.subtype || call.fields?.use || call.fields?.label)) patch(path, 'kind', call.subtype ? 'locality' : call.fields?.use ? 'building' : 'other', undefined, true)
         if (call.subtype && (call.type === 'object' || call.type === 'place')) patch(path, 'subtype', call.subtype, undefined, true)
         for (const [field, value] of Object.entries(call.fields ?? {})) if (!STRUCTURAL.has(field) || (field === 'kind' && call.type === 'place')) patch(path, field, value, undefined, true)
         if (call.type === 'object' && call.files?.length) attach(path, call.files)
@@ -764,7 +790,7 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
         if (ws.labeling.running) return 'Läuft schon.'
         // The group the pictures lie in keeps what was said about them.
         const first = ws.entries.find((e) => e.path === paths[0])
-        keepFacts(ws.entries.find((e) => isFolder(e) && idOf(e) === first?.data?.parent), call.facts)
+        keepFacts(ws.entries.find((e) => isFolder(e) && idOf(e) === parentIdOf(first)), call.facts)
         void ws.labeling.run(paths, call.facts ?? [])
         logged(`Hübschen von ${paths.length} ${paths.length === 1 ? 'Bild' : 'Bildern'} gestartet. Die Vorschläge stehen zur Prüfung bereit.`)
         return undefined

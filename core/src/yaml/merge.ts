@@ -5,7 +5,7 @@
 // is still referred to afterwards is kept.
 
 import { isMap, parseDocument } from 'yaml'
-import { sourceKeysOf, sourcesIn, type Sources } from '../values.js'
+import { sourceKeysOf, sourcesIn, valueFields, type Sources } from '../values.js'
 
 export interface Conflict {
   field: string
@@ -67,7 +67,7 @@ function mergeSources(base: Sources, first: Sources, second: Sources): { sources
  * cannot be read (half typed) is not merged: it stays as it is.
  */
 export interface MergeOptions {
-  /** Lists of plain values (ids, tags) are sets: what either side took out is out, what either side added is in. */
+  /** Lists of plain values (ids, tags), and fields where several values hold at a time, are sets: what either side took out is out, what either side added is in. */
   sets?: boolean
   /** Fields that both sides changed differently and the person decided to take from the other side. */
   theirsFields?: ReadonlySet<string>
@@ -82,6 +82,16 @@ export function mergeObject(base: string, mine: string, theirs: string, options:
   const doc = docs[1]
   const conflicts: Conflict[] = []
   const taken: string[] = []
+  const many = new Set(valueFields(m.type).flatMap(([field, spec]) => (spec.many ? [field] : [])))
+  /** A list that is merged as a set: plain values, or values of which several hold, unless both sides wrote something else about the same one. */
+  const isSet = (field: string): boolean => {
+    if ([m[field], t[field]].every(plain) && (b[field] === undefined || plain(b[field]))) return true
+    if (!many.has(field) || ![m[field], t[field]].every(Array.isArray)) return false
+    const was = new Set(listOf(b[field]).map((v) => JSON.stringify(v)))
+    const fresh = (list: unknown) => listOf(list).filter((v) => !was.has(JSON.stringify(v)))
+    const mineOf = new Map(fresh(m[field]).map((v) => [(v as Entry).value, JSON.stringify(v)]))
+    return fresh(t[field]).every((v) => (mineOf.get((v as Entry).value) ?? JSON.stringify(v)) === JSON.stringify(v))
+  }
 
   const set = (field: string, value: unknown) => {
     if (value === undefined || value === null || (Array.isArray(value) && value.length === 0 && field !== 'files')) doc.delete(field)
@@ -116,12 +126,12 @@ export function mergeObject(base: string, mine: string, theirs: string, options:
     } else if (options.theirsFields?.has(field)) {
       set(field, t[field])
       taken.push(field)
-    } else if (options.sets && plain(m[field]) && plain(t[field]) && (b[field] === undefined || plain(b[field]))) {
+    } else if (options.sets && isSet(field)) {
       const key = (v: unknown) => JSON.stringify(v)
       const was = new Set(listOf(b[field]).map(key))
-      const mineNow = new Set(m[field].map(key))
-      const theirsNow = new Set(t[field].map(key))
-      const merged = [...m[field].filter((v) => !(was.has(key(v)) && !theirsNow.has(key(v)))), ...t[field].filter((v) => !was.has(key(v)) && !mineNow.has(key(v)))]
+      const mineNow = new Set(listOf(m[field]).map(key))
+      const theirsNow = new Set(listOf(t[field]).map(key))
+      const merged = [...listOf(m[field]).filter((v) => !(was.has(key(v)) && !theirsNow.has(key(v)))), ...listOf(t[field]).filter((v) => !was.has(key(v)) && !mineNow.has(key(v)))]
       if (!same(merged, m[field])) {
         set(field, merged)
         taken.push(field)

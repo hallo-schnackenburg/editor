@@ -69,7 +69,7 @@
   {#each value as id (id)}
     {@const target = byId.get(id)}
     {@const kind = target ? typeOf(target) : undefined}
-    <span class="chip" class:missing={!target}>
+    <span class="chip" class:locked class:missing={!target}>
       <span>{target ? titleOf(target) : `${id} (fehlt)`}{#if functions?.[id]}, {functionOf(id, target)}{/if}</span>
       {#if kind && targets.length > 1}<small>{MODEL.types[kind].label}</small>{/if}
       {#if !locked}<button type="button" title="Entfernen" onclick={() => onchange(value.filter((v) => v !== id), without(id))}>×</button>{/if}
@@ -85,7 +85,7 @@
   .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .chip { display: inline-flex; align-items: center; gap: 4px; background: var(--accent-wash); color: var(--accent); border-radius: 999px; padding: 2px 4px 2px 10px; font-size: 0.9333rem; }
   .chip small { opacity: 0.65; font-size: 0.8rem; }
-  .chip.top { padding-right: 10px; }
+  .chip.top, .chip.locked { padding-right: 10px; }
   .chip.missing { background: var(--bad-wash); color: var(--bad); }
   .chip button { border: 0; background: none; padding: 0 6px; color: inherit; font-size: 1.0667rem; line-height: 1; }
 </style>

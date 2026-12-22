@@ -4,8 +4,8 @@
 
 import type { Agent, LabelAnswer } from './agent.js'
 import { imageContexts, topicNameOf, knownTags, roleText, shrink, textForModel, LABEL_FIELDS, type LabelField } from './labeling.js'
-import { idOf, isFolder, refsIn, setRole, setValue, titleOf, typeOf, nameFieldOf, type Entry } from './logic.js'
-import { MODEL } from '@editor/core'
+import { idOf, isFolder, parentIdOf, refsIn, setRole, setValue, titleOf, typeOf, nameFieldOf, type Entry } from './logic.js'
+import { MODEL, valueOf } from '@editor/core'
 import { untrack } from 'svelte'
 import { bucketPreview } from './viewer.js'
 import type { Workspace } from './workspace.svelte.js'
@@ -223,11 +223,11 @@ export class Labeling {
     }
     this.total = paths.length
     // The pictures of the group that were named before set the cast of the titles of the new ones.
-    const parent = this.ws.entries.find((e) => e.path === first)?.data?.parent
+    const parent = parentIdOf(this.ws.entries.find((e) => e.path === first))
     this.#titles = new Map(
       parent
         ? this.ws.entries
-            .filter((e) => e.data?.parent === parent && !paths.includes(e.path) && isChecked(e))
+            .filter((e) => parentIdOf(e) === parent && !paths.includes(e.path) && isChecked(e))
             .slice(-8)
             .map((e) => [e.path, titleOf(e)] as [string, string])
         : [],
@@ -431,7 +431,7 @@ export class Labeling {
     const current = original ?? {
       title: titleOf(entry),
       subtype: text('subtype'),
-      date: text('date'),
+      date: valueOf(entry.data, 'date') ?? '',
       description: text('description'),
       caption: text('caption'),
       alt: text('alt'),
@@ -451,7 +451,7 @@ export class Labeling {
   /** The KI-Kontext the entries around a picture hold: its folders (the outermost first) and the entries it refers to. */
   async #aiContext(entry: Entry): Promise<string[]> {
     const folders: Entry[] = []
-    for (let at = this.ws.entries.find((e) => isFolder(e) && idOf(e) === entry.data?.parent); at && folders.length < 8 && !folders.includes(at); at = this.ws.entries.find((e) => isFolder(e) && idOf(e) === at!.data?.parent)) folders.unshift(at)
+    for (let at = this.ws.entries.find((e) => isFolder(e) && idOf(e) === parentIdOf(entry)); at && folders.length < 8 && !folders.includes(at); at = this.ws.entries.find((e) => isFolder(e) && idOf(e) === parentIdOf(at))) folders.unshift(at)
     const refs = new Set(refsIn(entry))
     const named = this.ws.entries.filter((e) => !isFolder(e) && refs.has(idOf(e)))
     await this.ws.ensure(named.map((e) => e.path))
@@ -522,7 +522,7 @@ export class Labeling {
   #keep(note: string): void {
     const item = this.items.find((i) => i.path === this.focus) ?? this.items[0]
     const entry = item && this.ws.entries.find((e) => e.path === item.path)
-    const folder = entry && this.ws.entries.find((e) => isFolder(e) && idOf(e) === entry.data?.parent)
+    const folder = entry && this.ws.entries.find((e) => isFolder(e) && idOf(e) === parentIdOf(entry))
     if (!folder) return
     const have = typeof folder.data?.ai_context === 'string' ? folder.data.ai_context.split('\n').map((l) => l.trim()).filter(Boolean) : []
     if (have.includes(note.trim())) return
@@ -561,7 +561,7 @@ export class Labeling {
           }
         } else {
           const name = field === 'title' ? nameFieldOf('object') : field
-          const have = field === 'title' ? titleOf(entry!) : typeof entry!.data?.[name] === 'string' ? (entry!.data[name] as string) : ''
+          const have = field === 'title' ? titleOf(entry!) : (valueOf(entry!.data, name) ?? '')
           if (have !== target) set(name, 'string', target)
         }
         written[field] = want

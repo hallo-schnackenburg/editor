@@ -5,9 +5,9 @@ const content = (text: string, extra = '') => `id: osterfeuer\ntype: content\nti
 
 describe('fieldChanges', () => {
   it('names the fields that differ, with the words of the model, and what was and is', () => {
-    const changes = fieldChanges(content('Alt.'), content('Neu.', 'authors:\n  - erika-mustermann\n'))
+    const changes = fieldChanges(content('Alt.'), content('Neu.', 'author:\n  - value: erika-mustermann\n'))
     expect(changes).toEqual([
-      { field: 'authors', label: 'Autoren', list: [{ kind: 'add', text: 'erika-mustermann' }] },
+      { field: 'author', label: 'Autor:in', list: [{ kind: 'add', text: 'erika-mustermann' }] },
       { field: 'text.body', label: 'Text: Text', before: 'Alt.', after: 'Neu.' },
     ])
   })

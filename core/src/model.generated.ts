@@ -47,38 +47,46 @@ export const MODEL = {
           "required": false,
           "options": {
             "female": "weiblich",
-            "male": "männlich"
-          }
+            "male": "männlich",
+            "diverse": "divers"
+          },
+          "description": "Decides the form of a word (Bürgermeisterin, Bürgermeister, Bürgermeister:in). A former one is never written down."
         },
         "born": {
           "label": "Geboren",
-          "kind": "edtf",
+          "kind": "values",
           "required": false,
+          "of": "edtf",
+          "sourced": true,
           "description": "The day or the year of birth."
         },
         "born_in": {
           "label": "Geburtsort",
-          "kind": "ref",
+          "kind": "values",
           "required": false,
+          "of": "ref",
           "ref": [
             "place"
           ],
-          "single": true
+          "sourced": true
         },
         "died": {
           "label": "Gestorben",
-          "kind": "edtf",
+          "kind": "values",
           "required": false,
+          "of": "edtf",
+          "sourced": true,
           "description": "The day or the year of death."
         },
         "died_in": {
           "label": "Sterbeort",
-          "kind": "ref",
+          "kind": "values",
           "required": false,
+          "of": "ref",
           "ref": [
             "place"
           ],
-          "single": true
+          "sourced": true
         },
         "relations": {
           "label": "Relationen",
@@ -213,33 +221,6 @@ export const MODEL = {
           "label": "Name",
           "kind": "names",
           "required": true
-        },
-        "places": {
-          "label": "Orte",
-          "kind": "ref",
-          "required": false,
-          "ref": [
-            "place"
-          ]
-        },
-        "former_places": {
-          "label": "Frühere Orte",
-          "kind": "former",
-          "required": false,
-          "parts": {
-            "with": {
-              "label": "Ort",
-              "kind": "ref",
-              "ref": [
-                "place"
-              ],
-              "single": true
-            },
-            "period": {
-              "label": "Zeitraum",
-              "kind": "string"
-            }
-          }
         },
         "relations": {
           "label": "Relationen",
@@ -377,20 +358,7 @@ export const MODEL = {
         "hamlet": "Weiler",
         "district": "Ortsteil/Ortschaft",
         "county": "Landkreis",
-        "state": "Bundesland",
-        "dwelling": "Wohnhaus",
-        "church": "Kirche/Kapelle",
-        "museum": "Museum",
-        "town_hall": "Rathaus/Verwaltung",
-        "school": "Schule/Kita",
-        "fire_station": "Feuerwehrhaus",
-        "inn": "Gaststätte/Hotel",
-        "shop": "Laden/Gewerbe",
-        "farm": "Landwirtschaft",
-        "tower": "Turm/Tor/Befestigung",
-        "mill": "Mühle",
-        "memorial": "Denkmal/Gedenkstätte",
-        "other_building": "Sonstiges Gebäude"
+        "state": "Bundesland"
       },
       "subtypeKinds": {
         "locality": [
@@ -403,21 +371,6 @@ export const MODEL = {
           "district",
           "county",
           "state"
-        ],
-        "building": [
-          "dwelling",
-          "church",
-          "museum",
-          "town_hall",
-          "school",
-          "fire_station",
-          "inn",
-          "shop",
-          "farm",
-          "tower",
-          "mill",
-          "memorial",
-          "other_building"
         ]
       },
       "fields": {
@@ -430,21 +383,33 @@ export const MODEL = {
             "street": "Straße",
             "square": "Platz",
             "building": "Gebäude",
+            "grounds": "Gelände",
             "water": "Gewässer",
             "crossing": "Brücke/Fähre",
-            "other": "Sonstiger Ort"
+            "other": "Anderer Ort"
           },
-          "description": "Where it stands in the hierarchy: a locality (Ort: a town, village, district; may lie in another locality, its rank is the subtype) contains streets and squares, those contain buildings (or a building lies directly in a locality); a body of water (Gewässer) and a crossing (Brücke/Fähre) lie in a locality or have no parent; any other place is filed in a locality or has no parent. Without a kind the place is not checked."
+          "description": "Where it stands in the hierarchy: a locality (Ort: a town, village, district; may lie in another locality, its rank is the subtype) contains streets and squares, those contain buildings (or a building lies directly in a locality); grounds (Gelände: a cemetery, a harbour, a sports ground, a dyke) lie in a locality, street or square and may contain buildings; a body of water (Gewässer) and a crossing (Brücke/Fähre) lie in a locality or have no parent; any other place (`label` says what it is) is filed in a locality or has no parent. Without a kind the place is not checked."
+        },
+        "label": {
+          "label": "Art",
+          "kind": "string",
+          "required": false,
+          "description": "Only with the kind other: what kind of place it is, in words (Aussichtspunkt).",
+          "applies": [
+            "other"
+          ]
         },
         "parent": {
           "label": "In",
-          "kind": "ref",
+          "kind": "values",
           "required": false,
+          "of": "ref",
           "ref": [
             "place"
           ],
-          "single": true,
-          "description": "The place it lies in (its id). A street or square in a locality, a building in a street, square or locality, a body of water or crossing in a locality; a locality may lie in another one."
+          "period": true,
+          "sourced": true,
+          "description": "The place it lies in (its id). A street or square in a locality, a building in a street, square or locality, a body of water or crossing in a locality; a locality may lie in another one. It lies in the topmost one that holds now; with a period that ended it lay there earlier (a village before a reform)."
         },
         "name": {
           "label": "Name",
@@ -459,7 +424,35 @@ export const MODEL = {
             "street",
             "square",
             "building",
+            "grounds",
             "other"
+          ]
+        },
+        "use": {
+          "label": "Nutzung",
+          "kind": "values",
+          "required": false,
+          "of": "choice",
+          "options": {
+            "dwelling": "Wohnhaus",
+            "church": "Kirche/Kapelle",
+            "museum": "Museum",
+            "town_hall": "Rathaus/Verwaltung",
+            "school": "Schule/Kita",
+            "fire_station": "Feuerwehrhaus",
+            "inn": "Gaststätte/Hotel",
+            "shop": "Laden/Gewerbe",
+            "farm": "Landwirtschaft",
+            "tower": "Turm/Tor/Befestigung",
+            "mill": "Mühle",
+            "memorial": "Denkmal/Gedenkstätte"
+          },
+          "many": true,
+          "period": true,
+          "sourced": true,
+          "description": "What a building is or was used for, one of the options or `other` with a `label`; several at the same time are possible.",
+          "applies": [
+            "building"
           ]
         },
         "location": {
@@ -475,6 +468,19 @@ export const MODEL = {
           "applies": [
             "locality"
           ]
+        },
+        "owner": {
+          "label": "Eigentümer:in",
+          "kind": "values",
+          "required": false,
+          "of": "ref",
+          "ref": [
+            "person",
+            "organization"
+          ],
+          "many": true,
+          "period": true,
+          "sourced": true
         },
         "relations": {
           "label": "Relationen",
@@ -632,45 +638,36 @@ export const MODEL = {
         },
         "date": {
           "label": "Ungenaues Datum",
-          "kind": "edtf",
+          "kind": "values",
           "required": false,
+          "of": "edtf",
+          "sourced": true,
           "description": "When a one-off event took place, when the day is not known (1728, 1888~, 188X, 1945-04). An event with a known day has dates instead."
         },
-        "places": {
-          "label": "Orte",
-          "kind": "ref",
+        "place": {
+          "label": "Ort",
+          "kind": "values",
           "required": false,
+          "of": "ref",
           "ref": [
             "place"
-          ]
+          ],
+          "many": true,
+          "period": true,
+          "sourced": true
         },
-        "former_places": {
-          "label": "Frühere Orte",
-          "kind": "former",
+        "organizer": {
+          "label": "Veranstalter:in",
+          "kind": "values",
           "required": false,
-          "parts": {
-            "with": {
-              "label": "Ort",
-              "kind": "ref",
-              "ref": [
-                "place"
-              ],
-              "single": true
-            },
-            "period": {
-              "label": "Zeitraum",
-              "kind": "string"
-            }
-          }
-        },
-        "organizers": {
-          "label": "Veranstalter",
-          "kind": "ref",
-          "required": false,
+          "of": "ref",
           "ref": [
             "person",
             "organization"
-          ]
+          ],
+          "many": true,
+          "period": true,
+          "sourced": true
         },
         "relations": {
           "label": "Relationen",
@@ -808,61 +805,30 @@ export const MODEL = {
           "kind": "names",
           "required": true
         },
-        "places": {
-          "label": "Orte",
-          "kind": "ref",
+        "place": {
+          "label": "Ort",
+          "kind": "values",
           "required": false,
+          "of": "ref",
           "ref": [
             "place"
-          ]
+          ],
+          "many": true,
+          "period": true,
+          "sourced": true
         },
-        "former_places": {
-          "label": "Frühere Orte",
-          "kind": "former",
+        "owner": {
+          "label": "Eigentümer:in",
+          "kind": "values",
           "required": false,
-          "parts": {
-            "with": {
-              "label": "Ort",
-              "kind": "ref",
-              "ref": [
-                "place"
-              ],
-              "single": true
-            },
-            "period": {
-              "label": "Zeitraum",
-              "kind": "string"
-            }
-          }
-        },
-        "owners": {
-          "label": "Gehört",
-          "kind": "ref",
-          "required": false,
+          "of": "ref",
           "ref": [
             "person",
             "organization"
-          ]
-        },
-        "former_owners": {
-          "label": "Frühere Eigentümer",
-          "kind": "former",
-          "required": false,
-          "parts": {
-            "with": {
-              "label": "Eigentümer",
-              "kind": "ref",
-              "ref": [
-                "person",
-                "organization"
-              ],
-              "single": true
-            },
-            "period": {
-              "label": "Zeitraum",
-              "kind": "string"
-            }
-          }
+          ],
+          "many": true,
+          "period": true,
+          "sourced": true
         },
         "relations": {
           "label": "Relationen",
@@ -1168,14 +1134,18 @@ export const MODEL = {
           "required": true,
           "description": "One Markdown text per role, at least one. See text_roles."
         },
-        "authors": {
-          "label": "Autoren",
-          "kind": "ref",
+        "author": {
+          "label": "Autor:in",
+          "kind": "values",
           "required": false,
+          "of": "ref",
           "ref": [
             "person",
             "organization"
-          ]
+          ],
+          "many": true,
+          "function": true,
+          "description": "Who wrote it. `as`: the function the person is named in, one of their relations (the same kind or role, counterpart and name)."
         },
         "published_at": {
           "label": "Veröffentlicht",
@@ -1185,8 +1155,9 @@ export const MODEL = {
         },
         "about": {
           "label": "Erwähnt",
-          "kind": "ref",
+          "kind": "values",
           "required": false,
+          "of": "ref",
           "ref": [
             "person",
             "organization",
@@ -1195,14 +1166,9 @@ export const MODEL = {
             "thing",
             "content"
           ],
-          "description": "Everything the content refers to: any entity, or another content. One field for all; the type of the entry it points to says what it is, and who refers to an entry is derived (the index, `refs`)."
-        },
-        "as": {
-          "label": "Funktion",
-          "kind": "other",
-          "required": false,
-          "description": "In which function a person in authors or about is named: the id of the person leads to the relation of the person that says it (the same kind or role, counterpart and note as in the relations of the person). Chosen with the person, shown after the name; not a field of its own in the form.",
-          "hidden": true
+          "many": true,
+          "function": true,
+          "description": "Everything the content refers to: any entity, or another content. One field for all; the type of the entry it points to says what it is, and who refers to an entry is derived (the index, `refs`). A person may be named in a function (`as`, as for `author`)."
         },
         "objects": {
           "label": "Objekte",
@@ -1272,8 +1238,10 @@ export const MODEL = {
         },
         "date": {
           "label": "Datum",
-          "kind": "edtf",
-          "required": false
+          "kind": "values",
+          "required": false,
+          "of": "edtf",
+          "sourced": true
         },
         "title": {
           "label": "Titel",
@@ -1300,29 +1268,29 @@ export const MODEL = {
             "image"
           ]
         },
-        "origin": {
-          "label": "Herkunft",
-          "kind": "group",
+        "made_by": {
+          "label": "Urheber:in",
+          "kind": "values",
           "required": false,
-          "description": "Who made it, and where. The place only when it does not follow from who made it (a letter from Lenzen, written by somebody who lives in Hamburg).",
-          "parts": {
-            "by": {
-              "label": "Von",
-              "kind": "ref",
-              "ref": [
-                "person",
-                "organization"
-              ]
-            },
-            "place": {
-              "label": "Ort",
-              "kind": "ref",
-              "ref": [
-                "place"
-              ],
-              "single": true
-            }
-          }
+          "of": "ref",
+          "ref": [
+            "person",
+            "organization"
+          ],
+          "many": true,
+          "sourced": true,
+          "description": "Who made it."
+        },
+        "made_in": {
+          "label": "Entstehungsort",
+          "kind": "values",
+          "required": false,
+          "of": "ref",
+          "ref": [
+            "place"
+          ],
+          "sourced": true,
+          "description": "Where it was made, only when it does not follow from who made it (a letter from Lenzen, written by somebody who lives in Hamburg)."
         },
         "about": {
           "label": "Erwähnt",
@@ -1704,24 +1672,6 @@ export const MODEL = {
       },
       "period": true
     },
-    "owner": {
-      "label": "Eigentümer:in",
-      "forms": {
-        "female": "Eigentümerin",
-        "male": "Eigentümer"
-      },
-      "on": [
-        "person",
-        "organization"
-      ],
-      "with": {
-        "label": "Ort",
-        "ref": [
-          "place"
-        ]
-      },
-      "period": true
-    },
     "operator": {
       "label": "Betreiber:in",
       "forms": {
@@ -1770,22 +1720,6 @@ export const MODEL = {
           "locality"
         ]
       },
-      "period": true
-    },
-    "pub": {
-      "label": "Kneipe",
-      "on": [
-        "place",
-        "organization"
-      ],
-      "period": true
-    },
-    "shop": {
-      "label": "Geschäft",
-      "on": [
-        "place",
-        "organization"
-      ],
       "period": true
     },
     "parent_of": {

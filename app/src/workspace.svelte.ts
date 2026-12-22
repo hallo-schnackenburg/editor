@@ -11,7 +11,7 @@ import { bucketPreview } from './viewer.js'
 // saved. The screens only show all this and call these methods.
 
 import { SvelteSet } from 'svelte/reactivity'
-import { MODEL, MODEL_ID, absorb, duplicateGroups, replaceRefs, eventChanges, eventStanding, keepsText, plainNews, mergeObject, newsOf, nameOf, readObject, setField, setText, submissionBranch, validateEntryYaml, type Choice, type EntryType, type EventChange, type NewsDraft, type IndexEntry as Line, type Issue } from '@editor/core'
+import { MODEL, MODEL_ID, absorb, valuesOf, duplicateGroups, replaceRefs, eventChanges, eventStanding, keepsText, plainNews, mergeObject, newsOf, nameOf, readObject, setField, setText, submissionBranch, validateEntryYaml, type Choice, type EntryType, type EventChange, type NewsDraft, type IndexEntry as Line, type Issue } from '@editor/core'
 import type { TreeConflict } from '@editor/core'
 import { ASSIST_VERSION_NEEDED, type Agent, type AppState, type IndexEntry, type TrailStep } from './agent.js'
 import { Assistant } from './assistant.svelte.js'
@@ -1755,7 +1755,7 @@ export class Workspace implements Host {
   #newsMade(entry: Entry, draft: NewsDraft): Entry | undefined {
     const body = draft.paragraphs.join('\n\n')
     const eventId = idOf(entry)
-    return this.entries.find((e) => typeOf(e) === 'content' && Array.isArray(e.data?.about) && e.data.about.includes(eventId) && keepsText(body, (e.data.text as { body?: string } | undefined)?.body?.trim() ?? ''))
+    return this.entries.find((e) => typeOf(e) === 'content' && valuesOf(e.data, 'about').includes(eventId) && keepsText(body, (e.data!.text as { body?: string } | undefined)?.body?.trim() ?? ''))
   }
 
   /**
@@ -1782,7 +1782,7 @@ export class Workspace implements Host {
     const folder = await this.#newsFolder()
     const made = newEntry('content', draft.title, { parent: idOf(folder), kind: 'news' })
     let text = made.text
-    for (const [field, value] of [['about', [idOf(entry)]]] as const) {
+    for (const [field, value] of [['about', [{ value: idOf(entry) }]]] as const) {
       const result = setField(text, field, value, undefined)
       if (result.ok) text = result.text
     }
@@ -1982,7 +1982,7 @@ export class Workspace implements Host {
     for (const e of this.entries) for (const id of refsIn(e)) refs.set(id, (refs.get(id) ?? 0) + 1)
     const weight = (e: Entry) => refs.get(idOf(e)) ?? 0
     return duplicateGroups(withData)
-      .map((g) => [...g.members].sort((a, b) => weight(b) - weight(a) || Number(!!b.data?.parent) - Number(!!a.data?.parent) || idOf(a).localeCompare(idOf(b))) as Entry[])
+      .map((g) => [...g.members].sort((a, b) => weight(b) - weight(a) || Number(!!parentIdOf(b)) - Number(!!parentIdOf(a)) || idOf(a).localeCompare(idOf(b))) as Entry[])
       .sort((a, b) => titleOf(a[0]).localeCompare(titleOf(b[0]), 'de'))
   }
 
@@ -2054,7 +2054,7 @@ export class Workspace implements Host {
       return false
     }
     this.entries = next
-    for (const group of this.duplicateGroups.filter((g) => g.every((e) => e.data?.parent === keepId))) {
+    for (const group of this.duplicateGroups.filter((g) => g.every((e) => parentIdOf(e) === keepId))) {
       await this.#combine(group[0].path, group.slice(1).map((e) => e.path))
     }
     return true

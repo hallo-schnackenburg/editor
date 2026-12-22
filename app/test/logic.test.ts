@@ -34,7 +34,7 @@ describe('issues', () => {
 
   it('include the shape, the path and the references', () => {
     const content = find(ID.tradition)
-    const broken = withText(content, content.text.replace(`about: [${ID.osterfeuer}, ${ID.feuerwehr}]`, `about: [${ID.osterfeuer}, ${uid('gibts-nicht')}]`))
+    const broken = withText(content, content.text.replace(`value: ${ID.feuerwehr}`, `value: ${uid('gibts-nicht')}`))
     expect(issuesOf(broken, all).map((i) => i.message)).toEqual([`"${uid('gibts-nicht')}" does not exist`])
     expect(issuesOf(withText(content, 'id: ['), all)[0].message).toMatch(/syntax error/)
     expect(issuesOf({ ...content, path: 'contents/anders.yaml' }, all)[0].message).toMatch(/file name/)
@@ -141,7 +141,7 @@ describe('newEntry', () => {
 
   it('writes the kind and the parent of a place, and the parent of an entry in a folder', () => {
     const e = newEntry('place', 'Haus 4', { parent: 'gummern', kind: 'building' })
-    expect(e.text).toMatch(/^id: [0-7][0-9a-hjkmnp-tv-z]{25}\ntype: place:building\nname:\n  - value: "Haus 4"\nparent: gummern\n$/)
+    expect(e.text).toMatch(/^id: [0-7][0-9a-hjkmnp-tv-z]{25}\ntype: place:building\nname:\n  - value: "Haus 4"\nparent:\n  - value: gummern\n$/)
     expect(newEntry('person', 'Erika', { parent: 'x' }).data?.parent).toBe('x')
     const folder = newEntry('folder', 'Alben', { of: 'object' })
     expect(folder.text).toMatch(/^id: [0-7][0-9a-hjkmnp-tv-z]{25}\ntype: folder\nof: object\nname: "Alben"\n$/)
@@ -211,18 +211,18 @@ describe('places', () => {
     expect(idOf(makeEntry('entities/x/y/z.yaml', 'id: x\n'))).toBe('x')
   })
 
-  it('writes the parent as one value, and takes it out when emptied', () => {
+  it('writes the parent of a place as what holds now, and takes it out when emptied', () => {
     const place = newEntry('place', 'Gummern')
     const set = setValue(place, 'parent', 'ref', 'schnackenburg')
-    expect(set).toContain('parent: schnackenburg')
+    expect(set).toContain('parent:\n  - value: schnackenburg\n')
     expect(setValue(withText(place, set), 'parent', 'ref', undefined)).not.toContain('parent')
   })
 
   it('checks the kind of a place against the kind of its parent', () => {
     const [S, H, T] = [uid('s'), uid('h'), uid('st')]
     const town = mk('place', `id: ${S}\ntype: place\nname:\n  - value: S\nkind: locality\n`)
-    const house = mk('place', `id: ${H}\ntype: place\nname:\n  - value: H\nkind: building\nparent: ${S}\n`)
-    const street = mk('place', `id: ${T}\ntype: place\nname:\n  - value: St\nkind: street\nparent: ${H}\n`)
+    const house = mk('place', `id: ${H}\ntype: place\nname:\n  - value: H\nkind: building\nparent:\n  - value: ${S}\n`)
+    const street = mk('place', `id: ${T}\ntype: place\nname:\n  - value: St\nkind: street\nparent:\n  - value: ${H}\n`)
     expect(issuesOf(house, [town, house, street])).toEqual([])
     expect(issuesOf(street, [town, house, street]).map((i) => i.message)).toEqual(['a street lies in a locality, not in a building'])
   })
@@ -303,10 +303,10 @@ describe('objects in the form', () => {
 
   it('sets a group field from its parts, and takes empty parts and the whole field out', () => {
     const entry = photo()
-    const text = setValue(entry, 'origin', 'group', { by: ['erika-mustermann'], place: '' })
-    expect(text).toContain('origin:\n  by:\n    - erika-mustermann\n')
-    expect(text).not.toContain('place')
-    expect(setValue(withText(entry, text), 'origin', 'group', { by: [], place: '' })).not.toContain('origin')
+    const text = setValue(entry, 'original', 'group', { holder: ['erika-mustermann'], number: '' })
+    expect(text).toContain('original:\n  holder:\n    - erika-mustermann\n')
+    expect(text).not.toContain('number')
+    expect(setValue(withText(entry, text), 'original', 'group', { holder: [], number: '' })).not.toContain('original')
   })
 
   it('offers as parent only folders that do not lie in the entry itself, and only of what it is filed as', () => {
@@ -526,8 +526,8 @@ describe('other names', () => {
 
 describe('the postal code from above', () => {
   const town = mk('place', `id: ${uid('ort')}\ntype: place\nname:\n  - value: Ort\nkind: locality\npostal_code: "29493"\n`)
-  const district = mk('place', `id: ${uid('teil')}\ntype: place\nname:\n  - value: Teil\nkind: locality\nsubtype: district\nparent: ${uid('ort')}\n`)
-  const sub = mk('place', `id: ${uid('unter')}\ntype: place\nname:\n  - value: Unter\nkind: locality\nsubtype: district\nparent: ${uid('teil')}\n`)
+  const district = mk('place', `id: ${uid('teil')}\ntype: place\nname:\n  - value: Teil\nkind: locality\nsubtype: district\nparent:\n  - value: ${uid('ort')}\n`)
+  const sub = mk('place', `id: ${uid('unter')}\ntype: place\nname:\n  - value: Unter\nkind: locality\nsubtype: district\nparent:\n  - value: ${uid('teil')}\n`)
   it('is the one of the nearest place above that has one', () => {
     expect(inheritedPostalCode(district, [town, district, sub])).toEqual({ code: '29493', from: 'Ort' })
     expect(inheritedPostalCode(sub, [town, district, sub])).toEqual({ code: '29493', from: 'Ort' })
@@ -679,7 +679,7 @@ describe('an upload link', () => {
 })
 
 it('says in German that a date is none, whichever check found it', () => {
-  const person = (born: string) => validateEntry({ id: '01kb4z8m3q7xv2n5r6t9c0ep3k', type: 'person', name: [{ value: 'X' }], born }).map((i) => issueText(i.message))
+  const person = (born: string) => validateEntry({ id: '01kb4z8m3q7xv2n5r6t9c0ep3k', type: 'person', name: [{ value: 'X' }], born: [{ value: born }] }).map((i) => issueText(i.message))
   expect(person('irgendwann')).toEqual(['Kein gültiges Datum'])
   expect(issueText('not a date')).toBe('Kein gültiges Datum')
 })

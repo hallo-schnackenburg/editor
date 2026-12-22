@@ -61,7 +61,15 @@ export function read(yamlText) {
       if (!NAME.test(field) || ['id', 'type', 'subtype'].includes(field)) fail(`types.${type}.fields.${field}: not a usable field name.`)
       if (spec?.options !== undefined && !(isRecord(spec.options) && Array.isArray(spec.schema?.enum) && spec.schema.enum.every((v) => typeof spec.options[v] === 'string'))) fail(`types.${type}.fields.${field}.options must name every value of the enum.`)
       if (spec?.urls !== undefined && !(isRecord(spec.urls) && isRecord(spec.options) && Object.entries(spec.urls).every(([k, u]) => k in spec.options && /^https:\/\//.test(u)))) fail(`types.${type}.fields.${field}.urls must give https addresses of values of the options.`)
-      if (!isRecord(spec) || typeof spec.label !== 'string' || !(isRecord(spec.schema) !== Array.isArray(spec.ref))) fail(`types.${type}.fields.${field} needs a label and either a schema or a ref (a list of types).`)
+      if (!isRecord(spec) || typeof spec.label !== 'string' || [isRecord(spec.schema), Array.isArray(spec.ref), isRecord(spec.values)].filter(Boolean).length !== 1) fail(`types.${type}.fields.${field} needs a label and one of schema, ref (a list of types) and values.`)
+      if (spec.values) {
+        const { edtf, ref, options, many, period, sources, function: fn, ...rest } = spec.values
+        if (Object.keys(rest).length > 0) fail(`types.${type}.fields.${field}.values: unknown ${Object.keys(rest).join(', ')}.`)
+        if ([edtf === true, Array.isArray(ref), isRecord(options)].filter(Boolean).length !== 1) fail(`types.${type}.fields.${field}.values needs one of edtf, ref and options.`)
+        for (const flag of [many, period, sources, fn]) if (flag !== undefined && flag !== true) fail(`types.${type}.fields.${field}.values: many, period, sources and function can only be true.`)
+        for (const target of ref ?? []) if (!(target in data.types)) fail(`types.${type}.fields.${field}.values.ref: "${target}" is not a type.`)
+        if (options && 'other' in options) fail(`types.${type}.fields.${field}.values.options: "other" is there by itself (with a label).`)
+      }
       if (spec.hidden !== undefined && spec.hidden !== true) fail(`types.${type}.fields.${field}: hidden can only be true.`)
       if (spec.single !== undefined && !(spec.ref && spec.single === true && spec.max === undefined)) fail(`types.${type}.fields.${field}: single (true) belongs to a ref and excludes max.`)
       for (const target of spec.ref ?? []) if (!(target in data.types)) fail(`types.${type}.fields.${field}.ref: "${target}" is not a type.`)
@@ -113,8 +121,30 @@ export function read(yamlText) {
 const subtypesOf = (t) => (t.kinds ? Object.assign({}, ...Object.values(t.kinds).map((k) => k.subtypes)) : (t.subtypes ?? {}))
 const subtypeKeys = (t) => Object.keys(subtypesOf(t))
 
+/** The schema of a field with values: a list of `value` with what else is said about it. */
+function valuesSchema({ edtf, ref, options, period, sources, function: fn }) {
+  return {
+    type: 'array',
+    minItems: 1,
+    items: {
+      type: 'object',
+      required: ['value'],
+      properties: {
+        value: edtf ? { $ref: '#/$defs/edtf' } : ref ? { description: `Id of: ${ref.join(', ')}.`, type: 'string', pattern: '__SLUG__' } : { enum: [...Object.keys(options), 'other'] },
+        ...(options ? { label: { type: 'string', minLength: 1 } } : {}),
+        ...(period ? { period: { $ref: '#/$defs/period' } } : {}),
+        ...(sources ? { sources: { $ref: '#/$defs/source_keys' }, note: { type: 'string', minLength: 1 } } : {}),
+        ...(fn
+          ? { as: { type: 'object', minProperties: 1, properties: Object.fromEntries(['kind', 'role', 'with', 'name'].map((part) => [part, { type: 'string', minLength: 1 }])), additionalProperties: false } }
+          : {}),
+      },
+      additionalProperties: false,
+    },
+  }
+}
+
 const toSchema = (spec) =>
-  spec.ref
+  spec.values ? valuesSchema(spec.values) : spec.ref
     ? spec.single
       ? { description: `Id of: ${spec.ref.join(', ')}.`, type: 'string', pattern: '__SLUG__' }
       : { description: `Ids of: ${spec.ref.join(', ')}.`, type: 'array', minItems: 1, ...(spec.max ? { maxItems: spec.max } : {}), uniqueItems: true, items: { type: 'string', pattern: '__SLUG__' } }
@@ -128,7 +158,7 @@ export function schemaOf(model) {
   const patch = (node) => {
     if (Array.isArray(node)) return node.map(patch)
     if (!isRecord(node)) return node === '__SLUG__' ? slug : node
-    // A property of an object that is a reference (`origin.by`): the same schema as a reference field.
+    // A property of an object that is a reference (`original.holder`): the same schema as a reference field.
     if (Array.isArray(node.ref)) return patch(toSchema(node))
     // The German name of a property is for the editor, not for the schema (a property that is itself called `label` has a schema as its value).
     return Object.fromEntries(Object.entries(node).filter(([k, v]) => !(k === 'label' && typeof v === 'string')).map(([k, v]) => [k, patch(v)]))
@@ -169,6 +199,7 @@ export function schemaOf(model) {
 
 /** How a field is shown in the editor: from its schema. `other` can only be changed in the YAML. */
 export function kindOf(spec) {
+  if (spec.values) return 'values'
   if (spec.ref) return 'ref'
   const s = spec.schema
   if (Array.isArray(s.enum)) return 'choice'
@@ -177,7 +208,6 @@ export function kindOf(spec) {
   if (s.$ref === '#/$defs/tags') return 'tags'
   if (s.$ref === '#/$defs/names') return 'names'
   if (s.$ref === '#/$defs/sources') return 'sources'
-  if (s.$ref === '#/$defs/former_places' || s.$ref === '#/$defs/former_owners') return 'former'
   if (s.$ref === '#/$defs/dates') return 'dates'
   if (s.$ref === '#/$defs/recurrence') return 'rule'
   if (s.$ref === '#/$defs/within') return 'within'
@@ -196,7 +226,18 @@ export function kindOf(spec) {
   return 'other'
 }
 
-/** The parts of an object field (`origin`: by, place), described like fields. A list of objects (`relations`) has the parts of its items, a map of objects (`sources`) those of its values. */
+/** What the code reads of a field with values: `of` (what the value is), the types or options of it, and which parts there are. */
+const valuesOf = ({ edtf, ref, options, many, period, sources, function: fn }) => ({
+  of: edtf ? 'edtf' : ref ? 'ref' : 'choice',
+  ...(ref ? { ref } : {}),
+  ...(options ? { options } : {}),
+  ...(many ? { many: true } : {}),
+  ...(period ? { period: true } : {}),
+  ...(sources ? { sourced: true } : {}),
+  ...(fn ? { function: true } : {}),
+})
+
+/** The parts of an object field (`original`: holder, reference), described like fields. A list of objects (`relations`) has the parts of its items, a map of objects (`sources`) those of its values. */
 function partsOf(spec, model) {
   const def = spec.schema.$ref ? model.defs[spec.schema.$ref.replace('#/$defs/', '')] : undefined
   const schema = def ? (def.items ?? def.additionalProperties) : spec.schema
@@ -221,7 +262,7 @@ export function modelOf(model) {
         subtypes: subtypesOf(t),
         ...(t.subtype_kinds ? { subtypeKinds: t.subtype_kinds } : {}),
         ...(t.kind_roles ? { kindRoles: t.kind_roles } : {}),
-        fields: Object.fromEntries(Object.entries(t.fields ?? {}).map(([name, f]) => [name, { label: f.label, kind: kindOf(f), required: Boolean(f.required), ...(f.ref ? { ref: f.ref } : {}), ...(f.max ? { max: f.max } : {}), ...(f.single ? { single: true } : {}), ...(f.options ? { options: f.options } : {}), ...(f.urls ? { urls: f.urls } : {}), ...(f.description ? { description: f.description } : {}), ...(f.multiline ? { multiline: true } : {}), ...(f.hidden ? { hidden: true } : {}), ...(f.readonly ? { readonly: true } : {}), ...(f.applies ? { applies: f.applies } : {}), ...(['group', 'relations', 'former', 'sources'].includes(kindOf(f)) ? { parts: partsOf(f, model) } : {}) }])),
+        fields: Object.fromEntries(Object.entries(t.fields ?? {}).map(([name, f]) => [name, { label: f.label, kind: kindOf(f), required: Boolean(f.required), ...(f.values ? valuesOf(f.values) : {}), ...(f.ref ? { ref: f.ref } : {}), ...(f.max ? { max: f.max } : {}), ...(f.single ? { single: true } : {}), ...(f.options ? { options: f.options } : {}), ...(f.urls ? { urls: f.urls } : {}), ...(f.description ? { description: f.description } : {}), ...(f.multiline ? { multiline: true } : {}), ...(f.hidden ? { hidden: true } : {}), ...(f.readonly ? { readonly: true } : {}), ...(f.applies ? { applies: f.applies } : {}), ...(['group', 'relations', 'sources'].includes(kindOf(f)) ? { parts: partsOf(f, model) } : {}) }])),
         ...(t.kinds ? { kinds: Object.fromEntries(Object.entries(t.kinds).map(([kind, k]) => [kind, { label: k.label, subtypes: k.subtypes, files: k.files, ...(k.parents ? { parents: k.parents } : {}) }])) } : {}),
       },
     ]),

@@ -1,6 +1,6 @@
 // What a change does to an entry, in a form to read: field by field (what an editor wants to see), or line by line (the YAML).
 
-import { MODEL, nameLabel, namesIn, periodText, readObject, sourcesIn, type EntryType } from '@editor/core'
+import { MODEL, functionText, valueFields, valuesIn, nameLabel, namesIn, periodText, readObject, sourcesIn, type EntryType } from '@editor/core'
 import { sourceText } from './logic.js'
 
 export interface FieldChange {
@@ -119,11 +119,23 @@ export function fieldChanges(before: string | undefined, after: string | undefin
     const object = text === undefined ? undefined : readObject(text)
     if (!object) return object
     const title = nameOf ?? (() => undefined)
-    // The names and the sources as people read them; one name that says nothing more is a plain text.
+    // The names, the values and the sources as people read them; one name or value that says nothing more is a plain text.
     const sources = sourcesIn(object)
-    const names = namesIn(object).map((n) => [n.value, nameLabel(n), periodText(n.period), ...(n.sources ?? []).map((key) => (sources[key] ? sourceText(sources[key], title) : key)), n.note].filter(Boolean).join(' · '))
+    const known = (keys: string[] | undefined) => (keys ?? []).map((key) => (sources[key] ? sourceText(sources[key], title) : key))
+    const names = namesIn(object).map((n) => [n.value, nameLabel(n), periodText(n.period), ...known(n.sources), n.note].filter(Boolean).join(' · '))
     if (Array.isArray(object.name)) object.name = names.length === 1 ? names[0] : names
+    for (const [field, spec] of valueFields(type ?? object.type)) {
+      if (!Array.isArray(object[field])) continue
+      const values = valuesIn(object, field).map((v) => {
+        const said = spec.of === 'ref' ? (title(v.value) ?? v.value) : spec.of === 'edtf' ? periodText(v.value) : (v.label ?? spec.options?.[v.value] ?? v.value)
+        return [said, v.as && functionText(v.as, undefined).label, periodText(v.period), ...known(v.sources), v.note].filter(Boolean).join(' · ')
+      })
+      object[field] = values.length === 1 && !spec.many ? values[0] : values
+    }
     if (object.sources) object.sources = Object.values(sources).map((s) => sourceText(s, title))
+    for (const [field, spec] of Object.entries((MODEL.types as unknown as Record<string, { fields: Record<string, { kind: string; options?: Record<string, string> }> }>)[String(type ?? object.type)]?.fields ?? {})) {
+      if (spec.kind === 'choice' && typeof object[field] === 'string') object[field] = spec.options?.[object[field] as string] ?? object[field]
+    }
     if (!nameOf) return object
     // A reference is an id: what the person reads is the name of the entry it leads to.
     const kind = String(type ?? object.type)
@@ -141,7 +153,7 @@ export function fieldChanges(before: string | undefined, after: string | undefin
     if (a.get(field) === b.get(field)) continue
     // One value on one side and several on the other: both are lists.
     const [old, now] = [was?.[field], is?.[field]]
-    const list = field === 'name' && Array.isArray(old) !== Array.isArray(now) ? listDiff(old === undefined ? undefined : [old].flat(), now === undefined ? undefined : [now].flat()) : listDiff(old, now)
+    const list = old !== undefined && now !== undefined && Array.isArray(old) !== Array.isArray(now) ? listDiff(old === undefined ? undefined : [old].flat(), now === undefined ? undefined : [now].flat()) : listDiff(old, now)
     const parts = !list && a.has(field) && b.has(field) ? wordDiff(a.get(field)!, b.get(field)!) : undefined
     changes.push({ field, label: labelOf(type, field), ...(list ? { list } : { ...(a.has(field) ? { before: a.get(field) } : {}), ...(b.has(field) ? { after: b.get(field) } : {}), ...(parts ? { parts } : {}) }) })
   }

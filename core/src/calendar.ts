@@ -3,7 +3,8 @@
 // calendar.json for its clients (scripts/build-calendar.ts, consumers.yaml): the calendar site (repository calendar) and the website make the page and the ICS feed from it.
 
 import { occurrences, type EventDate, type Rule, type Schedule, type Within } from './recurrence.js'
-import { nameOf } from './values.js'
+import { parentOf as parentIdOf } from './groups.js'
+import { nameOf, valuesOf } from './values.js'
 import { readObject } from './yaml/read.js'
 import type { RepoFile } from './repo.js'
 
@@ -76,7 +77,7 @@ export function buildCalendar(files: readonly RepoFile[], today: string, generat
     if (data && typeof data.id === 'string') all.set(data.id, data)
   }
   const events = [...all.values()].filter((d) => d.type === 'event')
-  const parentOf = (d: Data) => (typeof d.parent === 'string' ? all.get(d.parent) : undefined)
+  const parentOf = (d: Data) => all.get(parentIdOf(d) ?? '')
   const hostOf = (d: Data) => {
     const p = parentOf(d)
     return p?.type === 'event' ? p : undefined
@@ -87,11 +88,11 @@ export function buildCalendar(files: readonly RepoFile[], today: string, generat
     return typeof lat === 'number' && typeof lon === 'number' ? { lat, lon } : undefined
   }
   const placesOf = (d: Data) =>
-    (Array.isArray(d.places) ? d.places : []).flatMap((id) => {
-      const place = typeof id === 'string' ? all.get(id) : undefined
+    valuesOf(d, 'place').flatMap((id) => {
+      const place = all.get(id)
       return place && nameOf(place) !== undefined
         ? [{
-            id: String(id),
+            id,
             name: nameOf(place)!,
             ...(typeof place.address === 'string' && place.address ? { address: place.address } : {}),
             ...(coordinates(place.location) ? { location: coordinates(place.location) } : {}),
@@ -99,10 +100,9 @@ export function buildCalendar(files: readonly RepoFile[], today: string, generat
         : []
     })
   const organizersOf = (d: Data) =>
-    (Array.isArray(d.organizers) ? d.organizers : []).flatMap((id) => {
-      const who = typeof id === 'string' ? all.get(id) : undefined
-      const name = nameOf(who)
-      return name !== undefined ? [{ id: String(id), name }] : []
+    valuesOf(d, 'organizer').flatMap((id) => {
+      const name = nameOf(all.get(id))
+      return name !== undefined ? [{ id, name }] : []
     })
   const linksOf = (d: Data) =>
     (Array.isArray(d.links) ? d.links : []).flatMap((link) => {

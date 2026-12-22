@@ -13,9 +13,9 @@ const KIDS = [uid('kid-a'), uid('kid-b')]
 const seed = {
   [entryPath('place', KEEP)]: `id: ${KEEP}\ntype: place\nkind: locality\nname:\n  - value: Niedersachsen\n`,
   [entryPath('place', GONE)]: `id: ${GONE}\ntype: place\nkind: locality\nname:\n  - value: Niedersachsen\naddress: Hannover\n`,
-  [entryPath('place', KIDS[0])]: `id: ${KIDS[0]}\ntype: place\nkind: district\nname:\n  - value: Lüchow-Dannenberg\nparent: ${KEEP}\n`,
-  [entryPath('place', KIDS[1])]: `id: ${KIDS[1]}\ntype: place\nkind: district\nname:\n  - value: Lüchow-Dannenberg\nparent: ${GONE}\nplaces: []\n`,
-  [entryPath('event', EVENT)]: `id: ${EVENT}\ntype: event\nname:\n  - value: Fest\nplaces:\n  - ${GONE}\ndates:\n  - start: 2099-01-29T18:00\n`,
+  [entryPath('place', KIDS[0])]: `id: ${KIDS[0]}\ntype: place\nkind: district\nname:\n  - value: Lüchow-Dannenberg\nparent:\n  - value: ${KEEP}\n`,
+  [entryPath('place', KIDS[1])]: `id: ${KIDS[1]}\ntype: place\nkind: district\nname:\n  - value: Lüchow-Dannenberg\nparent:\n  - value: ${GONE}\nplace: []\n`,
+  [entryPath('event', EVENT)]: `id: ${EVENT}\ntype: event\nname:\n  - value: Fest\nplace:\n  - value: ${GONE}\ndates:\n  - start: 2099-01-29T18:00\n`,
 }
 
 async function started() {
@@ -48,7 +48,7 @@ describe('merging two entries that are the same thing', () => {
     expect(await ws.mergeInto(entryPath('place', KEEP), [entryPath('place', GONE)])).toBe(true)
     expect(ws.entries.some((e) => e.path === entryPath('place', GONE))).toBe(false)
     const event = parse(ws.entries.find((e) => e.path === entryPath('event', EVENT))!.text)
-    expect(event.places).toEqual([KEEP])
+    expect(event.place).toEqual([{ value: KEEP }])
     const keep = parse(ws.entries.find((e) => e.path === entryPath('place', KEEP))!.text)
     expect(keep.address).toBe('Hannover')
     expect(ws.duplicatesOf(ws.entries.find((e) => e.path === entryPath('place', KEEP))!)).toEqual([])
@@ -60,7 +60,7 @@ describe('merging two entries that are the same thing', () => {
     expect(await ws.mergeInto(entryPath('place', KEEP), [entryPath('place', GONE)])).toBe(true)
     const kids = ws.entries.filter((e) => e.path === entryPath('place', KIDS[0]) || e.path === entryPath('place', KIDS[1]))
     expect(kids).toHaveLength(1)
-    expect(parse(kids[0].text).parent).toBe(KEEP)
+    expect(parse(kids[0].text).parent).toEqual([{ value: KEEP }])
     expect(ws.duplicateGroups).toEqual([])
   })
 
@@ -70,7 +70,7 @@ describe('merging two entries that are the same thing', () => {
     const api = new FakeApi({
       [entryPath('place', KEEP)]: `id: ${KEEP}\ntype: place\nkind: locality\nname:\n  - value: Kapern\n`,
       [entryPath('place', a)]: `id: ${a}\ntype: place\nkind: building\nname:\n  - value: Dorfgemeinschaftshaus\naddress: Dorfstraße 24, 29493 Schnackenburg\n`,
-      [entryPath('place', b)]: `id: ${b}\ntype: place\nkind: building\nname:\n  - value: Dorfgemeinschaftshaus\naddress: Dorfstraße 24, 29493 Schnackenburg\nparent: ${KEEP}\n`,
+      [entryPath('place', b)]: `id: ${b}\ntype: place\nkind: building\nname:\n  - value: Dorfgemeinschaftshaus\naddress: Dorfstraße 24, 29493 Schnackenburg\nparent:\n  - value: ${KEEP}\n`,
     })
     const ws = new Workspace(api)
     ws.mirror = false

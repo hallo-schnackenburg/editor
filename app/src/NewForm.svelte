@@ -2,7 +2,8 @@
   import Combobox from './Combobox.svelte'
   import { untrack } from 'svelte'
   import { MODEL, type EntryType } from '@editor/core'
-  import { idOf, setValue, titleOf, typeOf, type NewContext } from './logic.js'
+  import { idOf, setValue, titleOf, typeOf, usedTexts, type NewContext } from './logic.js'
+  import SuggestField from './SuggestField.svelte'
   import LinksField from './LinksField.svelte'
   import type { Workspace } from './workspace.svelte.js'
 
@@ -34,11 +35,20 @@
   const kinds = MODEL.types.place.fields.kind.options as Record<string, string>
   const kindOf = (id: string) => kinds[String(ws.entries.find((e) => idOf(e) === id)?.data?.kind)]
 
+  /** What another place is, in words (a place of none of the kinds). */
+  let word = $state<string>()
+  function setKind(text: string) {
+    const known = Object.entries(kinds).find(([key, name]) => key !== 'other' && name.toLowerCase() === text.trim().toLowerCase())
+    word = known || !text ? undefined : text
+    kind = known ? known[0] : text ? 'other' : ''
+  }
+
   function submit(event: Event) {
     event.preventDefault()
     problem = undefined
     try {
       ws.create(type, label, { parent: isPlace ? parent || undefined : above, kind: isPlace ? kind || undefined : undefined, of: start.of })
+      if (isPlace && kind === 'other' && word) ws.edit(setValue(ws.selected!, 'label', 'string', word.trim()))
       if (hasDescription && description.trim()) ws.edit(setValue(ws.selected!, 'description', 'string', description.trim()))
       if (hasLinks && links.some((l) => l.label.trim() && l.url.trim())) ws.edit(setValue(ws.selected!, 'links', 'links', links))
       ondone(ws.selectedPath!)
@@ -76,10 +86,7 @@
     </label>
     <label>
       Typ
-      <select bind:value={kind}>
-        <option value="">–</option>
-        {#each Object.entries(kinds) as [value, name]}<option {value}>{name}</option>{/each}
-      </select>
+      <SuggestField label="Typ" placeholder="" text={word ?? kinds[kind] ?? ''} suggestions={[...Object.entries(kinds).flatMap(([key, name]) => (key === 'other' ? [] : [name])), ...usedTexts(ws.entries, 'kind_labels')]} ontext={setKind} />
     </label>
   {/if}
 

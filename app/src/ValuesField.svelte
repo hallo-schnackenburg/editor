@@ -1,0 +1,122 @@
+<script lang="ts">
+  import { cleanValue, isCurrent, type Source, type Sources, type Value, type ValuesSpec } from '@editor/core'
+  import { tick, untrack } from 'svelte'
+  import { type Entry } from './logic.js'
+  import PeriodInput from './PeriodInput.svelte'
+  import RefField from './RefField.svelte'
+  import SourceKeys from './SourceKeys.svelte'
+  import SuggestField from './SuggestField.svelte'
+  import { noNewline } from './text.js'
+
+  // The values of a field that can change or be disputed: dates, entries, or a choice with free entry. One that says nothing more is a plain field;
+  // with several each has its period, the sources and the note are behind "…". `locked`: what holds now is set in the tree, only the earlier ones here.
+  let { value, id, spec, labels = [], locked = false, sources, entries, exclude = [], make, onchange }: { value: Value[]; id: string; spec: ValuesSpec; labels?: readonly string[]; locked?: boolean; sources: Sources; entries: Entry[]; exclude?: readonly string[]; make: (source: Source) => string; onchange: (values: Value[]) => void } = $props()
+
+  const options = $derived(Object.entries(spec.options ?? {}).filter(([key]) => key !== 'other'))
+  const suggestions = $derived([...options.map(([, label]) => label), ...labels.filter((label) => !options.some(([, l]) => l === label))])
+
+  const filled = (values: Value[]): Value[] => (values.length > 0 ? values.map((v) => ({ ...v })) : [{ value: '' }])
+  // The rows are kept here: a row without a value yet must stay while it is being filled in.
+  // svelte-ignore state_referenced_locally
+  let rows = $state<Value[]>(filled(value))
+  let more = $state<Record<number, boolean>>({})
+  let box: HTMLElement | undefined
+
+  const hasMore = (row: Value) => Boolean(row.sources?.length || row.note)
+  const several = $derived(rows.length > 1)
+  /** What the tree says: the topmost value that holds now. */
+  const fixed = $derived(locked ? rows.findIndex((r) => r.value !== '' && isCurrent(r.period)) : -1)
+
+  async function add() {
+    // What is added beside a value that only one can have at a time held earlier.
+    rows.push({ value: '', ...(spec.period && !spec.many && rows.some((r) => r.value && isCurrent(r.period)) ? { period: '/' } : {}) })
+    await tick()
+    const made = box?.querySelectorAll(':scope > .row')
+    made?.[made.length - 1]?.querySelector<HTMLElement>('input, textarea')?.focus()
+  }
+  /** The cursor goes to the next field of the row that is still empty. */
+  async function advance(i: number) {
+    await tick()
+    const fields = [...(box?.querySelectorAll(':scope > .row')[i]?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('.line:first-child input, .line:first-child textarea') ?? [])]
+    fields.find((f) => f.value === '')?.focus()
+  }
+  const emit = () => onchange($state.snapshot(rows).filter((r) => r.value))
+
+  function setText(row: Value, text: string) {
+    const known = options.find(([, label]) => label.toLowerCase() === text.trim().toLowerCase())
+    delete row.label
+    row.value = known ? known[0] : text ? 'other' : ''
+    if (!known && text) row.label = text
+    emit()
+  }
+  const shown = (row: Value): string => (row.value === 'other' ? (row.label ?? '') : (spec.options?.[row.value] ?? row.value))
+  function set<K extends 'period' | 'note' | 'sources'>(row: Value, part: K, now: Value[K]) {
+    if (now === undefined || now.length === 0) delete row[part]
+    else row[part] = now
+    emit()
+  }
+  function remove(i: number) {
+    rows.splice(i, 1)
+    if (rows.length === 0) rows.push({ value: '' })
+    more = {}
+    emit()
+  }
+
+  // Changed from outside (an undo, the assistant, the tree): what the entry has is shown. Rows without a value are not the entry's, they stay.
+  const norm = (values: Value[]) => JSON.stringify(values.flatMap((v) => cleanValue($state.snapshot(v)) ?? []).map((v) => [v.value, v.label, v.period, v.sources, v.note]))
+  $effect(() => {
+    const values = value
+    untrack(() => {
+      if (norm(values) === norm(rows)) return
+      rows = filled(values)
+      more = {}
+    })
+  })
+</script>
+
+<div class="rows" bind:this={box}>
+  {#each rows as row, i}
+    <div class="row">
+      <div class="line">
+        <div class="value" class:date={spec.of === 'edtf'} class:ref={spec.of === 'ref'}>
+          {#if spec.of === 'edtf'}
+            <PeriodInput date={i === 0 ? id : `${id}-${i}`} value={row.value || undefined} onchange={(date) => { row.value = date ?? ''; emit() }} />
+          {:else if spec.of === 'ref'}
+            <RefField value={row.value ? [row.value] : []} targets={spec.ref ?? []} max={1} locked={row.value !== ''} {entries} exclude={[...exclude, ...rows.flatMap((r) => (r !== row && spec.many && r.value && isCurrent(r.period) ? [r.value] : []))]} onchange={(ids) => { if (!ids[0]) return; row.value = ids[0]; emit(); void advance(i) }} />
+          {:else}
+            <SuggestField label={spec.label} placeholder="" text={shown(row)} {suggestions} ontext={(text) => setText(row, text)} onpicked={() => void advance(i)} />
+          {/if}
+        </div>
+        <!-- The period and the buttons of a row stay together: the "+" never stands alone on a line. -->
+        {#if row.value || several || more[i]}<span class="tail">
+          {#if spec.period && (several || row.period || more[i])}<PeriodInput value={row.period} onchange={(period) => set(row, 'period', period)} />{/if}
+          {#if row.value}<button type="button" class="more" class:on={more[i] || hasMore(row)} title={spec.period ? 'Zeitraum, Quellen und Notiz' : 'Quellen und Notiz'} aria-label={spec.period ? 'Zeitraum, Quellen und Notiz' : 'Quellen und Notiz'} aria-expanded={more[i] || hasMore(row)} onclick={() => (more[i] = !more[i])}>…</button>{/if}
+          {#if i !== fixed && (several || (row.value && spec.of !== 'edtf'))}<button type="button" class="remove" title="Entfernen" aria-label="Angabe entfernen" onclick={() => remove(i)}>×</button>{/if}
+          {#if i === rows.length - 1 && row.value}<button type="button" onclick={add} title="Hinzufügen" aria-label={`${spec.label}: weitere Angabe hinzufügen`}>+</button>{/if}
+        </span>{/if}
+      </div>
+      {#if row.value && (more[i] || hasMore(row))}
+        <div class="line extra">
+          <SourceKeys value={row.sources ?? []} {sources} {entries} {make} onchange={(keys) => set(row, 'sources', keys)} />
+          <textarea class="note wrap" rows="1" autocomplete="off" placeholder="Notiz" aria-label="Notiz" value={row.note ?? ''} onkeydown={noNewline} oninput={(event) => set(row, 'note', event.currentTarget.value)}></textarea>
+        </div>
+      {/if}
+    </div>
+  {/each}
+</div>
+
+<style>
+  .rows { display: flex; flex-direction: column; gap: 8px; }
+  .row { display: flex; flex-direction: column; gap: 6px; }
+  .line { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .value { flex: 0 1 16rem; min-width: 8rem; }
+  .value.date { flex-basis: 12rem; }
+  .value.ref { flex: 0 1 auto; }
+  .tail { display: flex; max-width: 100%; gap: 6px; align-items: center; min-height: 2.25rem; min-width: 0; }
+  .tail :global(.period) { flex: 0 1 9rem; min-width: 5rem; }
+  .more, .remove { border: 0; background: none; line-height: 1; padding: 2px 6px; min-height: 2.25rem; color: var(--muted); }
+  .more.on { color: var(--accent); }
+  .remove { font-size: 1.2rem; }
+  .extra { padding-left: 4px; }
+  .note { flex: 0 1 16rem; }
+</style>

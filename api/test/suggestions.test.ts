@@ -1,9 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { forgetAppTokens } from '@editor/lib/app-token'
 import { forgetKeys } from '../src/id-token.js'
 import { forgetIndexes } from '@editor/lib/index-read'
 import { handle, type Env } from '../src/index.js'
-import { authorOf, entryPath, nameOf, isSubmissionBranch, readObject } from '@editor/core'
+import { authorOf, entryPath, nameOf, valuesOf, isSubmissionBranch, readObject, validateEntryYaml } from '@editor/core'
 import { env as baseEnv, fakeGitHub } from './support.js'
 import { makeKey, signToken } from './id-helpers.js'
 
@@ -63,6 +63,11 @@ beforeEach(() => {
   })
 })
 
+// Whatever the Worker wrote (its writer quotes every text, the entries made here by hand do not) is right by the schema.
+afterEach(() => {
+  for (const files of gh.branches.values()) for (const [path, text] of files) if (text.startsWith('id: "')) expect({ path, issues: validateEntryYaml(text) }).toEqual({ path, issues: [] })
+})
+
 describe('who may suggest', () => {
   it('needs an allowed page, a token and a name', async () => {
     expect((await suggest(event(), { origin: null })).status).toBe(403)
@@ -88,7 +93,7 @@ describe('a suggested event', () => {
     expect(gh.pulls[0]).toMatchObject({ title: 'Neuer Termin (Anna Beispiel): Frühjahrsputz', draft: false, state: 'open', head: { ref: branch } })
 
     const [made] = dataIn(branch, 'event')
-    expect(made).toMatchObject({ name: 'Frühjahrsputz', dates: [{ start: '2027-04-03T10:00', end: '2027-04-04' }], places: [PLATZ], organizers: [STADT], description: 'Wir putzen.\n\nBis mittags.' })
+    expect(made).toMatchObject({ name: [{ value: 'Frühjahrsputz' }], dates: [{ start: '2027-04-03T10:00', end: '2027-04-04' }], place: [{ value: PLATZ }], organizer: [{ value: STADT }], description: 'Wir putzen.\n\nBis mittags.' })
   })
 
   it('uses the entry of the same name for a typed place or organizer, and makes one entry for a name that is typed twice', async () => {
@@ -100,8 +105,8 @@ describe('a suggested event', () => {
     const newOrganizations = dataIn(branch, 'organization').filter((o) => nameOf(o) === 'Feuerwehr')
     expect(newPlaces).toHaveLength(1)
     expect(newOrganizations).toHaveLength(1)
-    expect(made.places).toEqual([PLATZ, newPlaces[0].id])
-    expect(made.organizers).toEqual([STADT, newOrganizations[0].id])
+    expect(valuesOf(made, 'place')).toEqual([PLATZ, newPlaces[0].id])
+    expect(valuesOf(made, 'organizer')).toEqual([STADT, newOrganizations[0].id])
     expect(dataIn(branch, 'place').filter((p) => nameOf(p) === 'Marktplatz')).toHaveLength(1)
   })
 
@@ -158,7 +163,7 @@ describe('a suggested piece of news', () => {
     const [made] = dataIn(branch, 'content')
     expect(dataIn(branch, 'person').map((p) => p.id)).toEqual([ANNA])
     expect(made).toMatchObject({ kind: 'news', title: 'Neue Bank am Hafen', text: { body: 'Die Bank steht.\n\nSetzt euch.' } })
-    expect(made.authors).toBeUndefined()
+    expect(made.author).toBeUndefined()
     expect(made.published_at).toBeUndefined()
   })
 
@@ -167,7 +172,7 @@ describe('a suggested piece of news', () => {
     gh.branches.get('main')!.set(entryPath('person', ANNA), `id: ${ANNA}\ntype: person\nname:\n  - value: Anna Müller\n`)
     gh.branches.get('main')!.set(entryPath('account', SUB), `id: ${SUB}\ntype: account\nname: Anna Beispiel\nhandle: anna\nperson: ${ANNA}\n`)
     expect((await suggest(news(), { kind: 'news' })).status).toBe(200)
-    expect(dataIn(submissions()[0], 'content')[0].authors).toEqual([ANNA])
+    expect(dataIn(submissions()[0], 'content')[0].author).toEqual([{ value: ANNA }])
   })
 
   it('needs a title and a text', async () => {

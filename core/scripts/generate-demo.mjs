@@ -55,8 +55,10 @@ const unique = (base) => {
 const write = (path, data) => {
   const file = join(out, path)
   mkdirSync(dirname(file), { recursive: true })
-  // The entities have a list of names, the folders a text.
-  const named = data.type !== 'folder' && typeof data.name === 'string' ? { ...data, name: [{ value: data.name }] } : data
+  // The entities have a list of names, the folders a text; what can change is a list of values.
+  const values = (list) => [list].flat().map((value) => ({ value }))
+  const listed = { place: ['parent'], object: ['date', 'made_by'], event: ['place', 'organizer'], content: ['author', 'about'] }[data.type] ?? []
+  const named = { ...data, ...(data.type !== 'folder' && typeof data.name === 'string' ? { name: values(data.name) } : {}), ...Object.fromEntries(listed.filter((field) => data[field] !== undefined).map((field) => [field, values(data[field])])) }
   writeFileSync(file, stringify(named, { lineWidth: 0 }))
 }
 
@@ -123,13 +125,13 @@ for (const village of villages) {
   if (streets.length) for (const street of some(streets, village === 'Schnackenburg' ? 6 : 2)) for (const number of some([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], int(2, 5))) places.push({ id: `${street.id}/${number}`, type: 'place', name: `${street.name} ${number}`, kind: 'building', parent: street.id, location: location(village) })
   else for (const number of some([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], int(3, 6))) places.push({ id: `${locality.id}/${number}`, type: 'place', name: `${village} ${number}`, kind: 'building', parent: locality.id, location: location(village) })
   for (const kind of some(otherKinds, village === 'Schnackenburg' ? 5 : int(1, 2))) {
-    const place = { id: `${locality.id}/sonstige/${slugify(kind)}`, type: 'place', name: `${kind} ${village}`, kind: 'other', parent: locality.id, location: location(village) }
+    const place = { id: `${locality.id}/sonstige/${slugify(kind)}`, type: 'place', name: `${kind} ${village}`, kind: 'other', label: kind, parent: locality.id, location: location(village) }
     places.push(place)
     usable.get(village).push(place)
   }
 }
-places.push({ id: 'sonstige/elberadweg', type: 'place', name: 'Elberadweg', kind: 'other', location: location('Schnackenburg') })
-places.push({ id: 'sonstige/biosphaerenreservat-niedersaechsische-elbtalaue', type: 'place', name: 'Biosphärenreservat Niedersächsische Elbtalaue', kind: 'other' })
+places.push({ id: 'sonstige/elberadweg', type: 'place', name: 'Elberadweg', kind: 'other', label: 'Radweg', location: location('Schnackenburg') })
+places.push({ id: 'sonstige/biosphaerenreservat-niedersaechsische-elbtalaue', type: 'place', name: 'Biosphärenreservat Niedersächsische Elbtalaue', kind: 'other', label: 'Schutzgebiet' })
 for (const place of places) {
   if (new Set(places.map((p) => p.id)).size !== places.length) throw new Error('duplicate place id')
   used.add(place.id)
@@ -146,7 +148,7 @@ for (const village of villages) {
     const id = unique(name)
     const entry = { id, type: 'organization', name }
     const home = placesIn(village)
-    if (home.length && chance(0.8)) entry.places = some(home, int(1, 2)).map((p) => p.id)
+    if (home.length && chance(0.8)) entry.relations = some(home, int(1, 2)).map((p) => ({ kind: 'seat', with: p.id }))
     if (chance(0.4)) entry.links = [{ label: 'Webseite', url: `https://example.org/${id}` }]
     organizations.push(entry)
   }
@@ -165,9 +167,9 @@ for (const village of villages) {
     // A one-off event has a date (worked out from the number of the event: no random numbers, so that the rest of the demo stays as it is).
     else entry.dates = [{ start: `2026-${String(5 + (events.length % 6)).padStart(2, '0')}-${String(6 + ((events.length * 7) % 22)).padStart(2, '0')}` }]
     const hosts = [...organizations.filter((o) => o.name.endsWith(village)), ...people.slice(0, 20)]
-    entry.organizers = some(hosts, int(1, 2)).map((o) => o.id)
+    entry.organizer = some(hosts, int(1, 2)).map((o) => o.id)
     const where = placesIn(village)
-    if (where.length) entry.places = some(where, 1).map((p) => p.id)
+    if (where.length) entry.place = some(where, 1).map((p) => p.id)
     events.push(entry)
   }
 }
@@ -229,7 +231,7 @@ while (objects.length < 80) {
   const entry = { id, type: 'object', kind, ...(subtype ? { subtype } : {}), title }
   if (picture) entry.alt = `${shows.name} ${pick(subjects)}: ${pick(['mehrere Menschen im Vordergrund', 'ein weiter Blick über die Elbe', 'das Gebäude von der Straße aus', 'Fahnen und Girlanden'])}.`
   if (chance(0.6)) entry.caption = `${title}, ${int(1950, 2026)}.`
-  if (chance(0.7)) entry.origin = { by: [pick(people).id] }
+  if (chance(0.7)) entry.made_by = pick(people).id
   entry.license = pick(licenses)
   if (chance(0.8)) entry.date = `${int(1950, 2026)}-${String(int(1, 12)).padStart(2, '0')}-${String(int(1, 28)).padStart(2, '0')}`
   entry.about = [shows.id, ...(chance(0.3) ? [pick(entities).id] : [])].filter((v, i, a) => a.indexOf(v) === i)
@@ -286,7 +288,7 @@ while (contents.length < 500 - entities.length - objects.length && attempts++ < 
   if (chance(0.75)) text.teaser = clip(lead, 190) + '\n'
   if (chance(0.5)) text.summary = clip(some(sentences, 3).join(' '), 280) + '\n'
   const entry = { id, type: 'content', title }
-  if (chance(0.8)) entry.authors = [pick([...people, ...organizations]).id]
+  if (chance(0.8)) entry.author = pick([...people, ...organizations]).id
   if (about.length) entry.about = about
   const related = objects.filter((m) => m.about.some((d) => about.includes(d)))
   if (related.length && chance(0.8)) entry.objects = some(related, 2).map((m) => m.id)

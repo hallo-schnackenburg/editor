@@ -5,6 +5,8 @@
 # classes     the kinds of entries. An entity is something real (a person, a place, ...). A content is a text,
 #             about entities or not. An object is a piece of the archive (a photo, a letter, a recording, an album): the
 #             YAML file describes it; its files live in the object store, somewhere else, or it has none. An account is somebody who signs in, not a person of the town.
+# values      a field that can change or be disputed: a list of { value, period, sources, note }. `values` says what the value is (`edtf` a date, `ref` an entry, `options` one of
+#             a list, or `other` with a `label`), whether several hold at the same time (`many`) and which parts there are (`period`, `sources` with `note`, `function`: `as`).
 # types       the types of entries. `class` says which kind, `dir` where the files of the type are kept (the
 #             folder below the class folder is free for contents, fixed for the others), `id` the rule for the id.
 # text_roles  the purposes a text of a content can be written for; see below.
@@ -66,24 +68,23 @@ types:
         schema: { $ref: '#/$defs/names' }
       gender:
         label: Geschlecht
-        options: { female: weiblich, male: männlich }
-        schema: { enum: [female, male] }
+        description: "Decides the form of a word (Bürgermeisterin, Bürgermeister, Bürgermeister:in). A former one is never written down."
+        options: { female: weiblich, male: männlich, diverse: divers }
+        schema: { enum: [female, male, diverse] }
       born:
         label: Geboren
         description: "The day or the year of birth."
-        schema: { $ref: '#/$defs/edtf' }
+        values: { edtf: true, sources: true }
       born_in:
         label: Geburtsort
-        ref: [place]
-        single: true
+        values: { ref: [place], sources: true }
       died:
         label: Gestorben
         description: "The day or the year of death."
-        schema: { $ref: '#/$defs/edtf' }
+        values: { edtf: true, sources: true }
       died_in:
         label: Sterbeort
-        ref: [place]
-        single: true
+        values: { ref: [place], sources: true }
       relations:
         label: Relationen
         schema: { $ref: '#/$defs/relations' }
@@ -135,12 +136,6 @@ types:
         label: Name
         required: true
         schema: { $ref: '#/$defs/names' }
-      places:
-        label: Orte
-        ref: [place]
-      former_places:
-        label: Frühere Orte
-        schema: { $ref: '#/$defs/former_places' }
       relations:
         label: Relationen
         schema: { $ref: '#/$defs/relations' }
@@ -187,22 +182,25 @@ types:
     label: Ort
     dir: entities
     id: ulid
-    # The subtype of a place goes with some kinds only (`subtype_kinds`): the rank of a locality (Stadt, Gemeinde, Ortsteil, ...) and the use of a building (Museum, Kirche, ...).
-    subtypes: { city: Stadt, municipality: Gemeinde, joint_municipality: Samtgemeinde/Verbandsgemeinde/Amt, market_town: Flecken, village: Dorf, hamlet: Weiler, district: Ortsteil/Ortschaft, county: Landkreis, state: Bundesland, dwelling: Wohnhaus, church: Kirche/Kapelle, museum: Museum, town_hall: Rathaus/Verwaltung, school: Schule/Kita, fire_station: Feuerwehrhaus, inn: Gaststätte/Hotel, shop: Laden/Gewerbe, farm: Landwirtschaft, tower: Turm/Tor/Befestigung, mill: Mühle, memorial: Denkmal/Gedenkstätte, other_building: Sonstiges Gebäude }
+    # The subtype of a place goes with some kinds only (`subtype_kinds`): the rank of a locality (Stadt, Gemeinde, Ortsteil, ...). What a building is used for is a field (`use`).
+    subtypes: { city: Stadt, municipality: Gemeinde, joint_municipality: Samtgemeinde/Verbandsgemeinde/Amt, market_town: Flecken, village: Dorf, hamlet: Weiler, district: Ortsteil/Ortschaft, county: Landkreis, state: Bundesland }
     subtype_kinds:
       locality: [city, municipality, joint_municipality, market_town, village, hamlet, district, county, state]
-      building: [dwelling, church, museum, town_hall, school, fire_station, inn, shop, farm, tower, mill, memorial, other_building]
     fields:
       kind:
         label: Typ
-        description: "Where it stands in the hierarchy: a locality (Ort: a town, village, district; may lie in another locality, its rank is the subtype) contains streets and squares, those contain buildings (or a building lies directly in a locality); a body of water (Gewässer) and a crossing (Brücke/Fähre) lie in a locality or have no parent; any other place is filed in a locality or has no parent. Without a kind the place is not checked."
-        options: { locality: Ort, street: Straße, square: Platz, building: Gebäude, water: Gewässer, crossing: Brücke/Fähre, other: Sonstiger Ort }
-        schema: { enum: [locality, street, square, building, water, crossing, other] }
+        description: "Where it stands in the hierarchy: a locality (Ort: a town, village, district; may lie in another locality, its rank is the subtype) contains streets and squares, those contain buildings (or a building lies directly in a locality); grounds (Gelände: a cemetery, a harbour, a sports ground, a dyke) lie in a locality, street or square and may contain buildings; a body of water (Gewässer) and a crossing (Brücke/Fähre) lie in a locality or have no parent; any other place (`label` says what it is) is filed in a locality or has no parent. Without a kind the place is not checked."
+        options: { locality: Ort, street: Straße, square: Platz, building: Gebäude, grounds: Gelände, water: Gewässer, crossing: Brücke/Fähre, other: Anderer Ort }
+        schema: { enum: [locality, street, square, building, grounds, water, crossing, other] }
+      label:
+        label: Art
+        description: "Only with the kind other: what kind of place it is, in words (Aussichtspunkt)."
+        schema: { type: string, minLength: 1 }
+        applies: [other]
       parent:
         label: In
-        description: "The place it lies in (its id). A street or square in a locality, a building in a street, square or locality, a body of water or crossing in a locality; a locality may lie in another one."
-        ref: [place]
-        single: true
+        description: "The place it lies in (its id). A street or square in a locality, a building in a street, square or locality, a body of water or crossing in a locality; a locality may lie in another one. It lies in the topmost one that holds now; with a period that ended it lay there earlier (a village before a reform)."
+        values: { ref: [place], period: true, sources: true }
       name:
         label: Name
         required: true
@@ -210,7 +208,16 @@ types:
       address:
         label: Adresse
         schema: { type: string }
-        applies: [street, square, building, other]
+        applies: [street, square, building, grounds, other]
+      use:
+        label: Nutzung
+        description: "What a building is or was used for, one of the options or `other` with a `label`; several at the same time are possible."
+        applies: [building]
+        values:
+          options: { dwelling: Wohnhaus, church: Kirche/Kapelle, museum: Museum, town_hall: Rathaus/Verwaltung, school: Schule/Kita, fire_station: Feuerwehrhaus, inn: Gaststätte/Hotel, shop: Laden/Gewerbe, farm: Landwirtschaft, tower: Turm/Tor/Befestigung, mill: Mühle, memorial: Denkmal/Gedenkstätte }
+          many: true
+          period: true
+          sources: true
       location:
         label: Koordinaten
         schema:
@@ -225,6 +232,9 @@ types:
         description: "Holds for the place and for everything below it (the nearest place above that has one counts): the address of a building is made of its name, this code and the name of the place that has it."
         schema: { type: string, pattern: '^\d{5}$' }
         applies: [locality]
+      owner:
+        label: "Eigentümer:in"
+        values: { ref: [person, organization], many: true, period: true, sources: true }
       relations:
         label: Relationen
         schema: { $ref: '#/$defs/relations' }
@@ -294,16 +304,13 @@ types:
       date:
         label: Ungenaues Datum
         description: "When a one-off event took place, when the day is not known (1728, 1888~, 188X, 1945-04). An event with a known day has dates instead."
-        schema: { $ref: '#/$defs/edtf' }
-      places:
-        label: Orte
-        ref: [place]
-      former_places:
-        label: Frühere Orte
-        schema: { $ref: '#/$defs/former_places' }
-      organizers:
-        label: Veranstalter
-        ref: [person, organization]
+        values: { edtf: true, sources: true }
+      place:
+        label: Ort
+        values: { ref: [place], many: true, period: true, sources: true }
+      organizer:
+        label: "Veranstalter:in"
+        values: { ref: [person, organization], many: true, period: true, sources: true }
       relations:
         label: Relationen
         schema: { $ref: '#/$defs/relations' }
@@ -356,18 +363,12 @@ types:
         label: Name
         required: true
         schema: { $ref: '#/$defs/names' }
-      places:
-        label: Orte
-        ref: [place]
-      former_places:
-        label: Frühere Orte
-        schema: { $ref: '#/$defs/former_places' }
-      owners:
-        label: Gehört
-        ref: [person, organization]
-      former_owners:
-        label: Frühere Eigentümer
-        schema: { $ref: '#/$defs/former_owners' }
+      place:
+        label: Ort
+        values: { ref: [place], many: true, period: true, sources: true }
+      owner:
+        label: "Eigentümer:in"
+        values: { ref: [person, organization], many: true, period: true, sources: true }
       relations:
         label: Relationen
         schema: { $ref: '#/$defs/relations' }
@@ -520,32 +521,18 @@ types:
         required: true
         description: "One Markdown text per role, at least one. See text_roles."
         schema: { $ref: '#/$defs/text' }
-      authors:
-        label: Autoren
-        ref: [person, organization]
+      author:
+        label: "Autor:in"
+        description: "Who wrote it. `as`: the function the person is named in, one of their relations (the same kind or role, counterpart and name)."
+        values: { ref: [person, organization], many: true, function: true }
       published_at:
         label: Veröffentlicht
         description: "When the content appears in the news feed (a moment with its offset). Made when a news item or an article is made; a later one plans it. Nothing is shown before it."
         schema: { type: string, format: date-time }
       about:
         label: Erwähnt
-        description: "Everything the content refers to: any entity, or another content. One field for all; the type of the entry it points to says what it is, and who refers to an entry is derived (the index, `refs`)."
-        ref: [person, organization, place, event, thing, content]
-      as:
-        label: Funktion
-        hidden: true
-        description: "In which function a person in authors or about is named: the id of the person leads to the relation of the person that says it (the same kind or role, counterpart and note as in the relations of the person). Chosen with the person, shown after the name; not a field of its own in the form."
-        schema:
-          type: object
-          additionalProperties:
-            type: object
-            minProperties: 1
-            properties:
-              kind: { type: string, minLength: 1 }
-              role: { type: string, minLength: 1 }
-              with: { type: string, minLength: 1 }
-              name: { type: string, minLength: 1 }
-            additionalProperties: false
+        description: "Everything the content refers to: any entity, or another content. One field for all; the type of the entry it points to says what it is, and who refers to an entry is derived (the index, `refs`). A person may be named in a function (`as`, as for `author`)."
+        values: { ref: [person, organization, place, event, thing, content], many: true, function: true }
       objects:
         label: Objekte
         ref: [object]
@@ -601,7 +588,7 @@ types:
         single: true
       date:
         label: Datum
-        schema: { $ref: '#/$defs/edtf' }
+        values: { edtf: true, sources: true }
       title:
         label: Titel
         required: true
@@ -618,16 +605,14 @@ types:
         description: "What is to be seen, for people who cannot see it. To be required for images (rule not yet written)."
         applies: [image]
         schema: { type: string, minLength: 1 }
-      origin:
-        label: Herkunft
-        description: "Who made it, and where. The place only when it does not follow from who made it (a letter from Lenzen, written by somebody who lives in Hamburg)."
-        schema:
-          type: object
-          minProperties: 1
-          properties:
-            by: { label: Von, ref: [person, organization] }
-            place: { label: Ort, ref: [place], single: true }
-          additionalProperties: false
+      made_by:
+        label: "Urheber:in"
+        description: "Who made it."
+        values: { ref: [person, organization], many: true, sources: true }
+      made_in:
+        label: Entstehungsort
+        description: "Where it was made, only when it does not follow from who made it (a letter from Lenzen, written by somebody who lives in Hamburg)."
+        values: { ref: [place], sources: true }
       about:
         label: Erwähnt
         description: "What the object shows or mentions. Any entity; the type of the entry says what it is. The same field as on contents."
@@ -710,7 +695,7 @@ types:
 # a role that nothing can serve. Chains may point to each other: the lookup remembers where it has been.
 # The kinds of relations an entry can have with another one (the `relations` field). A kind is a word with its valences: what it
 # stands at (`on`: the types of the entry that has it), the counterpart it takes (`with`: how the field is called, which types it
-# accepts, and optionally `kinds`: of a place, only those of these kinds (locality, street, ...); without it the kind stands alone, like "Kneipe"), whether a period is asked for (`period`), and a text that is part of
+# accepts, and optionally `kinds`: of a place, only those of these kinds (locality, street, ...); without it the kind stands alone), whether a period is asked for (`period`), and a text that is part of
 # it (`name`: the title of an office; every relation can also have a free `note`). `inverse`: the kind that says the same from the other side (operator and operated_by): one relation, stored at either entry, shown at both. The key is what is stored (`kind: teacher`), the label what people read. A relation that
 # fits no kind is written with `role` (free text) instead: the way out, so that nobody is stuck.
       import:
@@ -737,12 +722,9 @@ relation_kinds:
   founder: { label: "Gründer:in", forms: { female: "Gründerin", male: "Gründer" }, on: [person], with: { label: Organisation, ref: [organization] }, period: true }
   participant: { label: "Teilnehmer:in", forms: { female: "Teilnehmerin", male: "Teilnehmer" }, on: [person, organization], with: { label: Ereignis, ref: [event] }, period: true }
   resident: { label: "Bewohner:in", forms: { female: "Bewohnerin", male: "Bewohner" }, on: [person], with: { label: Ort, ref: [place] }, period: true }
-  owner: { label: "Eigentümer:in", forms: { female: "Eigentümerin", male: "Eigentümer" }, on: [person, organization], with: { label: Ort, ref: [place] }, period: true }
   operator: { label: "Betreiber:in", forms: { female: "Betreiberin", male: "Betreiber" }, inverse: operated_by, on: [person, organization], with: { label: Betrieb, ref: [organization, place, thing] }, period: true }
   seat: { label: Sitz, on: [organization], with: { label: Ort, ref: [place] }, period: true }
   part_of: { label: Ortsteil von, on: [place], with: { label: Ort, ref: [place], kinds: [locality] }, period: true }
-  pub: { label: Kneipe, on: [place, organization], period: true }
-  shop: { label: Geschäft, on: [place, organization], period: true }
   parent_of: { label: "Elternteil von", forms: { female: "Mutter von", male: "Vater von" }, on: [person], with: { label: Person, ref: [person] } }
   partner: { label: "Ehepartner:in", forms: { female: "Ehefrau", male: "Ehemann" }, on: [person], with: { label: Person, ref: [person] }, period: true }
   sibling: { label: Geschwister, on: [person], with: { label: Person, ref: [person] } }
@@ -888,26 +870,6 @@ defs:
       oneOf:
         - required: [entry]
         - required: [text]
-      additionalProperties: false
-  former_places:
-    description: "Places the entry was at earlier, each with the period it was there. Where it is now stays in `places`; these are not relations."
-    type: array
-    items:
-      type: object
-      required: [with]
-      properties:
-        with: { label: Ort, ref: [place], single: true }
-        period: { label: Zeitraum, $ref: '#/$defs/period' }
-      additionalProperties: false
-  former_owners:
-    description: "Who the thing belonged to earlier, each with the period. Who it belongs to now stays in `owners`; these are not relations."
-    type: array
-    items:
-      type: object
-      required: [with]
-      properties:
-        with: { label: Eigentümer, ref: [person, organization], single: true }
-        period: { label: Zeitraum, $ref: '#/$defs/period' }
       additionalProperties: false
   import:
     type: object

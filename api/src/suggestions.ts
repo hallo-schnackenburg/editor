@@ -160,7 +160,7 @@ export async function handleSuggestions(request: Request, route: string, env: Su
     if (kind === 'news') {
       // The author is the person the team connected the account with; without one the team decides (the submission names the account).
       const author = entries.find((e) => e.id === person.sub && typeOf(e) === 'account')?.person
-      files.push({ path: entryPath('content', id), content: toYaml({ id, type: 'content', kind: 'news', title, text: { body }, ...(author ? { authors: [author] } : {}) }) })
+      files.push({ path: entryPath('content', id), content: toYaml({ id, type: 'content', kind: 'news', title, text: { body }, ...(author ? { author: [{ value: author }] } : {}) }) })
     } else {
       const placeIds = [...new Set(places.map((p) => resolve(p, ['place'], 'place')))]
       const organizerIds = [...new Set(organizers.map((p) => resolve(p, ['person', 'organization'], 'organization')))]
@@ -169,10 +169,10 @@ export async function handleSuggestions(request: Request, route: string, env: Su
         content: toYaml({
           id,
           type: 'event',
-          name: title,
+          name: [{ value: title }],
           dates: [{ start, ...(end ? { end } : {}) }],
-          places: placeIds,
-          organizers: organizerIds,
+          place: placeIds.map((value) => ({ value })),
+          organizer: organizerIds.map((value) => ({ value })),
           description,
         }),
       })

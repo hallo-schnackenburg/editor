@@ -163,7 +163,7 @@ describe('submitting, accepting, closing', () => {
   it('accepts a suggestion while the main version holds an entry with a reference to nothing (what stopped a date from being accepted)', async () => {
     const s = await started()
     const news = 'contents/a/d/01m8yr78b83bqy7jxhfs8fgfad.yaml'
-    s.gh.branches.get('main')!.set(news, 'id: 01m8yr78b83bqy7jxhfs8fgfad\ntype: content:news\ntitle: Galerie\nauthors:\n  - 01m8yr78b83bqy7jxhfs8fgfzz\npublished_at: 2026-12-18T15:00:00+01:00\ntext:\n  body: |\n    Text.\n')
+    s.gh.branches.get('main')!.set(news, 'id: 01m8yr78b83bqy7jxhfs8fgfad\ntype: content:news\ntitle: Galerie\nauthor:\n  - value: 01m8yr78b83bqy7jxhfs8fgfzz\npublished_at: 2026-12-18T15:00:00+01:00\ntext:\n  body: |\n    Text.\n')
     s.gh.branches.get(BRANCH)!.set(news, s.gh.branches.get('main')!.get(news)!)
     await post(s, '/1/submit')
     s.gh.options.checks = 'failure'
@@ -185,7 +185,7 @@ describe('submitting, accepting, closing', () => {
   it('accepts what is only wrong between entries (a reference to nothing)', async () => {
     const s = await started()
     await post(s, '/1/submit')
-    s.gh.branches.get(BRANCH)!.set('entities/a/c/01m8yr78b83bqy7jxhfs8fgfac.yaml', PLACE + 'parent: 01m8yr78b83bqy7jxhfs8fgfzz\n')
+    s.gh.branches.get(BRANCH)!.set('entities/a/c/01m8yr78b83bqy7jxhfs8fgfac.yaml', PLACE + 'parent:\n  - value: 01m8yr78b83bqy7jxhfs8fgfzz\n')
     expect((await post(s, '/1/merge')).status).toBe(200)
   })
 
@@ -194,7 +194,7 @@ describe('submitting, accepting, closing', () => {
     const news = 'contents/a/d/01m8yr78b83bqy7jxhfs8fgfad.yaml'
     const s = await started()
     s.gh.branches.get(BRANCH)!.delete(person)
-    s.gh.branches.get('main')!.set(news, 'id: 01m8yr78b83bqy7jxhfs8fgfad\ntype: content:news\ntitle: Galerie\nauthors:\n  - 01m8yr78b83bqy7jxhfs8fgfab\ntext:\n  body: Text.\n')
+    s.gh.branches.get('main')!.set(news, 'id: 01m8yr78b83bqy7jxhfs8fgfad\ntype: content:news\ntitle: Galerie\nauthor:\n  - value: 01m8yr78b83bqy7jxhfs8fgfab\ntext:\n  body: Text.\n')
     await post(s, '/1/submit')
     const { status, body } = await post(s, '/1/merge')
     expect([status, body.error]).toEqual([409, 'Die Fassung löscht „Erika“, aber in der Hauptfassung verweist „Galerie“ darauf.'])

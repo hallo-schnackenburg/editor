@@ -23,7 +23,7 @@ Bei Objekten ist „Datei“ das, was im Store liegt, und „Objekt“ die Besch
 
 - **`parent`** (eine ID) steht am Kind, nie am Elternteil. Jeder Eintrag hat höchstens einen Elternteil, beliebig tief. Ohne `parent` liegt er auf der obersten Ebene, wie in einem Dateisystem.
 - **Ordner** (Typ `folder`) sind eigene Einträge: Name, Untertyp (Album, Sammlung), Beschreibung, Notiz, `parent`. `of` legt fest, was ein Ordner enthält: Inhalte, Objekte, Personen, Organisationen, Ereignisse oder Dinge. Ordner verschiedener Arten mischen sich nie. Einen Eintrag legt man in einen Ordner der passenden Art.
-- **Orte** bilden ihren eigenen Baum über `parent` (Ort, Straße, Platz, Gebäude, Gewässer, Brücke/Fähre, mit den Regeln der Arten; der Rang eines Ortes — Stadt, Gemeinde, Samtgemeinde, Flecken, Dorf, Weiler, Ortsteil, Landkreis, Bundesland — ist sein Untertyp) und liegen nicht in Ordnern.
+- **Orte** bilden ihren eigenen Baum über `parent` (Ort, Straße, Platz, Gebäude, Gelände, Gewässer, Brücke/Fähre oder eine eigene Art in `label`, mit den Regeln der Arten; der Rang eines Ortes — Stadt, Gemeinde, Samtgemeinde, Flecken, Dorf, Weiler, Ortsteil, Landkreis, Bundesland — ist sein Untertyp) und liegen nicht in Ordnern.
 - **Zyklen** sind ausgeschlossen: ein Eintrag liegt nicht in sich selbst und nicht in einem seiner Nachfahren.
 - **Ziehen im Baum** ändert nur `parent`.
 - **Reihenfolge**: alphabetisch. Falls später nötig, eine optionale Liste `order` am Elternteil.
@@ -35,7 +35,7 @@ Bei Objekten ist „Datei“ das, was im Store liegt, und „Objekt“ die Besch
 - **Typ** (`kind`): `image`, `document`, `audio`, `video`. Der **Untertyp** (`subtype`) gehört zum Typ (Foto, Zeichnung, Brief, Album, …). Beides steht in der Datei nicht als eigener Schlüssel, sondern im Typ-Pfad (siehe unten).
 - **Dateien pro Typ**: Bild genau eine mit der Rolle `main`, Dokument beliebig viele Seiten (`page`, mit eindeutiger `num`), Audio und Video mit `main`. Bei `storage: external` sind nur `thumbnail` und `screenshot` erlaubt, und `external` ist Pflicht. Die Mindestzahl wird erst geprüft, wenn es den Upload gibt.
 - **Felder, die nur zu manchen Typen gehören** (`applies`): `recipient` und `language` bei Dokumenten, `alt` bei Bildern.
-- **Verweise statt Texten**: `origin.by` (wer es gemacht hat), `origin.place` (Ort der Entstehung, nur wenn er sich nicht aus dem Urheber ergibt), `about` (was es zeigt oder erwähnt), `original.holder`, `owner`, `recipient`. Koordinaten stehen am Ort, nicht am Objekt.
+- **Verweise statt Texten**: `made_by` (wer es gemacht hat), `made_in` (Ort der Entstehung, nur wenn er sich nicht aus dem Urheber ergibt), `about` (was es zeigt oder erwähnt), `original.holder`, `owner`, `recipient`. Koordinaten stehen am Ort, nicht am Objekt.
 - **Ordner**: `parent` am Objekt nennt den Ordner (Art `object`). Ein Ordner kann in Ordnern liegen, aber nicht in sich selbst, auch nicht über andere.
 - **Datum**: EDTF (`1963`, `1963-07`, `196X`, `1960/1969`, `1963?`, `1888~` für „um 1888“).
 
@@ -49,7 +49,7 @@ Inhalte haben die Typen `news` (Neuigkeit), `article` (Artikel) und `page` (Seit
 
 ## Personen und Ereignisse: Daten
 
-Eine Person hat `born` und `died` (EDTF, auch ungenau) und dazu `born_in` und `died_in`, je ein Ort.
+Eine Person hat `born` und `died` (EDTF, auch ungenau) und dazu `born_in` und `died_in`, je ein Ort. Alle vier sind Werte mit Quellen (siehe Werte).
 
 ## Konten
 
@@ -67,9 +67,21 @@ Person, Organisation, Ort, Ereignis und Ding haben in `name` eine Liste von Wert
 
 Frühere Namen sind keine Relationen. Der Index führt alle weiteren Namen als `names`; Baum, Auswahlfelder und Suche finden einen Eintrag auch über sie. In `entries.sqlite` steht in den Daten eines Eintrags der heutige Name als Text, alle Werte stehen in der Tabelle `statements`.
 
+## Werte
+
+Was sich ändern kann oder umstritten ist, ist wie der Name eine Liste von Werten: `value`, `period`, `sources`, `note`, bei freien Angaben `label`. In `contents.yaml` steht dafür am Feld `values`, mit dem Inhalt (`edtf`, `ref` oder `options`) und dem, was erlaubt ist: `many` (mehrere zugleich), `period`, `sources`, `function`.
+
+- Person: `born`, `born_in`, `died`, `died_in`. Ort: `parent`, `use` (nur Gebäude), `owner`. Ereignis: `place`, `organizer`, `date`. Ding: `place`, `owner`. Objekt: `date`, `made_by`, `made_in`. Inhalt: `author`, `about`.
+- Heutig ist ein Wert nach derselben Regel wie beim Namen. Wo nur einer zugleich gelten kann, zählt der oberste, und zwei heutige sind nur erlaubt, wenn beide eine Quelle haben.
+- Derselbe Wert zweimal mit demselben Zeitraum ist ein Fehler.
+- Wo eine Organisation sitzt, sagt nur die Relation „Sitz“. Eigentum an Orten und die Nutzung als Kneipe oder Geschäft sind keine Relationen mehr.
+- `parent` von Ereignissen und Ordnern, `owner` und `about` eines Objekts bleiben einfache Verweise.
+
+In `entries.sqlite` stehen in den Daten eines Eintrags nur die heutigen Werte als einfache Texte, alle Werte in `statements`. `refs` sagt in `current`, ob ein Verweis heute gilt. Alles dazu entscheidet `core/src/values.ts`.
+
 ## Quellen
 
-Dieselben Arten haben `sources`: je Quelle ein kurzer Schlüssel mit `entry` (ein Inhalt oder Objekt) oder `text` (freier Text) und `note` (etwa die Seite). Namen und Relationen verweisen mit dem Schlüssel darauf. Worauf nichts verweist, das gilt für den ganzen Eintrag.
+Dieselben Arten haben `sources`: je Quelle ein kurzer Schlüssel mit `entry` (ein Inhalt oder Objekt) oder `text` (freier Text) und `note` (etwa die Seite). Namen, Werte und Relationen verweisen mit dem Schlüssel darauf. Worauf nichts verweist, das gilt für den ganzen Eintrag.
 
 ## Relationen
 
@@ -81,7 +93,7 @@ Die Arten stehen im Katalog `relation_kinds` in `contents.yaml`. Eine Art bringt
 - `with`: das Gegenüber, das sie nimmt: wie das Feld heißt (Ort, Organisation) und welche Typen es sein dürfen. Ohne `with` steht die Art allein („Kneipe“).
 - `period`: ein Zeitraum wird erwartet.
 
-Gespeichert wird der Schlüssel (`kind: teacher`), der deutsche Wortlaut steht nur im Katalog. Im Editor tippt man „Lehr“, wählt „Lehrer:in“, und die Zeile zeigt genau die Felder, die die Art braucht. Der Assistent kennt denselben Katalog. Ein Titel in einer Organisation (Bürgermeister:in, Vorsitz, Stadtrat, Vorstand) ist ein Amt: die Art `office` mit dem Titel als `name`. Ein Amt gibt es nur an einer Organisation: Die Stadt Schnackenburg ist zweimal da, als Ort (mit Ortsteilen, Teil der Samtgemeinde) und als Organisation (mit Bürgermeister:in und Stadtrat), die den Ort in `places` nennt.
+Gespeichert wird der Schlüssel (`kind: teacher`), der deutsche Wortlaut steht nur im Katalog. Im Editor tippt man „Lehr“, wählt „Lehrer:in“, und die Zeile zeigt genau die Felder, die die Art braucht. Der Assistent kennt denselben Katalog. Ein Titel in einer Organisation (Bürgermeister:in, Vorsitz, Stadtrat, Vorstand) ist ein Amt: die Art `office` mit dem Titel als `name`. Ein Amt gibt es nur an einer Organisation: Die Stadt Schnackenburg ist zweimal da, als Ort (mit Ortsteilen, Teil der Samtgemeinde) und als Organisation (mit Bürgermeister:in und Stadtrat), die über die Relation „Sitz“ mit dem Ort verbunden ist.
 
 Was in keine Art passt, schreibt man mit `role` (Freitext, „Andere Art …“) statt `kind`; es nimmt jedes Gegenüber und einen Zeitraum. Eine Relation hat `kind` oder `role`, nie beides.
 
@@ -93,7 +105,7 @@ Ein Umzug sind zwei Relationen („bis 1980 im Gebäude A“, „seit 1980 im Ge
 
 ## Funktion am Verweis
 
-Ein Inhalt kann eine Person in einer Funktion nennen („Christian Järnecke, Samtgemeindebürgermeister"). Das Feld `as` am Inhalt ordnet der Id einer Person (in `authors` oder `about`) eine ihrer Relationen zu: `as: { <id>: { kind: office, with: <id>, name: Samtgemeindebürgermeister } }` (Art oder Rolle, Gegenüber und Bezeichnung, wie sie in den Relationen der Person stehen). Beim Auswählen bietet das Feld jede Person zusätzlich mit jeder ihrer Relationen zu einer Organisation oder einem Ort an. Gelesen wird die Relation an der Person: Änderungen daran gelten überall. Der Zeitraum steht nur in der Auswahl, nicht am Chip. Fehlt sie (gelöscht oder geändert), liest sich die Funktion aus den gespeicherten Teilen. Das Feld ist nicht Teil des Formulars; der Chip zeigt den Namen, dann die Funktion. Eine Funktion gehört zu einer Person, auf die der Inhalt verweist (sonst ein Fehler).
+Ein Inhalt kann eine Person in einer Funktion nennen („Christian Järnecke, Samtgemeindebürgermeister"). Sie steht am Verweis selbst, in `author` oder `about`: `- value: <id>` mit `as: { kind: office, with: <id>, name: Samtgemeindebürgermeister }` (Art oder Rolle, Gegenüber und Bezeichnung, wie sie in den Relationen der Person stehen). Beim Auswählen bietet das Feld jede Person zusätzlich mit jeder ihrer Relationen zu einer Organisation oder einem Ort an. Gelesen wird die Relation an der Person: Änderungen daran gelten überall. Fehlt sie (gelöscht oder geändert), liest sich die Funktion aus den gespeicherten Teilen.
 
 ## Tags
 
@@ -114,7 +126,7 @@ Alle Prüfungen laufen im Browser vor dem Einreichen und in der CI mit demselben
 | `type` (image, document) | `kind` (im Pfad: `object:image`) |
 | `subtype` | `subtype` |
 | `location`, `geocode` am Objekt | entfallen, der Ort steht an der Entität |
-| `origin` (eingebettete Entität) | `origin.by` und `origin.place` (Verweise) |
+| `origin` (eingebettete Entität) | `made_by` und `made_in` (Verweise) |
 | `subjects` | `about` |
 | `original.holder`, `owner` | Verweise auf Person oder Organisation |
 | `recipient` (Text) | Verweis |
@@ -123,8 +135,4 @@ Alle Prüfungen laufen im Browser vor dem Einreichen und in der CI mit demselben
 
 ## Gendern
 
-Die Namen der Relationsarten sind neutral mit Doppelpunkt (Bürgermeister:in, Vorsitzende:r); wo es keine neutrale Form gibt, ist es ein Wort (Mitglied). Eine Person hat ein optionales Feld `gender` (`female`, `male`). Ist es gesetzt, zeigen die Relationen dieser Person die passende Form (`forms` an der Art: Bürgermeisterin, Bürgermeister), sonst die neutrale. Das Feld ändert nichts an den Daten der Relationen selbst.
-
-## Orte und Eigentümer über die Zeit
-
-Wo etwas jetzt ist (`places`) und wem es jetzt gehört (`owners`, nur Dinge) bleibt eine schlichte Liste. Frühere Werte stehen in `former_places` („Frühere Orte“; Dinge, Organisationen, Ereignisse) und `former_owners` („Frühere Eigentümer“, ohne Label im Formular; Dinge), je Eintrag `with` (die ID) und optional `period` (EDTF), wie bei den Weiteren Namen. Die Relationsart „Standort“ gibt es nicht mehr; „Sitz“ (Organisationen) bleibt. „Eigentümer:in“ als Relation gilt nur noch für Orte.
+Die Namen der Relationsarten sind neutral mit Doppelpunkt (Bürgermeister:in, Vorsitzende:r); wo es keine neutrale Form gibt, ist es ein Wort (Mitglied). Eine Person hat ein optionales Feld `gender` (`female`, `male`, `diverse`). Bei weiblich und männlich zeigen die Relationen dieser Person die passende Form (`forms` an der Art: Bürgermeisterin, Bürgermeister), sonst die neutrale, auch bei divers. Ein früheres Geschlecht wird nicht festgehalten. Das Feld ändert nichts an den Daten der Relationen selbst.

@@ -3,8 +3,8 @@
 // (scripts/build-news.ts); a news item with a moment still to come is not in it until that moment.
 
 import { buildCalendar, type CalendarEvent } from './calendar.js'
-import { functionText, type FunctionRef } from './relations.js'
-import { nameOf } from './values.js'
+import { functionText } from './relations.js'
+import { currentValues, nameOf, type Value } from './values.js'
 import { readObject } from './yaml/read.js'
 import type { RepoFile } from './repo.js'
 
@@ -42,7 +42,6 @@ export interface News {
 
 const isObj = (v: unknown): v is Data => typeof v === 'object' && v !== null && !Array.isArray(v)
 const text = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() !== '' ? v : undefined)
-const ids = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
 
 /** The published news of the files (contents and entities of a repository) at `now`, newest first. */
 export function buildNews(files: RepoFile[], now: Date = new Date()): News {
@@ -52,11 +51,10 @@ export function buildNews(files: RepoFile[], now: Date = new Date()): News {
     const id = data && text(data.id)
     if (data && id) entries.set(id, data)
   }
-  const ref = (id: string, as: unknown): NewsRef | undefined => {
+  const ref = ({ value: id, as }: Value): NewsRef | undefined => {
     const entry = entries.get(id)
     if (!entry) return undefined
-    const fn = isObj(as) && isObj(as[id]) ? (as[id] as FunctionRef) : undefined
-    const label = fn ? functionText(fn, entry).label : ''
+    const label = as ? functionText(as, entry).label : ''
     return { id, ...(text(entry.type) ? { type: text(entry.type) } : {}), name: nameOf(entry) ?? text(entry.title) ?? id, ...(label ? { function: label } : {}) }
   }
   // The dates of the events (the calendar's span: this year and the next): an item shows the next date of an event it is about.
@@ -73,11 +71,11 @@ export function buildNews(files: RepoFile[], now: Date = new Date()): News {
     const published = text(data.published_at)
     const at = published ? Date.parse(published) : NaN
     if (!published || Number.isNaN(at) || at > now.getTime()) continue
-    const authors = ids(data.authors).flatMap((a) => ref(a, data.as) ?? [])
+    const authors = currentValues(data, 'author').flatMap((a) => ref(a) ?? [])
     const byAuthor = new Set(authors.map((a) => a.id))
-    const mentions = ids(data.about).filter((a) => !byAuthor.has(a)).flatMap((a) => ref(a, data.as) ?? [])
+    const mentions = currentValues(data, 'about').filter((a) => !byAuthor.has(a.value)).flatMap((a) => ref(a) ?? [])
     const body = isObj(data.text) ? text(data.text.body) : undefined
-    const events = ids(data.about).flatMap((a) => nextDate(a) ?? [])
+    const events = currentValues(data, 'about').flatMap((a) => nextDate(a.value) ?? [])
     items.push({ id, title: text(data.title) ?? id, published_at: published, text: (body ?? '').trim(), authors, mentions, ...(events.length ? { events } : {}), at })
   }
   items.sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : 1))

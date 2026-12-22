@@ -100,7 +100,8 @@
   .value { flex: 1 1 14rem; width: auto; min-width: 0; }
   .value.only { flex: 1 1 0; }
   .kind { flex: 0 1 11rem; min-width: 8rem; }
-  .tail { display: flex; gap: 6px; align-items: center; }
+  .tail { display: flex; max-width: 100%; gap: 6px; align-items: center; min-width: 0; }
+  .tail :global(.period) { flex: 0 1 9rem; min-width: 5rem; }
   .more, .remove { border: 0; background: none; line-height: 1; padding: 2px 6px; min-height: 2.25rem; color: var(--muted); }
   .more.on { color: var(--accent); }
   .remove { font-size: 1.2rem; }

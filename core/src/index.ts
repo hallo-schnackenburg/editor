@@ -56,5 +56,5 @@ export { eventChanges, eventStanding, keepsText, newsOf, plainNews } from './new
 export type { EventChange, NewsDraft } from './news.js'
 export { foldData, foldText, joinType, setTypePart, splitData, splitType } from './typepath.js'
 export type { TypeParts } from './typepath.js'
-export { NAME_KINDS, isCurrent, nameKindsFor, nameLabel, nameOf, namesIn, renamed, sourceKey, sourcesIn, withoutSources } from './values.js'
-export type { NameValue, Source, Sources } from './values.js'
+export { NAME_KINDS, isCurrent, nameKindsFor, nameLabel, nameOf, namesIn, renamed, sourceKey, sourcesIn, today, valueFields, valueOf, valuesIn, valuesOf, currentValues, cleanValue, revalued, withoutSources } from './values.js'
+export type { NameValue, Source, Sources, Value, ValuesSpec } from './values.js'

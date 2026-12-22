@@ -1,7 +1,7 @@
 // Writes the rows of the SQLite database into a file (node:sqlite, in Node 22.13 and later: no package needed). The tables:
 //   entries(id, path, type, title, kind, subtype, parent, of, date, year_from, year_to, lat, lon, data)
-//   refs(from_id, field, to_id, position, function), dates(entry, title, start, end, note, data), tags(entry, tag), texts(entry, role, markdown), files(entry, role, num, path, preview, sha256)
-//   statements(entry, field, position, value, kind, label, period, current, note, sources): every value of the fields that can change or be disputed (the names)
+//   refs(from_id, field, to_id, position, current, function), dates(entry, title, start, end, note, data), tags(entry, tag), texts(entry, role, markdown), files(entry, role, num, path, preview, sha256)
+//   statements(entry, field, position, value, kind, label, period, current, note, sources): every value of the fields that can change or be disputed (names, dates of a life, places, owners, ...)
 //   labels(set, key, label, url): the German names of the types and of the values of the fields with a choice
 //   search: full-text (FTS5) over title, other names, tags and texts; meta(key, value): version, commit, generated, people_folder
 // Trees run over entries.parent with WITH RECURSIVE.
@@ -17,7 +17,7 @@ CREATE TABLE entries (
   id TEXT PRIMARY KEY, path TEXT NOT NULL, type TEXT NOT NULL, title TEXT NOT NULL, kind TEXT, subtype TEXT,
   parent TEXT, "of" TEXT, date TEXT, year_from INTEGER, year_to INTEGER, lat REAL, lon REAL, data TEXT NOT NULL
 );
-CREATE TABLE refs (from_id TEXT NOT NULL, field TEXT NOT NULL, to_id TEXT NOT NULL, position INTEGER NOT NULL, function TEXT);
+CREATE TABLE refs (from_id TEXT NOT NULL, field TEXT NOT NULL, to_id TEXT NOT NULL, position INTEGER NOT NULL, current INTEGER NOT NULL, function TEXT);
 CREATE TABLE dates (entry TEXT NOT NULL, title TEXT NOT NULL, start TEXT NOT NULL, "end" TEXT, note TEXT, data TEXT NOT NULL);
 CREATE TABLE tags (entry TEXT NOT NULL, tag TEXT NOT NULL);
 CREATE TABLE statements (
@@ -58,7 +58,7 @@ export function writeSqlite(path: string, rows: SqliteRows, meta: Record<string,
       for (const row of list) statement.run(row)
     }
     put('INSERT INTO entries VALUES (:id, :path, :type, :title, :kind, :subtype, :parent, :of, :date, :year_from, :year_to, :lat, :lon, :data)', rows.entries as never)
-    put('INSERT INTO refs VALUES (:from_id, :field, :to_id, :position, :function)', rows.refs)
+    put('INSERT INTO refs VALUES (:from_id, :field, :to_id, :position, :current, :function)', rows.refs)
     put('INSERT INTO dates VALUES (:entry, :title, :start, :end, :note, :data)', rows.dates)
     put('INSERT INTO tags VALUES (:entry, :tag)', rows.tags)
     put('INSERT INTO statements VALUES (:entry, :field, :position, :value, :kind, :label, :period, :current, :note, :sources)', rows.statements)

@@ -17,7 +17,6 @@ const problems = (data: ReturnType<typeof person>) => checkConsistency(data).map
 describe('the kinds of relations', () => {
   it('say where they stand and what they take', () => {
     expect(KINDS.teacher).toMatchObject({ label: 'Lehrer:in', on: ['person'], with: { label: 'Schule', ref: ['organization'] }, period: true })
-    expect(KINDS.pub.with).toBeUndefined()
     expect(kindsFor('organization').map(([key]) => key)).toEqual(expect.arrayContaining(['seat']))
     expect(kindsFor('event').map(([key]) => key)).not.toContain('teacher')
   })
@@ -35,7 +34,7 @@ describe('relations', () => {
   it('are valid with a kind or a role, a counterpart, a period and sources', () => {
     expect(messages(person([{ kind: 'office', name: 'Bürgermeister', with: U['schnackenburg'], period: '2005/2012', sources: ['chronik'], note: 'gewählt 2005' }]))).toEqual([])
     expect(messages(person([{ role: 'Küster', with: U['kirche'], period: '/1989' }]))).toEqual([])
-    expect(messages({ id: U['kneipe'], type: 'place', name: [{ value: 'Kneipe' }], relations: [{ kind: 'pub', period: '/1989' }] })).toEqual([])
+    expect(messages({ id: U['kneipe'], type: 'place', name: [{ value: 'Kneipe' }], relations: [{ kind: 'operated_by', with: U['stadtrat'], period: '/1989' }] })).toEqual([])
     for (const period of ['1963', '1963-07', '196X', '1963?', '1963~', '2022/..', '1923/', '/1970', '/', '1960/1969', '1923?/1930~']) expect(messages(person([{ kind: 'member', with: U['stadtrat'], period }])), period).toEqual([])
   })
 
@@ -56,7 +55,6 @@ describe('relations', () => {
   it('need what the kind needs: where it stands, the counterpart, the text', () => {
     expect(problems(person([{ kind: 'seat', with: U['schnackenburg'] }]))).toEqual(['/relations/0/kind: Sitz does not stand at a Person'])
     expect(problems(person([{ kind: 'office', name: 'Bürgermeister' }]))).toEqual(['/relations/0/with: Amt needs a counterpart (Organisation)'])
-    expect(relationProblems('place', { kind: 'pub', with: 'x' })).toEqual([{ part: 'with', message: 'Kneipe takes no counterpart' }])
   })
 
   it('refer to the counterpart and to the sources', () => {
@@ -226,17 +224,17 @@ describe('the dates of a life', () => {
   const life = (fields: object) => ({ id: U.koch, type: 'person', name: [{ value: 'Koch' }], ...fields })
 
   it('may be inexact, with the places', () => {
-    expect(messages(life({ born: '1888~', born_in: U.gummern, died: '196X', died_in: U.schnackenburg, description: 'Lehrer' }))).toEqual([])
-    expect(messages(life({ born: 'um 1888' }))).toHaveLength(1)
-    expect(messages(life({ born: '1963-99-99' }))).toHaveLength(1)
-    expect(messages(life({ born: '1888/..' }))).toHaveLength(1)
+    expect(messages(life({ born: [{ value: '1888~' }], born_in: [{ value: U.gummern }], died: [{ value: '196X' }], died_in: [{ value: U.schnackenburg }], description: 'Lehrer' }))).toEqual([])
+    expect(messages(life({ born: [{ value: 'um 1888' }] }))).toHaveLength(1)
+    expect(messages(life({ born: [{ value: '1963-99-99' }] }))).toHaveLength(1)
+    expect(messages(life({ born: [{ value: '1888/..' }] }))).toHaveLength(1)
   })
 
   it('are checked: days that exist, the death after the birth', () => {
     const found = (fields: object) => checkConsistency(life(fields)).map((i) => `${i.path}: ${i.message}`)
-    expect(found({ born: '1888-02-30' })).toEqual(['/born: not a date'])
-    expect(found({ born: '1888', died: '1887-12' })).toEqual(['/died: the death is before the birth'])
-    expect(found({ born: '188X', died: '1885' })).toEqual([])
+    expect(found({ born: [{ value: '1888-02-30' }] })).toEqual(['/born/0/value: not a date'])
+    expect(found({ born: [{ value: '1888' }], died: [{ value: '1887-12' }] })).toEqual(['/died: the death is before the birth'])
+    expect(found({ born: [{ value: '188X' }], died: [{ value: '1885' }] })).toEqual([])
     expect(found({ name: [{ value: 'Meier', period: '1910/1900' }] })).toEqual(['/name/0/period: the period ends before it begins'])
   })
 })

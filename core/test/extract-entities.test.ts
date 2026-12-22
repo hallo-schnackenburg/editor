@@ -83,15 +83,15 @@ describe('files', () => {
   it('writes an entity as a stub, with nothing the text did not say', () => {
     expect(entityYaml({ id: uid('gummern'), type: 'place', name: 'Gummern', kind: 'locality', existing: false })).toBe(`id: ${uid('gummern')}\ntype: place\nname:\n  - value: Gummern\nkind: locality\n`)
     const parent = uid('schnackenburg')
-    expect(entityYaml({ id: uid('turm'), type: 'place', name: 'Turm', parent, existing: false })).toBe(`id: ${uid('turm')}\ntype: place\nname:\n  - value: Turm\nparents:\n  - ${parent}\n`)
+    expect(entityYaml({ id: uid('turm'), type: 'place', name: 'Turm', parent, existing: false })).toBe(`id: ${uid('turm')}\ntype: place\nname:\n  - value: Turm\nparent:\n  - value: ${parent}\n`)
   })
 
   it('sets about in front of the text and leaves the rest of the file as it is', () => {
     const file = 'id: a\ntype: content\ntitle: A\npublished_at: 2025-01-01\ntext:\n  body: |\n    Hallo\ntags:\n  - x\n'
     const once = withAbout(file, ['gummern', 'anglerverein'])
-    expect(once).toBe('id: a\ntype: content\ntitle: A\npublished_at: 2025-01-01\nabout: [gummern, anglerverein]\ntext:\n  body: |\n    Hallo\ntags:\n  - x\n')
+    expect(once).toBe('id: a\ntype: content\ntitle: A\npublished_at: 2025-01-01\nabout:\n  - value: gummern\n  - value: anglerverein\ntext:\n  body: |\n    Hallo\ntags:\n  - x\n')
     expect(withAbout(once, ['gummern'])).toBe(once)
-    expect(withAbout(once, ['kapern'])).toContain('about: [gummern, anglerverein, kapern]')
+    expect(withAbout(once, ['kapern'])).toContain('about:\n  - value: gummern\n  - value: anglerverein\n  - value: kapern\n')
   })
 })
 
@@ -129,7 +129,7 @@ describe('run', () => {
     expect(asked).toBe(1)
     const hans = first.planned.find((p) => p.name === 'Hans Meier')!
     expect(readFileSync(join(root, entryPath('person', hans.id)), 'utf8')).toContain('- value: Hans Meier')
-    expect(readFileSync(path, 'utf8')).toContain(`about: [`)
+    expect(readFileSync(path, 'utf8')).toContain('about:\n  - value: ')
     expect(readFileSync(path, 'utf8')).toContain(hans.id)
   })
 

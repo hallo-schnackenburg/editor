@@ -64,7 +64,7 @@ export function dropRefs(text: string, gone: ReadonlySet<string>): string {
   let changed = false
   for (const [field, spec] of Object.entries(MODEL.types[type as keyof typeof MODEL.types].fields) as [string, { ref?: readonly string[]; kind?: string }][]) {
     const value = data[field]
-    if (spec.kind === 'relations' || spec.kind === 'former') {
+    if (spec.kind === 'relations') {
       if (!Array.isArray(value)) continue
       const next = value.flatMap((r: unknown) => {
         if (!isObj(r)) return [r]
@@ -79,7 +79,7 @@ export function dropRefs(text: string, gone: ReadonlySet<string>): string {
     }
     if (!spec.ref) continue
     if (Array.isArray(value)) {
-      const next = value.filter((v) => !(typeof v === 'string' && gone.has(v)))
+      const next = value.filter((v) => { const id = spec.kind === 'values' && isObj(v) ? v.value : v; return !(typeof id === 'string' && gone.has(id)) })
       if (next.length === value.length) continue
       if (next.length > 0) doc.set(field, doc.createNode(next))
       else doc.delete(field)

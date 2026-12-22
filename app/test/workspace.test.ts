@@ -134,7 +134,7 @@ describe('the changes', () => {
     expect(first.path).toBe(entryPath('place', idOf(first)))
     expect(second.path).not.toBe(first.path)
     expect(second.text).toContain(PARENT)
-    expect(second.data).toMatchObject({ parent: PARENT, kind: 'building', name: [{ value: 'Haus' }] })
+    expect(second.data).toMatchObject({ parent: [{ value: PARENT }], kind: 'building', name: [{ value: 'Haus' }] })
     ws.create('person', 'Erika Mustermann')
     expect(ws.selected?.path).not.toBe(ERIKA)
     expect(ws.entries.filter((e) => idOf(e) === idOf(ws.selected!))).toHaveLength(1)

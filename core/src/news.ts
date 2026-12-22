@@ -2,6 +2,8 @@
 // app offers to make a news item for it (a content in the folder "Neuigkeiten") when the person saves the event; the text is made from the
 // data, not by the assistant, and is a draft the person can change.
 
+import { valuesOf } from './values.js'
+
 type Data = Record<string, unknown>
 type When = { start: string; note?: string; cancelled?: boolean }
 
@@ -15,7 +17,6 @@ export interface NewsDraft {
 
 const isObj = (v: unknown): v is Data => typeof v === 'object' && v !== null && !Array.isArray(v)
 const datesOf = (data: Data): When[] => (Array.isArray(data.dates) ? data.dates.filter((d): d is When => isObj(d) && typeof d.start === 'string') : [])
-const idsOf = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [])
 
 /**
  * What changed for the readers between two versions of an event, from `today` on: a listed date that is cancelled now, a listed date that has
@@ -42,10 +43,10 @@ export function eventChanges(before: Data, after: Data, today: string): EventCha
   for (let i = 0; i < Math.min(gone.length, added.length); i++) changes.push({ kind: 'moved', from: gone[i].start, to: added[i].start })
   // An event that had no date to come now has one.
   const hadUpcoming = was.some((d) => upcoming(d.start) && d.cancelled !== true) || isObj(before.rule)
-  if (!hadUpcoming && gone.length === 0) for (const date of added) changes.push({ kind: 'added', start: date.start, places: idsOf(after.places) })
+  if (!hadUpcoming && gone.length === 0) for (const date of added) changes.push({ kind: 'added', start: date.start, places: valuesOf(after, 'place') })
 
-  const placesWas = idsOf(before.places)
-  const placesNow = idsOf(after.places)
+  const placesWas = valuesOf(before, 'place')
+  const placesNow = valuesOf(after, 'place')
   const left = placesWas.filter((id) => !placesNow.includes(id))
   const joined = placesNow.filter((id) => !placesWas.includes(id))
   const happens = now.some((d) => upcoming(d.start) && d.cancelled !== true) || isObj(after.rule)
@@ -56,7 +57,7 @@ export function eventChanges(before: Data, after: Data, today: string): EventCha
 /** What an event announces as it stands (no change involved): each date to come, or that it does not take place. */
 export function eventStanding(event: Data, today: string): EventChange[] {
   if (event.type !== 'event') return []
-  const places = idsOf(event.places)
+  const places = valuesOf(event, 'place')
   return datesOf(event)
     .filter((d) => d.start.slice(0, 10) >= today)
     .sort((a, b) => a.start.localeCompare(b.start))

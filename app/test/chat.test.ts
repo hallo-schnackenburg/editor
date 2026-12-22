@@ -4,7 +4,7 @@ import { SignedOut } from '../src/api.js'
 import { FakeApi } from '../src/fake.js'
 import { idOf } from '../src/logic.js'
 import { Workspace } from '../src/workspace.svelte.js'
-import { nameOf, entryPath } from '@editor/core'
+import { nameOf, valueOf, entryPath } from '@editor/core'
 import { ID, PATH } from './ids.js'
 
 const ERIKA = PATH.erika
@@ -247,7 +247,7 @@ describe('changing a field', () => {
     const ws = await started(new Scripted([{ tool: 'patch', field: 'parent', value: [ID.feuerwehrhaus] }, { tool: 'patch', field: 'kind', value: 'building' }]))
     await ws.select(FESTPLATZ)
     await ws.send('Gehört zum Feuerwehrhaus')
-    expect(ws.selected!.data).toMatchObject({ parent: ID.feuerwehrhaus, kind: 'building' })
+    expect(ws.selected!.data).toMatchObject({ parent: [{ value: ID.feuerwehrhaus }], kind: 'building' })
   })
 
   it('needs an open entry', async () => {
@@ -384,18 +384,18 @@ describe('objects made from files dropped into the chat', () => {
   }
   const staged = (ws: Workspace, ...names: string[]) => names.forEach((name, i) => (ws.picked.push(i + 1), ws.staged.push({ id: i + 1, name, fraction: 1, entry: file(name), registered: true, sha256: file(name).sha256, added: '2026-12-02T12:00:00.000Z' })))
 
-  it('sets the subtype and the origin of an object (a field made of parts)', async () => {
+  it('sets the subtype of an object and who made it', async () => {
     let erika = ''
     const agent = new Scripted(() => [
       { tool: 'create_entry', type: 'object', name: 'Winterlandschaft', kind: 'image', subtype: 'photo', files: ['Elbe.tif'] },
-      { tool: 'patch', field: 'origin', value: { by: erika } },
+      { tool: 'patch', field: 'made_by', value: erika },
       { tool: 'patch', field: 'subtype', value: 'letter' },
     ])
     const ws = await started(agent)
     staged(ws, 'Elbe.tif')
     erika = idOf(ws.entries.find((e) => e.path === ERIKA)!)
     await ws.send('Das ist ein Foto von Erika')
-    expect(ws.selected!.data).toMatchObject({ kind: 'image', subtype: 'photo', origin: { by: [erika] } })
+    expect(ws.selected!.data).toMatchObject({ kind: 'image', subtype: 'photo', made_by: [{ value: erika }] })
     expect(texts(ws).some((t) => t.includes('passt nicht'))).toBe(true)
   })
 
@@ -489,7 +489,7 @@ describe('objects made from files dropped into the chat', () => {
     const made = ws.entries.filter((e) => String(e.data?.title).startsWith('Luftaufnahme'))
     expect(made.map((e) => (e.data?.files as { name?: string; path?: string }[] | undefined)?.length)).toEqual([1, 1, 1])
     expect(made.every((e) => String(e.data?.title).startsWith('Luftaufnahme') && e.data?.subtype === 'photo')).toBe(true)
-    expect(made.every((e) => String(e.data?.date) === '2026-01-05')).toBe(true)
+    expect(made.every((e) => valueOf(e.data, 'date') === '2026-01-05')).toBe(true)
     const order = made.map((e) => JSON.stringify(e.data?.files))
     expect(order.some((o) => o.includes('DJI_b'))).toBe(true)
   })
@@ -598,7 +598,7 @@ describe('objects made from files dropped into the chat', () => {
     let round = 0
     const ws = await started(new Scripted(() => answers[round++] as never))
     await ws.send('Ein Foto')
-    expect(ws.entries.find((e) => e.path === ws.selectedPath)?.data?.date).toBe('2026-01-05')
+    expect(ws.entries.find((e) => e.path === ws.selectedPath)?.data?.date).toEqual([{ value: '2026-01-05' }])
     await ws.send('Datum gestern')
     expect(texts(ws).some((t) => t.includes('kein Datum'))).toBe(true)
   })
@@ -613,7 +613,7 @@ describe('objects made from files dropped into the chat', () => {
       { name: 'Brief 2.tif', mime: 'image/tiff', bytes: 2048 },
     ])
     const made = ws.selected!
-    expect(made.data).toMatchObject({ type: 'object', kind: 'document', title: 'Brief an Anna', date: '1963-07' })
+    expect(made.data).toMatchObject({ type: 'object', kind: 'document', title: 'Brief an Anna', date: [{ value: '1963-07' }] })
     expect((made.data!.files as { role: string; num: number }[]).map((f) => [f.role, f.num])).toEqual([['page', 1], ['page', 2]])
     // taken: they stay in the pane, with the object that has them
     expect(ws.staged.map((s) => s.object)).toEqual([idOf(made), idOf(made)])

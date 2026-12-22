@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildCalendar, spanFor } from '../src/calendar.js'
 
 const file = (id: string, body: string) => ({ path: `entities/x/${id}.yaml`, text: `id: ${id}\n${body}` })
-const fest = file('fest', 'type: event\nname:\n  - value: Schützenfest\nrecurring: true\nplaces:\n  - platz\nrule:\n  rrule: FREQ=YEARLY;BYMONTH=7;BYDAY=3FR\n  start: "2020-01-01"\n  days: 3\n')
+const fest = file('fest', 'type: event\nname:\n  - value: Schützenfest\nrecurring: true\nplace:\n  - value: platz\nrule:\n  rrule: FREQ=YEARLY;BYMONTH=7;BYDAY=3FR\n  start: "2020-01-01"\n  days: 3\n')
 const antreten = file('antreten', 'type: event\nname:\n  - value: Antreten\nparent: fest\nwithin:\n  day: 1\n  start: "16:00"\n')
 const tanz = file('tanz', 'type: event\nname:\n  - value: Tanz\nparent: fest\nwithin:\n  day: 2\n  start: "20:00"\n  end: "23:30"\n')
 const platz = file('platz', 'type: place\nname:\n  - value: Schützenplatz\nkind: square\naddress: Marktplatz 1\nlocation:\n  lat: 53.01\n  lon: 11.05\n')
@@ -45,7 +45,7 @@ describe('buildCalendar', () => {
 
   it('has the description, the organizers and the links of an event, when it has them', () => {
     const verein = file('verein', 'type: organization\nname:\n  - value: Schützengilde\n')
-    const fest2 = file('fest2', 'type: event\nname:\n  - value: Frühschoppen\norganizers:\n  - verein\ndescription: Mit Musik.\nlinks:\n  - label: Programm\n    url: https://example.org/p\ndates:\n  - start: "2027-05-01"\n')
+    const fest2 = file('fest2', 'type: event\nname:\n  - value: Frühschoppen\norganizer:\n  - value: verein\ndescription: Mit Musik.\nlinks:\n  - label: Programm\n    url: https://example.org/p\ndates:\n  - start: "2027-05-01"\n')
     const [event] = buildCalendar([verein, fest2], '2026-12-08', '2026-12-08T03:00:00Z').events
     expect(event).toMatchObject({ description: 'Mit Musik.', organizers: [{ id: 'verein', name: 'Schützengilde' }], links: [{ label: 'Programm', url: 'https://example.org/p' }] })
     expect('description' in calendar.events[0]).toBe(false)

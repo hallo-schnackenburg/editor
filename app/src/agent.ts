@@ -196,7 +196,7 @@ export class FakeAgent implements Agent {
     if (this.delay > 0) await new Promise((resolve) => setTimeout(resolve, Math.min(this.delay, 200)))
     const name = String(nameOf(request.data) ?? request.data.title ?? '').toLowerCase()
     const place = request.index.find((e) => e.type === 'place' && name.includes(e.name.toLowerCase()))
-    return { fields: request.stage === 'fields' && place && request.open.includes('places') ? { places: [place.id] } : {} }
+    return { fields: request.stage === 'fields' && place && request.open.includes('place') ? { place: [place.id] } : {} }
   }
 
   async respond(request: AgentRequest): Promise<ToolCall[]> {

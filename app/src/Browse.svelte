@@ -4,7 +4,7 @@
   import { isChecked } from './labeling.svelte.js'
   import { fieldChanges } from './diff.js'
   import { untrack } from 'svelte'
-  import { MODEL, TEXT_ROLES, berlinLocal, derivedRelations, functionText, kindSpec, nameLabel, namesIn, rolesOf, periodText, sourcesIn, relationLabel, type EntryType, type FunctionRef } from '@editor/core'
+  import { MODEL, TEXT_ROLES, berlinLocal, derivedRelations, functionText, kindSpec, nameLabel, namesIn, rolesOf, periodText, sourcesIn, valuesIn, type ValuesSpec, relationLabel, type EntryType, type FunctionRef } from '@editor/core'
   import { isPhotoAlbum, hostOf, idOf, isFolder, newLinkVersion, renewedLinks, setValue, nextDates, nextOf, occurrenceText, parentIdOf, refsIn, shownTitle, sortedTags, sourceText, titleOf, typeOf, weekdayOfDay, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
   import { ruleText } from './ruletext.js'
   import { renderMarkdown } from './markdown.js'
@@ -397,7 +397,7 @@
   const model = $derived(type ? MODEL.types[type] : undefined)
   // The label of the kind of the selected entry (Straße, Gebäude): it is told in the header, not as a row.
   const kindLabelOf = $derived(
-    selected && model ? (model.fields as unknown as Record<string, { options?: Record<string, string> }>).kind?.options?.[String(selected.data?.kind)] : undefined,
+    selected?.data?.kind === 'other' && typeof selected.data.label === 'string' ? selected.data.label : selected && model ? (model.fields as unknown as Record<string, { options?: Record<string, string> }>).kind?.options?.[String(selected.data?.kind)] : undefined,
   )
   /** What refers to the open entry; an account only if it belongs to the person (it also names those it does not belong to). */
   const links = $derived(((selected && index.back.get(idOf(selected))) || []).filter((e) => typeOf(e) !== 'account' || e.data?.person === idOf(selected!)))
@@ -580,15 +580,15 @@
                   </dd>
                 {/if}
               {/each}
-            {:else if value !== undefined && field.kind !== 'text' && field.kind !== 'relations' && !(name === 'kind' && (field as { options?: unknown }).options) && name !== 'title' && !(name === 'name' && !(field.kind === 'names' && namesSay(selected.data))) && !(name === 'recurring' && value === true) && !(hostOf(selected, byIdOf) && ['recurring', 'schedule', 'rule', 'dates'].includes(name)) && !(name === 'within' && !hostOf(selected, byIdOf))}
-              <dt>{field.kind === 'former' ? '' : field.label}</dt>
+            {:else if value !== undefined && field.kind !== 'text' && field.kind !== 'relations' && !(typeOf(selected) === 'place' && name === 'label') && !(name === 'kind' && (field as { options?: unknown }).options) && name !== 'title' && !(name === 'name' && !(field.kind === 'names' && namesSay(selected.data))) && !(name === 'recurring' && value === true) && !(hostOf(selected, byIdOf) && ['recurring', 'schedule', 'rule', 'dates'].includes(name)) && !(name === 'within' && !hostOf(selected, byIdOf))}
+              <dt>{field.label}</dt>
               <dd>
                 {#if field.kind === 'ref' && (Array.isArray(value) || typeof value === 'string')}
                   <span class="refs">
                     {#each [value].flat() as id}
                       {@const target = index.byId.get(id)}
                       {#if target}
-                        <button class="ref" onclick={() => open(id)}>{titleOf(target)}{#if (selected.data?.as as Record<string, FunctionRef> | undefined)?.[id]}{@const f = functionText((selected.data!.as as Record<string, FunctionRef>)[id], target.data)}, {f.label}{/if}</button>
+                        <button class="ref" onclick={() => open(id)}>{titleOf(target)}</button>
                       {:else}
                         <span class="ref broken" title="Diesen Eintrag gibt es nicht">{id}</span>
                       {/if}
@@ -600,14 +600,21 @@
                   <span class="refs">{#each sortedTags(value.map(String)) as tag}<button class="ref tag" title="Nach diesem Tag suchen" onclick={() => (filter = `#${tag}`)}>{tag}</button>{/each}</span>
                 {:else if field.kind === 'links' && Array.isArray(value)}
                   {#each value as l}<div><a href={l.url} title={l.url} target="_blank" rel="noreferrer">{l.label}</a></div>{/each}
-                {:else if field.kind === 'former' && Array.isArray(value)}
-                  {#each value.filter((r) => r && typeof r === 'object') as r}
-                    {@const target = r.with ? index.byId.get(r.with) : undefined}
-                    <div class="rel">
-                      {#if target}<button class="ref" onclick={() => open(r.with)}>{titleOf(target)}</button>{:else}<span class="ref broken" title="Diesen Eintrag gibt es nicht">{r.with}</span>{/if}
-                      {#if r.period} <span class="muted small">{periodText(r.period)}</span>{/if}
-                    </div>
-                  {/each}
+                {:else if field.kind === 'values'}
+                  {@const spec = field as unknown as ValuesSpec}
+                  {@const values = valuesIn(selected.data, name)}
+                  {@const plain = values.every((v) => !v.period && !v.note && !v.sources?.length)}
+                  <!-- Entries that say nothing more stand side by side; what has a period, a source or a note has a line of its own. -->
+                  <div class={spec.of === 'ref' && plain ? 'refs' : undefined}>
+                    {#each values as v}
+                      {@const target = spec.of === 'ref' ? index.byId.get(v.value) : undefined}
+                      {@const about = [periodText(v.period), v.note, ...(v.sources ?? []).map(sourceName)].filter(Boolean).join(' · ')}
+                      <div class={spec.of === 'ref' ? 'rel' : undefined}>
+                        {#if target}<button class="ref" onclick={() => open(v.value)}>{titleOf(target)}{#if v.as}, {functionText(v.as, target.data).label}{/if}</button>{:else if spec.of === 'ref'}<span class="ref broken" title="Diesen Eintrag gibt es nicht">{v.value}</span>{:else if spec.of === 'edtf'}{periodText(v.value)}{:else}{v.label ?? spec.options?.[v.value] ?? v.value}{/if}
+                        {#if about}{' '}<span class="muted small">{about}</span>{/if}
+                      </div>
+                    {/each}
+                  </div>
                 {:else if field.kind === 'dates' && Array.isArray(value)}
                   {#each value.filter((d) => d && typeof d === 'object') as d}
                     <div class:cancelled={d.cancelled}>{whenText(d.start)}{#if d.end} – {whenText(d.end)}{/if}{#if d.note}{' '}<span class="muted small">{d.note}</span>{/if}{#if d.cancelled}{' '}<span class="muted small">ausgefallen</span>{/if}</div>

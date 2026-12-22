@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FakeApi } from '../src/fake.js'
-import { idOf, moveOf, siblingTarget } from '../src/logic.js'
+import { idOf, moveOf, parentIdOf, siblingTarget } from '../src/logic.js'
 import { Workspace } from '../src/workspace.svelte.js'
 import { mk, uid } from './ids.js'
 
@@ -22,7 +22,7 @@ const wald = mk('folder', 'Wald', 'of: object\nname: Wald\n', idOf(web))
 const bild = mk('object', 'Bild', 'kind: image\ntitle: Bild\n', idOf(chor))
 const loose = mk('object', 'Lose', 'kind: image\ntitle: Lose\n')
 const all = [schnackenburg, gummern, strasse, markt, house, rathaus, turm, natur, radfahren, kultur, fahrt, web, chor, wald, bild, loose]
-const verein = mk('organization', 'Verein', `name:\n  - value: Verein\nplaces: [${idOf(house)}]\n`)
+const verein = mk('organization', 'Verein', `name:\n  - value: Verein\nrelations:\n  - kind: seat\n    with: ${idOf(house)}\n`)
 
 describe('moveOf: places', () => {
   it('moves a building from one street to the next: only its parent changes', () => {
@@ -103,7 +103,7 @@ describe('Workspace.move', () => {
     const ws = await started()
     expect(await ws.move(house.path, { parent: idOf(markt) })).toBeUndefined()
     const moved = ws.entries.find((e) => e.path === house.path)
-    expect(moved?.data).toMatchObject({ id: idOf(house), name: [{ value: 'Am Markt 3' }], parent: idOf(markt), address: 'Am Markt 3, 29493 Schnackenburg' })
+    expect(moved?.data).toMatchObject({ id: idOf(house), name: [{ value: 'Am Markt 3' }], parent: [{ value: idOf(markt) }], address: 'Am Markt 3, 29493 Schnackenburg' })
     expect(ws.dirty).toEqual([])
   })
 
@@ -117,14 +117,14 @@ describe('Workspace.move', () => {
   it('keeps the name and a hand-written address of a house that is not named after its street', async () => {
     const ws = await started()
     expect(await ws.move(rathaus.path, { parent: idOf(markt) })).toBeUndefined()
-    expect(ws.entries.find((e) => e.path === rathaus.path)?.data).toMatchObject({ name: [{ value: 'Rathaus' }], parent: idOf(markt), address: 'Hinter dem Markt 1' })
+    expect(ws.entries.find((e) => e.path === rathaus.path)?.data).toMatchObject({ name: [{ value: 'Rathaus' }], parent: [{ value: idOf(markt) }], address: 'Hinter dem Markt 1' })
   })
 
   it('moves a street: what lies in it follows by its parent, nothing else is touched', async () => {
     const ws = await started()
     expect(await ws.move(strasse.path, { parent: idOf(gummern) })).toBeUndefined()
-    expect(ws.entries.find((e) => e.path === strasse.path)?.data?.parent).toBe(idOf(gummern))
-    expect(ws.entries.find((e) => e.path === house.path)?.data?.parent).toBe(idOf(strasse))
+    expect(ws.entries.find((e) => e.path === strasse.path)?.data?.parent).toEqual([{ value: idOf(gummern) }])
+    expect(parentIdOf(ws.entries.find((e) => e.path === house.path))).toBe(idOf(strasse))
   })
 
   it('puts a place directly under "Orte": its parent is gone', async () => {

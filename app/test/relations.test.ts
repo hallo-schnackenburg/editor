@@ -8,7 +8,7 @@ const SEED: Record<string, string> = {
   'entities/people/andreas-koch.yaml': 'id: andreas-koch\ntype: person\nname:\n  - value: Andreas Koch\nrelations:\n  - kind: office\n    name: Bürgermeister\n    with: schnackenburg\n    period: 2005/2012\n    sources: [chronik]\n  - kind: member\n    with: stadtrat\n    period: 1999/2005\nsources:\n  chronik:\n    entry: chronik\n',
   'entities/people/irene-brade.yaml': 'id: irene-brade\ntype: person\nname:\n  - value: Irene Brade\nrelations:\n  - kind: office\n    name: Bürgermeister\n    with: schnackenburg\n    period: 2012/2022\n',
   [PATH.osterfeuer]: 'id: osterfeuer\ntype: organization\nname:\n  - value: Osterfeuer\nrelations:\n  - kind: seat\n    with: schnackenburg\n    period: /1970\n  - kind: seat\n    with: schnackenburg\n    period: 1971/\n',
-  'contents/ort/chronik.yaml': 'id: chronik\ntype: content\ntitle: Chronik\nabout: [schnackenburg]\ntext:\n  body: |\n    Hallo.\n',
+  'contents/ort/chronik.yaml': 'id: chronik\ntype: content\ntitle: Chronik\nabout: [{ value: schnackenburg }]\ntext:\n  body: |\n    Hallo.\n',
 }
 const all = (): Entry[] => Object.entries(SEED).map(([path, text]) => makeEntry(path, text, 'sha'))
 const find = (entries: Entry[], path: string) => entries.find((e) => e.path === path)!

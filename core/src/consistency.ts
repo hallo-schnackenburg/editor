@@ -6,7 +6,7 @@ import { fileDir } from './paths.js'
 import { periodProblem, periodYears } from './period.js'
 import { kindSpec, relationProblems, type RelationData } from './relations.js'
 import type { Issue } from './types.js'
-import { checkValues } from './values.js'
+import { checkValues, isCurrent, valueFields, valueOf, valuesIn, type Value } from './values.js'
 
 type Obj = Record<string, unknown>
 const isObj = (x: unknown): x is Obj => typeof x === 'object' && x !== null && !Array.isArray(x)
@@ -88,18 +88,19 @@ export function checkRefs(entry: unknown, lookup: Lookup): Issue[] {
     for (const [name, spec] of Object.entries(specs)) {
       const value = data[name]
       if (spec.parts) {
-        // A list of objects (relations) or a map of them (sources): every item has the parts; an object (origin) is one.
-        if (spec.kind === 'relations' || spec.kind === 'former') (Array.isArray(value) ? value : []).forEach((item, i) => isObj(item) && walk(spec.parts!, item, `${at}/${name}/${i}`))
+        // A list of objects (relations) or a map of them (sources): every item has the parts; an object (original) is one.
+        if (spec.kind === 'relations') (Array.isArray(value) ? value : []).forEach((item, i) => isObj(item) && walk(spec.parts!, item, `${at}/${name}/${i}`))
         else if (spec.kind === 'sources') Object.entries(isObj(value) ? value : {}).forEach(([key, item]) => isObj(item) && walk(spec.parts!, item, `${at}/${name}/${key}`))
         else if (isObj(value)) walk(spec.parts, value, `${at}/${name}`)
         continue
       }
       if (!spec.ref) continue
-      // A list of ids, or one id (a single reference).
-      const ids: unknown[] = Array.isArray(value) ? value : typeof value === 'string' ? [value] : []
+      // A list of ids or of values (a single value is a list too), or one id (a single reference).
+      const values = spec.kind === 'values'
+      const ids: unknown[] = Array.isArray(value) ? value.map((v: unknown) => (values && isObj(v) ? v.value : v)) : typeof value === 'string' ? [value] : []
       ids.forEach((id, i) => {
         if (typeof id !== 'string') return
-        const where = Array.isArray(value) ? `${at}/${name}/${i}` : `${at}/${name}`
+        const where = Array.isArray(value) ? `${at}/${name}/${i}${values ? '/value' : ''}` : `${at}/${name}`
         const target = lookup(id)
         if (!target) issues.push({ path: where, message: `"${id}" does not exist` })
         else if (!spec.ref!.includes(target.type)) issues.push({ path: where, message: `"${id}" is a ${target.type}; allowed here: ${spec.ref!.join(', ')}` })
@@ -107,11 +108,6 @@ export function checkRefs(entry: unknown, lookup: Lookup): Issue[] {
     }
   }
   walk(fields, entry, '')
-  // The function a person is named in belongs to a reference of this entry.
-  if (isObj(entry.as)) {
-    const named = new Set(refFieldsOf(entry).map((r) => r.id))
-    for (const id of Object.keys(entry.as)) if (!named.has(id)) issues.push({ path: `/as/${id}`, message: `"${id}" is not referred to in this entry` })
-  }
   // The counterpart of a relation of a kind must be of a type the kind takes.
   if (Array.isArray(entry.relations)) {
     entry.relations.forEach((relation, i) => {
@@ -125,23 +121,42 @@ export function checkRefs(entry: unknown, lookup: Lookup): Issue[] {
   return issues
 }
 
-/** The references of an entry with the field they are in (`about`, `relations.with`): each pair once, in order of appearance. */
-export function refFieldsOf(entry: unknown): { field: string; id: string }[] {
+export interface FieldRef {
+  /** `about`, `relations.with` */
+  field: string
+  id: string
+  /** It holds now (a former place does not). */
+  current: boolean
+  /** The function the person is named in. */
+  as?: Value['as']
+}
+
+/** The references of an entry with the field they are in: each pair once, in order of appearance. */
+export function refFieldsOf(entry: unknown): FieldRef[] {
   if (!isObj(entry) || typeof entry.type !== 'string' || !(entry.type in MODEL.types)) return []
   type Spec = { ref?: readonly string[]; kind?: string; parts?: Record<string, Spec> }
-  const found = new Map<string, { field: string; id: string }>()
-  const walk = (specs: Record<string, Spec>, data: Obj, prefix: string) => {
+  const found = new Map<string, FieldRef>()
+  const add = (field: string, id: string, current: boolean, as?: Value['as']) => {
+    const known = found.get(`${field}\0${id}`)
+    if (!known) found.set(`${field}\0${id}`, { field, id, current, ...(as ? { as } : {}) })
+    else {
+      known.current ||= current
+      known.as ??= as
+    }
+  }
+  const walk = (specs: Record<string, Spec>, data: Obj, prefix: string, current = true) => {
     for (const [name, spec] of Object.entries(specs)) {
       const value = data[name]
       const field = prefix ? `${prefix}.${name}` : name
       if (spec.parts) {
-        if (spec.kind === 'relations' || spec.kind === 'former') (Array.isArray(value) ? value : []).forEach((item) => isObj(item) && walk(spec.parts!, item, field))
+        if (spec.kind === 'relations') (Array.isArray(value) ? value : []).forEach((item) => isObj(item) && walk(spec.parts!, item, field, typeof item.period !== 'string' || isCurrent(item.period)))
         else if (spec.kind === 'sources') Object.values(isObj(value) ? value : {}).forEach((item) => isObj(item) && walk(spec.parts!, item, field))
         else if (isObj(value)) walk(spec.parts, value, field)
         continue
       }
       if (!spec.ref) continue
-      for (const id of Array.isArray(value) ? value : [value]) if (typeof id === 'string' && !found.has(`${field}\0${id}`)) found.set(`${field}\0${id}`, { field, id })
+      if (spec.kind === 'values') for (const v of valuesIn(data, name)) add(field, v.value, isCurrent(v.period), v.as)
+      else for (const id of Array.isArray(value) ? value : [value]) if (typeof id === 'string') add(field, id, current)
     }
   }
   walk(MODEL.types[entry.type as EntryType].fields as Record<string, Spec>, entry, '')
@@ -156,15 +171,16 @@ export function refsOf(entry: unknown): string[] {
 /** The dates and periods of an entry, wherever they are: a day that does not exist, an end before the beginning. */
 export function checkDates(entry: unknown): Issue[] {
   if (!isObj(entry)) return []
-  const found: [string, unknown][] = ['date', 'born', 'died'].map((name) => [`/${name}`, entry[name]])
-  for (const name of ['relations', 'name', 'former_places', 'former_owners']) {
+  const found: [string, unknown][] = []
+  for (const [name, spec] of valueFields(entry.type)) if (spec.of === 'edtf' && Array.isArray(entry[name])) entry[name].forEach((item: unknown, i: number) => isObj(item) && found.push([`/${name}/${i}/value`, item.value]))
+  for (const name of ['relations', 'name', ...valueFields(entry.type).map(([field]) => field)]) {
     if (Array.isArray(entry[name])) entry[name].forEach((item: unknown, i: number) => isObj(item) && found.push([`/${name}/${i}/period`, item.period]))
   }
   const issues = found.flatMap(([path, value]) => {
     const message = typeof value === 'string' ? periodProblem(value) : undefined
     return message ? [{ path, message }] : []
   })
-  const [born, died] = [entry.born, entry.died].map((value) => (typeof value === 'string' ? periodYears(value) : undefined))
+  const [born, died] = ['born', 'died'].map((field) => valueOf(entry, field)).map((value) => (value ? periodYears(value) : undefined))
   if (born?.from && died?.to && died.to < born.from) issues.push({ path: '/died', message: 'the death is before the birth' })
   return issues
 }

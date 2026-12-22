@@ -51,17 +51,21 @@ const LOCALITIES: [string, number, number][] = [
   ['Lütkenwisch', 53.033, 11.5937],
 ]
 
-type Kind = 'locality' | 'street' | 'square' | 'building' | 'water' | 'crossing' | 'other'
+type Kind = 'locality' | 'street' | 'square' | 'building' | 'grounds' | 'water' | 'crossing' | 'other'
 /** The place a sight is about. Made if no place of that name exists; `parent: null` files it nowhere (outside our localities). */
 export interface PlaceSpec {
   name: string
   kind?: Kind
-  subtype?: string
+  /** What a building is used for, one of the options of `use`. */
+  use?: string
+  /** What a place of the kind other is. */
+  label?: string
   parent?: string | null
 }
-const building = (name: string, subtype?: string): PlaceSpec => ({ name, kind: 'building', ...(subtype ? { subtype } : {}) })
+const building = (name: string, use?: string): PlaceSpec => ({ name, kind: 'building', ...(use ? { use } : {}) })
 const street = (name: string): PlaceSpec => ({ name, kind: 'street' })
-const other = (name: string): PlaceSpec => ({ name, kind: 'other' })
+const grounds = (name: string): PlaceSpec => ({ name, kind: 'grounds' })
+const other = (name: string, label: string): PlaceSpec => ({ name, kind: 'other', label })
 const crossing = (name: string, parent?: null): PlaceSpec => ({ name, kind: 'crossing', ...(parent === null ? { parent } : {}) })
 const known = (name: string): PlaceSpec => ({ name })
 
@@ -84,13 +88,13 @@ export const PLACES: Record<number, PlaceSpec> = {
   5100: building('Hotel Stadt Hamburg', 'inn'),
   5101: building('Alte Schule', 'school'),
   5102: street('Niedernstraße'),
-  5103: other('Hafen'),
+  5103: grounds('Hafen'),
   5105: building('Gastwirtschaft Zur Krone', 'inn'),
   5106: building('Handelshaus Dornblüth', 'shop'),
   5107: crossing('Elbfähre'),
   5108: building('Dorfkirche Kapern', 'church'),
   5110: building('Kaufhaus Beyer', 'shop'),
-  5111: building('Amts-Brauhaus', 'other_building'),
+  5111: building('Amts-Brauhaus'),
   5112: building('Gaststätte Deutsches Haus', 'inn'),
   5113: building('Gemüseladen Röber', 'shop'),
   5114: building('Bäckerei Grömöller', 'shop'),
@@ -98,7 +102,7 @@ export const PLACES: Record<number, PlaceSpec> = {
   5116: building('Schlachterei/Lädchen', 'shop'),
   5117: building('Doktorhaus/Café Witte', 'inn'),
   5118: building('EDEKA Manske', 'shop'),
-  5119: building('Künstlerhaus', 'other_building'),
+  5119: building('Künstlerhaus'),
   5120: building('Schuster Grömöller', 'shop'),
   5121: crossing('Königsbrücke', null),
   5122: building('Kirchstraße 1', 'dwelling'),
@@ -108,61 +112,61 @@ export const PLACES: Record<number, PlaceSpec> = {
   5126: street('Alandstraße'),
   5127: building('Schmiede Burchard', 'shop'),
   5129: building('Bäckerei Oberin', 'shop'),
-  5130: building('Alte Poststelle', 'other_building'),
+  5130: building('Alte Poststelle'),
   5133: building('Kohlenhandel Heuer', 'shop'),
   5135: street('Alandstraße'),
   5136: building('Milchgeschäft Behrns', 'shop'),
   5137: street('Alandstraße'),
-  5138: building('Post', 'other_building'),
-  5139: building('Kleiderfabrik', 'other_building'),
-  5140: building('Ziegelei', 'other_building'),
-  5141: building('Ehemalige Sparkasse', 'other_building'),
+  5138: building('Post'),
+  5139: building('Kleiderfabrik'),
+  5140: building('Ziegelei'),
+  5141: building('Ehemalige Sparkasse'),
   5142: building('Ehemalige Böttcherei', 'shop'),
   5143: building('Ehemaliges Fischerhaus', 'dwelling'),
   5144: building('Bäckerei Witte', 'shop'),
   5145: building('Ehemalige Volksschule', 'school'),
   5146: building('Schmiede Gernecke', 'shop'),
-  5147: other('Zwei Eichen'),
+  5147: other('Zwei Eichen', 'Naturdenkmal'),
   5161: building('Bockwindmühle', 'mill'),
   5165: known('Gummern'),
   5228: known('Schnackenburg'),
   5229: known('Stresow'),
   5230: known('Schnackenburg'),
   5259: street('Gewertsweg'),
-  5260: other('Burg Schnackenburg'),
+  5260: other('Burg Schnackenburg', 'Burgstelle'),
   5263: known('Schnackenburg'),
-  5276: other('Burg Schnackenburg'),
-  5278: building('Speichergebäude Dornblüth', 'other_building'),
-  5281: other('Riesiger Schaukelstuhl'),
+  5276: other('Burg Schnackenburg', 'Burgstelle'),
+  5278: building('Speichergebäude Dornblüth'),
+  5281: other('Riesiger Schaukelstuhl', 'Sehenswürdigkeit'),
   5299: building('Ehemaliges Vogts-Haus', 'dwelling'),
   5300: known('Schnackenburg'),
   5301: crossing('Königsbrücke', null),
-  5341: other('Drehfunkfeuer'),
-  5345: other('Eiche bei Gummern'),
-  5361: other('Landwehr bei Gummern'),
-  5362: other('Landwehr bei Kapern'),
-  5368: other('Böser Ort'),
+  5341: other('Drehfunkfeuer', 'Funkanlage'),
+  5345: other('Eiche bei Gummern', 'Naturdenkmal'),
+  5361: grounds('Landwehr bei Gummern'),
+  5362: grounds('Landwehr bei Kapern'),
+  5368: other('Böser Ort', 'Flurstück'),
   5372: building('Amtshaus', 'town_hall'),
   5376: building('Hallenhaus', 'dwelling'),
   5377: building('Querdielenhaus', 'dwelling'),
   5378: building('Hof auf einer Wurt', 'farm'),
-  5379: other('Fahnenmast am Elbdeich'),
-  5380: building('Gütemessstelle', 'other_building'),
+  5379: other('Fahnenmast am Elbdeich', 'Sehenswürdigkeit'),
+  5380: building('Gütemessstelle'),
   5381: street('Alandstraße'),
-  5382: other('Jüdischer Friedhof'),
+  5382: grounds('Jüdischer Friedhof'),
   5383: building('Aussichtsturm', 'tower'),
   5384: building('St.-Nicolai-Kirche', 'church'),
   5388: { name: 'Aland', kind: 'water', parent: null },
-  5389: building('Zollschiffstation', 'other_building'),
+  5389: building('Zollschiffstation'),
   5391: known('Lütkenwisch'),
   5399: building('Ehemaliges Busunternehmen', 'shop'),
-  5401: { name: 'Gandower Grenzturm', kind: 'building', subtype: 'tower', parent: null },
-  5402: other('Alandwerder'),
-  5405: other('Römisches Feldlager'),
+  5401: { name: 'Gandower Grenzturm', kind: 'building', use: 'tower', parent: null },
+  5402: other('Alandwerder', 'Flurstück'),
+  5405: other('Römisches Feldlager', 'Bodendenkmal'),
   5408: crossing('Königsbrücke', null),
-  5416: other('Burg Schnackenburg'),
+  5416: other('Burg Schnackenburg', 'Burgstelle'),
   5439: building('Gasthaus Porath', 'inn'),
-  5484: building('Amts-Brauhaus', 'other_building'),
+  5484: building('Amts-Brauhaus'),
   5492: building('Kirchstraße 1', 'dwelling'),
 }
 
@@ -318,7 +322,7 @@ export async function importFutureHistory(
     const parent = spec.parent === null ? undefined : places.get(spec.parent ?? nearestLocality(s.lat, s.lng))
     made.push([
       entryPath('place', id),
-      dump({ id, type: 'place', kind: spec.kind, ...(spec.subtype ? { subtype: spec.subtype } : {}), ...(parent ? { parent } : {}), name: [{ value: spec.name }], location: { lat: Number(s.lat.toFixed(6)), lon: Number(s.lng.toFixed(6)) }, import: IMPORT }),
+      dump({ id, type: 'place', kind: spec.kind, ...(spec.label ? { label: spec.label } : {}), ...(spec.use ? { use: [{ value: spec.use }] } : {}), ...(parent ? { parent: [{ value: parent }] } : {}), name: [{ value: spec.name }], location: { lat: Number(s.lat.toFixed(6)), lon: Number(s.lng.toFixed(6)) }, import: IMPORT }),
     ])
     placeCount++
   }
@@ -348,7 +352,7 @@ export async function importFutureHistory(
     const line = creditLine(credit)
     return {
       title: s.title.de,
-      ...(year ? { date: String(year).padStart(4, '0'), caption: `${s.title.de}, ${year}` } : {}),
+      ...(year ? { date: [{ value: String(year).padStart(4, '0') }], caption: `${s.title.de}, ${year}` } : {}),
       ...(line ? { credit: line } : {}),
       ...(credit.imageSourceURL ? { original: { uri: credit.imageSourceURL } } : {}),
     }
@@ -379,8 +383,8 @@ export async function importFutureHistory(
         type: 'content',
         title: s.title.de,
         parent: contentFolder,
-        authors: [author],
-        about,
+        author: [{ value: author }],
+        about: about.map((value) => ({ value })),
         objects: ids,
         published_at: momentOfDay(date(s.created)),
         text: { body: body || s.title.de, ...(s.teaser.de ? { teaser: s.teaser.de } : {}) },

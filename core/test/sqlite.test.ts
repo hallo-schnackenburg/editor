@@ -16,7 +16,7 @@ const person = file('entities', ERIKA, 'type: person\nname:\n  - value: Erika M�
 const photo = file(
   'objects',
   FOTO,
-  `type: object\nkind: image\ntitle: Antreten auf dem Marktplatz\ndate: 196X\ntags:\n  - Schützenfest\nabout:\n  - ${ERIKA}\nnotes: "not public"\nimport:\n  from: images\n  url: https://example.org/a.jpg\nchecked:\n  at: 2026-12-21\n  by: sven\nuploaded:\n  at: 2026-12-21\nfiles:\n  - role: main\n    sha256: ${'a'.repeat(64)}\n    path: aa/aa/${'a'.repeat(8)}/original.jpg\n    variants:\n      - kind: preview\n        sha256: ${'b'.repeat(64)}\n        path: aa/aa/x/original.${'b'.repeat(12)}.jpg\n`,
+  `type: object\nkind: image\ntitle: Antreten auf dem Marktplatz\ndate:\n  - value: 196X\ntags:\n  - Schützenfest\nabout:\n  - ${ERIKA}\nnotes: "not public"\nimport:\n  from: images\n  url: https://example.org/a.jpg\nchecked:\n  at: 2026-12-21\n  by: sven\nuploaded:\n  at: 2026-12-21\nfiles:\n  - role: main\n    sha256: ${'a'.repeat(64)}\n    path: aa/aa/${'a'.repeat(8)}/original.jpg\n    variants:\n      - kind: preview\n        sha256: ${'b'.repeat(64)}\n        path: aa/aa/x/original.${'b'.repeat(12)}.jpg\n`,
 )
 
 describe('yearsOf', () => {
@@ -47,11 +47,21 @@ describe('sqliteRows', () => {
   })
 
   it('has the references with their field, the files with their preview, and the search texts', () => {
-    expect(rows.refs).toEqual([{ from_id: FOTO, field: 'about', to_id: ERIKA, position: 0, function: null }])
+    expect(rows.refs).toEqual([{ from_id: FOTO, field: 'about', to_id: ERIKA, position: 0, current: 1, function: null }])
     expect(rows.files).toHaveLength(1)
     expect(rows.files[0]).toMatchObject({ entry: FOTO, role: 'main' })
     expect(rows.files[0]!.preview).toMatch(/\.jpg$/)
     expect(rows.search.find((s) => s.id === ERIKA)!.names).toBe('Erika Meyer')
+  })
+
+  it('gives the values of today as plain values, and all of them as statements', () => {
+    const [HAUS, ALT, NEU] = [ulid('g'), ulid('h'), ulid('j')]
+    const house = file('entities', HAUS, `type: place:building\nname:\n  - value: Amtshaus\nparent:\n  - value: ${ALT}\n    period: /1972\n  - value: ${NEU}\nuse:\n  - value: museum\n  - value: other\n    label: Zollhaus\n  - value: school\n    period: 1900/1950\n    note: zwei Klassen\n`)
+    const { entries, refs, statements } = sqliteRows([house])
+    expect(entries[0]!.parent).toBe(NEU)
+    expect(JSON.parse(entries[0]!.data)).toMatchObject({ parent: NEU, use: ['museum', 'Zollhaus'] })
+    expect(refs.map((r) => [r.field, r.to_id, r.current])).toEqual([['parent', ALT, 0], ['parent', NEU, 1]])
+    expect(statements.filter((s) => s.field === 'use').map((s) => [s.value, s.label, s.period, s.current, s.note])).toEqual([['museum', 'Museum', null, 1, null], ['other', 'Zollhaus', null, 1, null], ['school', 'Schule/Kita', '1900/1950', 0, 'zwei Klassen']])
   })
 
   it('gives the name of today as a text, and all names as statements', () => {
@@ -115,13 +125,13 @@ describe('dates and functions', () => {
   const news = file(
     'contents',
     NEWS,
-    `type: content\nkind: news\ntitle: Frühjahrsputz\npublished_at: 2026-12-09T16:00:00+01:00\nauthors:\n  - ${MAYOR}\nas:\n  ${MAYOR}:\n    kind: office\n    with: ${PLATZ}\n    name: Samtgemeindebürgermeister\ntext:\n  body: Am 3. April.\n`,
+    `type: content\nkind: news\ntitle: Frühjahrsputz\npublished_at: 2026-12-09T16:00:00+01:00\nauthor:\n  - value: ${MAYOR}\n    as:\n      kind: office\n      with: ${PLATZ}\n      name: Samtgemeindebürgermeister\ntext:\n  body: Am 3. April.\n`,
   )
-  const event = file('entities', FEST, `type: event\nname:\n  - value: Frühjahrsputz\nplaces:\n  - ${PLATZ}\ndates:\n  - start: "2027-04-03T10:00"\n`)
+  const event = file('entities', FEST, `type: event\nname:\n  - value: Frühjahrsputz\nplace:\n  - value: ${PLATZ}\ndates:\n  - start: "2027-04-03T10:00"\n`)
   const rows = sqliteRows([place, mayor, news, event], new Date('2026-12-19T12:00:00Z'))
 
   it('names a person by the function the entry gives them', () => {
-    expect(rows.refs.find((r) => r.from_id === NEWS && r.to_id === MAYOR)).toMatchObject({ field: 'authors', function: 'Samtgemeindebürgermeister' })
+    expect(rows.refs.find((r) => r.from_id === NEWS && r.to_id === MAYOR)).toMatchObject({ field: 'author', function: 'Samtgemeindebürgermeister' })
     expect(rows.refs.find((r) => r.from_id === MAYOR)?.function).toBeNull()
   })
 
