@@ -62,7 +62,7 @@ new_sqlite_classes = ["Hub"]
 
 [env.test.vars]
 ALLOWED_ORIGIN = "https://editor.test.schnackenburg.de"
-GITHUB_CLIENT_ID = ""
+GITHUB_CLIENT_ID = "Iv23likdlA2Okcnpsqm4"
 DATA_REPO = "hallo-schnackenburg/database-test"
 BASE_BRANCH = "main"
 S3_ENDPOINT = "https://nbg1.your-objectstorage.com"
