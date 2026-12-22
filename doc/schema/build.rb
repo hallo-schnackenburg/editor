@@ -254,7 +254,7 @@ def relations
     everything = ->(types) { types.sort == KINDS["other"]["on"].sort }
     names = (k["names"] || {}).values.map { |n| %(<li><b>#{h n["label"]}</b><span>#{h other_side(k, n)}</span></li>) }
     use = KIND_USE[key] ? "#{KIND_USE[key]} mal" : "nie"
-    note = k["names"].nil? ? "Eigene Bezeichnung." : k["name_optional"] ? "Eine Bezeichnung nur bei Bedarf." : ""
+    note = k["names"].nil? ? "Eigene Bezeichnung." : k["name_optional"] ? "Bezeichnung ist optional." : ""
     from, to = [k["on"], k["with"]["ref"]].map { |types| everything.(types) ? "alles" : ref_names(types).sub(" oder ", ", ") }
     %(<div class="kinds"><h3>#{h k["label"]} <span>#{use}</span></h3><p>#{h from} → #{h to}#{". #{note}" unless note.empty?}</p>#{%(<ul class="names"><li class="head"><span>hier</span><span>am anderen Eintrag</span></li>#{names.join}</ul>) unless names.empty?}</div>)
   end.join
