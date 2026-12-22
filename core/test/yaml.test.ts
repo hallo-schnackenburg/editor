@@ -86,7 +86,7 @@ describe('replaceIds (quotes)', () => {
 })
 
 describe('tags', () => {
-  const person = (tags: string) => `id: 01kb4z8m3q7xv2n5r6t9c0xx3x\ntype: person\nname: Erika\ntags:\n${tags}`
+  const person = (tags: string) => `id: 01kb4z8m3q7xv2n5r6t9c0xx3x\ntype: person\nname:\n  - value: Erika\ntags:\n${tags}`
   it('are free text', () => {
     expect(validateEntryYaml(person('  - Chor\n  - Freiwillige Feuerwehr\n  - Elbe_Ufer\n'))).toEqual([])
   })

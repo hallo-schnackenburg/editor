@@ -4,6 +4,7 @@
 gemeinsam:
   links: Verweise auf Seiten im Netz, zum Beispiel Wikipedia
   tags: Freie Schlagworte
+  sources: Woher man es weiß. Worauf keine Angabe verweist, das gilt für den ganzen Eintrag
   description: Ein kurzer Text, der veröffentlicht wird
   note: Anmerkungen des Teams, nicht veröffentlicht
   ai_context: Hinweise für den KI-Assistenten, nicht veröffentlicht
@@ -22,8 +23,7 @@ typen:
     satz: Jemand, der für den Ort von Interesse ist oder war. Nur das Team legt Personen an, und nicht alle Einwohner:innen stehen hier.
     beispiel: 01m8yrf2vajskqe7jdxya3yaqq
     felder:
-      name: Der heutige Name
-      other_names: Frühere oder andere Namen, etwa ein Geburtsname
+      name: Alle Namen, jeder mit Art, Zeitraum und Quelle. Der oberste heutige ohne Art wird angezeigt
       gender: Steuert die Wortform (Bürgermeisterin, Bürgermeister). Leer heißt unbekannt
       born: Tag oder Jahr der Geburt
       born_in: Wo die Person geboren ist
@@ -36,8 +36,7 @@ typen:
     satz: Verein, Behörde, Betrieb, Kirchengemeinde. Die Stadt gibt es zweimal, als Ort und als Organisation. Ämter hängen an der Organisation.
     beispiel: 01m9b570sj3qaakt093bxjtb1x
     felder:
-      name: Der heutige Name
-      other_names: Frühere oder andere Namen
+      name: Alle Namen, jeder mit Art, Zeitraum und Quelle. Der oberste heutige ohne Art wird angezeigt
       places: Wo sie heute ist
       former_places: Wo sie früher war
       relations: Sitz, Betrieb, Eigentum und mehr, siehe Relationen
@@ -49,8 +48,7 @@ typen:
     felder:
       kind: Was für ein Ort es ist. Ortschaften und Gebäude haben eine genauere Angabe
       parent: In welchem Ort er heute liegt
-      name: Der heutige Name
-      other_names: Frühere oder andere Namen
+      name: Alle Namen, jeder mit Art, Zeitraum und Quelle. Der oberste heutige ohne Art wird angezeigt
       address: Die Anschrift, wenn sie sich nicht von selbst ergibt
       location: Punkt auf der Karte
       postal_code: Gilt auch für alles, was darin liegt
@@ -60,8 +58,7 @@ typen:
     satz: Etwas Einmaliges oder eine Tradition, die wiederkehrt. Aus den Terminen entsteht der Kalender.
     beispiel: 01m9b0x7q8e2th72dm8ntsfamc
     felder:
-      name: Der heutige Name
-      other_names: Frühere oder andere Namen
+      name: Alle Namen, jeder mit Art, Zeitraum und Quelle. Der oberste heutige ohne Art wird angezeigt
       recurring: Ob es wiederkehrt
       schedule: Wann es stattfindet, in Worten, wenn es keine feste Regel gibt
       rule: Wann es sich wiederholt, etwa jedes Jahr eine Woche vor dem 1. Advent
@@ -78,8 +75,7 @@ typen:
     satz: Ein Gegenstand mit eigener Geschichte, etwa eine Fähre, eine Vereinsfahne, ein Denkmal.
     beispiel: 01mad6g1cx6f3dxehpbne0bm1v
     felder:
-      name: Der heutige Name
-      other_names: Frühere oder andere Namen
+      name: Alle Namen, jeder mit Art, Zeitraum und Quelle. Der oberste heutige ohne Art wird angezeigt
       places: Wo es heute ist
       former_places: Wo es früher war
       owners: Wem es heute gehört
@@ -155,12 +151,13 @@ daten:
   - ["1920/1924", von 1920 bis 1924]
   - ["2014/..", "seit 2014, bis heute"]
   - ["1923/", "ab 1923, das Ende ist unbekannt"]
+  - ["/", "früher, wann ist unbekannt"]
   - ["/1970", "bis 1970, der Anfang ist unbekannt"]
 
 fragen:
-  - { nr: 1, bei: alle, titel: Woher wissen wir das?, text: "Eine Quelle kann man heute nur bei Relationen nennen. Geburt, Tod, frühere Namen, Orte und Eigentümer stehen ohne Beleg da. Oft stützt eine Quelle mehrere Angaben. Wie halten wir das fest?", entwurf: "Jede Angabe kann Quellen nennen. Sie stehen einmal pro Eintrag da." }
-  - { nr: 2, bei: alle, titel: "Was, wenn sich Quellen widersprechen?", text: "Jedes Feld hat genau einen Wert. „Das Kirchenbuch sagt 1888, die Enkelin 1889“ lässt sich nicht aufschreiben.", entwurf: "Beide Werte stehen da, jeder mit seiner Quelle. Der oberste wird angezeigt." }
-  - { nr: 3, bei: alle, titel: Was sich ändern kann, text: "Fast alles kann sich ändern: Namen, Orte, Eigentümer, Zugehörigkeit. Für manches gibt es ein Feld „früher“, für anderes nicht. Was davon wollen wir über die Zeit festhalten?", entwurf: "Namen, Orte, Eigentümer, Veranstalter und Zugehörigkeit bekommen einen Zeitraum, siehe die Liste der Felder." }
+  - { nr: 1, bei: alle, titel: Woher wissen wir das?, text: "Eine Quelle kann man heute bei Namen und Relationen nennen. Geburt, Tod, Orte und Eigentümer stehen ohne Beleg da. Oft stützt eine Quelle mehrere Angaben. Wie halten wir das fest?", entwurf: "Jede Angabe kann Quellen nennen. Sie stehen einmal pro Eintrag da." }
+  - { nr: 2, bei: alle, titel: "Was, wenn sich Quellen widersprechen?", text: "Außer dem Namen hat jedes Feld genau einen Wert. „Das Kirchenbuch sagt 1888, die Enkelin 1889“ lässt sich nicht aufschreiben.", entwurf: "Beide Werte stehen da, jeder mit seiner Quelle. Der oberste wird angezeigt." }
+  - { nr: 3, bei: alle, titel: Was sich ändern kann, text: "Fast alles kann sich ändern: Orte, Eigentümer, Zugehörigkeit. Für manches gibt es ein Feld „früher“, für anderes nicht. Was davon wollen wir über die Zeit festhalten?", entwurf: "Namen haben ihn schon. Orte, Eigentümer, Veranstalter und Zugehörigkeit bekommen einen Zeitraum, siehe die Liste der Felder." }
   - { nr: 4, bei: person, titel: Divers, beschlossen: true, text: "Beim Geschlecht gibt es bisher nur weiblich und männlich. Divers kommt dazu, mit der neutralen Wortform (Bürgermeister:in). Ein früheres Geschlecht wird nicht festgehalten, um niemanden zu outen." }
   - { nr: 5, bei: organization, titel: Orte einer Organisation, beschlossen: true, text: "Wo sie ist, steht heute an drei Stellen: unter Orte, unter Frühere Orte und in der Relation Sitz. Die beiden Felder sollen wegfallen." }
   - { nr: 6, bei: place, titel: Zu welchem Ort gehörte ein Ort früher?, text: "„In“ kennt nur das Heute. Gebietsreformen lassen sich nur über Umwege zeigen.", entwurf: "„In“ kann mehrere Werte mit Zeitraum haben." }
@@ -172,6 +169,6 @@ fragen:
   - { nr: 13, bei: place, titel: Brauchen wir „Sonstiger Ort“?, text: "Kein Eintrag benutzt ihn. Was fehlt, ist eher eine Art für Gelände: Friedhof, Hafen, Sportplatz, Deich.", entwurf: "Eine freie Art ersetzt ihn, dazu kommt „Gelände“." }
   - { nr: 14, bei: content, titel: Warum steht die Funktion extra?, text: "In welcher Funktion jemand schreibt oder genannt wird, steht in einem eigenen Feld neben Autoren und Erwähnt. Besser stünde es direkt bei der Person in diesen Listen.", entwurf: "Die Funktion steht bei der Person, in Autor:in und Erwähnt." }
   - { nr: 15, bei: object, titel: Herkunft ist das falsche Wort, text: "Gemeint ist, wer das Stück gemacht hat und wo. Vorschlag: zwei Felder, Urheber:in und Entstehungsort.", entwurf: "Zwei Felder, Urheber:in und Entstehungsort." }
-  - { nr: 16, bei: alle, titel: "Früher, aber wann?", text: "Dass jemand etwas früher besaß, ist manchmal bekannt, der Zeitraum aber nicht. Dafür fehlt noch eine Schreibweise. Sonst gälte es als heutiger Wert." }
-  - { nr: 17, bei: alle, titel: Welche Arten von Namen?, text: "Im Entwurf stehen Geburtsname, Spitzname, Künstlername, Abkürzung und im Volksmund. Fehlt eine, die oft vorkommt?" }
+  - { nr: 16, bei: alle, titel: "Früher, aber wann?", beschlossen: true, text: "Dass jemand früher anders hieß oder etwas besaß, ist manchmal bekannt, der Zeitraum aber nicht. Dann steht dort „früher“." }
+  - { nr: 17, bei: alle, titel: Welche Arten von Namen?, text: "Es gibt Geburtsname, Spitzname, Künstlername, Abkürzung und im Volksmund, dazu freie Arten. Fehlt eine, die oft vorkommt?" }
   - { nr: 18, bei: place, titel: Auch der Rang eines Ortes ändert sich, text: "Aus einer Gemeinde wird ein Ortsteil. Im Entwurf hat der Rang keinen Zeitraum. Brauchen wir ihn?" }

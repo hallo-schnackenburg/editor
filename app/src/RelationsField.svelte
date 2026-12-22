@@ -1,14 +1,16 @@
 <script lang="ts">
   import { noNewline } from './text.js'
   import { tick, untrack } from 'svelte'
-  import { KINDS, kindSpec, kindsFor, relationLabel } from '@editor/core'
+  import { KINDS, kindSpec, kindsFor, relationLabel, type Source, type Sources } from '@editor/core'
   import { cleanRelation, completeRelations, idOf, typeOf, type Entry, type Relation } from './logic.js'
   import Combobox from './Combobox.svelte'
   import type { Option } from './combo.js'
   import RefField from './RefField.svelte'
+  import SourceKeys from './SourceKeys.svelte'
+  import SuggestField from './SuggestField.svelte'
   import PeriodInput from './PeriodInput.svelte'
 
-  let { value, entries, self, type, gender, anyTarget, sourceTargets, onchange }: { gender?: unknown; value: Relation[]; entries: Entry[]; self: string; type: string; anyTarget: readonly string[]; sourceTargets: readonly string[]; onchange: (relations: Relation[]) => void } = $props()
+  let { value, entries, self, type, gender, anyTarget, titles, sources, make, onchange }: { gender?: unknown; value: Relation[]; entries: Entry[]; self: string; type: string; anyTarget: readonly string[]; titles: readonly string[]; sources: Sources; make: (source: Source) => string; onchange: (relations: Relation[]) => void } = $props()
 
   // A relation is read as a sentence: its kind brings the fields it needs ("Bürgermeister" "Ort" "Zeitraum"). What fits no kind is
   // written with a free role. The sources and the note are behind "…".
@@ -87,7 +89,7 @@
         {#if row.kind && spec}
           <button type="button" class="kind" title="Andere Art wählen" onclick={() => clear(row)}>{relationLabel({ kind: row.kind }, { gender })}</button>
           {#if spec.name}
-            <textarea class="slot wrap" rows="1" autocomplete="off" placeholder={spec.name.label} aria-label={spec.name.label} bind:value={row.name} onkeydown={noNewline} oninput={emit}></textarea>
+            <div class="title"><SuggestField label={spec.name.label} text={row.name ?? ''} suggestions={titles} ontext={(text) => { row.name = text; emit() }} onpicked={() => void advance(i)} /></div>
           {/if}
           {#if spec.with}
             <div class="slot"><RefField value={row.with ? [row.with] : []} targets={spec.with.ref} kinds={spec.with.kinds} placeholder={spec.with.label} max={1} {entries} exclude={[self]} onchange={(ids) => { row.with = ids[0]; emit(); if (ids[0]) void advance(i) }} /></div>
@@ -112,7 +114,7 @@
       </div>
       {#if (row.kind || row.role !== undefined) && (more[i] || hasMore(row))}
         <div class="line extra">
-          <div class="slot"><RefField value={row.sources ?? []} targets={sourceTargets} placeholder="Quellen" {entries} exclude={[]} onchange={(ids) => { row.sources = ids; emit() }} /></div>
+          <SourceKeys value={row.sources ?? []} {sources} {entries} {make} onchange={(keys) => { row.sources = keys; emit() }} />
           <textarea class="note wrap" rows="1" autocomplete="off" placeholder="Notiz" aria-label="Notiz" bind:value={row.note} onkeydown={noNewline} oninput={emit}></textarea>
         </div>
       {/if}
@@ -131,7 +133,7 @@
   .line :global(textarea.wrap) { min-height: var(--h); box-sizing: border-box; }
   .role { flex: 0 1 12rem; min-width: 8rem; }
   .slot { flex: 0 1 auto; }
-  .slot :global(.combo), textarea.slot { width: 16rem; max-width: 100%; }
+  .slot :global(.combo), .title { width: 16rem; max-width: 100%; }
   .note { flex: 0 1 16rem; }
   .tail { display: flex; gap: 8px; align-items: center; }
   .more, .remove { border: 0; background: none; line-height: 1; padding: 2px 6px; color: var(--muted); }

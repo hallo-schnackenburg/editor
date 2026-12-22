@@ -4,8 +4,8 @@ import { env, fakeGitHub, request, signIn } from './support.js'
 import { forgetItems } from '../src/submissions.js'
 
 const BRANCH = 'submission/anna/fest'
-const PERSON = 'id: 01m8yr78b83bqy7jxhfs8fgfab\ntype: person\nname: Erika\n'
-const PLACE = 'id: 01m8yr78b83bqy7jxhfs8fgfac\ntype: place\nname: Haus\n'
+const PERSON = 'id: 01m8yr78b83bqy7jxhfs8fgfab\ntype: person\nname:\n  - value: Erika\n'
+const PLACE = 'id: 01m8yr78b83bqy7jxhfs8fgfac\ntype: place\nname:\n  - value: Haus\n'
 
 async function setup() {
   const gh = fakeGitHub({ 'entities/a/b/01m8yr78b83bqy7jxhfs8fgfab.yaml': PERSON })

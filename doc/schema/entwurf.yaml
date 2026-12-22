@@ -1,14 +1,13 @@
-# The draft of the schema to come (build.rb): shown beside what is today. Nothing of it is built. `heute` names fields of ../../contents.yaml.
+# The draft of the schema to come (build.rb): shown beside what is today. Built so far: names and sources. `heute` names fields of ../../contents.yaml.
 
-satz: Eine Angabe bekommt so viele Werte, wie es Aussagen darüber gibt, jeder mit Zeitraum und Quelle. Nichts davon ist gebaut.
+satz: Eine Angabe bekommt so viele Werte, wie es Aussagen darüber gibt, jeder mit Zeitraum und Quelle. Bei den Namen ist das schon so.
 
 heute:
-  - [Name, [Anna Schulz]]
-  - [Weitere Namen, [Anna Meier, Änne]]
+  - [Name, ["Anna Schulz, seit 1912", "Anna Meier, Geburtsname", "Änne, Spitzname"]]
   - [Geboren, ["14.5.1888"]]
   - [Geburtsort, [Schnackenburg]]
   - [Relationen, ["Lehrerin, Schule Schnackenburg, 1910 bis 1923"]]
-  - [Anmerkungen, ["Geburt laut Kirchenbuch. Die Enkelin sagt 1889. Hieß bis zur Hochzeit 1912 Meier. War evangelisch."]]
+  - [Anmerkungen, ["Geburt laut Kirchenbuch. Die Enkelin sagt 1889. War evangelisch."]]
 
 # value, what is said about it, sources
 kuenftig:
@@ -57,22 +56,17 @@ regeln:
 
 # type, field to come, its name in the files, fields of today, may there be several at the same time, remark
 felder:
-  - [person, Name, name, [name, other_names], false, "Mit Art: Geburtsname, Spitzname, Künstlername"]
   - [person, Geboren, born, [born], false, null]
   - [person, Geburtsort, born_in, [born_in], false, null]
   - [person, Gestorben, died, [died], false, null]
   - [person, Sterbeort, died_in, [died_in], false, null]
-  - [organization, Name, name, [name, other_names], false, "Mit Art: Abkürzung"]
   - [organization, Fällt weg, null, [places, former_places], null, "Wo sie ist, sagt die Relation Sitz"]
-  - [place, Name, name, [name, other_names], false, "Mit Art: im Volksmund"]
   - [place, In, parent, [parent], false, "Zeigt auch Gebietsreformen"]
   - [place, Nutzung, use, [], true, "Nur bei Gebäuden. Ersetzt die genauere Angabe (Museum, Laden) und die Relationen Kneipe und Geschäft"]
   - [place, Eigentümer:in, owner, [], true, "Ersetzt die Relation Eigentümer:in"]
-  - [event, Name, name, [name, other_names], false, null]
   - [event, Ort, place, [places, former_places], true, null]
   - [event, Veranstalter:in, organizer, [organizers], true, null]
   - [event, Ungenaues Datum, date, [date], false, null]
-  - [thing, Name, name, [name, other_names], false, null]
   - [thing, Ort, place, [places, former_places], true, null]
   - [thing, Eigentümer:in, owner, [owners, former_owners], true, null]
   - [object, Datum, date, [date], false, null]

@@ -4,7 +4,7 @@ import { env, fakeGitHub, request, signIn } from './support.js'
 
 describe('the bundle', () => {
   it('is passed on as it is from the branch of the artifacts', async () => {
-    const gh = fakeGitHub({ 'entities/a/k/01m8yr78b83bqy7jxhfs8fgfak.yaml': 'id: 01m8yr78b83bqy7jxhfs8fgfak\ntype: person\nname: E\n' })
+    const gh = fakeGitHub({ 'entities/a/k/01m8yr78b83bqy7jxhfs8fgfak.yaml': 'id: 01m8yr78b83bqy7jxhfs8fgfak\ntype: person\nname:\n  - value: E\n' })
     const cookie = await signIn(gh)
     const bundle = '{"version":1,"commit":"abc"}\n'
     gh.branches.set('artifacts', new Map([['index.json', '{}'], ['entries.ndjson.gz', bundle]]))
@@ -15,7 +15,7 @@ describe('the bundle', () => {
   })
 
   it('is not there (404) as long as CI has made none', async () => {
-    const gh = fakeGitHub({ 'entities/a/k/01m8yr78b83bqy7jxhfs8fgfak.yaml': 'id: 01m8yr78b83bqy7jxhfs8fgfak\ntype: person\nname: E\n' })
+    const gh = fakeGitHub({ 'entities/a/k/01m8yr78b83bqy7jxhfs8fgfak.yaml': 'id: 01m8yr78b83bqy7jxhfs8fgfak\ntype: person\nname:\n  - value: E\n' })
     const cookie = await signIn(gh)
     expect((await handle(request(cookie, '/api/repo/bundle'), env, gh.fn)).status).toBe(404)
     gh.branches.set('artifacts', new Map([['index.json', '{}']]))

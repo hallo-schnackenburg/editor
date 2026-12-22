@@ -3,7 +3,7 @@ import { handle } from '../src/index.js'
 import { BadRequest, SYSTEM_PROMPT, TOOLS, CHAT_TYPES, buildModelRequest, parseChatRequest, toToolCalls, type ChatRequest } from '../src/chat.js'
 import { env, fakeGitHub, request, signIn } from './support.js'
 
-const TEXT = 'id: 01m8yr78b83bqy7jxhfs8fgfaa\ntype: place\nname: Sportplatz\n'
+const TEXT = 'id: 01m8yr78b83bqy7jxhfs8fgfaa\ntype: place\nname:\n  - value: Sportplatz\n'
 const base = (): ChatRequest => ({
   message: 'Beschreibe den Sportplatz',
   entry: { path: 'entities/a/a/01m8yr78b83bqy7jxhfs8fgfaa.yaml', id: '01m8yr78b83bqy7jxhfs8fgfaa', text: TEXT },
@@ -107,7 +107,7 @@ describe('what the model is asked', () => {
     const last = model.messages[2].content as string
     expect(last).toContain('Today is 2026-11-22.')
     expect(last).toContain('Open entry (entities/a/a/01m8yr78b83bqy7jxhfs8fgfaa.yaml)')
-    expect(last).toContain('name: Sportplatz')
+    expect(last).toContain('- value: Sportplatz')
     expect(last).toContain('- place: gummern — Gummern')
     expect(last).toContain('Beschreibe den Sportplatz')
   })
@@ -314,7 +314,7 @@ describe('POST /chat', () => {
     expect(s.asked).toHaveLength(1)
     expect(s.asked[0].headers['x-api-key']).toBe('sk-test')
     expect(s.asked[0].body.model).toBe('claude-haiku-5-5')
-    expect(s.asked[0].body.messages.at(-1).content).toContain('name: Sportplatz')
+    expect(s.asked[0].body.messages.at(-1).content).toContain('- value: Sportplatz')
   })
 
   it('uses the model of the environment', async () => {

@@ -7,7 +7,7 @@
 import { MODEL } from '@editor/core'
 import type { Agent, AssistAnswer, AssistRequest, IndexEntry } from './agent.js'
 import { setField } from '@editor/core'
-import { idOf, inheritedPostalCode, parentIdOf, kindFromName, rankFromName, nameFieldOf, setValue, titleOf, typeOf, type Entry, type FieldKind } from './logic.js'
+import { calledOf, idOf, inheritedPostalCode, parentIdOf, kindFromName, rankFromName, nameFieldOf, setValue, titleOf, typeOf, type Entry, type FieldKind } from './logic.js'
 import type { Log } from './log.svelte.js'
 import type { Workspace } from './workspace.svelte.js'
 
@@ -17,8 +17,8 @@ const defsOf = (entry: Entry): Record<string, FieldDef> | undefined => {
   return type && MODEL.types[type].class === 'entity' ? (MODEL.types[type].fields as unknown as Record<string, FieldDef>) : undefined
 }
 
-/** What the model fills: texts, choices, references, tags and other names. */
-const FILLABLE = new Set(['string', 'choice', 'ref', 'tags', 'names'])
+/** What the model fills: texts, choices, references and tags. */
+const FILLABLE = new Set(['string', 'choice', 'ref', 'tags'])
 /** What the second question (map and Wikipedia) is about; the address and the link only for what they make sense for. */
 const FROM_THE_WEB = ['location', 'postal_code', 'address', 'links']
 /** Where the switch is kept (per browser). */
@@ -138,12 +138,18 @@ export class Assistant {
     ;(this.ws as unknown as { journal?: Log }).journal?.[level]('Auto', text)
   }
 
+  /** The title of the entry with this id, if it is one. */
+  #titleOf(id: string): string | undefined {
+    const entry = this.ws.entries.find((e) => idOf(e) === id)
+    return entry && titleOf(entry)
+  }
+
   /** A value as the log says it: the label of a choice, the name of an entry, the numbers of a location. */
   #shown(entry: Entry, field: string, value: unknown): string {
     const type = typeOf(entry)
     const def = type ? (MODEL.types[type].fields as unknown as Record<string, { options?: Record<string, string> }>)[field] : undefined
     const one = (v: unknown): string => {
-      if (typeof v === 'string') return def?.options?.[v] ?? this.ws.entries.find((e) => idOf(e) === v)?.data?.[nameFieldOf(typeOf(this.ws.entries.find((e) => idOf(e) === v)!) ?? 'place')]?.toString() ?? v
+      if (typeof v === 'string') return def?.options?.[v] ?? this.#titleOf(v) ?? v
       if (v && typeof v === 'object') {
         const o = v as Record<string, unknown>
         if (typeof o.lat === 'number') return `${o.lat}, ${o.lon}`
@@ -264,8 +270,8 @@ export class Assistant {
     if (typeOf(entry) === 'place' && entry.data?.kind === 'district') this.#apply(path, { fields: { kind: 'locality', subtype: 'district' }, source: { kind: 'bisher Ortsteil' } }, ['kind'], background)
     // A place made when "Amt" was a rank of its own: now one rank with the Samtgemeinde.
     if (typeOf(entry) === 'place' && entry.data?.subtype === 'office') this.#apply(path, { fields: { subtype: 'joint_municipality' }, source: { subtype: 'bisher Amt' } }, ['subtype'], background)
-    const name = entry.data?.[nameFieldOf(typeOf(entry)!)]
-    if (typeof name !== 'string' || name.trim().length < MIN_NAME) return
+    const name = calledOf(entry)
+    if (name === undefined || name.trim().length < MIN_NAME) return
     // A rule that needs no question: "Amt Lenzen-Elbtalaue" is a locality of that rank.
     const ranked = typeOf(entry) === 'place' ? rankFromName(name) : undefined
     const nowKind = this.#current(path, background)?.data?.kind

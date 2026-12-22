@@ -1,9 +1,11 @@
 // Brings together two changed versions of one object that started from the same text (a three-way merge by
 // field). What only one side changed is taken; what both changed to the same is kept; a field that both changed
 // differently is a conflict (the text keeps "mine", the conflict says what the other side had). The files are
-// the exception: both sides' lists are put together, and a file that either side took out stays out.
+// the exception: both sides' lists are put together, and a file that either side took out stays out. So are the sources, by their key; one that
+// is still referred to afterwards is kept.
 
 import { isMap, parseDocument } from 'yaml'
+import { sourceKeysOf, sourcesIn, type Sources } from '../values.js'
 
 export interface Conflict {
   field: string
@@ -45,6 +47,19 @@ function mergeFiles(base: unknown, mine: unknown, theirs: unknown): unknown[] {
   const pages = result.filter((e): e is Entry => typeof (e as Entry | null)?.num === 'number')
   pages.sort((a, b) => Number(a.num) - Number(b.num)).forEach((page, i) => (page.num = i + 1))
   return result
+}
+
+/** The sources of both sides by key: what one side took out is gone, what either added or changed is in; `clash`: a key both changed differently (`first` has it its way). */
+function mergeSources(base: Sources, first: Sources, second: Sources): { sources: Sources; clash: boolean } {
+  const sources: Sources = {}
+  let clash = false
+  for (const key of new Set([...Object.keys(first), ...Object.keys(second)])) {
+    const [b, x, y] = [base[key], first[key], second[key]]
+    const value = same(x, b) ? y : x
+    if (!same(x, b) && !same(y, b) && !same(x, y)) clash = true
+    if (value) sources[key] = value
+  }
+  return { sources, clash }
 }
 
 /**
@@ -92,6 +107,12 @@ export function mergeObject(base: string, mine: string, theirs: string, options:
       taken.push(field)
     } else if (field === 'id') {
       continue
+    } else if (field === 'sources') {
+      const first = options.theirsFields?.has(field) ? [t, m] : [m, t]
+      const { sources, clash } = mergeSources(sourcesIn(b), sourcesIn(first[0]), sourcesIn(first[1]))
+      set(field, Object.keys(sources).length > 0 ? sources : undefined)
+      if (clash && first[0] === m) conflicts.push({ field, mine: m[field], theirs: t[field] })
+      if (!same(sources, m[field])) taken.push(field)
     } else if (options.theirsFields?.has(field)) {
       set(field, t[field])
       taken.push(field)
@@ -106,6 +127,13 @@ export function mergeObject(base: string, mine: string, theirs: string, options:
         taken.push(field)
       }
     } else conflicts.push({ field, mine: m[field], theirs: t[field] })
+  }
+  // One side took a source out that the other still (or newly) refers to: it stays.
+  if (taken.length > 0) {
+    const now = doc.toJS() as Record<string, unknown>
+    const have = sourcesIn(now)
+    const lost = sourceKeysOf(now).filter((key) => !(key in have)).flatMap((key) => { const source = sourcesIn(m)[key] ?? sourcesIn(t)[key] ?? sourcesIn(b)[key]; return source ? [[key, source] as const] : [] })
+    if (lost.length > 0) set('sources', { ...have, ...Object.fromEntries(lost) })
   }
   return { text: taken.length > 0 ? doc.toString() : mine, conflicts, taken }
 }

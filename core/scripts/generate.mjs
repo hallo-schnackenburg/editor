@@ -22,7 +22,7 @@ const fail = (message) => {
 export function read(yamlText) {
   const data = parse(yamlText)
   if (!isRecord(data)) fail('the file must be a mapping.')
-  for (const key of ['schema', 'classes', 'ids', 'types', 'text_roles', 'defs', 'relation_kinds']) if (!isRecord(data[key])) fail(`${key} is missing.`)
+  for (const key of ['schema', 'classes', 'ids', 'types', 'text_roles', 'defs', 'relation_kinds', 'name_kinds']) if (!isRecord(data[key])) fail(`${key} is missing.`)
   if (!isRecord(data.ids.ulid)) fail('ids.ulid is missing (the pattern references are checked with).')
   for (const [name, c] of Object.entries(data.classes)) if (!NAME.test(name) || typeof c.label !== 'string' || typeof c.dir !== 'string') fail(`classes.${name} needs a label and a dir.`)
   for (const [name, rule] of Object.entries(data.ids)) {
@@ -92,6 +92,10 @@ export function read(yamlText) {
       for (const type of k.on) if (!other.with.ref.includes(type)) fail(`relation_kinds.${key}.on: "${type}" is not a counterpart of ${k.inverse}.`)
     }
   }
+  for (const [key, k] of Object.entries(data.name_kinds)) {
+    if (!NAME.test(key) || key === 'other' || !isRecord(k) || typeof k.label !== 'string' || !Array.isArray(k.on) || k.on.length === 0) fail(`name_kinds.${key} needs a lower-case key (not "other"), a label and on (a list of types).`)
+    for (const type of k.on) if (data.types[type]?.fields?.name?.schema?.$ref !== '#/$defs/names') fail(`name_kinds.${key}.on: "${type}" is not a type with names.`)
+  }
   for (const [role, r] of Object.entries(data.text_roles)) {
     if (!NAME.test(role) || typeof r.label !== 'string') fail(`text_roles.${role} needs a label.`)
     for (const fb of r.fallback ?? []) if (!(fb in data.text_roles) || fb === role) fail(`text_roles.${role}.fallback: "${fb}" is not another role.`)
@@ -134,6 +138,8 @@ export function schemaOf(model) {
   $defs.text = { ...$defs.text, propertyNames: { enum: Object.keys(roles) } }
   // The kind of a relation is one of the catalog.
   $defs.relations.items.properties.kind = { enum: Object.keys(model.relation_kinds) }
+  // The kind of a name: one of the catalog, or `other`.
+  $defs.names.items.properties.kind = { enum: [...Object.keys(model.name_kinds), 'other'] }
   for (const [type, t] of Object.entries(types)) {
     const fields = t.fields ?? {}
     const subtypes = subtypeKeys(t)
@@ -170,6 +176,7 @@ export function kindOf(spec) {
   if (s.$ref === '#/$defs/upload_links') return 'uploadlinks'
   if (s.$ref === '#/$defs/tags') return 'tags'
   if (s.$ref === '#/$defs/names') return 'names'
+  if (s.$ref === '#/$defs/sources') return 'sources'
   if (s.$ref === '#/$defs/former_places' || s.$ref === '#/$defs/former_owners') return 'former'
   if (s.$ref === '#/$defs/dates') return 'dates'
   if (s.$ref === '#/$defs/recurrence') return 'rule'
@@ -178,6 +185,7 @@ export function kindOf(spec) {
   if (s.$ref === '#/$defs/edtf') return 'edtf'
   if (s.$ref === '#/$defs/period') return 'string'
   if (s.$ref === '#/$defs/relations') return 'relations'
+  if (s.$ref === '#/$defs/source_keys') return 'sourcekeys'
   if (s.type === 'array' && s.items?.$ref === '#/$defs/file') return 'files'
   if (s.type === 'boolean') return 'boolean'
   if (s.type === 'object' && s.properties?.lat && s.properties?.lon) return 'location'
@@ -188,9 +196,10 @@ export function kindOf(spec) {
   return 'other'
 }
 
-/** The parts of an object field (`origin`: by, place), described like fields. A list of objects (`relations`) has the parts of its items. */
+/** The parts of an object field (`origin`: by, place), described like fields. A list of objects (`relations`) has the parts of its items, a map of objects (`sources`) those of its values. */
 function partsOf(spec, model) {
-  const schema = spec.schema.$ref ? model.defs[spec.schema.$ref.replace('#/$defs/', '')].items : spec.schema
+  const def = spec.schema.$ref ? model.defs[spec.schema.$ref.replace('#/$defs/', '')] : undefined
+  const schema = def ? (def.items ?? def.additionalProperties) : spec.schema
   return Object.fromEntries(
     Object.entries(schema.properties).map(([name, prop]) => {
       const part = prop.ref ? prop : { schema: prop }
@@ -212,7 +221,7 @@ export function modelOf(model) {
         subtypes: subtypesOf(t),
         ...(t.subtype_kinds ? { subtypeKinds: t.subtype_kinds } : {}),
         ...(t.kind_roles ? { kindRoles: t.kind_roles } : {}),
-        fields: Object.fromEntries(Object.entries(t.fields ?? {}).map(([name, f]) => [name, { label: f.label, kind: kindOf(f), required: Boolean(f.required), ...(f.ref ? { ref: f.ref } : {}), ...(f.max ? { max: f.max } : {}), ...(f.single ? { single: true } : {}), ...(f.options ? { options: f.options } : {}), ...(f.urls ? { urls: f.urls } : {}), ...(f.description ? { description: f.description } : {}), ...(f.multiline ? { multiline: true } : {}), ...(f.hidden ? { hidden: true } : {}), ...(f.readonly ? { readonly: true } : {}), ...(f.applies ? { applies: f.applies } : {}), ...(['group', 'relations', 'former'].includes(kindOf(f)) ? { parts: partsOf(f, model) } : {}) }])),
+        fields: Object.fromEntries(Object.entries(t.fields ?? {}).map(([name, f]) => [name, { label: f.label, kind: kindOf(f), required: Boolean(f.required), ...(f.ref ? { ref: f.ref } : {}), ...(f.max ? { max: f.max } : {}), ...(f.single ? { single: true } : {}), ...(f.options ? { options: f.options } : {}), ...(f.urls ? { urls: f.urls } : {}), ...(f.description ? { description: f.description } : {}), ...(f.multiline ? { multiline: true } : {}), ...(f.hidden ? { hidden: true } : {}), ...(f.readonly ? { readonly: true } : {}), ...(f.applies ? { applies: f.applies } : {}), ...(['group', 'relations', 'former', 'sources'].includes(kindOf(f)) ? { parts: partsOf(f, model) } : {}) }])),
         ...(t.kinds ? { kinds: Object.fromEntries(Object.entries(t.kinds).map(([kind, k]) => [kind, { label: k.label, subtypes: k.subtypes, files: k.files, ...(k.parents ? { parents: k.parents } : {}) }])) } : {}),
       },
     ]),
@@ -225,6 +234,7 @@ export function modelOf(model) {
     ids: Object.fromEntries(Object.entries(model.ids).map(([name, r]) => [name, { pattern: r.pattern }])),
     types,
     textRoles: roles,
+    nameKinds: Object.fromEntries(Object.entries(model.name_kinds).map(([key, k]) => [key, { label: k.label, on: k.on }])),
     relationKinds: Object.fromEntries(Object.entries(model.relation_kinds).map(([key, k]) => [key, { label: k.label, ...(k.forms ? { forms: k.forms } : {}), ...(k.inverse ? { inverse: k.inverse } : {}), on: k.on, ...(k.with ? { with: k.with } : {}), ...(k.period ? { period: true } : {}), ...(k.name ? { name: k.name } : {}), ...(k.label_from_name ? { labelFromName: true } : {}) }])),
   }
   return `// Generated from contents.yaml by \`npm run generate\` in core. Do not edit.

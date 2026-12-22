@@ -81,9 +81,9 @@ describe('Plan', () => {
 
 describe('files', () => {
   it('writes an entity as a stub, with nothing the text did not say', () => {
-    expect(entityYaml({ id: uid('gummern'), type: 'place', name: 'Gummern', kind: 'locality', existing: false })).toBe(`id: ${uid('gummern')}\ntype: place\nname: Gummern\nkind: locality\n`)
+    expect(entityYaml({ id: uid('gummern'), type: 'place', name: 'Gummern', kind: 'locality', existing: false })).toBe(`id: ${uid('gummern')}\ntype: place\nname:\n  - value: Gummern\nkind: locality\n`)
     const parent = uid('schnackenburg')
-    expect(entityYaml({ id: uid('turm'), type: 'place', name: 'Turm', parent, existing: false })).toBe(`id: ${uid('turm')}\ntype: place\nname: Turm\nparents:\n  - ${parent}\n`)
+    expect(entityYaml({ id: uid('turm'), type: 'place', name: 'Turm', parent, existing: false })).toBe(`id: ${uid('turm')}\ntype: place\nname:\n  - value: Turm\nparents:\n  - ${parent}\n`)
   })
 
   it('sets about in front of the text and leaves the rest of the file as it is', () => {
@@ -128,7 +128,7 @@ describe('run', () => {
     await run({ root, ask: counting, write: true, cache, log: () => {}, makeId })
     expect(asked).toBe(1)
     const hans = first.planned.find((p) => p.name === 'Hans Meier')!
-    expect(readFileSync(join(root, entryPath('person', hans.id)), 'utf8')).toContain('name: Hans Meier')
+    expect(readFileSync(join(root, entryPath('person', hans.id)), 'utf8')).toContain('- value: Hans Meier')
     expect(readFileSync(path, 'utf8')).toContain(`about: [`)
     expect(readFileSync(path, 'utf8')).toContain(hans.id)
   })

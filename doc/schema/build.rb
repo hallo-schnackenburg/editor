@@ -37,12 +37,21 @@ BY_TYPE = ENTRIES.group_by { |e| e["type"].split(":").first }
 def h(text) = CGI.escapeHTML(text.to_s)
 def label(type) = TYPES[type]["label"]
 def ref_names(types) = types.map { |t| label(t) }.then { |l| l.size > 1 ? "#{l[0..-2].join(', ')} oder #{l.last}" : l.first }
-def title(id) = (BY_ID[id] || {}).then { |e| (e["name"] || e["title"] || id).strip }
+def title(id) = (BY_ID[id] || {}).then { |e| (called(e) || e["title"] || id).strip }
+# What an entry is called: the topmost name of today without a kind (core/src/values.ts, nameOf).
+def called(entry)
+  names = entry["name"]
+  return names unless names.is_a?(Array)
+
+  (names.find { |n| !n["kind"] && (n["period"].nil? || n["period"].to_s.end_with?("/..")) } || names.first)["value"]
+end
+
+def name_kind(name) = name["label"] || MODEL["name_kinds"].dig(name["kind"], "label")
 def cut(text, max = 150) = text.length > max ? "#{text[0, max].sub(/\s+\S*\z/, '')} …" : text
 def number(n) = n.to_s.reverse.scan(/\d{1,3}/).join(".").reverse
 
 LISTS = {
-  "names" => "Liste aus Name und Zeitraum", "relations" => "Liste von Relationen", "links" => "Liste aus Name und Adresse", "tags" => "Liste von Wörtern",
+  "names" => "Liste aus Name, Art, Zeitraum, Quellen und Notiz", "sources" => "Liste von Einträgen oder freien Texten, mit Notiz", "relations" => "Liste von Relationen", "links" => "Liste aus Name und Adresse", "tags" => "Liste von Wörtern",
   "edtf" => "Datum, auch ungenau", "former_places" => "Liste aus Ort und Zeitraum", "former_owners" => "Liste aus Person oder Organisation und Zeitraum",
   "recurrence" => "Regel mit Beginn", "within" => "Tag und Uhrzeit", "dates" => "Liste von Terminen", "text" => "Ein Text je Zweck", "upload_links" => "Liste",
   "import" => "Angaben zum Import", "checked" => "Datum und Name", "uploaded" => "Datum und Link"
@@ -75,6 +84,7 @@ end
 
 def period(text)
   case text.to_s
+  when "/" then "früher"
   when %r{\A(.+)/\.\.\z} then "seit #{$1}"
   when %r{\A(.+)/(.+)\z} then "#{$1} bis #{$2}"
   when %r{\A(.+)/\z} then "#{$1} bis ?"
@@ -94,7 +104,8 @@ def value(key, field, val, entry)
   else
     case key
     when "relations" then val.map { |r| relation(r, entry) }.join("; ")
-    when "other_names" then val.map { |n| [n["name"], n["period"] && period(n["period"])].compact.join(", ") }.join("; ")
+    when "sources" then val.values.map { |s| [s["entry"] ? title(s["entry"]) : s["text"], s["note"]].compact.join(", ") }.join("; ")
+    when "names" then val.map { |n| [n["value"], name_kind(n), n["period"] && period(n["period"])].compact.join(", ") }.join("; ")
     when "links" then val.map { |l| l["label"] }.join(", ")
     when "location" then "#{val['lat']}, #{val['lon']}"
     when "rule" then rule(val)
@@ -130,14 +141,15 @@ end
 def example(type)
   entry = BY_ID[WORDS["typen"][type]["beispiel"]] or return ""
   fields = TYPES[type]["fields"]
-  heading = (entry["name"] || entry["title"]).strip
+  heading = title(entry["id"])
   parts = entry["type"].split(":")
   rows = fields.reject { |key, f| f["hidden"] || %w[name title ai_context note notes kind].include?(key) || entry[key].nil? }
                .map { |key, f| "<div><dt>#{h f['label']}</dt><dd>#{h value(key, f, entry[key], entry)}</dd></div>" }
+  more = entry["name"].is_a?(Array) && entry["name"].size > 1 ? "<div><dt>Name</dt><dd>#{h value('names', {}, entry['name'], entry)}</dd></div>" : ""
   sub = TYPES[type].dig("fields", "kind", "options", parts[1])
   subtypes = TYPES[type]["subtypes"] || TYPES[type].dig("kinds", parts[1], "subtypes") || {}
   sub = subtypes[parts[2] || (parts[1] unless sub)] || sub
-  %(<div class="example"><p class="of">Beispiel#{" · #{h sub}" if sub}</p><h3>#{h heading}</h3><dl>#{rows.join}</dl></div>)
+  %(<div class="example"><p class="of">Beispiel#{" · #{h sub}" if sub}</p><h3>#{h heading}</h3><dl>#{more}#{rows.join}</dl></div>)
 end
 
 def questions(at)
@@ -296,7 +308,7 @@ File.write(File.join(HERE, "index.html"), <<~HTML)
   <p class="how">Unten stehen die Felder von heute: was hineingehört, in welcher Form, und bei wie vielen Einträgen es ausgefüllt ist. Wo sich mit dem Entwurf etwas ändert, steht es dabei. Der kleine Name daneben ist der in den Dateien. Die Fragen sind nummeriert, damit man sich darauf beziehen kann.</p></div></div>
   <div class="band"><div class="wrap" id="entwurf">#{draft}</div></div>
   #{SECTIONS}
-  <div class="band"><div class="wrap" id="relationen"><h2>Relationen</h2><p class="lead">Eine Relation verbindet zwei Einträge, meist mit einem Zeitraum: #{h title(PERSON["id"])}, #{h relation(PERSON["relations"].first, PERSON)}. Nur hier kann heute auch eine Quelle stehen. Was in keine Art passt, lässt sich frei benennen.</p>
+  <div class="band"><div class="wrap" id="relationen"><h2>Relationen</h2><p class="lead">Eine Relation verbindet zwei Einträge, meist mit einem Zeitraum: #{h title(PERSON["id"])}, #{h relation(PERSON["relations"].first, PERSON)}. Was in keine Art passt, lässt sich frei benennen.</p>
   <div class="relations">#{relations}</div>#{questions('relationen')}</div></div>
   <div class="band light"><div class="wrap" id="daten"><h2>Daten und Zeiträume</h2><p class="lead">Auch Ungenaues lässt sich eintragen.</p><ul class="dates">#{WORDS['daten'].map { |code, text| "<li><code>#{h code}</code><span>#{h text}</span></li>" }.join}</ul></div></div>
   <div class="band"><div class="wrap" id="fragen"><h2>Fragen</h2><p class="lead">Diese betreffen alle Arten.</p>#{questions('alle')}

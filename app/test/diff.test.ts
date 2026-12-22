@@ -19,7 +19,7 @@ describe('fieldChanges', () => {
   })
 
   it('has everything on one side for an entry that is added or removed', () => {
-    const entry = 'id: erika\ntype: person\nname: Erika\nlinks:\n  - label: Home\n    url: https://a.example\n'
+    const entry = 'id: erika\ntype: person\nname:\n  - value: Erika\nlinks:\n  - label: Home\n    url: https://a.example\n'
     expect(fieldChanges(undefined, entry).map((c) => [c.field, c.before, c.after])).toEqual([
       ['id', undefined, 'erika'],
       ['type', undefined, 'person'],
@@ -31,7 +31,7 @@ describe('fieldChanges', () => {
 
   it('has nothing for two versions that read the same', () => {
     expect(fieldChanges(content('Gleich.'), content('Gleich.'))).toEqual([])
-    expect(fieldChanges('id: a\ntype: person\nname: A\n', 'name: A\ntype: person\nid: a\n# comment\n')).toEqual([])
+    expect(fieldChanges('id: a\ntype: person\nname:\n  - value: A\n', 'name: A\ntype: person\nid: a\n# comment\n')).toEqual([])
   })
 })
 
@@ -77,8 +77,8 @@ describe('wordDiff', () => {
   })
 
   it('is part of the changes of a field, not of a field that was added or taken out', () => {
-    const was = 'id: 01m8rsew55x6a8vkshp3cy8kg1\ntype: place\nname: Elbstraße\ndescription: Die Straße am Deich\n'
-    const is = 'id: 01m8rsew55x6a8vkshp3cy8kg1\ntype: place\nname: Elbstraße\ndescription: Die lange Straße am Deich\ncaption: neu\n'
+    const was = 'id: 01m8rsew55x6a8vkshp3cy8kg1\ntype: place\nname:\n  - value: Elbstraße\ndescription: Die Straße am Deich\n'
+    const is = 'id: 01m8rsew55x6a8vkshp3cy8kg1\ntype: place\nname:\n  - value: Elbstraße\ndescription: Die lange Straße am Deich\ncaption: neu\n'
     const changes = fieldChanges(was, is)
     expect(changes.find((c) => c.field === 'description')?.parts?.map((p) => p.kind)).toEqual(['same', 'add', 'same'])
     expect(changes.find((c) => c.field === 'caption')).toMatchObject({ after: 'neu' })

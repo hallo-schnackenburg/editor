@@ -54,7 +54,7 @@ function repo() {
   const places = ['Schnackenburg', 'Gummern', 'Kapern', 'Holtorf', 'Lütkenwisch', 'Marktplatz']
   places.forEach((name, i) => {
     mkdirSync(join(dir, `entities/0/${i}`), { recursive: true })
-    writeFileSync(join(dir, `entities/0/${i}/p${i}.yaml`), `id: p${i}\ntype: place\nname: ${name}\n`)
+    writeFileSync(join(dir, `entities/0/${i}/p${i}.yaml`), `id: p${i}\ntype: place\nname:\n  - value: ${name}\n`)
   })
   return dir
 }
@@ -107,11 +107,11 @@ describe('import-futurehistory', () => {
     expect(folders.map((f) => `${f.of}:${f.name}`).sort()).toEqual(['content:Stadtrundgang', 'object:Stadtrundgang'])
     const all = entries(dir, 'entities')
     const person = all.find((e) => e.type === 'person')
-    expect(person.name).toBe('Stephan Prieß')
-    const street = all.filter((e) => e.name === 'Alandstraße')
+    expect(person.name).toEqual([{ value: 'Stephan Prieß' }])
+    const street = all.filter((e) => e.name[0].value === 'Alandstraße')
     expect(street).toHaveLength(1)
     expect(street[0]).toMatchObject({ kind: 'street', parent: 'p0', location: { lat: 53.0359, lon: 11.5654 } })
-    const bridge = all.find((e) => e.name === 'Königsbrücke')
+    const bridge = all.find((e) => Array.isArray(e.name) && e.name[0].value === 'Königsbrücke')
     expect(bridge.kind).toBe('crossing')
     expect(bridge.parent).toBeUndefined()
 

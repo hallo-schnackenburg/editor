@@ -1,3 +1,4 @@
+import { nameOf } from '@editor/core'
 import { describe, expect, it, vi } from 'vitest'
 import { FakeAgent, type Agent, type AgentRequest, type ToolCall } from '../src/agent.js'
 import { FakeApi } from '../src/fake.js'
@@ -158,12 +159,12 @@ describe('what asks first', () => {
     const ws = await started(agent)
     await ws.send('Benenne Erika um')
     expect(confirms(ws)).toHaveLength(0)
-    expect(ws.entries.find((e) => e.path === ERIKA)?.data).toMatchObject({ id: ID.erika, name: 'Erika Beispiel' })
+    expect(ws.entries.find((e) => e.path === ERIKA)?.data).toMatchObject({ id: ID.erika, name: [{ value: 'Erika Beispiel' }] })
     const line = ws.chat.find((m) => m.undo)!
     expect(line.text).toBe('Erledigt.')
     expect(ws.log[0].text).toMatch(/^Umbenannt: .* → Erika Beispiel$/)
     await ws.undo(line)
-    expect(ws.entries.find((e) => e.path === ERIKA)?.data?.name).toBe('Erika Mustermann')
+    expect(nameOf(ws.entries.find((e) => e.path === ERIKA)?.data)).toBe('Erika Mustermann')
   })
 
   it('keeps a fact about an entry in its KI-Kontext at once, once, and takes it back', async () => {
@@ -191,8 +192,8 @@ describe('what asks first', () => {
     const ws = await started(agent, api)
     await ws.send('Benenne beide um')
     expect(confirms(ws)).toHaveLength(0)
-    expect(ws.entries.find((e) => e.path === ERIKA)?.data?.name).toBe('Erika Beispiel')
-    expect(ws.entries.find((e) => e.path === FESTPLATZ)?.data?.name).toBe('Elbdeich Festwiese')
+    expect(nameOf(ws.entries.find((e) => e.path === ERIKA)?.data)).toBe('Erika Beispiel')
+    expect(nameOf(ws.entries.find((e) => e.path === FESTPLATZ)?.data)).toBe('Elbdeich Festwiese')
     const lines = ws.chat.filter((m) => m.undo)
     expect(lines).toHaveLength(1)
     expect(lines[0].text).toBe('Erledigt.')
@@ -201,8 +202,8 @@ describe('what asks first', () => {
     expect(ws.dirty).toEqual([])
     expect(commits).toBe(1)
     await ws.undo(lines[0])
-    expect(ws.entries.find((e) => e.path === ERIKA)?.data?.name).toBe('Erika Mustermann')
-    expect(ws.entries.find((e) => e.path === FESTPLATZ)?.data?.name).toBe('Festplatz am Elbdeich')
+    expect(nameOf(ws.entries.find((e) => e.path === ERIKA)?.data)).toBe('Erika Mustermann')
+    expect(nameOf(ws.entries.find((e) => e.path === FESTPLATZ)?.data)).toBe('Festplatz am Elbdeich')
   })
 
   it('offers "Rückgängig" also for a new name that only differs in the case', async () => {
@@ -212,19 +213,19 @@ describe('what asks first', () => {
     const line = ws.chat.find((m) => m.undo)
     expect(line).toBeDefined()
     await ws.undo(line!)
-    expect(ws.entries.find((e) => e.path === ERIKA)?.data?.name).toBe('Erika Mustermann')
+    expect(nameOf(ws.entries.find((e) => e.path === ERIKA)?.data)).toBe('Erika Mustermann')
   })
 
   it('takes a renaming back to the name it had, and does not delete an entry that is new in the draft', async () => {
     let calls: any[] = [{ tool: 'create_entry', type: 'place', name: 'Teststraße', fields: { kind: 'street' } }]
     const ws = await started(new Rounds(() => calls))
     await ws.send('Leg die Straße an')
-    const id = ws.entries.find((e) => e.data?.name === 'Teststraße')!.path
+    const id = ws.entries.find((e) => nameOf(e.data) === 'Teststraße')!.path
     calls = [{ tool: 'rename_entry', entry: id, name: 'Teststrasse' }]
     await ws.send('Benenne um')
-    expect(ws.entries.find((e) => e.path === id)?.data?.name).toBe('Teststrasse')
+    expect(nameOf(ws.entries.find((e) => e.path === id)?.data)).toBe('Teststrasse')
     await ws.undo(ws.chat.filter((m) => m.undo).at(-1)!)
-    expect(ws.entries.find((e) => e.path === id)?.data?.name).toBe('Teststraße')
+    expect(nameOf(ws.entries.find((e) => e.path === id)?.data)).toBe('Teststraße')
     expect(ws.dirty).toEqual([])
   })
 
@@ -236,7 +237,7 @@ describe('what asks first', () => {
     ws.edit(ws.selected!.text.replace('Erika Beispiel', 'Erika B.'))
     await ws.undo(line)
     expect(notes(ws).at(-1)).toBe('Seitdem wurde weiter geändert; ich nehme nichts zurück.')
-    expect(ws.entries.find((e) => e.path === ERIKA)?.data?.name).toBe('Erika B.')
+    expect(nameOf(ws.entries.find((e) => e.path === ERIKA)?.data)).toBe('Erika B.')
   })
 
   it('asks a clarification with options, and sends the chosen one as the answer', async () => {

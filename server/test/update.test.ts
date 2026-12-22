@@ -5,7 +5,7 @@ const id = (c: string) => `01${c.repeat(24)}`
 const [EVENT, PAGE, OTHER] = [id('a'), id('b'), id('c')]
 const E = `entities/${EVENT[2]}/${EVENT[3]}/${EVENT}.yaml`
 const P = `contents/${PAGE[2]}/${PAGE[3]}/${PAGE}.yaml`
-const event = `id: ${EVENT}\ntype: event\nname: Aktion\n`
+const event = `id: ${EVENT}\ntype: event\nname:\n  - value: Aktion\n`
 const flow = `id: ${PAGE}\ntype: content\ntitle: Seite\nabout: [${OTHER}, ${EVENT}]\n`
 const block = (about: string[]) => `id: ${PAGE}\ntype: content\ntitle: Seite\nabout:\n${about.map((a) => `  - ${a}`).join('\n')}\n`
 
@@ -95,7 +95,7 @@ describe('updateSubmission', () => {
     const ids = Array.from({ length: 350 }, (_, i) => `01${String(i).padStart(24, '0')}`)
     const path = (i: string) => `entities/${i[2]}/${i[3]}/${i}.yaml`
     const added: [string, string][] = ids.map((i) => [path(i), 'added'])
-    const head = Object.fromEntries(ids.map((i) => [path(i), `id: ${i}\ntype: event\nname: Aktion\n`]))
+    const head = Object.fromEntries(ids.map((i) => [path(i), `id: ${i}\ntype: event\nname:\n  - value: Aktion\n`]))
     const gh = github({ B: {}, H: head, M: {} }, { common: [], branch: added, main: [['notes.md', 'added']] })
     expect(await updateSubmission('t', 'o/r', 'submission/a/b', 'H', 'main', {}, gh.fn)).toMatchObject({ state: 'updated' })
     const nodes = gh.calls.find((c) => c.path === '/git/trees')!.body.tree as { path: string; sha?: null }[]

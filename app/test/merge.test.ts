@@ -11,11 +11,11 @@ const GONE = uid('gone-place')
 const EVENT = uid('merge-event')
 const KIDS = [uid('kid-a'), uid('kid-b')]
 const seed = {
-  [entryPath('place', KEEP)]: `id: ${KEEP}\ntype: place\nkind: locality\nname: Niedersachsen\n`,
-  [entryPath('place', GONE)]: `id: ${GONE}\ntype: place\nkind: locality\nname: Niedersachsen\naddress: Hannover\n`,
-  [entryPath('place', KIDS[0])]: `id: ${KIDS[0]}\ntype: place\nkind: district\nname: Lüchow-Dannenberg\nparent: ${KEEP}\n`,
-  [entryPath('place', KIDS[1])]: `id: ${KIDS[1]}\ntype: place\nkind: district\nname: Lüchow-Dannenberg\nparent: ${GONE}\nplaces: []\n`,
-  [entryPath('event', EVENT)]: `id: ${EVENT}\ntype: event\nname: Fest\nplaces:\n  - ${GONE}\ndates:\n  - start: 2099-01-29T18:00\n`,
+  [entryPath('place', KEEP)]: `id: ${KEEP}\ntype: place\nkind: locality\nname:\n  - value: Niedersachsen\n`,
+  [entryPath('place', GONE)]: `id: ${GONE}\ntype: place\nkind: locality\nname:\n  - value: Niedersachsen\naddress: Hannover\n`,
+  [entryPath('place', KIDS[0])]: `id: ${KIDS[0]}\ntype: place\nkind: district\nname:\n  - value: Lüchow-Dannenberg\nparent: ${KEEP}\n`,
+  [entryPath('place', KIDS[1])]: `id: ${KIDS[1]}\ntype: place\nkind: district\nname:\n  - value: Lüchow-Dannenberg\nparent: ${GONE}\nplaces: []\n`,
+  [entryPath('event', EVENT)]: `id: ${EVENT}\ntype: event\nname:\n  - value: Fest\nplaces:\n  - ${GONE}\ndates:\n  - start: 2099-01-29T18:00\n`,
 }
 
 async function started() {
@@ -68,9 +68,9 @@ describe('merging two entries that are the same thing', () => {
     const a = uid('haus-a')
     const b = uid('haus-b')
     const api = new FakeApi({
-      [entryPath('place', KEEP)]: `id: ${KEEP}\ntype: place\nkind: locality\nname: Kapern\n`,
-      [entryPath('place', a)]: `id: ${a}\ntype: place\nkind: building\nname: Dorfgemeinschaftshaus\naddress: Dorfstraße 24, 29493 Schnackenburg\n`,
-      [entryPath('place', b)]: `id: ${b}\ntype: place\nkind: building\nname: Dorfgemeinschaftshaus\naddress: Dorfstraße 24, 29493 Schnackenburg\nparent: ${KEEP}\n`,
+      [entryPath('place', KEEP)]: `id: ${KEEP}\ntype: place\nkind: locality\nname:\n  - value: Kapern\n`,
+      [entryPath('place', a)]: `id: ${a}\ntype: place\nkind: building\nname:\n  - value: Dorfgemeinschaftshaus\naddress: Dorfstraße 24, 29493 Schnackenburg\n`,
+      [entryPath('place', b)]: `id: ${b}\ntype: place\nkind: building\nname:\n  - value: Dorfgemeinschaftshaus\naddress: Dorfstraße 24, 29493 Schnackenburg\nparent: ${KEEP}\n`,
     })
     const ws = new Workspace(api)
     ws.mirror = false

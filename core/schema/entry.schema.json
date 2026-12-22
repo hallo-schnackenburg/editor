@@ -172,12 +172,12 @@
       "pattern": "^(?:\\d{4}|\\d{3}X|\\d{2}XX)(?:-(?:0[1-9]|1[0-2]|XX)(?:-(?:0[1-9]|[12]\\d|3[01]|XX))?)?[?~%]?(?:/(?:\\d{4}|\\d{3}X|\\d{2}XX)(?:-(?:0[1-9]|1[0-2]|XX)(?:-(?:0[1-9]|[12]\\d|3[01]|XX))?)?[?~%]?)?$"
     },
     "period": {
-      "description": "A period as EDTF: one date (1963, 1963-07, 196X, 1963?, 1963~) or an interval (2005/2012; 2022/.. since 2022 and still; 1923/ from 1923, the end is not known; /1970 until 1970, the beginning is not known).",
+      "description": "A period as EDTF: one date (1963, 1963-07, 196X, 1963?, 1963~) or an interval (2005/2012; 2022/.. since 2022 and still; 1923/ from 1923, the end is not known; /1970 until 1970, the beginning is not known; / formerly, nothing else is known).",
       "type": "string",
-      "pattern": "^(?:(?:\\d{4}|\\d{3}X|\\d{2}XX)(?:-(?:0[1-9]|1[0-2]|XX)(?:-(?:0[1-9]|[12]\\d|3[01]|XX))?)?[?~%]?(?:/(?:(?:\\d{4}|\\d{3}X|\\d{2}XX)(?:-(?:0[1-9]|1[0-2]|XX)(?:-(?:0[1-9]|[12]\\d|3[01]|XX))?)?[?~%]?|\\.\\.)?)?|/(?:\\d{4}|\\d{3}X|\\d{2}XX)(?:-(?:0[1-9]|1[0-2]|XX)(?:-(?:0[1-9]|[12]\\d|3[01]|XX))?)?[?~%]?)$"
+      "pattern": "^(?:(?:\\d{4}|\\d{3}X|\\d{2}XX)(?:-(?:0[1-9]|1[0-2]|XX)(?:-(?:0[1-9]|[12]\\d|3[01]|XX))?)?[?~%]?(?:/(?:(?:\\d{4}|\\d{3}X|\\d{2}XX)(?:-(?:0[1-9]|1[0-2]|XX)(?:-(?:0[1-9]|[12]\\d|3[01]|XX))?)?[?~%]?|\\.\\.)?)?|/(?:\\d{4}|\\d{3}X|\\d{2}XX)(?:-(?:0[1-9]|1[0-2]|XX)(?:-(?:0[1-9]|[12]\\d|3[01]|XX))?)?[?~%]?|/)$"
     },
     "relations": {
-      "description": "What connects an entry to another one, over time, read as a sentence: the kind (`kind`, one of relation_kinds, with the valences it brings; or `role`, free text, for what no kind fits), the counterpart (`with`, an entity), when (`period`), where it is known from (`sources`) and a note. Written at the entry that has the kind; the other side is derived (the index, `refs`). Exactly one of kind and role.",
+      "description": "What connects an entry to another one, over time, read as a sentence: the kind (`kind`, one of relation_kinds, with the valences it brings; or `role`, free text, for what no kind fits), the counterpart (`with`, an entity), when (`period`), where it is known from (`sources`, keys of the sources of the entry) and a note. Written at the entry that has the kind; the other side is derived (the index, `refs`). Exactly one of kind and role.",
       "type": "array",
       "items": {
         "type": "object",
@@ -226,14 +226,7 @@
             "minLength": 1
           },
           "sources": {
-            "description": "Ids of: content, object.",
-            "type": "array",
-            "minItems": 1,
-            "uniqueItems": true,
-            "items": {
-              "type": "string",
-              "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
-            }
+            "$ref": "#/$defs/source_keys"
           },
           "note": {
             "type": "string",
@@ -367,22 +360,93 @@
       }
     },
     "names": {
-      "description": "Other names the entry has had or is known by, each with the period it was in use (a former name of a bridge, a maiden name). The current name stays in `name`; these are not relations.",
+      "description": "All names of an entry. It is called by the topmost one without a `kind` that is in use now (its `period` has not ended). A `kind` (one of name_kinds, or `other` with a `label`) says what another name is; `sources` are keys of the sources of the entry. Two names without a kind that are both in use contradict each other: both need a source.",
       "type": "array",
+      "minItems": 1,
       "items": {
         "type": "object",
         "required": [
-          "name"
+          "value"
         ],
         "properties": {
-          "name": {
+          "value": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "enum": [
+              "birth_name",
+              "nickname",
+              "stage_name",
+              "abbreviation",
+              "vernacular",
+              "other"
+            ]
+          },
+          "label": {
             "type": "string",
             "minLength": 1
           },
           "period": {
             "$ref": "#/$defs/period"
+          },
+          "sources": {
+            "$ref": "#/$defs/source_keys"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
           }
         },
+        "additionalProperties": false
+      }
+    },
+    "source_keys": {
+      "description": "The keys of the sources (`sources` of the entry) that say so.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "sources": {
+      "description": "Where the statements of an entry are known from, each once, by a short readable key that the values and relations refer to: an entry (`entry`, a content or an object, with a `note` such as the page) or a free `text`. A source nothing refers to holds for the whole entry.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "entry": {
+            "description": "Id of: content, object.",
+            "type": "string",
+            "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "oneOf": [
+          {
+            "required": [
+              "entry"
+            ]
+          },
+          {
+            "required": [
+              "text"
+            ]
+          }
+        ],
         "additionalProperties": false
       }
     },
@@ -760,10 +824,6 @@
         },
         "subtype": false,
         "name": {
-          "type": "string",
-          "minLength": 1
-        },
-        "other_names": {
           "$ref": "#/$defs/names"
         },
         "gender": {
@@ -790,6 +850,9 @@
         },
         "relations": {
           "$ref": "#/$defs/relations"
+        },
+        "sources": {
+          "$ref": "#/$defs/sources"
         },
         "links": {
           "$ref": "#/$defs/links"
@@ -832,10 +895,6 @@
         },
         "subtype": false,
         "name": {
-          "type": "string",
-          "minLength": 1
-        },
-        "other_names": {
           "$ref": "#/$defs/names"
         },
         "places": {
@@ -853,6 +912,9 @@
         },
         "relations": {
           "$ref": "#/$defs/relations"
+        },
+        "sources": {
+          "$ref": "#/$defs/sources"
         },
         "links": {
           "$ref": "#/$defs/links"
@@ -936,10 +998,6 @@
           "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
         },
         "name": {
-          "type": "string",
-          "minLength": 1
-        },
-        "other_names": {
           "$ref": "#/$defs/names"
         },
         "address": {
@@ -971,6 +1029,9 @@
         },
         "relations": {
           "$ref": "#/$defs/relations"
+        },
+        "sources": {
+          "$ref": "#/$defs/sources"
         },
         "links": {
           "$ref": "#/$defs/links"
@@ -1008,10 +1069,6 @@
         },
         "subtype": false,
         "name": {
-          "type": "string",
-          "minLength": 1
-        },
-        "other_names": {
           "$ref": "#/$defs/names"
         },
         "recurring": {
@@ -1058,6 +1115,9 @@
         "relations": {
           "$ref": "#/$defs/relations"
         },
+        "sources": {
+          "$ref": "#/$defs/sources"
+        },
         "links": {
           "$ref": "#/$defs/links"
         },
@@ -1099,10 +1159,6 @@
         },
         "subtype": false,
         "name": {
-          "type": "string",
-          "minLength": 1
-        },
-        "other_names": {
           "$ref": "#/$defs/names"
         },
         "places": {
@@ -1133,6 +1189,9 @@
         },
         "relations": {
           "$ref": "#/$defs/relations"
+        },
+        "sources": {
+          "$ref": "#/$defs/sources"
         },
         "links": {
           "$ref": "#/$defs/links"

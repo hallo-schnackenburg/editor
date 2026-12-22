@@ -41,7 +41,7 @@ describe('the log', () => {
   })
 })
 
-const org = makeEntry('entities/organizations/feuerwehr.yaml', 'id: feuerwehr\ntype: organization\nname: Freiwillige Feuerwehr Schnackenburg\n', 'sha')
+const org = makeEntry('entities/organizations/feuerwehr.yaml', 'id: feuerwehr\ntype: organization\nname:\n  - value: Freiwillige Feuerwehr Schnackenburg\n', 'sha')
 
 function stand(answer: (r: AssistRequest) => Promise<AssistAnswer> | AssistAnswer) {
   const state = { entries: [org] as Entry[], calls: 0 }
@@ -126,8 +126,8 @@ describe('the check of the Worker', () => {
 
 describe('the helper and a loop in "In"', () => {
   it('does not put a place into one that lies in it', async () => {
-    const brandenburg = makeEntry('entities/places/brandenburg.yaml', 'id: brandenburg\ntype: place\nname: Brandenburg\nkind: locality\nsubtype: state\n', 'sha')
-    const prignitz = makeEntry('entities/places/prignitz.yaml', 'id: prignitz\ntype: place\nname: Landkreis Prignitz\nkind: locality\nsubtype: county\nparent: brandenburg\n', 'sha')
+    const brandenburg = makeEntry('entities/places/brandenburg.yaml', 'id: brandenburg\ntype: place\nname:\n  - value: Brandenburg\nkind: locality\nsubtype: state\n', 'sha')
+    const prignitz = makeEntry('entities/places/prignitz.yaml', 'id: prignitz\ntype: place\nname:\n  - value: Landkreis Prignitz\nkind: locality\nsubtype: county\nparent: brandenburg\n', 'sha')
     const state = { entries: [brandenburg, prignitz] as Entry[] }
     const journal = new Log()
     const ws = {
@@ -150,13 +150,13 @@ describe('the helper and a loop in "In"', () => {
 
 describe('the rank from the name', () => {
   it('makes "Amt …" a locality of the rank, and an old "Amt" the new rank', async () => {
-    const amt = makeEntry('entities/places/amt.yaml', 'id: amt\ntype: place\nname: Amt Lenzen-Elbtalaue\nkind: locality\nsubtype: office\n', 'sha')
+    const amt = makeEntry('entities/places/amt.yaml', 'id: amt\ntype: place\nname:\n  - value: Amt Lenzen-Elbtalaue\nkind: locality\nsubtype: office\n', 'sha')
     const { ws, assistant } = stand(() => ({ fields: {} }))
     ws.edit(amt.text)
     assistant.nudge(ws.selected.path)
     await settle()
     expect(ws.selected.data?.subtype).toBe('joint_municipality')
-    const fresh = makeEntry('entities/places/amt2.yaml', 'id: amt2\ntype: place\nname: Landkreis Prignitz\n', 'sha')
+    const fresh = makeEntry('entities/places/amt2.yaml', 'id: amt2\ntype: place\nname:\n  - value: Landkreis Prignitz\n', 'sha')
     const other = stand(() => ({ fields: {} }))
     other.ws.edit(fresh.text)
     other.assistant.nudge(other.ws.selected.path)

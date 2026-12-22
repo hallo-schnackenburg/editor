@@ -10,6 +10,7 @@ import { refFieldsOf } from './consistency.js'
 import { isStoredPath } from './paths.js'
 import { periodYears } from './period.js'
 import { functionText, type FunctionRef } from './relations.js'
+import { isCurrent, nameLabel, nameOf, namesIn, sourcesIn } from './values.js'
 import { readObject } from './yaml/read.js'
 import type { RepoFile } from './repo.js'
 
@@ -30,7 +31,7 @@ export interface EntryRow {
   year_to: number | null
   lat: number | null
   lon: number | null
-  /** The entry as JSON, without its internal fields. */
+  /** The entry as JSON, without its internal fields; of what can change or be disputed the value of today (`name` is a text). All values are in `statements`. */
   data: string
 }
 
@@ -41,6 +42,11 @@ export interface SqliteRows {
   /** The dates of the events: every occurrence of every event in the span of the calendar (this year and the next), with places, organizers, links and the parts of the programme. */
   dates: { entry: string; title: string; start: string; end: string | null; note: string | null; data: string }[]
   tags: { entry: string; tag: string }[]
+  /**
+   * The values of the fields that can change or be disputed (so far the names), all of them in their order. `label`: what people read as the kind of a name
+   * (Geburtsname); `current`: it holds now; `sources`: JSON, a list of { entry?, text?, note? }.
+   */
+  statements: { entry: string; field: string; position: number; value: string; kind: string | null; label: string | null; period: string | null; current: number; note: string | null; sources: string | null }[]
   texts: { entry: string; role: string; markdown: string }[]
   /** The files of an object: where they are in the store, and the small preview of a picture. */
   files: { entry: string; role: string; num: number | null; path: string; preview: string | null; sha256: string }[]
@@ -75,7 +81,7 @@ export function labelRows(): SqliteRows['labels'] {
 
 /** `now`: the moment the calendar span of the dates is counted from. */
 export function sqliteRows(files: readonly RepoFile[], now: Date = new Date()): SqliteRows {
-  const rows: SqliteRows = { entries: [], refs: [], dates: [], tags: [], texts: [], files: [], labels: labelRows(), meta: { people_folder: PEOPLE_FOLDER_ID }, search: [] }
+  const rows: SqliteRows = { entries: [], refs: [], dates: [], tags: [], statements: [], texts: [], files: [], labels: labelRows(), meta: { people_folder: PEOPLE_FOLDER_ID }, search: [] }
   const seen = new Set<string>()
   const byId = new Map<string, Data>()
   for (const file of [...files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))) {
@@ -87,11 +93,13 @@ export function sqliteRows(files: readonly RepoFile[], now: Date = new Date()): 
     seen.add(id)
     byId.set(id, data)
 
-    const title = str(data.name) ?? str(data.title) ?? id
+    const name = nameOf(data)
+    const title = name ?? str(data.title) ?? id
     const date = str(data.date) ?? str(data.published_at)?.slice(0, 10)
     const years = yearsOf(date)
     const location = isObj(data.location) ? data.location : undefined
     const open = Object.fromEntries(Object.entries(data).filter(([key]) => !INTERNAL.includes(key)))
+    const shown = name === undefined ? open : { ...open, name }
     const tags = (Array.isArray(data.tags) ? data.tags : []).filter((t): t is string => typeof t === 'string')
     rows.entries.push({
       id,
@@ -107,11 +115,20 @@ export function sqliteRows(files: readonly RepoFile[], now: Date = new Date()): 
       year_to: years.to,
       lat: typeof location?.lat === 'number' ? location.lat : null,
       lon: typeof location?.lon === 'number' ? location.lon : null,
-      data: JSON.stringify(open),
+      data: JSON.stringify(shown),
     })
 
     refFieldsOf(open).forEach((ref, position) => rows.refs.push({ from_id: id, field: ref.field, to_id: ref.id, position, function: null }))
     for (const tag of new Set(tags)) rows.tags.push({ entry: id, tag })
+
+    const names = namesIn(data)
+    const sources = sourcesIn(data)
+    if (Array.isArray(data.name)) {
+      names.forEach((n, position) => {
+        const from = (n.sources ?? []).flatMap((key) => (sources[key] ? [sources[key]] : []))
+        rows.statements.push({ entry: id, field: 'name', position, value: n.value, kind: n.kind ?? null, label: nameLabel(n) || null, period: n.period ?? null, current: isCurrent(n.period) ? 1 : 0, note: n.note ?? null, sources: from.length > 0 ? JSON.stringify(from) : null })
+      })
+    }
 
     // The texts: the roles of a content, and the free texts of the other entries.
     const texts: [string, string][] = []
@@ -128,8 +145,7 @@ export function sqliteRows(files: readonly RepoFile[], now: Date = new Date()): 
       rows.files.push({ entry: id, role: str(f.role) ?? 'main', num: typeof f.num === 'number' ? f.num : null, path: f.path, preview: (preview?.path as string | undefined) ?? null, sha256: f.sha256 })
     }
 
-    const names = (Array.isArray(data.other_names) ? data.other_names : []).flatMap((n: unknown) => (isObj(n) && typeof n.name === 'string' ? [n.name] : []))
-    rows.search.push({ id, title, names: names.join(' '), tags: tags.join(' '), body: texts.map(([, markdown]) => markdown).join('\n\n') })
+    rows.search.push({ id, title, names: names.map((n) => n.value).filter((value) => value !== title).join(' '), tags: tags.join(' '), body: texts.map(([, markdown]) => markdown).join('\n\n') })
   }
 
   // What an entry names a person as: its `as` says which of the relations of the person it is.

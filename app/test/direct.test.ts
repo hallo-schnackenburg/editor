@@ -16,7 +16,7 @@ async function started(api = new FakeApi()) {
 const textOf = async (api: FakeApi, path: string, branch?: string) => (await api.entry(path, branch))?.text
 const rename = async (ws: Workspace, to: string) => {
   await ws.select(ERIKA)
-  ws.edit(ws.selected!.text.replace(/^name: .*$/m, `name: ${to}`))
+  ws.edit(ws.selected!.text.replace(/^  - value: .*$/m, `  - value: ${to}`))
 }
 
 describe('the switch "Direkt" at the main version', () => {
@@ -66,7 +66,7 @@ describe('the switch "Direkt" at the main version', () => {
     const { api, ws } = await started()
     ws.direct = true
     await ws.select(ERIKA)
-    ws.edit(ws.selected!.text.replace(/^name: .*\n/m, ''))
+    ws.edit(ws.selected!.text.replace(/^name:\n  - value: .*\n/m, ''))
     const direct = vi.spyOn(api, 'direct')
     expect(await ws.sync()).toBe(false)
     expect(direct).not.toHaveBeenCalled()
@@ -78,7 +78,7 @@ describe('the switch "Direkt" at the main version', () => {
     const { api, ws } = await started()
     ws.direct = true
     await rename(ws, 'Erika M.')
-    const other = (await textOf(api, ERIKA))!.replace(/^name: .*$/m, 'name: Erika von Bernd')
+    const other = (await textOf(api, ERIKA))!.replace(/^  - value: .*$/m, '  - value: Erika von Bernd')
     await api.direct([{ path: ERIKA, text: other }], [], { [ERIKA]: (await api.entry(ERIKA))!.sha })
     const commit = vi.spyOn(api, 'commit')
     const seen = (await new FakeApi().index()).commit

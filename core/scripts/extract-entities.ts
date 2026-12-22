@@ -15,7 +15,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync,
 import { dirname, join, relative } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import YAML from 'yaml'
-import { MODEL, entryPath, newId, slugify } from '../src/index.js'
+import { MODEL, entryPath, nameOf, newId, slugify } from '../src/index.js'
 
 export type EntityType = 'person' | 'organization' | 'place' | 'event' | 'thing'
 export const TYPES: readonly EntityType[] = ['person', 'organization', 'place', 'event', 'thing']
@@ -161,7 +161,7 @@ export class Plan {
 }
 
 export const entityYaml = (e: Planned): string =>
-  YAML.stringify({ id: e.id, type: e.type, name: e.name, ...(e.kind ? { kind: e.kind } : {}), ...(e.parent ? { parents: [e.parent] } : {}) }, { lineWidth: 0 })
+  YAML.stringify({ id: e.id, type: e.type, name: [{ value: e.name }], ...(e.kind ? { kind: e.kind } : {}), ...(e.parent ? { parents: [e.parent] } : {}) }, { lineWidth: 0 })
 
 /** The text of a content file with `about` set to these ids (the ones it has stay, in front). Changes nothing else. */
 export function withAbout(text: string, ids: string[]): string {
@@ -256,7 +256,7 @@ export async function run({ root, ask, write = false, limit, only, cache, log = 
   const known: Known[] = []
   for (const p of entityFiles) {
     const d = YAML.parse(readFileSync(p, 'utf8')) as Record<string, unknown> | null
-    if (d && typeof d.id === 'string' && typeof d.name === 'string' && TYPES.includes(d.type as EntityType)) known.push({ id: d.id, type: d.type as EntityType, name: d.name })
+    if (d && typeof d.id === 'string' && nameOf(d) !== undefined && TYPES.includes(d.type as EntityType)) known.push({ id: d.id, type: d.type as EntityType, name: nameOf(d)! })
   }
   const contentFiles = walk(join(root, 'contents')).filter((p) => p.endsWith('.yaml'))
   const contents = contentFiles.flatMap((path) => {

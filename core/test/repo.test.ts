@@ -67,7 +67,7 @@ describe('validateRepo', () => {
   it('finds a place made twice in different places when the names are alike and the address is the same', () => {
     const place = (name: string, address: string, parent?: string) => {
       const id = uid(name + address + (parent ?? ''))
-      return { path: entryPath('place', id), text: `id: ${id}\ntype: place\nkind: building\nname: ${name}\naddress: ${address}\n${parent ? `parent: ${parent}\n` : ''}` }
+      return { path: entryPath('place', id), text: `id: ${id}\ntype: place\nkind: building\nname:\n  - value: ${name}\naddress: ${address}\n${parent ? `parent: ${parent}\n` : ''}` }
     }
     const lonely = place('Grenzlandmuseum', 'Am Markt 4, 29493 Schnackenburg')
     const below = place('Grenzlandmuseum Schnackenburg', 'am markt 4,  29493 Schnackenburg', uid('am-markt'))
@@ -78,7 +78,7 @@ describe('validateRepo', () => {
   })
 
   it('tells places apart by the place they lie in, and leaves events alone', () => {
-    const place = (name: string, parent?: string) => ({ id: uid(name + (parent ?? '')), text: (id: string) => `id: ${id}\ntype: place\nkind: locality\nname: ${name}\n${parent ? `parent: ${parent}\n` : ''}` })
+    const place = (name: string, parent?: string) => ({ id: uid(name + (parent ?? '')), text: (id: string) => `id: ${id}\ntype: place\nkind: locality\nname:\n  - value: ${name}\n${parent ? `parent: ${parent}\n` : ''}` })
     const a = place('Marktplatz', uid('ort-a'))
     const b = place('Marktplatz', uid('ort-b'))
     const rows = [a, b].map((p) => ({ path: entryPath('place', p.id), text: p.text(p.id) }))
@@ -141,7 +141,7 @@ describe('validateRepo and the folders', () => {
 
 describe('validateRepo and the places', () => {
   /** A place: its name is its key, the id a ULID made from it; the parent is one id. */
-  const place = (name: string, kind: string, parent?: string) => ({ id: uid(name), path: entryPath('place', uid(name)), text: `id: ${uid(name)}\ntype: place\nname: ${name}\nkind: ${kind}\n${parent ? `parent: ${uid(parent)}\n` : ''}` })
+  const place = (name: string, kind: string, parent?: string) => ({ id: uid(name), path: entryPath('place', uid(name)), text: `id: ${uid(name)}\ntype: place\nname:\n  - value: ${name}\nkind: ${kind}\n${parent ? `parent: ${uid(parent)}\n` : ''}` })
   const tree = [place('schnackenburg', 'locality'), place('gummern', 'locality', 'schnackenburg'), place('gummern-5', 'building', 'gummern'), place('am-markt', 'street', 'schnackenburg'), place('am-markt-3', 'building', 'am-markt'), place('badestelle', 'other', 'schnackenburg'), place('elberadweg', 'other')]
   const byName = (problems: { path: string; issues: { message: string }[] }[], names: string[]) => Object.fromEntries(problems.map((p) => [names.find((n) => p.path.includes(uid(n))) ?? p.path, p.issues.map((i) => i.message)]))
 
@@ -162,7 +162,7 @@ describe('validateRepo and the places', () => {
   })
 
   it('knows bodies of water and bridges: in a locality or alone, nothing in them; a district is a locality with a rank', () => {
-    const rank = (name: string, kind: string, subtype: string, parent: string) => ({ ...place(name, kind, parent), text: `id: ${uid(name)}\ntype: place\nname: ${name}\nkind: ${kind}\nsubtype: ${subtype}\nparent: ${uid(parent)}\n` })
+    const rank = (name: string, kind: string, subtype: string, parent: string) => ({ ...place(name, kind, parent), text: `id: ${uid(name)}\ntype: place\nname:\n  - value: ${name}\nkind: ${kind}\nsubtype: ${subtype}\nparent: ${uid(parent)}\n` })
     const good = [rank('ortsteil', 'locality', 'district', 'schnackenburg'), place('unterteil', 'locality', 'ortsteil'), place('strasse-o', 'street', 'ortsteil'), place('elbe', 'water'), place('see', 'water', 'gummern'), place('bruecke', 'crossing', 'ortsteil'), place('faehre', 'crossing'), rank('museum-haus', 'building', 'museum', 'schnackenburg')]
     expect(validateRepo([...files(), ...tree, ...good])).toEqual([])
     const bad = [rank('haus-mit-rang', 'building', 'village', 'schnackenburg'), place('haus-im-wasser', 'building', 'elbe'), place('haus-auf-bruecke', 'building', 'bruecke'), rank('strasse-mit-rang', 'street', 'village', 'schnackenburg')]
@@ -188,10 +188,10 @@ describe('validateRepo and the places', () => {
   })
 
   it('does not check places that have no kind, and takes one parent only (an id, not a list)', () => {
-    const old = { path: entryPath('place', uid('alt')), text: `id: ${uid('alt')}\ntype: place\nname: Alt\nparent: ${uid('schnackenburg')}\n` }
+    const old = { path: entryPath('place', uid('alt')), text: `id: ${uid('alt')}\ntype: place\nname:\n  - value: Alt\nparent: ${uid('schnackenburg')}\n` }
     expect(validateRepo([...files(), ...tree, old])).toEqual([])
     const twoId = uid('zwei')
-    const two = { path: entryPath('place', twoId), text: `id: ${twoId}\ntype: place\nname: Zwei\nkind: other\nparent: [${uid('schnackenburg')}, ${uid('gummern')}]\n` }
+    const two = { path: entryPath('place', twoId), text: `id: ${twoId}\ntype: place\nname:\n  - value: Zwei\nkind: other\nparent: [${uid('schnackenburg')}, ${uid('gummern')}]\n` }
     expect(validateRepo([...files(), ...tree, two])[0].issues[0].path).toBe('/parent')
   })
 })
@@ -208,8 +208,8 @@ describe('validateRepo and what is only incomplete', () => {
 })
 
 describe('validateRepo and an address that does not fit its street', () => {
-  const place = (name: string, extra: string) => ({ path: entryPath('place', uid(name)), text: `id: ${uid(name)}\ntype: place\nname: ${name}\n${extra}` })
-  const tree = [place('schnackenburg', 'kind: locality\n'), { ...place('niedernstrasse', ''), text: `id: ${uid('niedernstrasse')}\ntype: place\nname: Niedernstraße\nkind: street\nparent: ${uid('schnackenburg')}\n` }]
+  const place = (name: string, extra: string) => ({ path: entryPath('place', uid(name)), text: `id: ${uid(name)}\ntype: place\nname:\n  - value: ${name}\n${extra}` })
+  const tree = [place('schnackenburg', 'kind: locality\n'), { ...place('niedernstrasse', ''), text: `id: ${uid('niedernstrasse')}\ntype: place\nname:\n  - value: Niedernstraße\nkind: street\nparent: ${uid('schnackenburg')}\n` }]
 
   it('warns when the address names another street than the parent, and only warns', () => {
     const house = (address: string) => place('niedernstrasse-3', `kind: building\nparent: ${uid('niedernstrasse')}\naddress: ${address}\n`)

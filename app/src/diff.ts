@@ -1,6 +1,7 @@
 // What a change does to an entry, in a form to read: field by field (what an editor wants to see), or line by line (the YAML).
 
-import { MODEL, readObject, type EntryType } from '@editor/core'
+import { MODEL, nameLabel, namesIn, periodText, readObject, sourcesIn, type EntryType } from '@editor/core'
+import { sourceText } from './logic.js'
 
 export interface FieldChange {
   /** The field as it is written in the entry ("text.teaser" for a role of the text). */
@@ -116,7 +117,14 @@ function listDiff(before: unknown, after: unknown): Line[] | undefined {
 export function fieldChanges(before: string | undefined, after: string | undefined, nameOf?: (id: string) => string | undefined): FieldChange[] {
   const read = (text: string | undefined, type?: string): Record<string, unknown> | undefined => {
     const object = text === undefined ? undefined : readObject(text)
-    if (!object || !nameOf) return object
+    if (!object) return object
+    const title = nameOf ?? (() => undefined)
+    // The names and the sources as people read them; one name that says nothing more is a plain text.
+    const sources = sourcesIn(object)
+    const names = namesIn(object).map((n) => [n.value, nameLabel(n), periodText(n.period), ...(n.sources ?? []).map((key) => (sources[key] ? sourceText(sources[key], title) : key)), n.note].filter(Boolean).join(' · '))
+    if (Array.isArray(object.name)) object.name = names.length === 1 ? names[0] : names
+    if (object.sources) object.sources = Object.values(sources).map((s) => sourceText(s, title))
+    if (!nameOf) return object
     // A reference is an id: what the person reads is the name of the entry it leads to.
     const kind = String(type ?? object.type)
     const fields = (kind in MODEL.types ? MODEL.types[kind as EntryType].fields : {}) as Record<string, { ref?: unknown }>
@@ -131,7 +139,9 @@ export function fieldChanges(before: string | undefined, after: string | undefin
   const changes: FieldChange[] = []
   for (const field of new Set([...b.keys(), ...a.keys()])) {
     if (a.get(field) === b.get(field)) continue
-    const list = listDiff(was?.[field], is?.[field])
+    // One value on one side and several on the other: both are lists.
+    const [old, now] = [was?.[field], is?.[field]]
+    const list = field === 'name' && Array.isArray(old) !== Array.isArray(now) ? listDiff(old === undefined ? undefined : [old].flat(), now === undefined ? undefined : [now].flat()) : listDiff(old, now)
     const parts = !list && a.has(field) && b.has(field) ? wordDiff(a.get(field)!, b.get(field)!) : undefined
     changes.push({ field, label: labelOf(type, field), ...(list ? { list } : { ...(a.has(field) ? { before: a.get(field) } : {}), ...(b.has(field) ? { after: b.get(field) } : {}), ...(parts ? { parts } : {}) }) })
   }

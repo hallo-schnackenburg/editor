@@ -20,7 +20,7 @@ import { pathToFileURL } from 'node:url'
 // @ts-expect-error turndown ships no types
 import TurndownService from 'turndown'
 import YAML from 'yaml'
-import { entryPath, momentOfDay, newId } from '../src/index.js'
+import { entryPath, momentOfDay, nameOf, newId } from '../src/index.js'
 import { bucketConfig, bucketUploader, type Fetched, type Fetcher, type Uploader } from './import-images.js'
 
 export const SITE = 'https://www.future-history.eu'
@@ -266,8 +266,8 @@ export async function importFutureHistory(
   for (const file of [...walk(join(repo, 'entities')), ...walk(join(repo, 'folders')), ...walk(join(repo, 'contents'))]) {
     const data = YAML.parse(readFileSync(file, 'utf8')) as Record<string, unknown> | null
     if (!data || typeof data.id !== 'string') continue
-    if (data.type === 'place' && typeof data.name === 'string') places.set(data.name, data.id)
-    if (data.type === 'person' && typeof data.name === 'string') persons.set(data.name, data.id)
+    if (data.type === 'place' && nameOf(data)) places.set(nameOf(data)!, data.id)
+    if (data.type === 'person' && nameOf(data)) persons.set(nameOf(data)!, data.id)
     if (data.type === 'folder' && typeof data.name === 'string') folders.set(`${data.of}:${data.name}`, data.id)
     const from = data.import as { from?: unknown; id?: unknown } | undefined
     if (data.type === 'content' && from?.from === 'futurehistory' && from.id !== undefined) done.add(Number(from.id))
@@ -304,7 +304,7 @@ export async function importFutureHistory(
   if (!persons.has(AUTHOR)) {
     const id = newId()
     persons.set(AUTHOR, id)
-    made.push([entryPath('person', id), dump({ id, type: 'person', name: AUTHOR, import: IMPORT })])
+    made.push([entryPath('person', id), dump({ id, type: 'person', name: [{ value: AUTHOR }], import: IMPORT })])
   }
   const author = persons.get(AUTHOR)!
 
@@ -318,7 +318,7 @@ export async function importFutureHistory(
     const parent = spec.parent === null ? undefined : places.get(spec.parent ?? nearestLocality(s.lat, s.lng))
     made.push([
       entryPath('place', id),
-      dump({ id, type: 'place', kind: spec.kind, ...(spec.subtype ? { subtype: spec.subtype } : {}), ...(parent ? { parent } : {}), name: spec.name, location: { lat: Number(s.lat.toFixed(6)), lon: Number(s.lng.toFixed(6)) }, import: IMPORT }),
+      dump({ id, type: 'place', kind: spec.kind, ...(spec.subtype ? { subtype: spec.subtype } : {}), ...(parent ? { parent } : {}), name: [{ value: spec.name }], location: { lat: Number(s.lat.toFixed(6)), lon: Number(s.lng.toFixed(6)) }, import: IMPORT }),
     ])
     placeCount++
   }

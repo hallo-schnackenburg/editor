@@ -6,6 +6,7 @@
 import { isMap, parseDocument } from 'yaml'
 import { MODEL } from '../model.generated.js'
 import { ENTRY_PATH } from '../paths.js'
+import { nameOf as called, sourcesIn, withoutSources } from '../values.js'
 import { mergeObject } from './merge.js'
 
 export type Texts = Record<string, string | undefined>
@@ -51,7 +52,7 @@ function alike(a: string | undefined, b: string | undefined): boolean {
   return !!x && !!y && JSON.stringify(x) === JSON.stringify(y)
 }
 
-const nameOf = (data: Obj | undefined, path: string): string => String(data?.name ?? data?.title ?? path)
+const nameOf = (data: Obj | undefined, path: string): string => called(data) ?? String(data?.title ?? path)
 
 /** The references to the entries in `gone` taken out of an entry (a list loses the id, a single reference and a relation with it go). */
 export function dropRefs(text: string, gone: ReadonlySet<string>): string {
@@ -68,15 +69,6 @@ export function dropRefs(text: string, gone: ReadonlySet<string>): string {
       const next = value.flatMap((r: unknown) => {
         if (!isObj(r)) return [r]
         if (typeof r.with === 'string' && gone.has(r.with)) return []
-        if (Array.isArray(r.sources)) {
-          const sources = r.sources.filter((s) => !(typeof s === 'string' && gone.has(s)))
-          if (sources.length !== r.sources.length) {
-            const rest: Obj = { ...r }
-            if (sources.length > 0) rest.sources = sources
-            else delete rest.sources
-            return [rest]
-          }
-        }
         return [r]
       })
       if (JSON.stringify(next) !== JSON.stringify(value)) {
@@ -96,6 +88,16 @@ export function dropRefs(text: string, gone: ReadonlySet<string>): string {
       doc.delete(field)
       changed = true
     }
+  }
+  // A source that is an entry goes with it, and the values and relations no longer name it.
+  const now = doc.toJS() as Obj
+  const keys = new Set(Object.entries(sourcesIn(now)).flatMap(([key, source]) => (source.entry && gone.has(source.entry) ? [key] : [])))
+  if (keys.size > 0) {
+    for (const [field, value] of Object.entries(withoutSources(now, keys))) {
+      if (value === undefined) doc.delete(field)
+      else doc.set(field, doc.createNode(value))
+    }
+    changed = true
   }
   return changed ? doc.toString() : text
 }

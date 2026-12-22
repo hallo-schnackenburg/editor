@@ -15,8 +15,8 @@ const img = (i: string, title: string, extra: string) =>
 const rows = sqliteRows([
   file('folders', FOLDER, 'type: folder\nname: Schützenfeste\n'),
   file('folders', SUB, `type: folder\nname: "1963"\nparent: ${FOLDER}\n`),
-  file('entities', PERSON, 'type: person\nname: Erika Müller\n'),
-  file('entities', PLACE, 'type: place\nname: Marktplatz\n'),
+  file('entities', PERSON, 'type: person\nname:\n  - value: Erika Müller\n'),
+  file('entities', PLACE, 'type: place\nname:\n  - value: Marktplatz\n'),
   img(A, 'Antreten auf dem Marktplatz', `parent: ${SUB}\ndate: 1963-07-14\nabout:\n  - ${PERSON}\n`),
   img(B, 'Umzug', `date: 197X\n`),
   file('objects', C, `type: object\nkind: image\ntitle: Ohne Vorschau\nfiles:\n  - role: main\n    sha256: "${'3'.repeat(64)}"\n    path: x/${C}.jpg\n`),

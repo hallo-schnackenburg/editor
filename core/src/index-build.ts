@@ -4,6 +4,7 @@
 
 import { refsOf } from './consistency.js'
 import { isStoredPath } from './paths.js'
+import { nameOf, namesIn } from './values.js'
 import { readObject } from './yaml/read.js'
 import type { RepoFile } from './repo.js'
 
@@ -43,6 +44,9 @@ export interface IndexEntry {
   relates?: string[]
   /** The other names of the entry (`other_names`): it is found by them too. */
   names?: string[]
+  /** The titles of the offices a person has, and the labels of names of an own kind: they are offered again when another one is written. */
+  offices?: string[]
+  name_labels?: string[]
   /** The file is not readable YAML (or not a mapping): the line only tells that it exists, its title is the file name. */
   broken?: true
   /** The sha256 of the files of an object (its `files`): whether a file in the store is still in use is found here. */
@@ -69,7 +73,7 @@ export function indexEntry(file: RepoFile, sha: string): IndexEntry | undefined 
     return { path: file.path, sha, id: name.replace(/\.yaml$/, ''), type: '', title: name, broken: true }
   }
   const id = text(data.id) ?? file.path.slice(file.path.lastIndexOf('/') + 1).replace(/\.yaml$/, '')
-  const entry: IndexEntry = { path: file.path, sha, id, type: text(data.type) ?? '', title: text(data.name) ?? text(data.title) ?? id }
+  const entry: IndexEntry = { path: file.path, sha, id, type: text(data.type) ?? '', title: nameOf(data) ?? text(data.title) ?? id }
   for (const key of ['kind', 'subtype', 'date', 'parent', 'of'] as const) {
     const value = text(data[key])
     if (value) entry[key] = value
@@ -91,10 +95,12 @@ export function indexEntry(file: RepoFile, sha: string): IndexEntry | undefined 
   const related = [data.relations, data.former_places, data.former_owners].flatMap((list: unknown) => (Array.isArray(list) ? list : []))
   const relates = [...new Set(related.flatMap((r: unknown) => (typeof r === 'object' && r !== null && typeof (r as { with?: unknown }).with === 'string' ? [(r as { with: string }).with] : [])))]
   if (relates.length > 0) entry.relates = relates
-  if (Array.isArray(data.other_names)) {
-    const names = data.other_names.flatMap((n: unknown) => (typeof n === 'object' && n !== null && typeof (n as { name?: unknown }).name === 'string' && (n as { name: string }).name ? [(n as { name: string }).name] : []))
-    if (names.length > 0) entry.names = names
-  }
+  const names = [...new Set(namesIn(data).map((n) => n.value))].filter((name) => name !== entry.title)
+  if (names.length > 0) entry.names = names
+  const offices = (Array.isArray(data.relations) ? data.relations : []).flatMap((r: { kind?: unknown; name?: unknown } | null) => (r?.kind === 'office' && typeof r.name === 'string' && r.name ? [r.name] : []))
+  if (offices.length > 0) entry.offices = [...new Set(offices)]
+  const labels = namesIn(data).flatMap((n) => (n.kind === 'other' && n.label ? [n.label] : []))
+  if (labels.length > 0) entry.name_labels = [...new Set(labels)]
   if (Array.isArray(data.files)) {
     const hashes = data.files.flatMap((f: unknown) => (typeof f === 'object' && f !== null && typeof (f as { sha256?: unknown }).sha256 === 'string' ? [(f as { sha256: string }).sha256] : []))
     if (hashes.length > 0) entry.files = hashes

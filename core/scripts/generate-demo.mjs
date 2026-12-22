@@ -55,7 +55,9 @@ const unique = (base) => {
 const write = (path, data) => {
   const file = join(out, path)
   mkdirSync(dirname(file), { recursive: true })
-  writeFileSync(file, stringify(data, { lineWidth: 0 }))
+  // The entities have a list of names, the folders a text.
+  const named = data.type !== 'folder' && typeof data.name === 'string' ? { ...data, name: [{ value: data.name }] } : data
+  writeFileSync(file, stringify(named, { lineWidth: 0 }))
 }
 
 const villages = ['Schnackenburg', 'Gummern', 'Holtorf', 'Kapern']

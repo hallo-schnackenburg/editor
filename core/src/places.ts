@@ -7,6 +7,7 @@ import { parseAddress, streetKey } from './address.js'
 import { parentOf } from './groups.js'
 import { MODEL } from './model.generated.js'
 import type { Issue } from './types.js'
+import { nameOf } from './values.js'
 
 /** Which kinds a place of a kind may lie in. An empty list: it has no parent. */
 const PARENT_KINDS: Record<string, readonly string[]> = {
@@ -58,7 +59,7 @@ export function advisePlace(entry: unknown, find: PlaceLookup): Issue[] {
     return NEEDS_PARENT.has(place.kind) ? [{ path: '/parent', message: `${WORDS[place.kind]} lies in ${list(PARENT_KINDS[place.kind])}: it has no parent yet`, warning: true }] : []
   }
   const parent = find(parentId)
-  const name = parent?.type === 'place' ? parent.data?.name : undefined
+  const name = parent?.type === 'place' ? nameOf(parent.data) : undefined
   const parsed = place.kind === 'building' && typeof place.address === 'string' ? parseAddress(place.address) : undefined
   if (parsed && typeof name === 'string' && streetKey(parsed.street) !== streetKey(name) && ['street', 'square'].includes(String(parent?.data?.kind))) {
     return [{ path: '/address', message: `the address names ${parsed.street}, but the building lies in ${name}`, warning: true }]

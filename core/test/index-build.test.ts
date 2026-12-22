@@ -9,7 +9,7 @@ const files = () => examples().map((e) => ({ path: e.path, text: e.text }))
 
 describe('index', () => {
   it('gives the sha that git gives', () => {
-    const text = 'id: a\ntype: person\nname: Ä\n'
+    const text = 'id: a\ntype: person\nname:\n  - value: Ä\n'
     const git = execFileSync('git', ['hash-object', '--stdin'], { input: text, encoding: 'utf8' }).trim()
     expect(blobSha(text)).toBe(git)
   })
@@ -23,7 +23,7 @@ describe('index', () => {
   })
 
   it('names the entry by name or title and keeps what the tree needs', () => {
-    const erika = indexEntry({ path: entryPath('person', EX['erika-mustermann']), text: `id: ${EX['erika-mustermann']}\ntype: person\nname: Erika Mustermann\ntags:\n  - Stub\n  - Chor\n` }, 'x')
+    const erika = indexEntry({ path: entryPath('person', EX['erika-mustermann']), text: `id: ${EX['erika-mustermann']}\ntype: person\nname:\n  - value: Erika Mustermann\ntags:\n  - Stub\n  - Chor\n` }, 'x')
     expect(erika).toMatchObject({ id: EX['erika-mustermann'], type: 'person', title: 'Erika Mustermann', tags: ['Stub', 'Chor'] })
     const object = indexEntry({
       path: entryPath('object', '01kb4z8m3q7xv2n5r6t9c0d1ae'),
@@ -38,7 +38,7 @@ describe('index', () => {
       'y',
     )
     expect([...(object?.refs ?? [])].sort()).toEqual(['01kb4z8m3q7xv2n5r6t9c0d1aa', EX['erika-mustermann'], EX.feuerwehrhaus].sort())
-    expect(indexEntry({ path: entryPath('person', uid('e')), text: `id: ${uid('e')}\ntype: person\nname: E\n` }, 'x')?.refs).toBeUndefined()
+    expect(indexEntry({ path: entryPath('person', uid('e')), text: `id: ${uid('e')}\ntype: person\nname:\n  - value: E\n` }, 'x')?.refs).toBeUndefined()
   })
 
   it('packs the texts of all entries, one line each, with the commit first', () => {
@@ -54,7 +54,7 @@ describe('index', () => {
     const path = entryPath('person', uid('x'))
     expect(indexEntry({ path, text: ': : :' }, 'x')).toEqual({ path, sha: 'x', id: uid('x'), type: '', title: `${uid('x')}.yaml`, broken: true })
     expect(indexEntry({ path, text: 'id: a\nid: b\n' }, 'x')?.broken).toBe(true)
-    expect(indexEntry({ path: 'entities/people/x.yaml', text: 'id: x\ntype: person\nname: X\n' }, 'x')).toBeUndefined()
+    expect(indexEntry({ path: 'entities/people/x.yaml', text: 'id: x\ntype: person\nname:\n  - value: X\n' }, 'x')).toBeUndefined()
   })
 
   it('has the hash of the browser that uploaded a picture without an account, and nothing else of the facts of the work', () => {
@@ -66,13 +66,13 @@ describe('index', () => {
 
   it('has the postal code of a place', () => {
     const id = uid('schnackenburg')
-    const place = indexEntry({ path: entryPath('place', id), text: `id: ${id}\ntype: place\nname: Schnackenburg\nkind: locality\npostal_code: "29493"\n` }, 'x')
+    const place = indexEntry({ path: entryPath('place', id), text: `id: ${id}\ntype: place\nname:\n  - value: Schnackenburg\nkind: locality\npostal_code: "29493"\n` }, 'x')
     expect(place).toMatchObject({ postal: '29493' })
   })
 
   it('has the parent of every type, and what a folder holds', () => {
     const a = uid('aaaa'), b = uid('bbbb')
-    const place = indexEntry({ path: entryPath('place', a), text: `id: ${a}\ntype: place\nname: A\nparent: ${b}\n` }, 'x')
+    const place = indexEntry({ path: entryPath('place', a), text: `id: ${a}\ntype: place\nname:\n  - value: A\nparent: ${b}\n` }, 'x')
     expect(place?.parent).toBe(b)
     const folder = indexEntry({ path: entryPath('folder', b), text: `id: ${b}\ntype: folder\nof: object\nname: B\n` }, 'x')
     expect(folder).toMatchObject({ type: 'folder', of: 'object', title: 'B' })

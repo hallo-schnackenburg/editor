@@ -5,7 +5,7 @@ import { uid } from './fixtures.js'
 const [hafen, kai, verein, anna, kran, nowhere] = ['hafen', 'kai', 'verein', 'anna', 'kran', 'gibts-nicht'].map(uid)
 const lookup = (id: string) => ({ [hafen]: { type: 'place' }, [kai]: { type: 'place' }, [verein]: { type: 'organization' }, [anna]: { type: 'person' } } as Record<string, { type: string }>)[id]
 
-const thing = (extra: string) => `id: ${kran}\ntype: thing\nname: Kran\n${extra}`
+const thing = (extra: string) => `id: ${kran}\ntype: thing\nname:\n  - value: Kran\n${extra}`
 
 describe('former places and owners', () => {
   it('are lists of a counterpart with an optional period', () => {
@@ -15,7 +15,7 @@ describe('former places and owners', () => {
   })
 
   it('refer to entries of the right type', () => {
-    const entry = { id: kran, type: 'thing', name: 'Kran', former_places: [{ with: hafen }], former_owners: [{ with: anna }, { with: hafen }, { with: nowhere }] }
+    const entry = { id: kran, type: 'thing', name: [{ value: 'Kran' }], former_places: [{ with: hafen }], former_owners: [{ with: anna }, { with: hafen }, { with: nowhere }] }
     expect(checkRefs(entry, lookup).map((i) => i.path)).toEqual(['/former_owners/1/with', '/former_owners/2/with'])
     expect(refsOf(entry)).toEqual(expect.arrayContaining([hafen, anna]))
   })

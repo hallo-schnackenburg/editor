@@ -38,13 +38,8 @@ export const MODEL = {
       "fields": {
         "name": {
           "label": "Name",
-          "kind": "string",
-          "required": true
-        },
-        "other_names": {
-          "label": "Weitere Namen",
           "kind": "names",
-          "required": false
+          "required": true
         },
         "gender": {
           "label": "Geschlecht",
@@ -120,11 +115,31 @@ export const MODEL = {
             },
             "sources": {
               "label": "Quellen",
+              "kind": "sourcekeys"
+            },
+            "note": {
+              "label": "Notiz",
+              "kind": "string"
+            }
+          }
+        },
+        "sources": {
+          "label": "Quellen",
+          "kind": "sources",
+          "required": false,
+          "parts": {
+            "entry": {
+              "label": "Quelle",
               "kind": "ref",
               "ref": [
                 "content",
                 "object"
-              ]
+              ],
+              "single": true
+            },
+            "text": {
+              "label": "Quelle",
+              "kind": "string"
             },
             "note": {
               "label": "Notiz",
@@ -196,13 +211,8 @@ export const MODEL = {
       "fields": {
         "name": {
           "label": "Name",
-          "kind": "string",
-          "required": true
-        },
-        "other_names": {
-          "label": "Weitere Namen",
           "kind": "names",
-          "required": false
+          "required": true
         },
         "places": {
           "label": "Orte",
@@ -266,11 +276,31 @@ export const MODEL = {
             },
             "sources": {
               "label": "Quellen",
+              "kind": "sourcekeys"
+            },
+            "note": {
+              "label": "Notiz",
+              "kind": "string"
+            }
+          }
+        },
+        "sources": {
+          "label": "Quellen",
+          "kind": "sources",
+          "required": false,
+          "parts": {
+            "entry": {
+              "label": "Quelle",
               "kind": "ref",
               "ref": [
                 "content",
                 "object"
-              ]
+              ],
+              "single": true
+            },
+            "text": {
+              "label": "Quelle",
+              "kind": "string"
             },
             "note": {
               "label": "Notiz",
@@ -418,13 +448,8 @@ export const MODEL = {
         },
         "name": {
           "label": "Name",
-          "kind": "string",
-          "required": true
-        },
-        "other_names": {
-          "label": "Weitere Namen",
           "kind": "names",
-          "required": false
+          "required": true
         },
         "address": {
           "label": "Adresse",
@@ -486,11 +511,31 @@ export const MODEL = {
             },
             "sources": {
               "label": "Quellen",
+              "kind": "sourcekeys"
+            },
+            "note": {
+              "label": "Notiz",
+              "kind": "string"
+            }
+          }
+        },
+        "sources": {
+          "label": "Quellen",
+          "kind": "sources",
+          "required": false,
+          "parts": {
+            "entry": {
+              "label": "Quelle",
               "kind": "ref",
               "ref": [
                 "content",
                 "object"
-              ]
+              ],
+              "single": true
+            },
+            "text": {
+              "label": "Quelle",
+              "kind": "string"
             },
             "note": {
               "label": "Notiz",
@@ -553,13 +598,8 @@ export const MODEL = {
       "fields": {
         "name": {
           "label": "Name",
-          "kind": "string",
-          "required": true
-        },
-        "other_names": {
-          "label": "Weitere Namen",
           "kind": "names",
-          "required": false
+          "required": true
         },
         "recurring": {
           "label": "Wiederkehrend",
@@ -667,11 +707,31 @@ export const MODEL = {
             },
             "sources": {
               "label": "Quellen",
+              "kind": "sourcekeys"
+            },
+            "note": {
+              "label": "Notiz",
+              "kind": "string"
+            }
+          }
+        },
+        "sources": {
+          "label": "Quellen",
+          "kind": "sources",
+          "required": false,
+          "parts": {
+            "entry": {
+              "label": "Quelle",
               "kind": "ref",
               "ref": [
                 "content",
                 "object"
-              ]
+              ],
+              "single": true
+            },
+            "text": {
+              "label": "Quelle",
+              "kind": "string"
             },
             "note": {
               "label": "Notiz",
@@ -745,13 +805,8 @@ export const MODEL = {
       "fields": {
         "name": {
           "label": "Name",
-          "kind": "string",
-          "required": true
-        },
-        "other_names": {
-          "label": "Weitere Namen",
           "kind": "names",
-          "required": false
+          "required": true
         },
         "places": {
           "label": "Orte",
@@ -844,11 +899,31 @@ export const MODEL = {
             },
             "sources": {
               "label": "Quellen",
+              "kind": "sourcekeys"
+            },
+            "note": {
+              "label": "Notiz",
+              "kind": "string"
+            }
+          }
+        },
+        "sources": {
+          "label": "Quellen",
+          "kind": "sources",
+          "required": false,
+          "parts": {
+            "entry": {
+              "label": "Quelle",
               "kind": "ref",
               "ref": [
                 "content",
                 "object"
-              ]
+              ],
+              "single": true
+            },
+            "text": {
+              "label": "Quelle",
+              "kind": "string"
             },
             "note": {
               "label": "Notiz",
@@ -1477,6 +1552,38 @@ export const MODEL = {
       "max": 300,
       "fallback": [
         "teaser"
+      ]
+    }
+  },
+  "nameKinds": {
+    "birth_name": {
+      "label": "Geburtsname",
+      "on": [
+        "person"
+      ]
+    },
+    "nickname": {
+      "label": "Spitzname",
+      "on": [
+        "person"
+      ]
+    },
+    "stage_name": {
+      "label": "Künstlername",
+      "on": [
+        "person"
+      ]
+    },
+    "abbreviation": {
+      "label": "Abkürzung",
+      "on": [
+        "organization"
+      ]
+    },
+    "vernacular": {
+      "label": "im Volksmund",
+      "on": [
+        "place"
       ]
     }
   },

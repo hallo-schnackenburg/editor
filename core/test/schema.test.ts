@@ -76,7 +76,7 @@ describe('objects', () => {
 
 describe('follow-up messages', () => {
   it('reports a broken link once, not also the fields around it as unknown', () => {
-    const issues = validateEntry({ id: uid('x'), type: 'person', name: 'X', links: [{ label: 'a', url: '' }] })
+    const issues = validateEntry({ id: uid('x'), type: 'person', name: [{ value: 'X' }], links: [{ label: 'a', url: '' }] })
     expect(issues.map((i) => i.path)).toEqual(['/links/0/url'])
   })
 })

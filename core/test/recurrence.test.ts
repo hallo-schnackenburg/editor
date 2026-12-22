@@ -90,7 +90,7 @@ describe('what is wrong with a rule', () => {
 })
 
 describe('checking an event', () => {
-  const event = (fields: object) => ({ id: 'osterfeuer', type: 'event', name: 'Osterfeuer', ...fields })
+  const event = (fields: object) => ({ id: 'osterfeuer', type: 'event', name: [{ value: 'Osterfeuer' }], ...fields })
 
   it('wants a date for a one-off event, and none for a recurring one', () => {
     expect(checkEvent(event({}))).toEqual([{ path: '/dates', message: 'a one-off event needs a date', warning: true }])
@@ -126,7 +126,7 @@ describe('checking an event', () => {
   })
 
   it('leaves other entries alone', () => {
-    expect(checkEvent({ id: 'x', type: 'place', name: 'X' })).toEqual([])
+    expect(checkEvent({ id: 'x', type: 'place', name: [{ value: 'X' }] })).toEqual([])
     expect(checkEvent(null)).toEqual([])
   })
 })

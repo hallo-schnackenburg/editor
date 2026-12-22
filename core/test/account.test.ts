@@ -7,7 +7,7 @@ const PERSON = '01m9xqdttng9a1jjwyc2tqchqa'
 const OTHER = '01m9xqdttng9a1jjwyc2tqchqb'
 const account = (fields: string) => `id: ${ID}\ntype: account\n${fields}`
 const file = (fields: string) => ({ path: entryPath('account', ID), text: account(fields) })
-const person = (id: string) => ({ path: entryPath('person', id), text: `id: ${id}\ntype: person\nname: Anna Müller\n` })
+const person = (id: string) => ({ path: entryPath('person', id), text: `id: ${id}\ntype: person\nname:\n  - value: Anna Müller\n` })
 
 describe('an account', () => {
   it('lies in a folder of its own, and names the person it belongs to', () => {
@@ -41,7 +41,7 @@ describe('settleAccount', () => {
   it('leaves the connection, other types and a text that is none alone', () => {
     const connected = `${before}person: ${PERSON}\n`
     expect(settleAccount(connected, { before })).toBe(connected)
-    const place = `id: ${ID}\ntype: place\nname: Marktplatz\n`
+    const place = `id: ${ID}\ntype: place\nname:\n  - value: Marktplatz\n`
     expect(settleAccount(place, { before })).toBe(place)
     expect(settleAccount(': : :', { before })).toBe(': : :')
   })

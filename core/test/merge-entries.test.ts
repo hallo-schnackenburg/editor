@@ -25,16 +25,16 @@ describe('replaceRefs', () => {
   })
 
   it('leads the references to the entry that stays, each id once', () => {
-    const text = `id: ${C}\ntype: event\nname: Fest\nplaces:\n  - ${A}\n  - ${B}\norganizers:\n  - ${A}\n`
+    const text = `id: ${C}\ntype: event\nname:\n  - value: Fest\nplaces:\n  - ${A}\n  - ${B}\norganizers:\n  - ${A}\n`
     const data = parse(replaceRefs(text, A, B))
     expect(data.places).toEqual([B])
     expect(data.organizers).toEqual([B])
   })
 
   it('does the same for a parent, a relation and the function a person is named in', () => {
-    const place = parse(replaceRefs(`id: ${C}\ntype: place\nkind: street\nname: Dorfstraße\nparent: ${A}\n`, A, B))
+    const place = parse(replaceRefs(`id: ${C}\ntype: place\nkind: street\nname:\n  - value: Dorfstraße\nparent: ${A}\n`, A, B))
     expect(place.parent).toBe(B)
-    const text = `id: ${C}\ntype: person\nname: Anna\nrelations:\n  - kind: member\n    with: ${A}\n`
+    const text = `id: ${C}\ntype: person\nname:\n  - value: Anna\nrelations:\n  - kind: member\n    with: ${A}\n`
     expect(parse(replaceRefs(text, A, B)).relations[0].with).toBe(B)
   })
 
@@ -46,15 +46,15 @@ describe('replaceRefs', () => {
   })
 
   it('leaves a text alone that does not refer to it', () => {
-    const text = `id: ${C}\ntype: event\nname: Fest\nplaces:\n  - ${B}\n`
+    const text = `id: ${C}\ntype: event\nname:\n  - value: Fest\nplaces:\n  - ${B}\n`
     expect(replaceRefs(text, A, B)).toBe(text)
   })
 })
 
 describe('absorb', () => {
   it('takes over what the other has and this one has not, and the items of lists', () => {
-    const keep = `id: ${A}\ntype: place\nkind: locality\nname: Niedersachsen\ntags:\n  - land\n`
-    const gone = `id: ${B}\ntype: place\nkind: locality\nname: Niedersachsen\naddress: Hannover\ntags:\n  - land\n  - nord\n`
+    const keep = `id: ${A}\ntype: place\nkind: locality\nname:\n  - value: Niedersachsen\ntags:\n  - land\n`
+    const gone = `id: ${B}\ntype: place\nkind: locality\nname:\n  - value: Niedersachsen\naddress: Hannover\ntags:\n  - land\n  - nord\n`
     const data = parse(absorb(keep, gone))
     expect(data.id).toBe(A)
     expect(data.address).toBe('Hannover')
@@ -62,8 +62,8 @@ describe('absorb', () => {
   })
 
   it('keeps a single value that both have', () => {
-    const keep = `id: ${A}\ntype: place\nkind: locality\nname: X\naddress: eins\n`
-    const gone = `id: ${B}\ntype: place\nkind: locality\nname: X\naddress: zwei\n`
+    const keep = `id: ${A}\ntype: place\nkind: locality\nname:\n  - value: X\naddress: eins\n`
+    const gone = `id: ${B}\ntype: place\nkind: locality\nname:\n  - value: X\naddress: zwei\n`
     expect(parse(absorb(keep, gone)).address).toBe('eins')
   })
 })

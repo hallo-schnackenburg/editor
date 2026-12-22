@@ -5,7 +5,7 @@ const id = (c: string) => `01${c.repeat(24)}`
 const [EVENT, PAGE, OTHER] = [id('a'), id('b'), id('c')]
 const pathOf = (i: string, type: 'entities' | 'contents') => `${type}/${i[2]}/${i[3]}/${i}.yaml`
 
-const event = `id: ${EVENT}\ntype: event\nname: Aktion\n`
+const event = `id: ${EVENT}\ntype: event\nname:\n  - value: Aktion\n`
 const page = (about: string[], extra = '') => `id: ${PAGE}\ntype: content\ntitle: Seite\nabout:\n${about.map((a) => `  - ${a}`).join('\n')}\n${extra}`
 const E = pathOf(EVENT, 'entities')
 const P = pathOf(PAGE, 'contents')

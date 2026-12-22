@@ -5,7 +5,7 @@
   import { PENDING, type Submission } from './api.js'
   import { arrowList } from './keys.js'
   import { MODEL, authorLabel, type Choice, type TreeConflict } from '@editor/core'
-  import { idOf, typeOf } from './logic.js'
+  import { idOf, shownValue, typeOf } from './logic.js'
 
   // The submissions that can still be changed, in one list, and the database (the main branch) above them. A click makes one the one
   // that is worked on (its details show in the middle, and it opens here: what it changes, and what can be done with it); another click on it folds what is below it away, the next unfolds it.
@@ -129,7 +129,7 @@
     const type = entry ? typeOf(entry) : undefined
     return (type ? (MODEL.types[type].fields as Record<string, { label?: string }>)[c.field]?.label : undefined) ?? c.field
   }
-  const valueText = (value: unknown): string => (typeof value === 'string' ? value : value === undefined || value === null || value === '' ? '(leer)' : JSON.stringify(value))
+  const valueText = (value: unknown): string => shownValue(value) || '(leer)'
   function resolve() {
     const given = { ...answers }
     ws.conflicts = []

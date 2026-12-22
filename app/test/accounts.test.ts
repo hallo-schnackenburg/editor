@@ -10,7 +10,7 @@ const PERSONS = [uid('anna-eins'), uid('anna-zwei')].sort() as [string, string]
 const NOBODY = uid('konto-quatsch')
 const path = entryPath('account', ACCOUNT)
 const account = (id: string, name: string, more = '') => ({ [entryPath('account', id)]: `id: ${id}\ntype: account\nname: ${name}\nhandle: ${name.toLowerCase().replace(/ /g, '-')}\n${more}` })
-const person = (id: string, name: string) => ({ [entryPath('person', id)]: `id: ${id}\ntype: person\nname: ${name}\n` })
+const person = (id: string, name: string) => ({ [entryPath('person', id)]: `id: ${id}\ntype: person\nname:\n  - value: ${name}\n` })
 
 async function started(seed: Record<string, string>) {
   const ws = new Workspace(new FakeApi(seed))

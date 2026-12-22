@@ -2,12 +2,13 @@
   import { onMount, setContext, untrack } from 'svelte'
   import { REF_CREATE } from './refcreate.js'
   import { ENTER_DONE, noNewline } from './text.js'
-  import { MODEL, berlinLocal, fromBerlinLocal, placeSubtypes, setField, type EntryType, type FunctionRef, type TextRole } from '@editor/core'
-  import { isPhotoAlbum, FOLDER_TITLES, autoAddress, similarEntries, fullName, holderOf, hostOf, idOf, excludedTargets, fieldOfIssue, issueText, nameFieldOf, setRole, setValue, titleOf, typeOf, weekdayOfDay, type FieldKind, type FolderKind } from './logic.js'
+  import { MODEL, berlinLocal, fromBerlinLocal, nameOf, placeSubtypes, setField, slugify, sourceKey, sourcesIn, withoutSources, type EntryType, type FunctionRef, type NameValue, type Source, type Sources, type TextRole } from '@editor/core'
+  import { isPhotoAlbum, FOLDER_TITLES, autoAddress, similarEntries, fullName, holderOf, hostOf, idOf, calledOf, excludedTargets, fieldOfIssue, issueText, nameFieldOf, setRole, setValue, titleOf, titleOfId, typeOf, usedTexts, weekdayOfDay, withTitle, withValues, type FieldKind, type FolderKind } from './logic.js'
   import type { Workspace } from './workspace.svelte.js'
   import RefField from './RefField.svelte'
   import LinksField from './LinksField.svelte'
   import NamesField from './NamesField.svelte'
+  import SourcesField from './SourcesField.svelte'
   import TagsField from './TagsField.svelte'
   import LocationField from './LocationField.svelte'
   import Dots from './Dots.svelte'
@@ -27,7 +28,7 @@
   /** The dates of a life stand beside their places. */
   const placeOf: Record<string, string> = { born: 'born_in', died: 'died_in' }
   let expanded = $state<Record<string, boolean>>({})
-  /** The lists that hang under the field above them (other names, former places): the "+" of an empty one stands beside that field, on its line. */
+  /** The lists that hang under the field above them (former places): the "+" of an empty one stands beside that field, on its line. */
   let lists = $state<Record<string, { add: () => Promise<void> } | undefined>>({})
   let counts = $state<Record<string, number>>({})
   const isOpen = (name: string): boolean => expanded[name] ?? data(name) !== undefined
@@ -126,9 +127,9 @@
    * What the name or the address of a place settles by itself: a house that lies in no place yet goes where its address says (the
    * parent, the kind, and the folder follows), and the address is made from the name as long as it is empty or was made like this before.
    */
-  function setName(name: string, value: string) {
+  function setPlace(name: string, kind: FieldKind, value: unknown) {
     const before = autoAddress(entry, ws.entries)
-    set(name, 'string', value)
+    set(name, kind, value)
     let now = ws.selected
     if (!now || now.path !== entry.path) return
     const found = holderOf(now, ws.entries)
@@ -144,10 +145,30 @@
     if (made !== (typeof have === 'string' ? have : undefined) && (!have || have === before) && (made !== undefined || have === before)) ws.edit(setValue(now, 'address', 'string', made ?? ''))
   }
   /** A house named only by its number gets the full name when the field is left ("3" in Niedernstraße becomes "Niedernstraße 3"). */
-  function fullNameOf(name: string) {
+  function fullNameOf() {
     const now = ws.selected
     const full = now && fullName(now, ws.entries)
-    if (now && full && full !== now.data?.[name]) ws.edit(setValue(now, name, 'string', full))
+    if (now && full && full !== nameOf(now.data)) ws.edit(withTitle(now, full))
+  }
+  const setNames = (name: string, list: NameValue[]) => (type === 'place' ? setPlace(name, 'names', list) : set(name, 'names', list))
+  /** The free texts used in other entries, offered again: labels of names, titles of offices. */
+  const labels = $derived(usedTexts(ws.entries, 'name_labels'))
+  const titles = $derived(usedTexts(ws.entries, 'offices'))
+  /** A source of the entry: the one that says the same, else a new one with a key of its own. */
+  function makeSource(source: Source): string {
+    const have = sourcesIn(entry.data)
+    const same = Object.entries(have).find(([, s]) => s.entry === source.entry && s.text === source.text && s.note === source.note)?.[0]
+    if (same) return same
+    const key = sourceKey(slugify(source.entry ? (titleOfId(source.entry, ws.entries) ?? '') : (source.text ?? '')), Object.keys(have))
+    set('sources', 'sources', { ...have, [key]: source })
+    return key
+  }
+  /** The list of sources changed; what named one that is gone no longer does. */
+  function setSources(sources: Sources) {
+    const gone = new Set(Object.keys(sourcesIn(entry.data)).filter((key) => !(key in sources)))
+    if (gone.size === 0) return set('sources', 'sources', sources)
+    ws.assistant.edited(entry.path, 'sources')
+    ws.edit(withValues(entry, withoutSources(entry.data ?? {}, gone)))
   }
   /** A rule says when the event takes place: the words for it go. */
   function setRule(rule: unknown) {
@@ -178,7 +199,7 @@
   })
 
   /** The field above each such list: the list it carries. */
-  const attachedOf = $derived(Object.fromEntries(fieldsInOrder.flatMap(([name], i) => { const next = fieldsInOrder[i + 1]; return next && (next[1].kind === 'names' || next[1].kind === 'former') ? [[name, next[0]]] : [] })) as Record<string, string>)
+  const attachedOf = $derived(Object.fromEntries(fieldsInOrder.flatMap(([name], i) => { const next = fieldsInOrder[i + 1]; return next && next[1].kind === 'former' ? [[name, next[0]]] : [] })) as Record<string, string>)
   const listEmpty = (name: string): boolean => (counts[name] ?? (Array.isArray(data(name)) ? data(name).length : 0)) === 0
 
   /** The fields of one paragraph that may be longer than the line. */
@@ -253,7 +274,7 @@
   <header>
     <div class="title">
       <div class="muted small">{model?.label ?? 'Unbekannter Typ'}</div>
-      <h1>{entry.sha === undefined && model && labelField && !entry.data?.[labelField] ? `Neu: ${model.label}` : titleOf(entry)}</h1>
+      <h1>{entry.sha === undefined && model && labelField && !calledOf(entry) ? `Neu: ${model.label}` : titleOf(entry)}</h1>
       <div class="muted mono small">{idOf(entry)}</div>
     </div>
     <div class="head-side">
@@ -313,16 +334,16 @@
 
 {#snippet more(name: string)}
   {@const list = attachedOf[name]}
-  {#if list && listEmpty(list)}<button type="button" onclick={() => void lists[list]?.add()} title="Hinzufügen" aria-label={list === 'other_names' ? 'Weiteren Namen hinzufügen' : 'Frühere Einträge hinzufügen'}>+</button>{/if}
+  {#if list && listEmpty(list)}<button type="button" onclick={() => void lists[list]?.add()} title="Hinzufügen" aria-label="Frühere Einträge hinzufügen">+</button>{/if}
 {/snippet}
 
 {#snippet box(name: string, field: any, kind: FieldKind)}
   {@const made = ws.assistant.filled[entry.path]?.[name]}
   {@const looking = !!ws.assistant.asking[entry.path]?.includes(name) && (data(name) === undefined || data(name) === null || data(name) === '' || (Array.isArray(data(name)) && data(name).length === 0))}
-  <div class="field" class:names={kind === 'names' || kind === 'former'} class:empty={(kind === 'names' || kind === 'former') && listEmpty(name)} class:bad={forField(name).length > 0} class:ai={!!made} data-at={made?.at}>
+  <div class="field" class:former={kind === 'former'} class:empty={kind === 'former' && listEmpty(name)} class:bad={forField(name).length > 0} class:ai={!!made} data-at={made?.at}>
     {#if collapsible.has(name)}
       <button type="button" class="fold" aria-expanded={isOpen(name)} onclick={() => (expanded[name] = !isOpen(name))}><span aria-hidden="true">{isOpen(name) ? '▾' : '▸'}</span> {field.label}</button>
-    {:else if kind !== 'text' && kind !== 'names' && kind !== 'former'}
+    {:else if kind !== 'text' && kind !== 'former'}
       <label for={`f-${name}`}>{field.label}{#if field.required}<span class="req" title="Pflichtfeld"> *</span>{/if}{#if looking && kind !== 'string' && kind !== 'location'}<span class="label-dots"><Dots /></span>{/if}{#if made}<button type="button" class="spark" title={`Vom Assistenten eingetragen${made.source ? ` (${made.source})` : ''}: zurücknehmen`} aria-label="Eintrag des Assistenten zurücknehmen" onclick={() => ws.assistant.undo(entry.path, name)}>✦</button>{/if}</label>
     {/if}
     {#if !collapsible.has(name) || isOpen(name)}
@@ -332,12 +353,9 @@
       <textarea id={`f-${name}`} rows="5" value={data(name) ?? ''} oninput={(event) => set(name, kind, event.currentTarget.value)}></textarea>
     {:else if kind === 'string'}
       <div class="line"><div class="ctl">
-        <textarea id={`f-${name}`} class="wrap" rows="1" autocomplete="off" value={data(name) ?? ''} onkeydown={noNewline} oninput={(event) => ((name === labelField || name === 'address') && type === 'place' ? setName(name, event.currentTarget.value) : set(name, kind, event.currentTarget.value))} onchange={() => name === labelField && type === 'place' && fullNameOf(name)}></textarea>
+        <textarea id={`f-${name}`} class="wrap" rows="1" autocomplete="off" value={data(name) ?? ''} onkeydown={noNewline} oninput={(event) => (name === 'address' && type === 'place' ? setPlace(name, kind, event.currentTarget.value) : set(name, kind, event.currentTarget.value))}></textarea>
         {#if looking}<span class="in"><Dots /></span>{/if}
       </div>{@render more(name)}</div>
-      {#if name === labelField && similar.length > 0}
-        <div class="similar"><span>Ähnlich:</span>{#each similar as other (other.path)}<button type="button" onclick={() => ws.select(other.path)}>{titleOf(other)}</button>{/each}</div>
-      {/if}
     {:else if kind === 'choice' && name === 'kind' && inNews}
       <div id={`f-${name}`} class="fixed">{(field as { options?: Record<string, string> }).options?.[String(data(name))] ?? data(name)}</div>
     {:else if kind === 'choice'}
@@ -366,7 +384,12 @@
       {@const parts = Object.fromEntries(partsOf(field))}
       <FormerField bind:this={lists[name]} bind:count={counts[name]} value={data(name) ?? []} entries={ws.entries} self={idOf(entry)} targets={parts.with?.ref ?? []} placeholder={parts.with?.label ?? ''} onchange={(list) => set(name, kind, list)} />
     {:else if kind === 'names'}
-      <NamesField bind:this={lists[name]} bind:count={counts[name]} value={data(name) ?? []} onchange={(list) => set(name, kind, list)} />
+      <NamesField id={`f-${name}`} value={data(name) ?? []} type={type ?? ''} {labels} sources={sourcesIn(entry.data)} entries={ws.entries} make={makeSource} onchange={(list) => setNames(name, list)} onleave={type === 'place' ? fullNameOf : undefined} />
+      {#if similar.length > 0}
+        <div class="similar"><span>Ähnlich:</span>{#each similar as other (other.path)}<button type="button" onclick={() => ws.select(other.path)}>{titleOf(other)}</button>{/each}</div>
+      {/if}
+    {:else if kind === 'sources'}
+      <SourcesField value={sourcesIn(entry.data)} entries={ws.entries} make={makeSource} onchange={setSources} />
     {:else if kind === 'tags'}
       <TagsField value={data(name) ?? []} suggestions={tags} onchange={(list) => set(name, kind, list)} />
     {:else if kind === 'location'}
@@ -396,14 +419,14 @@
       </div>
     {:else if kind === 'relations'}
       {@const parts = Object.fromEntries(partsOf(field))}
-      <RelationsField value={data(name) ?? []} entries={ws.entries} self={idOf(entry)} gender={data('gender')} type={type ?? ''} anyTarget={parts.with?.ref ?? []} sourceTargets={parts.sources?.ref ?? []} onchange={(list) => set(name, kind, list)} />
+      <RelationsField value={data(name) ?? []} entries={ws.entries} self={idOf(entry)} gender={data('gender')} type={type ?? ''} anyTarget={parts.with?.ref ?? []} {titles} sources={sourcesIn(entry.data)} make={makeSource} onchange={(list) => set(name, kind, list)} />
     {:else if kind === 'files'}
       <FilesField value={data(name) ?? []} kind={String(data('kind'))} external={data('storage') === 'external'} base={ws.user?.files} upload={(...args) => ws.upload(...args)} onchange={(files) => set(name, 'files', files)} />
     {:else}
       <span class="muted">Dieses Feld lässt sich nur im YAML ändern.</span>
     {/if}
     {/if}
-    {#each forField(name) as issue}<div class="issue">{issueText(issue.message)}</div>{/each}
+    {#each new Set(forField(name).map((i) => issueText(i.message))) as text}<div class="issue">{text}</div>{/each}
   </div>
 {/snippet}
 
@@ -442,8 +465,8 @@
   .new { margin-left: 8px; font-size: 0.8667rem; }
   .issues { margin: 0 0 14px; padding: 8px 12px 8px 28px; }
   .fields { display: flex; flex-direction: column; gap: 16px; border: 0; padding: 0; margin: 0; min-width: 0; }
-  /* The other names sit right under the name. */
-  .field.names { margin-top: -10px; }
+  /* The former places sit right under the places. */
+  .field.former { margin-top: -10px; }
   .field.empty { display: none; }
   /* A field with the "+" of the list under it, on one line. */
   .line { display: flex; gap: 6px; align-items: flex-start; }

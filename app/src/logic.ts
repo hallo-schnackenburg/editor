@@ -2,7 +2,7 @@
 // making a new one. The texts stay YAML texts all along, so that comments and the author's formatting survive.
 
 import type { FileEntry } from './prepare.js'
-import { MODEL, berlinMoment, canLieIn, parseAddress, streetKey, relationLabel, relationProblems, checkEvent, checkParents, occurrences, scheduleOf as coreScheduleOf, checkParent, checkSubtype, checkPath, checkRefs, isPersonAlbum, periodStart, refsOf, entryPath, newId, readObject, slugify, foldText, setField, setText, validateEntryYaml, type EntryType, type IndexEntry as Line, type Issue, type Lookup, type Occurrence, type Schedule } from '@editor/core'
+import { MODEL, berlinMoment, canLieIn, nameOf, namesIn, renamed, sourcesIn, withoutSources, parseAddress, streetKey, relationLabel, relationProblems, checkEvent, checkParents, occurrences, scheduleOf as coreScheduleOf, checkParent, checkSubtype, checkPath, checkRefs, isPersonAlbum, periodStart, refsOf, entryPath, newId, readObject, slugify, foldText, setField, setText, validateEntryYaml, type EntryType, type IndexEntry as Line, type Issue, type Lookup, type NameValue, type Occurrence, type Source, type Schedule } from '@editor/core'
 
 export type Data = Record<string, unknown>
 
@@ -26,12 +26,13 @@ export const isMarker = (text: string | undefined): boolean => text !== undefine
 export function makeStub(line: Line): Entry {
   // A file that cannot be read has no data: the tree lists it by its file name.
   if (line.broken) return { path: line.path, sha: line.sha, saved: marker(line.sha), text: marker(line.sha), unloaded: true }
-  const data: Data = { id: line.id ?? line.path, type: line.type, [line.type in MODEL.types ? nameFieldOf(line.type as EntryType) : 'name']: line.title }
+  const data: Data = { id: line.id ?? line.path, type: line.type, [line.type in MODEL.types ? nameFieldOf(line.type as EntryType) : 'name']: hasNames(line.type) ? [line.title, ...(line.names ?? [])].map((value) => ({ value })) : line.title }
   for (const key of ['kind', 'subtype', 'parent', 'of', 'date', 'refs', 'tags', 'relates'] as const) if (line[key] !== undefined) data[key] = line[key]
   if (line.handle) data.handle = line.handle
   if (line.person) data.person = line.person
   if (line.recurring) data.recurring = true
-  if (line.names) data.other_names = line.names.map((name) => ({ name }))
+  if (line.offices) data.offices = line.offices
+  if (line.name_labels) data.name_labels = line.name_labels
   if (line.postal) data.postal_code = line.postal
   if (line.hint) data[line.type === 'content' ? 'published_at' : 'address'] = line.hint
   const text = marker(line.sha)
@@ -77,12 +78,14 @@ export const typeOf = (entry: Entry): EntryType | undefined => (typeof entry.dat
 
 /** What a person calls it: the name, the title, or at last the id. */
 /** All the names an entry goes by: its own, then its other ones. */
-export const namesOf = (entry: Entry): string[] => [titleOf(entry), ...(Array.isArray(entry.data?.other_names) ? (entry.data!.other_names as { name?: unknown }[]).flatMap((n) => (typeof n?.name === 'string' ? [n.name] : [])) : [])]
+export const namesOf = (entry: Entry): string[] => [...new Set([titleOf(entry), ...namesIn(entry.data).map((n) => n.value)])]
+
+/** Whether the entries of this type have a list of names (the others have a text). */
+export const hasNames = (type: string | undefined): boolean => type !== undefined && (MODEL.types as unknown as Record<string, { fields: Record<string, { kind: string }> }>)[type]?.fields.name?.kind === 'names'
 
 export function titleOf(entry: Entry): string {
-  const d = entry.data
-  for (const key of ['name', 'title']) if (typeof d?.[key] === 'string' && d[key]) return d[key] as string
-  return idOf(entry)
+  const title = entry.data?.title
+  return nameOf(entry.data) ?? (typeof title === 'string' && title ? title : idOf(entry))
 }
 
 /** Every problem of an entry: the shape, where it lies, and where its references lead. */
@@ -121,6 +124,10 @@ const WORDS: [RegExp, string][] = [
   // The pattern of an EDTF date: the only one that knows a year like 188X.
   [/^must match pattern .*\\d\{3\}X/, 'Kein gültiges Datum'],
   [/^the end is before the start$/, 'Das Ende liegt vor dem Beginn'],
+  [/ is not a kind of name of this type$/, 'Diese Art von Name gibt es hier nicht'],
+  [/^another kind of name needs a label$/, 'Die Art fehlt'],
+  [/^two names at the same time: /, 'Zwei Namen zur selben Zeit: Art oder Zeitraum fehlt, oder beide brauchen eine Quelle'],
+  [/^the source ".*" is not in the list of sources$/, 'Diese Quelle fehlt in der Liste'],
   [/^the start of the rule is no date$/, 'Der Beginn der Regel ist kein Datum'],
   [/^the rule is not an RRULE$/, 'Das ist keine RRULE'],
   [/^the rule needs FREQ/, 'FREQ fehlt (DAILY, WEEKLY, MONTHLY oder YEARLY)'],
@@ -132,6 +139,13 @@ const WORDS: [RegExp, string][] = [
   [/^UNTIL needs a date/, 'UNTIL braucht ein Datum, zum Beispiel 20301231'],
   [/^the rule is not valid/, 'Keine gültige RRULE'],
 ]
+
+/** A value as people read it, to choose between two: a list of names is the names. */
+export function shownValue(value: unknown): string {
+  if (typeof value === 'string') return value
+  if (value === undefined || value === null) return ''
+  return Array.isArray(value) && value.length > 0 && value.every((n) => typeof n?.value === 'string') ? value.map((n) => n.value).join(', ') : JSON.stringify(value)
+}
 
 /** What an issue of the model says, in German where the editor knows it (else as it is). */
 export function issueText(message: string): string {
@@ -150,8 +164,7 @@ export function describeIssue(entry: Entry, issue: Issue): string {
 /** What an entry is called in a list: its name, or for a new one without a name "Neu: Ereignis". */
 export function shownTitle(entry: Entry): string {
   const type = typeOf(entry)
-  const name = type ? entry.data?.[nameFieldOf(type)] : undefined
-  return type && !name ? `Neu: ${MODEL.types[type].label}` : titleOf(entry)
+  return type && !calledOf(entry) ? `Neu: ${MODEL.types[type].label}` : titleOf(entry)
 }
 
 /** The ids a reference field must not offer: the entry itself, and for its `parent` also what lies in it (a circle) and, but for a place, the folders that hold something else. */
@@ -187,7 +200,7 @@ export function groups(entries: Entry[], filter = ''): { type: EntryType; label:
     .filter((g) => g.entries.length > 0)
 }
 
-export type FieldKind = 'string' | 'choice' | 'boolean' | 'date' | 'edtf' | 'datetime' | 'ref' | 'links' | 'tags' | 'location' | 'dates' | 'rule' | 'within' | 'text' | 'files' | 'group' | 'relations' | 'names' | 'former' | 'uploadlinks' | 'other'
+export type FieldKind = 'string' | 'choice' | 'boolean' | 'date' | 'edtf' | 'datetime' | 'ref' | 'links' | 'tags' | 'location' | 'dates' | 'rule' | 'within' | 'text' | 'files' | 'group' | 'relations' | 'names' | 'former' | 'sources' | 'uploadlinks' | 'other'
 
 /** One relation of an entry, read as a sentence: its kind (`kind`, of the catalog; or `role`, free text), the counterpart (`with`, none for "Kneipe"), when, from where. */
 export interface Relation {
@@ -214,18 +227,70 @@ export function cleanRelation(relation: Relation): Relation {
   return out as unknown as Relation
 }
 
-/** The relations without the ones with `id` as the counterpart, and `id` out of the sources. */
-export function withoutTarget(list: Relation[], id: string): Relation[] {
-  return list.flatMap((relation) => {
-    const sources = relation.sources?.filter((s) => s !== id)
-    const next: Relation = { ...relation }
-    if (sources && sources.length !== relation.sources?.length) {
-      if (sources.length > 0) next.sources = sources
-      else delete next.sources
-    }
-    if (relation.with === id) return []
-    return [next]
+/** The relations without the ones with `id` as the counterpart. */
+export const withoutTarget = (list: Relation[], id: string): Relation[] => list.filter((relation) => relation.with !== id)
+
+/** A name without the parts that are empty; nothing without a value. */
+export function cleanName(name: NameValue): NameValue | undefined {
+  if (!name.value.trim()) return undefined
+  const label = name.label?.trim()
+  const note = name.note?.trim()
+  return {
+    value: name.value,
+    ...(name.kind && (name.kind !== 'other' || label) ? { kind: name.kind } : {}),
+    ...(name.kind === 'other' && label ? { label } : {}),
+    ...(name.period ? { period: name.period } : {}),
+    ...(name.sources?.length ? { sources: name.sources } : {}),
+    ...(note ? { note } : {}),
+  }
+}
+
+/** What people read of a source: the title of the entry it is, or its text; then the note. */
+export function sourceText(source: Source, titleOfId: (id: string) => string | undefined): string {
+  const what = source.entry ? (titleOfId(source.entry) ?? source.entry) : (source.text ?? '')
+  return source.note ? `${what}, ${source.note}` : what
+}
+
+/** The title of the entry with this id. */
+export function titleOfId(id: string, entries: readonly Entry[]): string | undefined {
+  const entry = entries.find((e) => idOf(e) === id)
+  return entry && titleOf(entry)
+}
+
+/** What can be a source: the contents and the objects, by title, without those that are one already. */
+export const sourceOptions = (entries: readonly Entry[], taken: ReadonlySet<string>): { value: string; label: string; group: string }[] =>
+  (['content', 'object'] as const).flatMap((type) =>
+    entries
+      .filter((e) => typeOf(e) === type && !taken.has(idOf(e)))
+      .map((e) => ({ value: idOf(e), label: titleOf(e), group: MODEL.types[type].label as string }))
+      .sort((a, b) => a.label.localeCompare(b.label, 'de')),
+  )
+
+/** The free texts used so far, to be offered again: the titles of offices, the labels of names of an own kind (from the index for an entry that is not read). */
+export function usedTexts(entries: readonly Entry[], what: 'offices' | 'name_labels'): string[] {
+  const texts = entries.flatMap((e) => {
+    if (e.unloaded) return (e.data?.[what] as string[] | undefined) ?? []
+    return what === 'offices' ? relationsOf(e).flatMap((r) => (r.kind === 'office' && r.name ? [r.name] : [])) : namesIn(e.data).flatMap((n) => (n.kind === 'other' && n.label ? [n.label] : []))
   })
+  return [...new Set(texts)].sort((a, b) => a.localeCompare(b, 'de'))
+}
+
+/** The text of an entry with several fields changed at once (`undefined` takes one out). */
+export function withValues(entry: Entry, values: Record<string, unknown>): string {
+  let text = entry.text
+  for (const [field, value] of Object.entries(values)) {
+    const result = setField(text, field, value, entry.data?.[field])
+    if (result.ok) text = result.text
+  }
+  return text
+}
+
+/** The text of an entry that is called this from now on (its other names stay). */
+export function withTitle(entry: Entry, title: string): string {
+  const type = typeOf(entry)
+  if (!type || !entry.data) throw new Error('Der Name lässt sich nicht setzen.')
+  const field = nameFieldOf(type)
+  return withValues(entry, { [field]: field === 'name' ? renamed(entry.data, title) : title })
 }
 
 /** The relations an entry has, as written. */
@@ -258,7 +323,8 @@ export function withRelation(entry: Entry, relation: Relation): string {
 export function setValue(entry: Entry, field: string, kind: FieldKind, value: unknown): string {
   let v: unknown = value
   if (kind === 'links') v = (value as { label: string; url: string }[]).filter((l) => l.label.trim() && l.url.trim())
-  if (kind === 'names') v = (value as { name: string }[]).filter((n) => n.name.trim())
+  if (kind === 'names') v = (value as NameValue[]).flatMap((n) => cleanName(n) ?? [])
+  if (kind === 'sources') v = Object.keys(value as object).length > 0 ? value : undefined
   if (kind === 'tags') v = [...new Set((value as string[]).map((t) => t.trim()).filter(Boolean))]
   if (kind === 'dates') v = (value as { start: string }[]).filter((d) => d.start)
   if (kind === 'rule') {
@@ -350,11 +416,11 @@ export function newEntry(type: EntryType, label: string, options: NewOptions = {
   const t = MODEL.types[type]
   if (!label.trim()) throw new Error('Ein Name fehlt: mindestens ein Buchstabe oder eine Ziffer.')
   const id = newId(undefined, random)
-  const field = 'name' in t.fields ? 'name' : 'title'
+  const field = nameFieldOf(type)
   const of = options.of && 'of' in t.fields ? `of: ${options.of}\n` : ''
   const published = type === 'content' && (options.kind === 'news' || options.kind === 'article') ? `published_at: ${berlinMoment(options.now)}\n` : ''
   const extra = `${options.kind && 'kind' in t.fields ? `kind: ${options.kind}\n` : ''}${options.parent && 'parent' in t.fields ? `parent: ${options.parent}\n` : ''}${published}`
-  return makeEntry(entryPath(type, id), foldText(`id: ${id}\ntype: ${type}\n${of}${field}: ${JSON.stringify(label.trim())}\n${extra}`), undefined, '')
+  return makeEntry(entryPath(type, id), foldText(`id: ${id}\ntype: ${type}\n${of}${field}:${hasNames(type) ? '\n  - value:' : ''} ${JSON.stringify(label.trim())}\n${extra}`), undefined, '')
 }
 
 /** What a folder can hold: contents, objects, or the entries of one type of entities. Places are not filed in folders. */
@@ -570,13 +636,12 @@ function likeness(a: string, b: string): number {
 export function similarEntries(entry: Entry, entries: readonly Entry[], limit = 3): Entry[] {
   const type = typeOf(entry)
   if (!type || MODEL.types[type].class !== 'entity') return []
-  const own = entry.data?.[nameFieldOf(type)]
-  const key = typeof own === 'string' ? streetKey(own) : ''
+  const key = streetKey(calledOf(entry) ?? '')
   if (key.length < 4) return []
   return entries
     .flatMap((e) => {
-      const name = e.data?.[nameFieldOf(type)]
-      if (e.path === entry.path || typeOf(e) !== type || typeof name !== 'string') return []
+      const name = calledOf(e)
+      if (e.path === entry.path || typeOf(e) !== type || name === undefined) return []
       const score = likeness(key, streetKey(name))
       return score > 0 ? [{ e, score }] : []
     })
@@ -632,14 +697,14 @@ export function findHolder(street: string, town: string | undefined, entries: re
   if (!key) return undefined
   const places = entries.filter((e) => typeOf(e) === 'place')
   const byId = new Map(places.map((e) => [idOf(e), e]))
-  let found = places.filter((e) => HOLDERS.includes(String(e.data?.kind)) && typeof e.data?.name === 'string' && streetKey(e.data.name) === key)
+  let found = places.filter((e) => HOLDERS.includes(String(e.data?.kind)) && streetKey(nameOf(e.data) ?? '') === key)
   if (town) {
     const townKey = streetKey(town)
     const inTown = found.filter((e) => {
       const seen = new Set<string>()
       for (let at: Entry | undefined = e; at && !seen.has(idOf(at)); at = byId.get(parentIdOf(at) ?? '')) {
         seen.add(idOf(at))
-        if (typeof at.data?.name === 'string' && streetKey(at.data.name) === townKey) return true
+        if (streetKey(nameOf(at.data) ?? '') === townKey) return true
       }
       return false
     })
@@ -655,7 +720,7 @@ export function findHolder(street: string, town: string | undefined, entries: re
 export function holderOf(entry: Entry, entries: readonly Entry[]): { parent: Entry; number: string } | undefined {
   const d = entry.data
   if (typeOf(entry) !== 'place' || !d || (d.kind !== undefined && d.kind !== 'building') || parentIdOf(entry) !== undefined) return undefined
-  for (const text of [d.address, d.name]) {
+  for (const text of [d.address, nameOf(d)]) {
     if (typeof text !== 'string') continue
     const parsed = parseAddress(text)
     const parent = parsed && findHolder(parsed.street, parsed.town, entries)
@@ -667,12 +732,13 @@ export function holderOf(entry: Entry, entries: readonly Entry[]): { parent: Ent
 /** A building named only by its number ("3", "Nr. 3") in a street or place is named after it: "Niedernstraße 3". Else its own name. */
 export function fullName(entry: Entry, entries: readonly Entry[]): string | undefined {
   const d = entry.data
-  if (typeOf(entry) !== 'place' || d?.kind !== 'building' || typeof d.name !== 'string' || !parentIdOf(entry)) return undefined
-  const name = d.name.trim()
+  const name = nameOf(d)?.trim()
+  if (typeOf(entry) !== 'place' || d?.kind !== 'building' || !name || !parentIdOf(entry)) return undefined
   const number = /^(?:nr\.?\s*)?(\d+[a-zA-Z]?)$/i.exec(name)?.[1]
   if (!number) return name
   const parent = entries.find((e) => idOf(e) === parentIdOf(entry))
-  return typeof parent?.data?.name === 'string' ? `${parent.data.name} ${number}` : name
+  const above = nameOf(parent?.data)
+  return above ? `${above} ${number}` : name
 }
 
 /** The kind a place has from how its name ends ("Elbstraße" is a street, "Marktplatz" a square, "…brücke" a crossing); nothing if the name says nothing clear. */
@@ -701,7 +767,8 @@ export function inheritedPostalCode(entry: Entry, entries: readonly Entry[]): { 
   for (let at = byId.get(parentIdOf(entry) ?? ''); at && !seen.has(idOf(at)); at = byId.get(parentIdOf(at) ?? '')) {
     seen.add(idOf(at))
     const code = at.data?.postal_code
-    if (typeof code === 'string' && code && typeof at.data?.name === 'string') return { code, from: at.data.name }
+    const from = nameOf(at.data)
+    if (typeof code === 'string' && code && from) return { code, from }
   }
   return undefined
 }
@@ -712,10 +779,10 @@ export function inheritedPostalCode(entry: Entry, entries: readonly Entry[]): { 
  */
 export function autoAddress(entry: Entry, entries: readonly Entry[]): string | undefined {
   const d = entry.data
-  if (typeOf(entry) !== 'place' || d?.kind !== 'building' || typeof d.name !== 'string' || !parentIdOf(entry)) return undefined
+  if (typeOf(entry) !== 'place' || d?.kind !== 'building' || !nameOf(d) || !parentIdOf(entry)) return undefined
   const byId = new Map(entries.map((e) => [idOf(e), e]))
   const parent = byId.get(parentIdOf(entry)!)
-  const parentName = typeof parent?.data?.name === 'string' ? parent.data.name : undefined
+  const parentName = nameOf(parent?.data)
   if (!parentName) return undefined
   const label = fullName(entry, entries)
   if (!label || !label.startsWith(`${parentName} `) || !/^\d/.test(label.slice(parentName.length + 1))) return undefined
@@ -723,7 +790,8 @@ export function autoAddress(entry: Entry, entries: readonly Entry[]): string | u
   for (let at = parent; at && !seen.has(idOf(at)); at = byId.get(parentIdOf(at) ?? '')) {
     seen.add(idOf(at))
     const code = at.data?.postal_code
-    if (typeof code === 'string' && code && typeof at.data?.name === 'string') return `${label}, ${code} ${at.data.name}`
+    const town = nameOf(at.data)
+    if (typeof code === 'string' && code && town) return `${label}, ${code} ${town}`
   }
   return undefined
 }
@@ -733,8 +801,8 @@ export function autoAddress(entry: Entry, entries: readonly Entry[]): string | u
  * Schnackenburg" becomes "Elbstraße 9, ..."). Returns the entries that change, each as it is and as it becomes.
  */
 export function planAddresses(entry: Entry, oldName: string, entries: readonly Entry[]): { before: Entry; after: Entry }[] {
-  const name = entry.data?.name
-  if (typeOf(entry) !== 'place' || typeof name !== 'string' || !name.trim() || name === oldName) return []
+  const name = nameOf(entry.data)
+  if (typeOf(entry) !== 'place' || !name || !name.trim() || name === oldName) return []
   const id = idOf(entry)
   const byId = new Map(entries.map((e) => [idOf(e), e]))
   const lies = (e: Entry): boolean => {
@@ -755,6 +823,12 @@ export function planAddresses(entry: Entry, oldName: string, entries: readonly E
     if (result.ok && result.text !== other.text) changes.push({ before: other, after: withText(other, result.text) })
   }
   return changes
+}
+
+/** What an entry is called, if it has a name or title already. */
+export function calledOf(entry: Entry): string | undefined {
+  const title = entry.data?.title
+  return nameOf(entry.data) ?? (typeof title === 'string' && title ? title : undefined)
 }
 
 /** The field that names an entry: `name`, else `title`. */
@@ -782,6 +856,12 @@ export function planRemovalOf(id: string, type: EntryType | undefined, all: Entr
     if (other === entry || !own || !other.data) continue
     let text = other.text
     for (const [field, spec] of Object.entries(MODEL.types[own].fields) as [string, { ref?: readonly string[]; kind?: string; parts?: Record<string, { ref?: readonly string[] }> }][]) {
+      // A source that is this entry goes, and what named it no longer does.
+      if (spec.kind === 'sources') {
+        const keys = new Set(Object.entries(sourcesIn(other.data)).flatMap(([key, source]) => (source.entry === id ? [key] : [])))
+        if (keys.size > 0) text = withValues(withText(other, text), withoutSources(readObject(text) ?? {}, keys))
+        continue
+      }
       // A group of fields with references of their own (`origin.by`, `original.holder`): taken out of it; a group that is empty then goes.
       if (spec.parts && spec.kind !== 'relations' && spec.kind !== 'former') {
         const group = other.data[field]

@@ -1,3 +1,4 @@
+import { nameOf } from '@editor/core'
 import { describe, expect, it } from 'vitest'
 import { FakeApi } from '../src/fake.js'
 import { Workspace } from '../src/workspace.svelte.js'
@@ -35,7 +36,7 @@ describe('saving an entry whose name was changed', () => {
     ws.edit(ws.selected!.text.replace('Festplatz am Elbdeich', 'Festplatz Elbdeich'))
     expect(await ws.finish()).toBe(true)
     expect(ws.entries.some((e) => e.path === FESTPLATZ)).toBe(true)
-    expect(ws.entries.find((e) => e.path === FESTPLATZ)?.data?.name).toBe('Festplatz Elbdeich')
+    expect(nameOf(ws.entries.find((e) => e.path === FESTPLATZ)?.data)).toBe('Festplatz Elbdeich')
     expect(ws.changes.map((c) => c.kind)).toEqual(['changed'])
   })
 })

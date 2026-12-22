@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, PENDING, SignedOut, type Api } from '../src/api.js'
 import { FakeApi } from '../src/fake.js'
 import type { News } from '../src/live.js'
-import { entryPath } from '@editor/core'
+import { entryPath, nameOf } from '@editor/core'
 import { idOf, titleOf } from '../src/logic.js'
 import { MemoryTextStore, type TextStore } from '../src/texts.js'
 import { NEWS_GATHER_MS, POLL_MS, Workspace, defaultName } from '../src/workspace.svelte.js'
@@ -102,7 +102,7 @@ describe('the changes', () => {
   it('say what is wrong while it is wrong', async () => {
     const ws = await started()
     await ws.select(ERIKA)
-    ws.edit(ws.selected!.text.replace(/^name: .*\n/m, '').replace(/^names:[\s\S]*?(?=^\w)/m, ''))
+    ws.edit(ws.selected!.text.replace(/^name:\n  - value: .*\n/m, '').replace(/^names:[\s\S]*?(?=^\w)/m, ''))
     expect(ws.issues.map((i) => i.message)).toEqual(['missing field "name"'])
     expect([...ws.problems.keys()]).toEqual([]) // only what is saved in the draft counts as unfinished
     expect(await ws.finish()).toBe(true) // and it can be saved
@@ -115,14 +115,14 @@ describe('the changes', () => {
     ws.create('place', 'Neu', { kind: 'street', placeholder: true })
     ws.edit(ws.selected!.text.replace(/^type: .*$/m, 'type: place:building'))
     expect(await ws.finish()).toBe(true)
-    expect(ws.selected?.data?.name).toBe('Neu: Ort 1')
+    expect(nameOf(ws.selected?.data)).toBe('Neu: Ort 1')
     ws.create('place', 'Neu', { kind: 'street', placeholder: true })
     ws.edit(ws.selected!.text.replace(/^type: .*$/m, 'type: place:building'))
     await ws.finish()
-    expect(ws.selected?.data?.name).toBe('Neu: Ort 2')
+    expect(nameOf(ws.selected?.data)).toBe('Neu: Ort 2')
     ws.create('place', 'Neu', { placeholder: true })
     await ws.finish()
-    expect(ws.selected?.data?.name ?? '').toBe('')
+    expect(nameOf(ws.selected?.data) ?? '').toBe('')
   })
 
   it('make entries in a group (parents), each with an id and a file of its own, also when the name is in use', async () => {
@@ -134,7 +134,7 @@ describe('the changes', () => {
     expect(first.path).toBe(entryPath('place', idOf(first)))
     expect(second.path).not.toBe(first.path)
     expect(second.text).toContain(PARENT)
-    expect(second.data).toMatchObject({ parent: PARENT, kind: 'building', name: 'Haus' })
+    expect(second.data).toMatchObject({ parent: PARENT, kind: 'building', name: [{ value: 'Haus' }] })
     ws.create('person', 'Erika Mustermann')
     expect(ws.selected?.path).not.toBe(ERIKA)
     expect(ws.entries.filter((e) => idOf(e) === idOf(ws.selected!))).toHaveLength(1)
@@ -278,7 +278,7 @@ describe('the draft', () => {
     const faehre = await someChanges(ws)
     await ws.finish()
     const own = ws.draft!
-    await api.commit([{ path: entryPath('place', '01kb4z8m3q7xv2n5r6t9c0zf9z'), text: 'id: 01kb4z8m3q7xv2n5r6t9c0zf9z\ntype: place\nname: Zweite Fähre\n' }], [], { branch: own.branch, name: own.name })
+    await api.commit([{ path: entryPath('place', '01kb4z8m3q7xv2n5r6t9c0zf9z'), text: 'id: 01kb4z8m3q7xv2n5r6t9c0zf9z\ntype: place\nname:\n  - value: Zweite Fähre\n' }], [], { branch: own.branch, name: own.name })
     await ws.news({ type: 'pull', number: own.number })
     expect(ws.entries.map((e) => e.path)).toContain(entryPath('place', '01kb4z8m3q7xv2n5r6t9c0zf9z'))
     await api.submit(own.number)
@@ -760,7 +760,7 @@ describe('somebody else changes an entry on the branch while it is being typed i
     ws.edit(ws.selected!.text.replace('Erika M.', 'Erika Muster'))
     await theirs(api, branch, (text) => text.replace('Erika M.', 'Erika Maria'))
     await ws.load({ quiet: true })
-    expect(ws.selected!.text).toContain('name: Erika Muster')
+    expect(ws.selected!.text).toContain('- value: Erika Muster')
     expect(ws.chat.at(-1)?.text).toContain('Erika Maria')
   })
 

@@ -59,7 +59,17 @@ Ein einmaliges Ereignis hat `dates` (Tage, die feststehen) oder, wenn der Tag ni
 
 ## Namen
 
-Jeder Eintrag hat `name` (der heutige) und eine Liste `other_names` (Weitere Namen), je mit Name und optionalem Zeitraum (EDTF). Frühere Namen sind keine Relationen. Der Index führt sie als `names`; Baum, Auswahlfelder und Suche finden einen Eintrag auch über sie.
+Person, Organisation, Ort, Ereignis und Ding haben in `name` eine Liste von Werten: `value`, `kind` (Art), `label` (die eigene Bezeichnung bei `kind: other`), `period` (EDTF), `sources` (Schlüssel aus der Quellenliste) und `note`. Ordner und Konten haben einen einfachen `name`. Die Arten stehen im Katalog `name_kinds` in `contents.yaml`.
+
+- Genannt wird ein Eintrag mit dem obersten heutigen Namen ohne Art, sonst mit dem obersten. Das entscheidet allein `nameOf` in `core/src/values.ts`.
+- Heutig ist, was keinen Zeitraum hat oder andauert (`2014/..`). `/` heißt „früher, wann ist unbekannt“.
+- Zwei heutige Namen ohne Art sind ein Fehler, außer beide haben eine Quelle: Dann widersprechen sich die Quellen.
+
+Frühere Namen sind keine Relationen. Der Index führt alle weiteren Namen als `names`; Baum, Auswahlfelder und Suche finden einen Eintrag auch über sie. In `entries.sqlite` steht in den Daten eines Eintrags der heutige Name als Text, alle Werte stehen in der Tabelle `statements`.
+
+## Quellen
+
+Dieselben Arten haben `sources`: je Quelle ein kurzer Schlüssel mit `entry` (ein Inhalt oder Objekt) oder `text` (freier Text) und `note` (etwa die Seite). Namen und Relationen verweisen mit dem Schlüssel darauf. Worauf nichts verweist, das gilt für den ganzen Eintrag.
 
 ## Relationen
 
@@ -77,9 +87,9 @@ Was in keine Art passt, schreibt man mit `role` (Freitext, „Andere Art …“)
 
 - `with`: das Gegenüber, eine Entität; wo die Art es nicht nimmt, fehlt es.
 - `period`: der Zeitraum als EDTF: ein Datum (`1923`, `197X`, `1923?`) oder ein Intervall, (`2005/2012`; `2022/..` für „seit“, dauert an; `1923/` für „1923–?“, das Ende ist unbekannt; `/1970` für „bis“). Das Ende darf nicht vor dem Anfang liegen, und es gibt nur Tage, die der Monat hat.
-- `sources`: Inhalte oder Objekte, aus denen es bekannt ist. `name`: die Bezeichnung, bei Arten, die eine haben (ein Amt: der Titel); `note`: eine Anmerkung.
+- `sources`: Schlüssel aus der Quellenliste des Eintrags. `name`: die Bezeichnung, bei Arten, die eine haben (ein Amt: der Titel); `note`: eine Anmerkung.
 
-Ein Umzug sind zwei Relationen („bis 1980 im Gebäude A“, „seit 1980 im Gebäude B“). Beim Umbenennen eines Eintrags ziehen `with` und `sources` mit, beim Löschen fallen die Relationen weg, die ihn als Gegenüber haben. Eine neue Art ist eine Zeile im Katalog, danach `npm run generate` in `core`.
+Ein Umzug sind zwei Relationen („bis 1980 im Gebäude A“, „seit 1980 im Gebäude B“). Beim Umbenennen eines Eintrags ziehen `with` und die Quellen mit, beim Löschen fallen die Relationen weg, die ihn als Gegenüber haben. Eine neue Art ist eine Zeile im Katalog, danach `npm run generate` in `core`.
 
 ## Funktion am Verweis
 

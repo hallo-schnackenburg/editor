@@ -11,7 +11,7 @@ const TOPIC = '01m8rsew55x6a8vkshp3cy8kt1'
 const topic = makeEntry(`folders/t/1/${TOPIC}.yaml`, `id: ${TOPIC}\ntype: folder\nof: content\nname: Kultur\n`)
 const image = makeEntry(`objects/t/g/${ID}.yaml`, `id: ${ID}\ntype: object\nkind: image\ntitle: '1'\nalt: Auftritt in den 1980er Jahren\ncaption: Auftritt in den 1980er Jahren\ntags:\n  - Alt\n`)
 const content = makeEntry('contents/o/r/chor0000000000000000000or.yaml', `id: chor0000000000000000000or\ntype: content\ntitle: Gemischter Chor Schnackenburg\nparent: ${TOPIC}\nobjects:\n  - ${ID}\ntext:\n  body: |\n    #### Der Chor\n\n    Er singt seit Jahrzehnten.\n\n    ![Auftritt in den 1980er Jahren](object:${ID})\n\n    Proben sind donnerstags.\n`)
-const other = makeEntry('entities/things/x.yaml', 'id: x\ntype: thing\nname: X\ntags:\n  - Musik\n  - Alt\n')
+const other = makeEntry('entities/things/x.yaml', 'id: x\ntype: thing\nname:\n  - value: X\ntags:\n  - Musik\n  - Alt\n')
 
 describe('what the contents say about a picture', () => {
   it('gives the title, the topic, the heading above and the lines around the picture', () => {
@@ -381,7 +381,7 @@ describe('the run', () => {
     const PLACE = '01m8rsew55x6a8vkshp3cy8kg3'
     const outer = makeEntry(`folders/g/2/${OUTER}.yaml`, `id: ${OUTER}\ntype: folder\nof: object\nname: Feste\nai_context: Alle Feste sind in Schnackenburg.\nnote: Nur für Menschen.\n`)
     const group = makeEntry(`folders/g/1/${GROUP}.yaml`, `id: ${GROUP}\ntype: folder\nof: object\nname: Fest\nparent: ${OUTER}\nai_context: Das Fest ist das Lichterfest.\n`)
-    const place = makeEntry(`entities/g/3/${PLACE}.yaml`, `id: ${PLACE}\ntype: place\nname: Zollhaus\nai_context: Heißt Zollhaus, nicht Zollhof.\n`)
+    const place = makeEntry(`entities/g/3/${PLACE}.yaml`, `id: ${PLACE}\ntype: place\nname:\n  - value: Zollhaus\nai_context: Heißt Zollhaus, nicht Zollhof.\n`)
     const child = makeEntry(`objects/t/g/${ID}.yaml`, `id: ${ID}\ntype: object\nkind: image\ntitle: '1'\nparent: ${GROUP}\nabout: [${PLACE}]\n`)
     const hints: (string | undefined)[] = []
     const { ws, labeling } = await make(async (request) => {
@@ -428,7 +428,7 @@ describe('taking single proposals', () => {
   it('enters only the picked proposal, with what was corrected, and keeps the others', async () => {
     const a = makeEntry('objects/0/1/01m8rsew55x6a8vkshp3cy8k01.yaml', 'id: 01m8rsew55x6a8vkshp3cy8k01\ntype: object\nkind: image\ntitle: A\n')
     const b = makeEntry('objects/0/2/01m8rsew55x6a8vkshp3cy8k02.yaml', 'id: 01m8rsew55x6a8vkshp3cy8k02\ntype: object\nkind: image\ntitle: B\n')
-    const ws = new Workspace(new FakeApi({ 'entities/organizations/verein.yaml': 'id: verein\ntype: organization\nname: Verein\n', [a.path]: a.text, [b.path]: b.text }))
+    const ws = new Workspace(new FakeApi({ 'entities/organizations/verein.yaml': 'id: verein\ntype: organization\nname:\n  - value: Verein\n', [a.path]: a.text, [b.path]: b.text }))
     await ws.start()
     ws.stopLive()
     const l = ws.labeling

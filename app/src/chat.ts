@@ -4,10 +4,10 @@
 // prepared: the chat shows a question with a button, and the action is done when the person presses it, not by the assistant.
 // The rights and rules are those of the screens: what a button there does not allow, the assistant cannot do.
 
-import { MODEL, isDate, isWhen, placeSubtypes, kindSpec, readPeriod, periodText, readValue, relationLabel, ruleProblem, setField, setText, slugify, rolesOf, TEXT_ROLES } from '@editor/core'
+import { MODEL, isDate, isWhen, sourcesIn, placeSubtypes, kindSpec, readPeriod, periodText, readValue, relationLabel, ruleProblem, setField, setText, slugify, rolesOf, TEXT_ROLES } from '@editor/core'
 import type { ToolCall } from './agent.js'
 import { SignedOut } from './api.js'
-import { FOLDER_KINDS, autoAddress, cleanRelation, filedAs, holderOf, holds, hostOf, idOf, isFolder, nameFieldOf, namesOf, parentIdOf, relationsOf, setValue, titleOf, typeOf, withFile, withRelation, withText, type Entry, type FolderKind, type Relation } from './logic.js'
+import { FOLDER_KINDS, autoAddress, cleanRelation, filedAs, holderOf, holds, hostOf, idOf, isFolder, nameFieldOf, namesOf, parentIdOf, relationsOf, setValue, titleOf, typeOf, withFile, withRelation, withText, withTitle, type Entry, type FolderKind, type Relation } from './logic.js'
 import { imagePathsOf } from './labeling.js'
 import type { FileEntry } from './prepare.js'
 import type { Workspace } from './workspace.svelte.js'
@@ -106,7 +106,7 @@ function relationFault(holder: string, relation: Relation, target?: string, targ
  * Checks a value against the field it is for, and brings it into shape (a single reference may come as a list of one, a list of
  * references as one id). Returns the value, or the reason it cannot be used.
  */
-function fitted(def: FieldDef, value: unknown, ids: Set<string>, holder?: string): { value: unknown } | { problem: string } {
+function fitted(def: FieldDef, value: unknown, ids: Set<string>, holder?: string, sources: ReadonlySet<string> = new Set()): { value: unknown } | { problem: string } {
   if (isEmpty(value)) return { value: undefined }
   const no = (problem: string) => ({ problem: `${def.label}: ${problem}` })
   switch (def.kind) {
@@ -207,8 +207,8 @@ function fitted(def: FieldDef, value: unknown, ids: Set<string>, holder?: string
           if (!period) return no(`„${relation.period}“ ist kein Zeitraum.`)
           relation.period = period
         }
-        const missing = relation.sources?.find((id) => !ids.has(id))
-        if (missing !== undefined) return no(`Den Eintrag „${missing}“ gibt es nicht.`)
+        const missing = relation.sources?.find((key) => !sources.has(key))
+        if (missing !== undefined) return no(`Die Quelle „${missing}“ gibt es in diesem Eintrag nicht.`)
         out.push(relation)
       }
       return { value: out }
@@ -359,7 +359,7 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
       const reason = `${def.label}: „${value.trim()}“ ist kein Wert.`
       return making ? logged(reason) : note(reason)
     }
-    const fit = fitted(def, value, ids(), type)
+    const fit = fitted(def, value, ids(), type, new Set(Object.keys(sourcesIn(entry.data))))
     if ('problem' in fit) return note(fit.problem)
     // A list that is added to keeps what it has.
     const have = entry.data[field]
@@ -411,9 +411,7 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
       /** The entry with its new name. */
       const named = () => {
         const current = ws.entries.find((e) => e.path === entry.path)!
-        const result = setField(current.text, nameFieldOf(type), call.name, readValue(current.text, nameFieldOf(type)))
-        if (!result.ok) throw new Error('Der Name lässt sich nicht setzen.')
-        return withText(current, result.text)
+        return withText(current, withTitle(current, call.name))
       }
       await ws.ensure([entry.path])
       try {

@@ -4,6 +4,7 @@
 
 import { parentOf } from './groups.js'
 import type { Issue } from './types.js'
+import { nameOf } from './values.js'
 
 /** The types that are one entry per name (an event or a thing may repeat). A place is of the type `place`, or `place:<kind>` in older entries. */
 const UNIQUE_TYPES = new Set(['person', 'organization', 'place'])
@@ -12,10 +13,11 @@ type Data = Record<string, unknown>
 
 /** What entries are told apart by: type, name (case, spaces and a trailing dot do not count) and, for a place, the place it lies in. Nothing for the others. */
 export function uniqueKey(data: Data): string | undefined {
-  if (typeof data.type !== 'string' || typeof data.name !== 'string') return undefined
+  const called = nameOf(data)
+  if (typeof data.type !== 'string' || called === undefined) return undefined
   const type = data.type.split(':')[0]!
   if (!UNIQUE_TYPES.has(type)) return undefined
-  const name = data.name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('de')
+  const name = called.trim().replace(/\s+/g, ' ').toLocaleLowerCase('de')
   if (!name) return undefined
   return `${type}\u0000${type === 'place' ? (parentOf(data) ?? '') : ''}\u0000${name}`
 }
@@ -63,13 +65,13 @@ export function duplicateGroups<T extends { path: string; data: Data }>(entries:
   // Places with an address, by the address as it is compared; only those at one address are compared by name.
   const byAddress = new Map<string, number[]>()
   list.forEach((e, i) => {
-    if (String(e.data.type).split(':')[0] !== 'place' || typeof e.data.name !== 'string' || typeof e.data.address !== 'string') return
+    if (String(e.data.type).split(':')[0] !== 'place' || nameOf(e.data) === undefined || typeof e.data.address !== 'string') return
     const address = plain(e.data.address)
     if (address) byAddress.set(address, [...(byAddress.get(address) ?? []), i])
   })
   for (const places of byAddress.values()) {
     for (const [n, i] of places.entries()) {
-      for (const j of places.slice(n + 1)) if (similarNames(String(list[i]!.data.name), String(list[j]!.data.name))) join(i, j)
+      for (const j of places.slice(n + 1)) if (similarNames(nameOf(list[i]!.data)!, nameOf(list[j]!.data)!)) join(i, j)
     }
   }
   const groups = new Map<number, T[]>()
@@ -90,8 +92,8 @@ export function checkDuplicates(entries: { path: string; data: Data }[]): Map<st
     for (const entry of group) {
       const others = group.filter((e) => e !== entry).map((e) => e.path).sort()
       const message = byAddress
-        ? `"${String(entry.data.name)}" is the same place as ${others.join(', ')} (same address): merge the entries`
-        : `"${String(entry.data.name)}" exists more than once (also ${others.join(', ')}): merge the entries, or tell them apart by the name`
+        ? `"${nameOf(entry.data)}" is the same place as ${others.join(', ')} (same address): merge the entries`
+        : `"${nameOf(entry.data)}" exists more than once (also ${others.join(', ')}): merge the entries, or tell them apart by the name`
       found.set(entry.path, [{ path: '/name', message }])
     }
   }

@@ -24,7 +24,7 @@ describe('contents.yaml', () => {
 
   it('tells the editor how each field is shown', () => {
     const kinds = (type: keyof typeof MODEL.types) => Object.fromEntries(Object.entries(MODEL.types[type].fields).map(([name, f]) => [name, f.kind]))
-    expect(kinds('place')).toEqual({ name: 'string', other_names: 'names', description: 'string', kind: 'choice', parent: 'ref', location: 'location', address: 'string', postal_code: 'string', relations: 'relations', tags: 'tags', links: 'links', note: 'string', ai_context: 'string', import: 'other', checked: 'other' })
+    expect(kinds('place')).toEqual({ name: 'names', description: 'string', kind: 'choice', parent: 'ref', location: 'location', address: 'string', postal_code: 'string', relations: 'relations', sources: 'sources', tags: 'tags', links: 'links', note: 'string', ai_context: 'string', import: 'other', checked: 'other' })
     // the facts of the work on an entry are internal: not in the form
     for (const type of ENTRY_TYPES.filter((t) => t !== 'account')) expect([type, MODEL.types[type].fields.import, MODEL.types[type].fields.checked]).toMatchObject([type, { hidden: true }, { hidden: true }])
     expect(MODEL.types.object.fields.uploaded).toMatchObject({ hidden: true })

@@ -63,9 +63,6 @@ types:
       name:
         label: Name
         required: true
-        schema: { type: string, minLength: 1 }
-      other_names:
-        label: Weitere Namen
         schema: { $ref: '#/$defs/names' }
       gender:
         label: Geschlecht
@@ -90,6 +87,9 @@ types:
       relations:
         label: Relationen
         schema: { $ref: '#/$defs/relations' }
+      sources:
+        label: Quellen
+        schema: { $ref: '#/$defs/sources' }
       links:
         label: Links
         schema: { $ref: '#/$defs/links' }
@@ -134,9 +134,6 @@ types:
       name:
         label: Name
         required: true
-        schema: { type: string, minLength: 1 }
-      other_names:
-        label: Weitere Namen
         schema: { $ref: '#/$defs/names' }
       places:
         label: Orte
@@ -147,6 +144,9 @@ types:
       relations:
         label: Relationen
         schema: { $ref: '#/$defs/relations' }
+      sources:
+        label: Quellen
+        schema: { $ref: '#/$defs/sources' }
       links:
         label: Links
         schema: { $ref: '#/$defs/links' }
@@ -206,9 +206,6 @@ types:
       name:
         label: Name
         required: true
-        schema: { type: string, minLength: 1 }
-      other_names:
-        label: Weitere Namen
         schema: { $ref: '#/$defs/names' }
       address:
         label: Adresse
@@ -231,6 +228,9 @@ types:
       relations:
         label: Relationen
         schema: { $ref: '#/$defs/relations' }
+      sources:
+        label: Quellen
+        schema: { $ref: '#/$defs/sources' }
       links:
         label: Links
         schema: { $ref: '#/$defs/links' }
@@ -271,9 +271,6 @@ types:
       name:
         label: Name
         required: true
-        schema: { type: string, minLength: 1 }
-      other_names:
-        label: Weitere Namen
         schema: { $ref: '#/$defs/names' }
       recurring:
         label: Wiederkehrend
@@ -310,6 +307,9 @@ types:
       relations:
         label: Relationen
         schema: { $ref: '#/$defs/relations' }
+      sources:
+        label: Quellen
+        schema: { $ref: '#/$defs/sources' }
       links:
         label: Links
         schema: { $ref: '#/$defs/links' }
@@ -355,9 +355,6 @@ types:
       name:
         label: Name
         required: true
-        schema: { type: string, minLength: 1 }
-      other_names:
-        label: Weitere Namen
         schema: { $ref: '#/$defs/names' }
       places:
         label: Orte
@@ -374,6 +371,9 @@ types:
       relations:
         label: Relationen
         schema: { $ref: '#/$defs/relations' }
+      sources:
+        label: Quellen
+        schema: { $ref: '#/$defs/sources' }
       links:
         label: Links
         schema: { $ref: '#/$defs/links' }
@@ -754,6 +754,15 @@ relation_kinds:
   used_by: { label: Verwendet von, on: [thing], with: { label: Verwender, ref: [person, organization] }, period: true }
   operated_by: { label: Betrieben von, inverse: operator, on: [thing, place], with: { label: Betreiber, ref: [person, organization] }, period: true }
 
+# The kinds of names an entry can have besides the one it is called by (the `kind` of a value of `name`), and the types they stand at (`on`).
+# A name of a kind that is not here has the kind `other` and says it in its `label`.
+name_kinds:
+  birth_name: { label: Geburtsname, on: [person] }
+  nickname: { label: Spitzname, on: [person] }
+  stage_name: { label: Künstlername, on: [person] }
+  abbreviation: { label: Abkürzung, on: [organization] }
+  vernacular: { label: im Volksmund, on: [place] }
+
 text_roles:
   body:
     label: Text
@@ -774,11 +783,11 @@ defs:
     type: string
     pattern: ^(?:\d{4}|\d{3}X|\d{2}XX)(?:-(?:0[1-9]|1[0-2]|XX)(?:-(?:0[1-9]|[12]\d|3[01]|XX))?)?[?~%]?(?:/(?:\d{4}|\d{3}X|\d{2}XX)(?:-(?:0[1-9]|1[0-2]|XX)(?:-(?:0[1-9]|[12]\d|3[01]|XX))?)?[?~%]?)?$
   period:
-    description: "A period as EDTF: one date (1963, 1963-07, 196X, 1963?, 1963~) or an interval (2005/2012; 2022/.. since 2022 and still; 1923/ from 1923, the end is not known; /1970 until 1970, the beginning is not known)."
+    description: "A period as EDTF: one date (1963, 1963-07, 196X, 1963?, 1963~) or an interval (2005/2012; 2022/.. since 2022 and still; 1923/ from 1923, the end is not known; /1970 until 1970, the beginning is not known; / formerly, nothing else is known)."
     type: string
-    pattern: ^(?:(?:\d{4}|\d{3}X|\d{2}XX)(?:-(?:0[1-9]|1[0-2]|XX)(?:-(?:0[1-9]|[12]\d|3[01]|XX))?)?[?~%]?(?:/(?:(?:\d{4}|\d{3}X|\d{2}XX)(?:-(?:0[1-9]|1[0-2]|XX)(?:-(?:0[1-9]|[12]\d|3[01]|XX))?)?[?~%]?|\.\.)?)?|/(?:\d{4}|\d{3}X|\d{2}XX)(?:-(?:0[1-9]|1[0-2]|XX)(?:-(?:0[1-9]|[12]\d|3[01]|XX))?)?[?~%]?)$
+    pattern: ^(?:(?:\d{4}|\d{3}X|\d{2}XX)(?:-(?:0[1-9]|1[0-2]|XX)(?:-(?:0[1-9]|[12]\d|3[01]|XX))?)?[?~%]?(?:/(?:(?:\d{4}|\d{3}X|\d{2}XX)(?:-(?:0[1-9]|1[0-2]|XX)(?:-(?:0[1-9]|[12]\d|3[01]|XX))?)?[?~%]?|\.\.)?)?|/(?:\d{4}|\d{3}X|\d{2}XX)(?:-(?:0[1-9]|1[0-2]|XX)(?:-(?:0[1-9]|[12]\d|3[01]|XX))?)?[?~%]?|/)$
   relations:
-    description: "What connects an entry to another one, over time, read as a sentence: the kind (`kind`, one of relation_kinds, with the valences it brings; or `role`, free text, for what no kind fits), the counterpart (`with`, an entity), when (`period`), where it is known from (`sources`) and a note. Written at the entry that has the kind; the other side is derived (the index, `refs`). Exactly one of kind and role."
+    description: "What connects an entry to another one, over time, read as a sentence: the kind (`kind`, one of relation_kinds, with the valences it brings; or `role`, free text, for what no kind fits), the counterpart (`with`, an entity), when (`period`), where it is known from (`sources`, keys of the sources of the entry) and a note. Written at the entry that has the kind; the other side is derived (the index, `refs`). Exactly one of kind and role."
     type: array
     items:
       type: object
@@ -788,7 +797,7 @@ defs:
         with: { label: Gegenüber, ref: [person, organization, place, event, thing], single: true }
         period: { label: Zeitraum, $ref: '#/$defs/period' }
         name: { label: Bezeichnung, type: string, minLength: 1 }
-        sources: { label: Quellen, ref: [content, object] }
+        sources: { label: Quellen, $ref: '#/$defs/source_keys' }
         note: { label: Notiz, type: string, minLength: 1 }
       additionalProperties: false
   external_entry:
@@ -845,14 +854,40 @@ defs:
       # no underscore at the start: facts of the work on an entry have fields of their own (import, checked, uploaded)
       pattern: ^[^\s,_](?:[^,]*[^\s,])?$
   names:
-    description: "Other names the entry has had or is known by, each with the period it was in use (a former name of a bridge, a maiden name). The current name stays in `name`; these are not relations."
+    description: "All names of an entry. It is called by the topmost one without a `kind` that is in use now (its `period` has not ended). A `kind` (one of name_kinds, or `other` with a `label`) says what another name is; `sources` are keys of the sources of the entry. Two names without a kind that are both in use contradict each other: both need a source."
     type: array
+    minItems: 1
     items:
       type: object
-      required: [name]
+      required: [value]
       properties:
-        name: { type: string, minLength: 1 }
+        value: { type: string, minLength: 1 }
+        kind: { type: string }
+        label: { type: string, minLength: 1 }
         period: { $ref: '#/$defs/period' }
+        sources: { $ref: '#/$defs/source_keys' }
+        note: { type: string, minLength: 1 }
+      additionalProperties: false
+  source_keys:
+    description: "The keys of the sources (`sources` of the entry) that say so."
+    type: array
+    minItems: 1
+    uniqueItems: true
+    items: { type: string, minLength: 1 }
+  sources:
+    description: "Where the statements of an entry are known from, each once, by a short readable key that the values and relations refer to: an entry (`entry`, a content or an object, with a `note` such as the page) or a free `text`. A source nothing refers to holds for the whole entry."
+    type: object
+    minProperties: 1
+    propertyNames: { pattern: '^[a-z0-9]+(-[a-z0-9]+)*$' }
+    additionalProperties:
+      type: object
+      properties:
+        entry: { label: Quelle, ref: [content, object], single: true }
+        text: { label: Quelle, type: string, minLength: 1 }
+        note: { label: Notiz, type: string, minLength: 1 }
+      oneOf:
+        - required: [entry]
+        - required: [text]
       additionalProperties: false
   former_places:
     description: "Places the entry was at earlier, each with the period it was there. Where it is now stays in `places`; these are not relations."

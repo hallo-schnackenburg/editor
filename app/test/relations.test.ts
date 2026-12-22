@@ -3,11 +3,11 @@ import { completeRelations, incomingRelations, makeEntry, makeStub, planRemoval,
 import { PATH } from './ids.js'
 
 const SEED: Record<string, string> = {
-  'entities/places/schnackenburg.yaml': 'id: schnackenburg\ntype: place\nname: Schnackenburg\nkind: locality\n',
-  'entities/organizations/stadtrat.yaml': 'id: stadtrat\ntype: organization\nname: Stadtrat\n',
-  'entities/people/andreas-koch.yaml': 'id: andreas-koch\ntype: person\nname: Andreas Koch\nrelations:\n  - kind: office\n    name: Bürgermeister\n    with: schnackenburg\n    period: 2005/2012\n    sources: [chronik]\n  - kind: member\n    with: stadtrat\n    period: 1999/2005\n',
-  'entities/people/irene-brade.yaml': 'id: irene-brade\ntype: person\nname: Irene Brade\nrelations:\n  - kind: office\n    name: Bürgermeister\n    with: schnackenburg\n    period: 2012/2022\n',
-  [PATH.osterfeuer]: 'id: osterfeuer\ntype: organization\nname: Osterfeuer\nrelations:\n  - kind: seat\n    with: schnackenburg\n    period: /1970\n  - kind: seat\n    with: schnackenburg\n    period: 1971/\n',
+  'entities/places/schnackenburg.yaml': 'id: schnackenburg\ntype: place\nname:\n  - value: Schnackenburg\nkind: locality\n',
+  'entities/organizations/stadtrat.yaml': 'id: stadtrat\ntype: organization\nname:\n  - value: Stadtrat\n',
+  'entities/people/andreas-koch.yaml': 'id: andreas-koch\ntype: person\nname:\n  - value: Andreas Koch\nrelations:\n  - kind: office\n    name: Bürgermeister\n    with: schnackenburg\n    period: 2005/2012\n    sources: [chronik]\n  - kind: member\n    with: stadtrat\n    period: 1999/2005\nsources:\n  chronik:\n    entry: chronik\n',
+  'entities/people/irene-brade.yaml': 'id: irene-brade\ntype: person\nname:\n  - value: Irene Brade\nrelations:\n  - kind: office\n    name: Bürgermeister\n    with: schnackenburg\n    period: 2012/2022\n',
+  [PATH.osterfeuer]: 'id: osterfeuer\ntype: organization\nname:\n  - value: Osterfeuer\nrelations:\n  - kind: seat\n    with: schnackenburg\n    period: /1970\n  - kind: seat\n    with: schnackenburg\n    period: 1971/\n',
   'contents/ort/chronik.yaml': 'id: chronik\ntype: content\ntitle: Chronik\nabout: [schnackenburg]\ntext:\n  body: |\n    Hallo.\n',
 }
 const all = (): Entry[] => Object.entries(SEED).map(([path, text]) => makeEntry(path, text, 'sha'))
@@ -35,7 +35,7 @@ describe('relations of an entry', () => {
   it('are written in the entry, without anything else changing', () => {
     const koch = find(all(), 'entities/people/andreas-koch.yaml')
     const text = withRelation(koch, { kind: 'founder', with: 'stadtrat', period: '2005/', note: '' })
-    expect(text).toContain('name: Andreas Koch')
+    expect(text).toContain('- value: Andreas Koch')
     expect(relationsOf(makeEntry(koch.path, text)).slice(0, 2)).toEqual(relationsOf(koch))
     expect(relationsOf(makeEntry(koch.path, text)).at(-1)).toEqual({ kind: 'founder', with: 'stadtrat', period: '2005/' })
     expect(() => withRelation(koch, { kind: 'office', name: 'Bürgermeister' })).toThrow(/nicht vollständig/)
@@ -63,6 +63,8 @@ describe('deleting', () => {
   it('takes a deleted source out of the relations', () => {
     const entries = all()
     const changes = planRemoval(find(entries, 'contents/ort/chronik.yaml'), entries)
-    expect(relationsOf(changes.find((c) => c.before.path.endsWith('andreas-koch.yaml'))!.after)[0]).toEqual({ kind: 'office', name: 'Bürgermeister', with: 'schnackenburg', period: '2005/2012' })
+    const koch = changes.find((c) => c.before.path.endsWith('andreas-koch.yaml'))!.after
+    expect(koch.data?.sources).toBeUndefined()
+    expect(relationsOf(koch)[0]).toEqual({ kind: 'office', name: 'Bürgermeister', with: 'schnackenburg', period: '2005/2012' })
   })
 })

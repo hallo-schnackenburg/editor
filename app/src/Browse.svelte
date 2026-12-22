@@ -4,8 +4,8 @@
   import { isChecked } from './labeling.svelte.js'
   import { fieldChanges } from './diff.js'
   import { untrack } from 'svelte'
-  import { MODEL, TEXT_ROLES, berlinLocal, derivedRelations, functionText, kindSpec, rolesOf, periodText, relationLabel, type EntryType, type FunctionRef } from '@editor/core'
-  import { isPhotoAlbum, hostOf, idOf, isFolder, newLinkVersion, renewedLinks, setValue, nextDates, nextOf, occurrenceText, parentIdOf, refsIn, shownTitle, sortedTags, titleOf, typeOf, weekdayOfDay, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
+  import { MODEL, TEXT_ROLES, berlinLocal, derivedRelations, functionText, kindSpec, nameLabel, namesIn, rolesOf, periodText, sourcesIn, relationLabel, type EntryType, type FunctionRef } from '@editor/core'
+  import { isPhotoAlbum, hostOf, idOf, isFolder, newLinkVersion, renewedLinks, setValue, nextDates, nextOf, occurrenceText, parentIdOf, refsIn, shownTitle, sortedTags, sourceText, titleOf, typeOf, weekdayOfDay, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
   import { ruleText } from './ruletext.js'
   import { renderMarkdown } from './markdown.js'
   import { bucketPreview } from './viewer.js'
@@ -418,6 +418,16 @@
         )
       : [],
   )
+  /** Whether the names say more than the heading: several, or one with a kind, a period, a source. */
+  const namesSay = (data: Record<string, unknown> | undefined): boolean => {
+    const names = namesIn(data)
+    return names.length > 1 || names.some((n) => n.kind || n.period || n.sources?.length || n.note)
+  }
+  /** The source with this key of the open entry, as people read it. */
+  const sourceName = (key: string): string => {
+    const source = sourcesIn(selected?.data)[key]
+    return source ? sourceText(source, nameOfId) : ''
+  }
   const byIdOf = (id: string) => ws.entries.find((e) => idOf(e) === id)
   /** The parts of an event (its programme), by day and time. They are listed here and not with the entries that point to it. */
   const parts = $derived(
@@ -570,7 +580,7 @@
                   </dd>
                 {/if}
               {/each}
-            {:else if value !== undefined && field.kind !== 'text' && field.kind !== 'relations' && !(name === 'kind' && (field as { options?: unknown }).options) && name !== 'title' && name !== 'name' && !(name === 'recurring' && value === true) && !(hostOf(selected, byIdOf) && ['recurring', 'schedule', 'rule', 'dates'].includes(name)) && !(name === 'within' && !hostOf(selected, byIdOf))}
+            {:else if value !== undefined && field.kind !== 'text' && field.kind !== 'relations' && !(name === 'kind' && (field as { options?: unknown }).options) && name !== 'title' && !(name === 'name' && !(field.kind === 'names' && namesSay(selected.data))) && !(name === 'recurring' && value === true) && !(hostOf(selected, byIdOf) && ['recurring', 'schedule', 'rule', 'dates'].includes(name)) && !(name === 'within' && !hostOf(selected, byIdOf))}
               <dt>{field.kind === 'former' ? '' : field.label}</dt>
               <dd>
                 {#if field.kind === 'ref' && (Array.isArray(value) || typeof value === 'string')}
@@ -619,7 +629,12 @@
                   {(field as { options?: Record<string, string> }).options?.[String(value)] ?? String(value)}
                 {:else if field.kind === 'names' && Array.isArray(value)}
                   {#each value.filter((n) => n && typeof n === 'object') as n}
-                    <div>{n.name}{#if n.period} <span class="muted small">{periodText(n.period)}</span>{/if}</div>
+                    {@const about = [nameLabel(n), periodText(n.period), n.note, ...(n.sources ?? []).map(sourceName)].filter(Boolean).join(' · ')}
+                    <div>{n.value}{#if about}{' '}<span class="muted small">{about}</span>{/if}</div>
+                  {/each}
+                {:else if field.kind === 'sources'}
+                  {#each Object.values(sourcesIn(selected.data)) as s}
+                    <div>{#if s.entry}{@const target = index.byId.get(s.entry)}{#if target}<button class="ref" onclick={() => open(s.entry!)}>{titleOf(target)}</button>{:else}<span class="ref broken" title="Diesen Eintrag gibt es nicht">{s.entry}</span>{/if}{:else}{s.text}{/if}{#if s.note}{' '}<span class="muted small">{s.note}</span>{/if}</div>
                   {/each}
                 {:else if field.kind === 'edtf'}
                   {periodText(String(value))}
@@ -652,6 +667,7 @@
                 {#if r.with}{#if target}<button class="ref" onclick={() => open(r.with)}>{titleOf(target)}</button>{:else}<span class="ref broken" title="Diesen Eintrag gibt es nicht">{r.with}</span>{/if}{/if}
                 {#if r.note} <span class="muted small">{r.note}</span>{/if}
                 {#if r.period} <span class="muted small">{periodText(r.period)}</span>{/if}
+                {#if r.sources?.length} <span class="muted small">{r.sources.map(sourceName).filter(Boolean).join(' · ')}</span>{/if}
               </div>
             {/each}
             {#each mirrored as r (r.kind + r.with)}

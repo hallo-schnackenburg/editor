@@ -11,8 +11,8 @@ const file = (dir: string, id: string, body: string) => ({ path: `${dir}/${id[24
 const PLATZ = ulid('a')
 const ERIKA = ulid('b')
 const FOTO = ulid('c')
-const place = file('entities', PLATZ, 'type: place\nname: Schützenplatz\nkind: square\nlocation:\n  lat: 53.04\n  lon: 11.55\n')
-const person = file('entities', ERIKA, 'type: person\nname: Erika Müller\nother_names:\n  - name: Erika Meyer\nai_context: "internal"\nnotes: "internal note"\n')
+const place = file('entities', PLATZ, 'type: place\nname:\n  - value: Schützenplatz\nkind: square\nlocation:\n  lat: 53.04\n  lon: 11.55\n')
+const person = file('entities', ERIKA, 'type: person\nname:\n  - value: Erika Müller\n    period: 1950/..\n    sources: [urkunde]\n  - value: Erika Meyer\n    kind: birth_name\nsources:\n  urkunde:\n    text: Heiratsurkunde\nai_context: "internal"\nnotes: "internal note"\n')
 const photo = file(
   'objects',
   FOTO,
@@ -53,6 +53,16 @@ describe('sqliteRows', () => {
     expect(rows.files[0]!.preview).toMatch(/\.jpg$/)
     expect(rows.search.find((s) => s.id === ERIKA)!.names).toBe('Erika Meyer')
   })
+
+  it('gives the name of today as a text, and all names as statements', () => {
+    const row = rows.entries.find((e) => e.id === ERIKA)!
+    expect([row.title, JSON.parse(row.data).name]).toEqual(['Erika Müller', 'Erika Müller'])
+    const base = { entry: ERIKA, field: 'name', note: null }
+    expect(rows.statements.filter((s) => s.entry === ERIKA)).toEqual([
+      { ...base, position: 0, value: 'Erika Müller', kind: null, label: null, period: '1950/..', current: 1, sources: '[{"text":"Heiratsurkunde"}]' },
+      { ...base, position: 1, value: 'Erika Meyer', kind: 'birth_name', label: 'Geburtsname', period: null, current: 1, sources: null },
+    ])
+  })
 })
 
 describe('writeSqlite', () => {
@@ -71,7 +81,7 @@ describe('writeSqlite', () => {
     expect(db.prepare("SELECT label, url FROM labels WHERE \"set\" = ? AND key = ?").get("object.license", "all_rights")).toEqual({ label: "Alle Rechte vorbehalten", url: null })
     expect(db.prepare("SELECT label FROM labels WHERE \"set\" = ? AND key = ?").get("type", "account")).toEqual({ label: "Konto" })
     expect(db.prepare("SELECT value FROM meta WHERE key = ?").get("people_folder")).toEqual({ value: "0000000000000000000000pers" })
-    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 3 })
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 4 })
   })
 
   it('searches the text, with or without umlauts, and the other names', () => {
@@ -79,6 +89,10 @@ describe('writeSqlite', () => {
     expect(found('schutzenplatz')).toEqual([PLATZ])
     expect(found('Schützenfest')).toEqual([FOTO])
     expect(found('Meyer')).toEqual([ERIKA])
+  })
+
+  it('has every value of a name in a table of its own', () => {
+    expect(db.prepare("SELECT value, label FROM statements WHERE entry = ? AND kind IS NOT NULL").all(ERIKA)).toEqual([{ value: 'Erika Meyer', label: 'Geburtsname' }])
   })
 })
 
@@ -97,13 +111,13 @@ describe('dates and functions', () => {
   const MAYOR = ulid('d')
   const NEWS = ulid('e')
   const FEST = ulid('f')
-  const mayor = file('entities', MAYOR, 'type: person\nname: Christian Järnecke\ngender: male\nrelations:\n  - kind: office\n    with: ' + PLATZ + '\n    name: Samtgemeindebürgermeister\n')
+  const mayor = file('entities', MAYOR, 'type: person\nname:\n  - value: Christian Järnecke\ngender: male\nrelations:\n  - kind: office\n    with: ' + PLATZ + '\n    name: Samtgemeindebürgermeister\n')
   const news = file(
     'contents',
     NEWS,
     `type: content\nkind: news\ntitle: Frühjahrsputz\npublished_at: 2026-12-09T16:00:00+01:00\nauthors:\n  - ${MAYOR}\nas:\n  ${MAYOR}:\n    kind: office\n    with: ${PLATZ}\n    name: Samtgemeindebürgermeister\ntext:\n  body: Am 3. April.\n`,
   )
-  const event = file('entities', FEST, `type: event\nname: Frühjahrsputz\nplaces:\n  - ${PLATZ}\ndates:\n  - start: "2027-04-03T10:00"\n`)
+  const event = file('entities', FEST, `type: event\nname:\n  - value: Frühjahrsputz\nplaces:\n  - ${PLATZ}\ndates:\n  - start: "2027-04-03T10:00"\n`)
   const rows = sqliteRows([place, mayor, news, event], new Date('2026-12-19T12:00:00Z'))
 
   it('names a person by the function the entry gives them', () => {

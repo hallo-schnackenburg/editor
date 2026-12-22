@@ -6,6 +6,7 @@ import { fileDir } from './paths.js'
 import { periodProblem, periodYears } from './period.js'
 import { kindSpec, relationProblems, type RelationData } from './relations.js'
 import type { Issue } from './types.js'
+import { checkValues } from './values.js'
 
 type Obj = Record<string, unknown>
 const isObj = (x: unknown): x is Obj => typeof x === 'object' && x !== null && !Array.isArray(x)
@@ -87,8 +88,9 @@ export function checkRefs(entry: unknown, lookup: Lookup): Issue[] {
     for (const [name, spec] of Object.entries(specs)) {
       const value = data[name]
       if (spec.parts) {
-        // A list of objects (relations): every item has the parts; an object (origin) is one.
+        // A list of objects (relations) or a map of them (sources): every item has the parts; an object (origin) is one.
         if (spec.kind === 'relations' || spec.kind === 'former') (Array.isArray(value) ? value : []).forEach((item, i) => isObj(item) && walk(spec.parts!, item, `${at}/${name}/${i}`))
+        else if (spec.kind === 'sources') Object.entries(isObj(value) ? value : {}).forEach(([key, item]) => isObj(item) && walk(spec.parts!, item, `${at}/${name}/${key}`))
         else if (isObj(value)) walk(spec.parts, value, `${at}/${name}`)
         continue
       }
@@ -134,6 +136,7 @@ export function refFieldsOf(entry: unknown): { field: string; id: string }[] {
       const field = prefix ? `${prefix}.${name}` : name
       if (spec.parts) {
         if (spec.kind === 'relations' || spec.kind === 'former') (Array.isArray(value) ? value : []).forEach((item) => isObj(item) && walk(spec.parts!, item, field))
+        else if (spec.kind === 'sources') Object.values(isObj(value) ? value : {}).forEach((item) => isObj(item) && walk(spec.parts!, item, field))
         else if (isObj(value)) walk(spec.parts, value, field)
         continue
       }
@@ -154,7 +157,7 @@ export function refsOf(entry: unknown): string[] {
 export function checkDates(entry: unknown): Issue[] {
   if (!isObj(entry)) return []
   const found: [string, unknown][] = ['date', 'born', 'died'].map((name) => [`/${name}`, entry[name]])
-  for (const name of ['relations', 'other_names', 'former_places', 'former_owners']) {
+  for (const name of ['relations', 'name', 'former_places', 'former_owners']) {
     if (Array.isArray(entry[name])) entry[name].forEach((item: unknown, i: number) => isObj(item) && found.push([`/${name}/${i}/period`, item.period]))
   }
   const issues = found.flatMap(([path, value]) => {
@@ -179,4 +182,4 @@ export function checkRelations(entry: unknown): Issue[] {
 }
 
 /** Everything that is checked without other entries: the schema's job is done before; this is the rest. */
-export const checkConsistency = (entry: unknown): Issue[] => [...checkFiles(entry), ...checkObject(entry), ...checkRelations(entry), ...checkDates(entry)]
+export const checkConsistency = (entry: unknown): Issue[] => [...checkFiles(entry), ...checkObject(entry), ...checkRelations(entry), ...checkValues(entry), ...checkDates(entry)]

@@ -5,7 +5,7 @@
 // Everything but `handleAssist` is free of the network, so it can be tested on its own.
 
 import { costOf, modelOf, toolChoice } from './usage.js'
-import { MODEL, MODEL_ID, type EntryType } from '@editor/core'
+import { MODEL, MODEL_ID, nameOf, type EntryType } from '@editor/core'
 import { CHAT_TYPES, describeTypes, isPlaceholder, type ChatEnv, type IndexEntry } from './chat.js'
 import { MAX_BODY, json } from '@editor/lib/common'
 import { cachedGet, LEVEL, wikidataChain } from './geo.js'
@@ -53,7 +53,7 @@ type FieldDef = { kind: string; options?: Record<string, string>; ref?: readonly
 const fieldsOf = (type: EntryType): Record<string, FieldDef> => MODEL.types[type].fields as unknown as Record<string, FieldDef>
 
 /** What the model may fill: texts, choices, references, tags, other names. Never files, texts by role, dates, rules, links or coordinates (those have their own way). */
-const FILLABLE = new Set(['string', 'choice', 'ref', 'tags', 'names'])
+const FILLABLE = new Set(['string', 'choice', 'ref', 'tags'])
 
 export function parseAssistRequest(data: unknown): AssistRequest {
   if (!isRecord(data)) throw new BadAssist('Body must be an object.')
@@ -85,7 +85,6 @@ Rules:
 - References: use ids from the index only, never an id that is not in it. A place that lies in another place has that place as its parent.
 - Names of the town and places are German; "Freiwillige Feuerwehr Schnackenburg" is an organization in the place Schnackenburg.
 - The gender of a person: only from a first name that is clearly female or male; else leave it out.
-- other_names: well-known spelling variants or abbreviations of the very same name ("Elbstr." for "Elbstraße"); never another thing, and leave it out when in doubt.
 - A place has a kind: locality (town, village, Ortsteil: the rank goes in the subtype), street, square, building (its use goes in the subtype: dwelling, church, museum, town_hall, school, fire_station, inn, shop, farm, tower, mill, memorial, other_building), water (Gewässer), crossing (bridge or ferry), or other.
 - Answer by calling fill. Put the fields in "fields", keyed by their names.
 
@@ -132,20 +131,13 @@ export function sanitizeFill(raw: unknown, request: AssistRequest): AssistAnswer
   for (const [name, value] of Object.entries(raw.fields)) {
     const def = defs[name]
     if (!def || !FILLABLE.has(def.kind) || !open.has(name) || isPlaceholder(value)) continue
-    const ok = clean(def, value, byId, typeof request.data.name === 'string' ? request.data.name.trim() : undefined)
+    const ok = clean(def, value, byId)
     if (ok !== undefined) answer.fields[name] = ok
   }
   return answer
 }
 
-function clean(def: FieldDef, value: unknown, byId: Map<string, IndexEntry>, own?: string): unknown {
-  if (def.kind === 'names') {
-    const names = (Array.isArray(value) ? value : [])
-      .map((n) => (typeof n === 'string' ? n : isRecord(n) && typeof n.name === 'string' ? n.name : ''))
-      .map((n) => n.trim())
-      .filter((n, i, all) => n.length > 0 && n.length <= 80 && n !== own && all.indexOf(n) === i)
-    return names.length > 0 ? names.slice(0, 5).map((name) => ({ name })) : undefined
-  }
+function clean(def: FieldDef, value: unknown, byId: Map<string, IndexEntry>): unknown {
   if (def.kind === 'string') return typeof value === 'string' && value.trim() && value.length <= 500 ? value.trim() : undefined
   if (def.kind === 'choice') return typeof value === 'string' && def.options && value in def.options ? value : undefined
   if (def.kind === 'tags') {
@@ -262,7 +254,7 @@ export function plainName(name: string): string {
 
 export function locationQuery(request: AssistRequest): string | undefined {
   const d = request.data
-  const name = typeof d.name === 'string' ? d.name.trim() : typeof d.title === 'string' ? d.title.trim() : ''
+  const name = nameOf(d) !== undefined ? nameOf(d)!.trim() : typeof d.title === 'string' ? d.title.trim() : ''
   if (!name) return undefined
   if (typeof d.address === 'string' && d.address.trim()) return d.address.trim()
   const parentId = typeof d.parent === 'string' ? d.parent : undefined
@@ -412,7 +404,7 @@ function mergeChains(wd: NonNullable<AssistAnswer['above']>, osm: NonNullable<As
 async function placeFromTheWeb(assist: AssistRequest, fetchFn: typeof fetch): Promise<AssistAnswer> {
   const query = locationQuery(assist)
   if (assist.type !== 'place' || !query) return { fields: {} }
-  const name = typeof assist.data.name === 'string' ? plainName(assist.data.name) : ''
+  const name = plainName(nameOf(assist.data) ?? '')
   const params = new URLSearchParams({ q: query, format: 'jsonv2', limit: '8', addressdetails: '1', extratags: '1', 'accept-language': 'de', viewbox: viewboxOf(assist.near), bounded: '1' })
   type Hit = { display_name?: string; name?: string; osm_id?: number; lat?: string; lon?: string; category?: string; type?: string; address?: Record<string, string>; extratags?: Record<string, string> }
   let hits: Hit[]
@@ -510,7 +502,7 @@ async function fromTheWeb(assist: AssistRequest, fetchFn: typeof fetch): Promise
   const wantsCode = has('postal_code') && !!kinds?.includes(String(assist.data.kind))
   const wantsAddress = has('address') && assist.type === 'place' && assist.data.kind === 'building'
   const wantsLink = has('links') && (assist.type === 'place' || assist.type === 'organization')
-  const name = typeof assist.data.name === 'string' ? assist.data.name.trim() : ''
+  const name = (nameOf(assist.data) ?? '').trim()
   const fields: Record<string, unknown> = {}
   const source: Record<string, string> = {}
 
@@ -542,7 +534,7 @@ const lastCall = new Map<string, number>()
 
 /** What the German Wikipedia says about the entry (its summary), as the facts a description may be written from; only when a description is asked for. */
 async function factsOf(assist: AssistRequest, fetchFn: typeof fetch): Promise<string | undefined> {
-  const name = typeof assist.data.name === 'string' ? assist.data.name.trim() : ''
+  const name = (nameOf(assist.data) ?? '').trim()
   if (!assist.open.includes('description') || !name || (assist.type !== 'place' && assist.type !== 'organization')) return undefined
   return (await wikipedia(name, assist.type, fetchFn))?.extract?.slice(0, 1200)
 }

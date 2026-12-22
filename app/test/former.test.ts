@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { makeEntry, planRemoval, setValue } from '../src/logic.js'
 
-const place = makeEntry('entities/places/hafen.yaml', 'id: hafen\ntype: place\nname: Hafen\nkind: locality\n', 'sha')
-const thing = makeEntry('entities/things/kran.yaml', 'id: kran\ntype: thing\nname: Kran\nformer_places:\n  - with: hafen\n    period: 1950/1990\n', 'sha')
+const place = makeEntry('entities/places/hafen.yaml', 'id: hafen\ntype: place\nname:\n  - value: Hafen\nkind: locality\n', 'sha')
+const thing = makeEntry('entities/things/kran.yaml', 'id: kran\ntype: thing\nname:\n  - value: Kran\nformer_places:\n  - with: hafen\n    period: 1950/1990\n', 'sha')
 
 describe('former places', () => {
   it('are taken out when the place is deleted', () => {

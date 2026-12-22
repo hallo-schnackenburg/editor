@@ -31,7 +31,7 @@ describe('type path', () => {
     const text = 'id: x\ntype: object\nkind: image\nsubtype: photo\ntitle: A # c\n'
     expect(foldText(text)).toBe('id: x\ntype: object:image:photo\ntitle: A # c\n')
     expect(foldText('id: x\ntype: folder\nof: object\nsubtype: album\nname: A\n')).toBe('id: x\ntype: folder:album\nof: object\nname: A\n')
-    expect(foldText('id: x\ntype: event\nname: A\n')).toBe('id: x\ntype: event\nname: A\n')
+    expect(foldText('id: x\ntype: event\nname:\n  - value: A\n')).toBe('id: x\ntype: event\nname:\n  - value: A\n')
     expect(foldText(foldText(text))).toBe(foldText(text))
   })
 

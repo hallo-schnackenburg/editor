@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { checkConsistency, checkRefs, refsOf } from '../src/consistency.js'
 import { indexEntry } from '../src/index-build.js'
-import { parsePeriod, periodProblem, periodStart, periodText } from '../src/period.js'
+import { parsePeriod, periodProblem, periodStart, periodText, readPeriod } from '../src/period.js'
 import { KINDS, adviseRelations, derivedRelations, kindsFor, relationLabel, relationProblems } from '../src/relations.js'
 import { validateEntry } from '../src/schema.js'
 import { entryPath } from '../src/paths.js'
@@ -10,7 +10,7 @@ import { replaceIdsAt } from '../src/yaml/patch.js'
 import { readObject } from '../src/yaml/read.js'
 
 const U = Object.fromEntries(['andreas-koch','schnackenburg-elbe','schnackenburg','kirche','chronik','stadtrat','kneipe','protokoll-1','protokoll','foto','koch','nirgends','gartenstrasse','gummern','unbekannt'].map((n) => [n, uid(n)])) as Record<string, string>
-const person = (relations: unknown[]) => ({ id: U['andreas-koch'], type: 'person', name: 'Andreas Koch', relations })
+const person = (relations: unknown[]) => ({ id: U['andreas-koch'], type: 'person', name: [{ value: 'Andreas Koch' }], relations })
 const messages = (data: unknown) => validateEntry(data).map((i) => `${i.path}: ${i.message}`)
 const problems = (data: ReturnType<typeof person>) => checkConsistency(data).map((i) => `${i.path}: ${i.message}`)
 
@@ -33,10 +33,10 @@ describe('the kinds of relations', () => {
 
 describe('relations', () => {
   it('are valid with a kind or a role, a counterpart, a period and sources', () => {
-    expect(messages(person([{ kind: 'office', name: 'Bürgermeister', with: U['schnackenburg'], period: '2005/2012', sources: [U['chronik']], note: 'gewählt 2005' }]))).toEqual([])
+    expect(messages(person([{ kind: 'office', name: 'Bürgermeister', with: U['schnackenburg'], period: '2005/2012', sources: ['chronik'], note: 'gewählt 2005' }]))).toEqual([])
     expect(messages(person([{ role: 'Küster', with: U['kirche'], period: '/1989' }]))).toEqual([])
-    expect(messages({ id: U['kneipe'], type: 'place', name: 'Kneipe', relations: [{ kind: 'pub', period: '/1989' }] })).toEqual([])
-    for (const period of ['1963', '1963-07', '196X', '1963?', '1963~', '2022/..', '1923/', '/1970', '1960/1969', '1923?/1930~']) expect(messages(person([{ kind: 'member', with: U['stadtrat'], period }])), period).toEqual([])
+    expect(messages({ id: U['kneipe'], type: 'place', name: [{ value: 'Kneipe' }], relations: [{ kind: 'pub', period: '/1989' }] })).toEqual([])
+    for (const period of ['1963', '1963-07', '196X', '1963?', '1963~', '2022/..', '1923/', '/1970', '/', '1960/1969', '1923?/1930~']) expect(messages(person([{ kind: 'member', with: U['stadtrat'], period }])), period).toEqual([])
   })
 
   it('know the kinds of the catalog, and nothing else', () => {
@@ -45,7 +45,7 @@ describe('relations', () => {
   })
 
   it('refuse a period that is not one', () => {
-    for (const period of ['/', '2005-2012', 'seit 2022', '20050', '2005//2012']) expect(messages(person([{ role: 'x', period }])).length, period).toBeGreaterThan(0)
+    for (const period of ['2005-2012', 'seit 2022', '20050', '2005//2012']) expect(messages(person([{ role: 'x', period }])).length, period).toBeGreaterThan(0)
   })
 
   it('need a kind or a role, one of them', () => {
@@ -60,15 +60,15 @@ describe('relations', () => {
   })
 
   it('refer to the counterpart and to the sources', () => {
-    const data = person([{ kind: 'office', name: 'Bürgermeister', with: U['schnackenburg'], sources: [U['chronik'], U['protokoll']] }, { role: 'Küster' }, { kind: 'member', with: U['stadtrat'] }])
-    expect(refsOf(data)).toEqual([U['schnackenburg'], U['chronik'], U['protokoll'], U['stadtrat']])
+    const data = { ...person([{ kind: 'office', name: 'Bürgermeister', with: U['schnackenburg'], sources: ['chronik'] }, { role: 'Küster' }, { kind: 'member', with: U['stadtrat'] }]), sources: { chronik: { entry: U['chronik'] }, protokoll: { entry: U['protokoll'], note: 'S. 3' }, enkelin: { text: 'Gespräch' } } }
+    expect(refsOf(data)).toEqual([U['schnackenburg'], U['stadtrat'], U['chronik'], U['protokoll']])
   })
 
   it('must lead to entries of the right type, the kind decides which', () => {
     const all: Record<string, { type: string }> = { [U.schnackenburg]: { type: 'place' }, [U.stadtrat]: { type: 'organization' }, [U.chronik]: { type: 'content' }, [U.foto]: { type: 'object' }, [U.koch]: { type: 'person' } }
     const lookup = (id: string) => all[id]
-    expect(checkRefs(person([{ kind: 'office', name: 'Bürgermeister', with: U['stadtrat'], sources: [U['chronik'], U['foto']] }]), lookup)).toEqual([])
-    expect(checkRefs(person([{ role: 'x', with: U['nirgends'] }, { role: 'x', with: U['chronik'] }, { role: 'x', with: U['koch'], sources: [U['schnackenburg']] }]), lookup).map((i) => i.path)).toEqual(['/relations/0/with', '/relations/1/with', '/relations/2/sources/0'])
+    expect(checkRefs({ ...person([{ kind: 'office', name: 'Bürgermeister', with: U['stadtrat'] }]), sources: { a: { entry: U['chronik'] }, b: { entry: U['foto'] } } }, lookup)).toEqual([])
+    expect(checkRefs({ ...person([{ role: 'x', with: U['nirgends'] }, { role: 'x', with: U['chronik'] }]), sources: { ort: { entry: U['schnackenburg'] } } }, lookup).map((i) => i.path)).toEqual(['/relations/0/with', '/relations/1/with', '/sources/ort/entry'])
     expect(checkRefs(person([{ kind: 'resident', with: U['stadtrat'] }]), lookup)).toEqual([{ path: '/relations/0/with', message: `"${U.stadtrat}" is a organization; allowed here: place` }])
   })
 
@@ -79,14 +79,14 @@ describe('relations', () => {
   })
 
   it('give the index the counterparts', () => {
-    const text = `id: ${U['andreas-koch']}\ntype: person\nname: Andreas Koch\nrelations:\n  - kind: office\n    name: Bürgermeister\n    with: ${U['schnackenburg']}\n  - kind: member\n    with: ${U['stadtrat']}\n  - role: Küster\n`
+    const text = `id: ${U['andreas-koch']}\ntype: person\nname:\n  - value: Andreas Koch\nrelations:\n  - kind: office\n    name: Bürgermeister\n    with: ${U['schnackenburg']}\n  - kind: member\n    with: ${U['stadtrat']}\n  - role: Küster\n`
     const line = indexEntry({ path: entryPath('person', U['andreas-koch']), text }, 'x')
     expect(line?.refs).toEqual([U['schnackenburg'], U['stadtrat']])
     expect(line?.relates).toEqual([U['schnackenburg'], U['stadtrat']])
   })
 
   it('follow a renamed entry in the text, and change nothing else', () => {
-    const text = `# Koch\nid: ${U['andreas-koch']}\ntype: person\nname: Andreas Koch\nrelations:\n  - kind: office\n    name: Bürgermeister\n    with: ${U['schnackenburg']}  # Ort\n    sources: [${U['chronik']}, ${U['protokoll']}]\n  - kind: member\n    with: ${U['stadtrat']}\n`
+    const text = `# Koch\nid: ${U['andreas-koch']}\ntype: person\nname:\n  - value: Andreas Koch\nrelations:\n  - kind: office\n    name: Bürgermeister\n    with: ${U['schnackenburg']}  # Ort\n    sources: [${U['chronik']}, ${U['protokoll']}]\n  - kind: member\n    with: ${U['stadtrat']}\n`
     const ids = new Map([[U.schnackenburg, U['schnackenburg-elbe']], [U.protokoll, U['protokoll-1']]])
     let result = text
     for (const [i, part] of [[0, 'with'], [0, 'sources'], [1, 'with']] as const) result = replaceIdsAt(result, ['relations', i, part], ids)
@@ -119,7 +119,12 @@ describe('a period', () => {
     expect(periodStart('197X')).toBe(19700000)
     expect(periodStart('1963-07-14')).toBe(19630714)
     expect(periodStart(undefined)).toBe(Number.POSITIVE_INFINITY)
-    expect(parsePeriod('/')).toBeUndefined()
+    expect(periodStart('/')).toBe(Number.POSITIVE_INFINITY)
+  })
+
+  it('is "/" when only is known that it is over', () => {
+    expect(periodText('/')).toBe('früher')
+    expect(readPeriod('früher')).toBe('/')
   })
 
   it('ends before it begins', () => {
@@ -132,13 +137,13 @@ describe('a period', () => {
   it('has only days that exist', () => {
     for (const day of ['1963-04-31', '1963-02-29', '1900-02-29', '1963-04-31/1964', '1963/1964-06-31']) expect([day, periodProblem(day)]).toEqual([day, 'not a date'])
     for (const day of ['1964-02-29', '196X-02-29', '1963-XX-31', '1963-12-31']) expect([day, periodProblem(day)]).toEqual([day, undefined])
-    for (const day of ['1963-13', '1963-00', '1963-99-99', '1963-07-32', '2022/...', '../1970', '/', '..']) expect([day, parsePeriod(day)]).toEqual([day, undefined])
+    for (const day of ['1963-13', '1963-00', '1963-99-99', '1963-07-32', '2022/...', '../1970', '..']) expect([day, parsePeriod(day)]).toEqual([day, undefined])
   })
 })
 
 describe('the kind of place a relation takes', () => {
   const lookup = (id: string) => ({ [U.gartenstrasse]: { type: 'place', kind: 'street' }, [U.gummern]: { type: 'place', kind: 'locality' }, [U.unbekannt]: { type: 'place' } } as Record<string, { type: string; kind?: string }>)[id]
-  const district = (id: string) => ({ type: 'place', id: uid('x'), name: 'X', relations: [{ kind: 'part_of', with: id }] })
+  const district = (id: string) => ({ type: 'place', id: uid('x'), name: [{ value: 'X' }], relations: [{ kind: 'part_of', with: id }] })
   it('lets a locality, and a place without a kind, be what a district is a part of, but not a street', async () => {
     const { checkRefs } = await import('../src/consistency.js')
     expect(checkRefs(district(U['gummern']), lookup)).toEqual([])
@@ -218,7 +223,7 @@ describe('an office', () => {
 })
 
 describe('the dates of a life', () => {
-  const life = (fields: object) => ({ id: U.koch, type: 'person', name: 'Koch', ...fields })
+  const life = (fields: object) => ({ id: U.koch, type: 'person', name: [{ value: 'Koch' }], ...fields })
 
   it('may be inexact, with the places', () => {
     expect(messages(life({ born: '1888~', born_in: U.gummern, died: '196X', died_in: U.schnackenburg, description: 'Lehrer' }))).toEqual([])
@@ -232,6 +237,6 @@ describe('the dates of a life', () => {
     expect(found({ born: '1888-02-30' })).toEqual(['/born: not a date'])
     expect(found({ born: '1888', died: '1887-12' })).toEqual(['/died: the death is before the birth'])
     expect(found({ born: '188X', died: '1885' })).toEqual([])
-    expect(found({ other_names: [{ name: 'Meier', period: '1910/1900' }] })).toEqual(['/other_names/0/period: the period ends before it begins'])
+    expect(found({ name: [{ value: 'Meier', period: '1910/1900' }] })).toEqual(['/name/0/period: the period ends before it begins'])
   })
 })

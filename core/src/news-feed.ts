@@ -4,6 +4,7 @@
 
 import { buildCalendar, type CalendarEvent } from './calendar.js'
 import { functionText, type FunctionRef } from './relations.js'
+import { nameOf } from './values.js'
 import { readObject } from './yaml/read.js'
 import type { RepoFile } from './repo.js'
 
@@ -56,7 +57,7 @@ export function buildNews(files: RepoFile[], now: Date = new Date()): News {
     if (!entry) return undefined
     const fn = isObj(as) && isObj(as[id]) ? (as[id] as FunctionRef) : undefined
     const label = fn ? functionText(fn, entry).label : ''
-    return { id, ...(text(entry.type) ? { type: text(entry.type) } : {}), name: text(entry.name) ?? text(entry.title) ?? id, ...(label ? { function: label } : {}) }
+    return { id, ...(text(entry.type) ? { type: text(entry.type) } : {}), name: nameOf(entry) ?? text(entry.title) ?? id, ...(label ? { function: label } : {}) }
   }
   // The dates of the events (the calendar's span: this year and the next): an item shows the next date of an event it is about.
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(now)

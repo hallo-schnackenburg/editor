@@ -3,6 +3,7 @@
 // calendar.json for its clients (scripts/build-calendar.ts, consumers.yaml): the calendar site (repository calendar) and the website make the page and the ICS feed from it.
 
 import { occurrences, type EventDate, type Rule, type Schedule, type Within } from './recurrence.js'
+import { nameOf } from './values.js'
 import { readObject } from './yaml/read.js'
 import type { RepoFile } from './repo.js'
 
@@ -80,7 +81,7 @@ export function buildCalendar(files: readonly RepoFile[], today: string, generat
     const p = parentOf(d)
     return p?.type === 'event' ? p : undefined
   }
-  const title = (d: Data) => String(d.name ?? d.id)
+  const title = (d: Data) => String(nameOf(d) ?? d.id)
   const coordinates = (value: unknown) => {
     const { lat, lon } = (value ?? {}) as Data
     return typeof lat === 'number' && typeof lon === 'number' ? { lat, lon } : undefined
@@ -88,10 +89,10 @@ export function buildCalendar(files: readonly RepoFile[], today: string, generat
   const placesOf = (d: Data) =>
     (Array.isArray(d.places) ? d.places : []).flatMap((id) => {
       const place = typeof id === 'string' ? all.get(id) : undefined
-      return place && typeof place.name === 'string'
+      return place && nameOf(place) !== undefined
         ? [{
             id: String(id),
-            name: place.name,
+            name: nameOf(place)!,
             ...(typeof place.address === 'string' && place.address ? { address: place.address } : {}),
             ...(coordinates(place.location) ? { location: coordinates(place.location) } : {}),
           }]
@@ -100,7 +101,8 @@ export function buildCalendar(files: readonly RepoFile[], today: string, generat
   const organizersOf = (d: Data) =>
     (Array.isArray(d.organizers) ? d.organizers : []).flatMap((id) => {
       const who = typeof id === 'string' ? all.get(id) : undefined
-      return who && typeof who.name === 'string' ? [{ id: String(id), name: who.name }] : []
+      const name = nameOf(who)
+      return name !== undefined ? [{ id: String(id), name }] : []
     })
   const linksOf = (d: Data) =>
     (Array.isArray(d.links) ? d.links : []).flatMap((link) => {

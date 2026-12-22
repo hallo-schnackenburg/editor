@@ -1,6 +1,7 @@
 id: 01kb4z8m3q7xv2n5r6t9c0fw4m
 type: organization
-name: Freiwillige Feuerwehr Schnackenburg
+name:
+  - value: Freiwillige Feuerwehr Schnackenburg
 places: [01kb4z8m3q7xv2n5r6t9c0pq7b]
 links:
   - label: Webseite

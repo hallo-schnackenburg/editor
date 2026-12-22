@@ -10,7 +10,7 @@ const EVENT = uid('jhv')
 const FOLDER = uid('neuigkeiten')
 const PATH = entryPath('event', EVENT)
 const seed = {
-  [PATH]: `id: ${EVENT}\ntype: event\nname: JHV\ndates:\n  - start: 2099-01-29T18:00\n`,
+  [PATH]: `id: ${EVENT}\ntype: event\nname:\n  - value: JHV\ndates:\n  - start: 2099-01-29T18:00\n`,
   [entryPath('folder', FOLDER)]: `id: ${FOLDER}\ntype: folder\nof: content\nname: Neuigkeiten\n`,
 }
 
@@ -57,7 +57,7 @@ describe('news for a change to an event', () => {
     expect(await done).toBe(true)
     expect(news(ws)).toEqual([])
     await ws.select(PATH)
-    ws.edit(ws.selected!.text.replace('name: JHV', 'name: JHV 2'))
+    ws.edit(ws.selected!.text.replace('value: JHV', 'value: JHV 2'))
     expect(await ws.finish()).toBe(true)
     expect(ws.newsOffer).toBeUndefined()
   })
@@ -91,7 +91,7 @@ describe('news for a change to an event', () => {
     const ws = await started()
     const id = uid('fruehjahrsputz')
     const path = entryPath('event', id)
-    ws.entries = [...ws.entries, makeEntry(path, `id: ${id}\ntype: event\nname: Frühjahrsputz\ndates:\n  - start: 2099-04-03T10:00\n`)]
+    ws.entries = [...ws.entries, makeEntry(path, `id: ${id}\ntype: event\nname:\n  - value: Frühjahrsputz\ndates:\n  - start: 2099-04-03T10:00\n`)]
     await ws.select(path)
     const done = ws.finish()
     await vi.waitFor(() => expect(ws.newsOffer).toBeTruthy())
@@ -136,7 +136,7 @@ describe('news for a change to an event', () => {
 
   it('asks for a cancelled date, and not for a change that is no news', async () => {
     const quiet = await started()
-    quiet.edit(quiet.selected!.text.replace('name: JHV', 'name: JHV 2'))
+    quiet.edit(quiet.selected!.text.replace('value: JHV', 'value: JHV 2'))
     expect(await quiet.finish()).toBe(true)
     expect(quiet.newsOffer).toBeUndefined()
 

@@ -2,8 +2,8 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ID, uid } from './ids.js'
-import { entryPath, validateEntry } from '@editor/core'
-import { isPhotoAlbum, activeLinkVersion, renewedLinks, sortedTags, autoAddress, inheritedPostalCode, kindFromName, similarEntries, findHolder, fullName, holderOf, parseAddress, streetKey, describeIssue, issueText, nextDates, nextOf, occurrenceText, weekdayOfDay, scheduleOf, whenText, fieldOfIssue, groups, idOf, namesOf, isDirty, issuesOf, makeEntry, newEntry, setRole, setValue, titleOf, typeOf, withText, shortName, newContextFor, newContextIn, newContextBelow, excludedTargets, migrated, moveOf, movedFile, renumbered, folderIndex, isFolder, type Entry } from '../src/logic.js'
+import { nameOf, entryPath, readObject, validateEntry } from '@editor/core'
+import { isPhotoAlbum, activeLinkVersion, renewedLinks, sortedTags, autoAddress, inheritedPostalCode, kindFromName, similarEntries, findHolder, fullName, holderOf, parseAddress, streetKey, describeIssue, issueText, nextDates, nextOf, occurrenceText, weekdayOfDay, scheduleOf, whenText, fieldOfIssue, groups, idOf, namesOf, isDirty, issuesOf, makeEntry, makeStub, newEntry, usedTexts, withTitle, setRole, setValue, titleOf, typeOf, withText, shortName, newContextFor, newContextIn, newContextBelow, excludedTargets, migrated, moveOf, movedFile, renumbered, folderIndex, isFolder, type Entry } from '../src/logic.js'
 
 const ROOT = new URL('../../core/test/fixtures/examples/', import.meta.url).pathname
 const walk = (dir: string): string[] => readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? walk(join(dir, n)) : [join(dir, n)]))
@@ -118,7 +118,7 @@ describe('newEntry', () => {
     expect([e.sha, isDirty(e)]).toEqual([undefined, true])
     expect(e.path).toBe(entryPath('person', idOf(e)))
     expect(e.path).toMatch(/^entities\/[0-9a-z]\/[0-9a-z]\/[0-7][0-9a-hjkmnp-tv-z]{25}\.yaml$/)
-    expect(e.text).toMatch(/^id: [0-7][0-9a-hjkmnp-tv-z]{25}\ntype: person\nname: "Erika Müller"\n$/)
+    expect(e.text).toMatch(/^id: [0-7][0-9a-hjkmnp-tv-z]{25}\ntype: person\nname:\n  - value: "Erika Müller"\n$/)
     expect(idOf(e)).toMatch(ULID)
     expect(idOf(newEntry('person', 'Erika Müller'))).not.toBe(idOf(e))
   })
@@ -141,7 +141,7 @@ describe('newEntry', () => {
 
   it('writes the kind and the parent of a place, and the parent of an entry in a folder', () => {
     const e = newEntry('place', 'Haus 4', { parent: 'gummern', kind: 'building' })
-    expect(e.text).toMatch(/^id: [0-7][0-9a-hjkmnp-tv-z]{25}\ntype: place:building\nname: "Haus 4"\nparent: gummern\n$/)
+    expect(e.text).toMatch(/^id: [0-7][0-9a-hjkmnp-tv-z]{25}\ntype: place:building\nname:\n  - value: "Haus 4"\nparent: gummern\n$/)
     expect(newEntry('person', 'Erika', { parent: 'x' }).data?.parent).toBe('x')
     const folder = newEntry('folder', 'Alben', { of: 'object' })
     expect(folder.text).toMatch(/^id: [0-7][0-9a-hjkmnp-tv-z]{25}\ntype: folder\nof: object\nname: "Alben"\n$/)
@@ -157,7 +157,7 @@ describe('newEntry', () => {
 })
 
 describe('where a new entry is made (the plus in the tree)', () => {
-  const at = (id: string, name: string, kind: string, parent?: string) => makeEntry(`entities/places/${id}.yaml`, `id: ${id}\ntype: place\nname: ${name}\nkind: ${kind}\n${parent ? `parent: ${parent}\n` : ''}`)
+  const at = (id: string, name: string, kind: string, parent?: string) => makeEntry(`entities/places/${id}.yaml`, `id: ${id}\ntype: place\nname:\n  - value: ${name}\nkind: ${kind}\n${parent ? `parent: ${parent}\n` : ''}`)
   const gummern = at('gummern', 'Gummern', 'locality', 'schnackenburg')
   const markt = at('am-markt', 'Am Markt', 'street', 'schnackenburg')
   const topic = makeEntry(`folders/9/a/${ID.traditionen}.yaml`, `id: ${ID.traditionen}\ntype: folder\nof: content\nname: Traditionen\n`)
@@ -220,16 +220,16 @@ describe('places', () => {
 
   it('checks the kind of a place against the kind of its parent', () => {
     const [S, H, T] = [uid('s'), uid('h'), uid('st')]
-    const town = mk('place', `id: ${S}\ntype: place\nname: S\nkind: locality\n`)
-    const house = mk('place', `id: ${H}\ntype: place\nname: H\nkind: building\nparent: ${S}\n`)
-    const street = mk('place', `id: ${T}\ntype: place\nname: St\nkind: street\nparent: ${H}\n`)
+    const town = mk('place', `id: ${S}\ntype: place\nname:\n  - value: S\nkind: locality\n`)
+    const house = mk('place', `id: ${H}\ntype: place\nname:\n  - value: H\nkind: building\nparent: ${S}\n`)
+    const street = mk('place', `id: ${T}\ntype: place\nname:\n  - value: St\nkind: street\nparent: ${H}\n`)
     expect(issuesOf(house, [town, house, street])).toEqual([])
     expect(issuesOf(street, [town, house, street]).map((i) => i.message)).toEqual(['a street lies in a locality, not in a building'])
   })
 })
 
 describe('events', () => {
-  const event = (extra: string) => mk('event', `id: ${uid('lichterfest')}\ntype: event\nname: Lichterfest\n${extra}`)
+  const event = (extra: string) => mk('event', `id: ${uid('lichterfest')}\ntype: event\nname:\n  - value: Lichterfest\n${extra}`)
 
   it('writes dates, and a rule only when it has text and a start', () => {
     const e = event('')
@@ -276,7 +276,7 @@ describe('showing dates', () => {
   })
 
   it('keeps days of a rule only from two on, and a time inside an event only when it is complete', () => {
-    const event = makeEntry('entities/e/p/01m9az1veqdq45az92kk4rd68p.yaml', 'id: 01m9az1veqdq45az92kk4rd68p\ntype: event\nname: Fest\n')
+    const event = makeEntry('entities/e/p/01m9az1veqdq45az92kk4rd68p.yaml', 'id: 01m9az1veqdq45az92kk4rd68p\ntype: event\nname:\n  - value: Fest\n')
     expect(setValue(event, 'rule', 'rule', { rrule: 'FREQ=YEARLY', start: '2026-07-17', days: 3 })).toContain('days: 3')
     expect(setValue(event, 'rule', 'rule', { rrule: 'FREQ=YEARLY', start: '2026-07-17', days: 1 })).not.toContain('days')
     expect(setValue(event, 'rule', 'rule', { rrule: 'FREQ=YEARLY', start: '2026-07-17', days: null })).not.toContain('days')
@@ -286,8 +286,8 @@ describe('showing dates', () => {
   })
 
   it('takes the dates of a part from the event it is part of', () => {
-    const fest = makeEntry('entities/e/p/01m9az1veqdq45az92kk4rd68p.yaml', 'id: 01m9az1veqdq45az92kk4rd68p\ntype: event\nname: Schützenfest\nrecurring: true\nrule:\n  rrule: FREQ=YEARLY;BYMONTH=7;BYDAY=3FR\n  start: "2020-01-01"\n  days: 3\n')
-    const tanz = makeEntry('entities/e/q/01m9az1veqdq45az92kk4rd68q.yaml', 'id: 01m9az1veqdq45az92kk4rd68q\ntype: event\nname: Tanzabend\nparent: 01m9az1veqdq45az92kk4rd68p\nwithin:\n  day: 2\n  start: "20:00"\n')
+    const fest = makeEntry('entities/e/p/01m9az1veqdq45az92kk4rd68p.yaml', 'id: 01m9az1veqdq45az92kk4rd68p\ntype: event\nname:\n  - value: Schützenfest\nrecurring: true\nrule:\n  rrule: FREQ=YEARLY;BYMONTH=7;BYDAY=3FR\n  start: "2020-01-01"\n  days: 3\n')
+    const tanz = makeEntry('entities/e/q/01m9az1veqdq45az92kk4rd68q.yaml', 'id: 01m9az1veqdq45az92kk4rd68q\ntype: event\nname:\n  - value: Tanzabend\nparent: 01m9az1veqdq45az92kk4rd68p\nwithin:\n  day: 2\n  start: "20:00"\n')
     expect(scheduleOf(tanz, [fest, tanz]).parent?.rule?.days).toBe(3)
     const next = nextOf(tanz, [fest, tanz])
     expect(next).toHaveLength(3)
@@ -408,12 +408,12 @@ describe('the folders of the objects', () => {
 describe('the address of a building', () => {
   const place = (id: string, extra: string) => makeEntry(`entities/places/${id}.yaml`, `id: ${id}\ntype: place\n${extra}`, 'sha')
   const world = [
-    place('schnackenburg', 'name: Schnackenburg\nkind: locality\npostal_code: "29493"\n'),
-    place('gummern', 'name: Gummern\nkind: locality\nparent: schnackenburg\n'),
-    place('aulosen', 'name: Aulosen\nkind: locality\npostal_code: "39615"\n'),
-    place('aulosen/haus', 'name: Aulosen 4\nkind: building\nparent: aulosen\n'),
+    place('schnackenburg', 'name:\n  - value: Schnackenburg\nkind: locality\npostal_code: "29493"\n'),
+    place('gummern', 'name:\n  - value: Gummern\nkind: locality\nparent: schnackenburg\n'),
+    place('aulosen', 'name:\n  - value: Aulosen\nkind: locality\npostal_code: "39615"\n'),
+    place('aulosen/haus', 'name:\n  - value: Aulosen 4\nkind: building\nparent: aulosen\n'),
   ]
-  const building = (name: string, parent = 'gummern') => place('gummern/x', `name: ${name}\nkind: building\nparent: ${parent}\n`)
+  const building = (name: string, parent = 'gummern') => place('gummern/x', `name:\n  - value: ${name}\nkind: building\nparent: ${parent}\n`)
 
   it('is the name, the postal code of the nearest place above that has one, and its name', () => {
     expect(autoAddress(building('Gummern 3'), world)).toBe('Gummern 3, 29493 Schnackenburg')
@@ -424,26 +424,26 @@ describe('the address of a building', () => {
   it('is nothing for a name that is not a place and a house number, for another kind, or without a postal code above', () => {
     expect(autoAddress(building('Gasthaus Gummern'), world)).toBeUndefined()
     expect(autoAddress(building('Gummern'), world)).toBeUndefined()
-    expect(autoAddress(place('gummern/y', 'name: Gummern 3\nkind: other\nparent: gummern\n'), world)).toBeUndefined()
+    expect(autoAddress(place('gummern/y', 'name:\n  - value: Gummern 3\nkind: other\nparent: gummern\n'), world)).toBeUndefined()
     expect(autoAddress(building('Gummern 3'), world.filter((e) => idOf(e) !== 'schnackenburg'))).toBeUndefined()
     expect(autoAddress(building('Gummern 3', 'nowhere'), world)).toBeUndefined()
   })
 
   it('does not run in circles when places lie in each other', () => {
-    const loop = [place('a', 'name: A\nkind: locality\nparent: b\n'), place('b', 'name: B\nkind: locality\nparent: a\n')]
-    expect(autoAddress(place('a/1', 'name: A 1\nkind: building\nparent: a\n'), loop)).toBeUndefined()
+    const loop = [place('a', 'name:\n  - value: A\nkind: locality\nparent: b\n'), place('b', 'name:\n  - value: B\nkind: locality\nparent: a\n')]
+    expect(autoAddress(place('a/1', 'name:\n  - value: A 1\nkind: building\nparent: a\n'), loop)).toBeUndefined()
   })
 })
 
 describe('finding where a house belongs', () => {
   const place = (id: string, extra: string) => makeEntry(`entities/places/${id}.yaml`, `id: ${id}\ntype: place\n${extra}`, 'sha')
   const world = [
-    place('schnackenburg', 'name: Schnackenburg\nkind: locality\npostal_code: "29493"\n'),
-    place('schnackenburg/niedernstrasse', 'name: Niedernstraße\nkind: street\nparent: schnackenburg\n'),
-    place('gummern', 'name: Gummern\nkind: locality\nparent: schnackenburg\n'),
-    place('schnackenburg/dorfstrasse', 'name: Dorfstraße\nkind: street\nparent: schnackenburg\n'),
-    place('kapern', 'name: Kapern\nkind: locality\n'),
-    place('kapern/dorfstrasse', 'name: Dorfstraße\nkind: street\nparent: kapern\n'),
+    place('schnackenburg', 'name:\n  - value: Schnackenburg\nkind: locality\npostal_code: "29493"\n'),
+    place('schnackenburg/niedernstrasse', 'name:\n  - value: Niedernstraße\nkind: street\nparent: schnackenburg\n'),
+    place('gummern', 'name:\n  - value: Gummern\nkind: locality\nparent: schnackenburg\n'),
+    place('schnackenburg/dorfstrasse', 'name:\n  - value: Dorfstraße\nkind: street\nparent: schnackenburg\n'),
+    place('kapern', 'name:\n  - value: Kapern\nkind: locality\n'),
+    place('kapern/dorfstrasse', 'name:\n  - value: Dorfstraße\nkind: street\nparent: kapern\n'),
   ]
 
   it('compares street names however they are written', () => {
@@ -468,25 +468,25 @@ describe('finding where a house belongs', () => {
 
   it('says where a house without a parent belongs, by its address or else its name', () => {
     const house = (extra: string) => place('schnackenburg/x', `kind: building\n${extra}`)
-    expect(holderOf(house('name: Niedernstraße 3\n'), world)?.parent).toBe(world[1])
-    expect(holderOf(house('name: Haus\naddress: Gummern 10, 29493 Schnackenburg\n'), world)).toMatchObject({ number: '10' })
-    expect(holderOf(house('name: Niedernstraße 3\nparent: gummern\n'), world)).toBeUndefined()
-    expect(holderOf(place('x', 'name: Niedernstraße 3\nkind: street\n'), world)).toBeUndefined()
+    expect(holderOf(house('name:\n  - value: Niedernstraße 3\n'), world)?.parent).toBe(world[1])
+    expect(holderOf(house('name:\n  - value: Haus\naddress: Gummern 10, 29493 Schnackenburg\n'), world)).toMatchObject({ number: '10' })
+    expect(holderOf(house('name:\n  - value: Niedernstraße 3\nparent: gummern\n'), world)).toBeUndefined()
+    expect(holderOf(place('x', 'name:\n  - value: Niedernstraße 3\nkind: street\n'), world)).toBeUndefined()
   })
 
   it('names a building that is only a number after its street, and makes its address from that', () => {
-    const house = place('schnackenburg/niedernstrasse/3', 'name: "3"\nkind: building\nparent: schnackenburg/niedernstrasse\n')
+    const house = place('schnackenburg/niedernstrasse/3', 'name:\n  - value: "3"\nkind: building\nparent: schnackenburg/niedernstrasse\n')
     expect(fullName(house, world)).toBe('Niedernstraße 3')
     expect(autoAddress(house, world)).toBe('Niedernstraße 3, 29493 Schnackenburg')
-    expect(fullName(place('x', 'name: Feuerwehr\nkind: building\nparent: gummern\n'), world)).toBe('Feuerwehr')
+    expect(fullName(place('x', 'name:\n  - value: Feuerwehr\nkind: building\nparent: gummern\n'), world)).toBe('Feuerwehr')
   })
 })
 
 describe('entries a new one may be a second of', () => {
-  const place = (id: string, name: string) => makeEntry(`entities/places/${id}.yaml`, `id: ${id}\ntype: place\nname: ${name}\nkind: other\n`, 'sha')
-  const org = (id: string, name: string) => makeEntry(`entities/organizations/${id}.yaml`, `id: ${id}\ntype: organization\nname: ${name}\n`, 'sha')
+  const place = (id: string, name: string) => makeEntry(`entities/places/${id}.yaml`, `id: ${id}\ntype: place\nname:\n  - value: ${name}\nkind: other\n`, 'sha')
+  const org = (id: string, name: string) => makeEntry(`entities/organizations/${id}.yaml`, `id: ${id}\ntype: organization\nname:\n  - value: ${name}\n`, 'sha')
   const all = [place('aussichtspunkt', 'Aussichtspunkt'), place('marktplatz', 'Marktplatz'), place('fischerhaus', 'Fischerhaus'), org('aussichtsturm', 'Aussichtsturm')]
-  const names = (found: Entry[]) => found.map((e) => e.data?.name)
+  const names = (found: Entry[]) => found.map((e) => nameOf(e.data))
 
   it('finds the same name written differently, one inside the other, and the same stem', () => {
     expect(names(similarEntries(place('neu', 'Aussichtsturm'), all))).toEqual(['Aussichtspunkt'])
@@ -503,22 +503,31 @@ describe('entries a new one may be a second of', () => {
 })
 
 describe('other names', () => {
-  const entry = makeEntry('entities/places/bruecke.yaml', 'id: b\ntype: place\nname: Alandbrücke\nother_names:\n  - name: Hermann-Ahrens-Brücke\n    period: 1950/1990\n')
+  const entry = makeEntry('entities/places/bruecke.yaml', 'id: b\ntype: place\nname:\n  - value: Alandbrücke\n  - value: Hermann-Ahrens-Brücke\n    period: 1950/1990\n')
   it('lists the names an entry goes by', () => {
     expect(namesOf(entry)).toEqual(['Alandbrücke', 'Hermann-Ahrens-Brücke'])
   })
   it('finds an entry by an old name', () => {
     expect(groups([entry], 'ahrens')[0]?.entries).toHaveLength(1)
   })
-  it('drops rows without a name', () => {
-    expect(setValue(entry, 'other_names', 'names', [{ name: ' ' }])).not.toContain('other_names')
+  it('takes a new name in the place of the one it is called by', () => {
+    expect(readObject(withTitle(entry, 'Alandbrücke Mitte'))?.name).toEqual([{ value: 'Alandbrücke Mitte' }, { value: 'Hermann-Ahrens-Brücke', period: '1950/1990' }])
+  })
+  it('stand in the index line, so that an entry that is not read is found by them too', () => {
+    const stub = makeStub({ path: entry.path, sha: 'x', id: 'b', type: 'place', title: 'Alandbrücke', names: ['Hermann-Ahrens-Brücke'], name_labels: ['Kurzname'] })
+    expect([titleOf(stub), namesOf(stub)]).toEqual(['Alandbrücke', ['Alandbrücke', 'Hermann-Ahrens-Brücke']])
+    const other = makeEntry('entities/places/x.yaml', 'id: x\ntype: place\nname:\n  - value: X\n  - value: Y\n    kind: other\n    label: Flurname\n')
+    expect(usedTexts([stub, other], 'name_labels')).toEqual(['Flurname', 'Kurzname'])
+  })
+  it('drops rows and parts without a content', () => {
+    expect(readObject(setValue(entry, 'name', 'names', [{ value: 'Alandbrücke', kind: 'other', label: ' ', sources: [] }, { value: ' ', kind: 'nickname' }]))?.name).toEqual([{ value: 'Alandbrücke' }])
   })
 })
 
 describe('the postal code from above', () => {
-  const town = mk('place', `id: ${uid('ort')}\ntype: place\nname: Ort\nkind: locality\npostal_code: "29493"\n`)
-  const district = mk('place', `id: ${uid('teil')}\ntype: place\nname: Teil\nkind: locality\nsubtype: district\nparent: ${uid('ort')}\n`)
-  const sub = mk('place', `id: ${uid('unter')}\ntype: place\nname: Unter\nkind: locality\nsubtype: district\nparent: ${uid('teil')}\n`)
+  const town = mk('place', `id: ${uid('ort')}\ntype: place\nname:\n  - value: Ort\nkind: locality\npostal_code: "29493"\n`)
+  const district = mk('place', `id: ${uid('teil')}\ntype: place\nname:\n  - value: Teil\nkind: locality\nsubtype: district\nparent: ${uid('ort')}\n`)
+  const sub = mk('place', `id: ${uid('unter')}\ntype: place\nname:\n  - value: Unter\nkind: locality\nsubtype: district\nparent: ${uid('teil')}\n`)
   it('is the one of the nearest place above that has one', () => {
     expect(inheritedPostalCode(district, [town, district, sub])).toEqual({ code: '29493', from: 'Ort' })
     expect(inheritedPostalCode(sub, [town, district, sub])).toEqual({ code: '29493', from: 'Ort' })
@@ -540,8 +549,8 @@ describe('sortedTags', () => {
 
 describe('a new event below an event', () => {
   it('is a part of it (it lies in it); a part has no parts', () => {
-    const fest = makeEntry('entities/e/p/01m9az1veqdq45az92kk4rd68p.yaml', 'id: 01m9az1veqdq45az92kk4rd68p\ntype: event\nname: Fest\nparent: 01m9az1veqdq45az92kk4rd68r\n')
-    const part = makeEntry('entities/e/q/01m9az1veqdq45az92kk4rd68q.yaml', 'id: 01m9az1veqdq45az92kk4rd68q\ntype: event\nname: Tanz\nparent: 01m9az1veqdq45az92kk4rd68p\n')
+    const fest = makeEntry('entities/e/p/01m9az1veqdq45az92kk4rd68p.yaml', 'id: 01m9az1veqdq45az92kk4rd68p\ntype: event\nname:\n  - value: Fest\nparent: 01m9az1veqdq45az92kk4rd68r\n')
+    const part = makeEntry('entities/e/q/01m9az1veqdq45az92kk4rd68q.yaml', 'id: 01m9az1veqdq45az92kk4rd68q\ntype: event\nname:\n  - value: Tanz\nparent: 01m9az1veqdq45az92kk4rd68p\n')
     const find = (id: string) => [fest, part].find((e) => idOf(e) === id)
     expect(newContextBelow(fest, find)).toEqual({ type: 'event', parent: '01m9az1veqdq45az92kk4rd68p' })
     expect(newContextBelow(part, find)).toBeUndefined()
@@ -551,7 +560,7 @@ describe('a new event below an event', () => {
 })
 
 describe('the tree of events with parts', () => {
-  const ev = (id: string, extra = '') => makeEntry(`entities/e/${id}.yaml`, `id: ${id}\ntype: event\nname: ${id}\n${extra}`)
+  const ev = (id: string, extra = '') => makeEntry(`entities/e/${id}.yaml`, `id: ${id}\ntype: event\nname:\n  - value: ${id}\n${extra}`)
   const fest = ev('01m9az1veqdq45az92kk4rd68p')
   const late = ev('01m9az1veqdq45az92kk4rd68q', 'parent: 01m9az1veqdq45az92kk4rd68p\nwithin:\n  day: 2\n  start: "20:00"\n')
   const early = ev('01m9az1veqdq45az92kk4rd68r', 'parent: 01m9az1veqdq45az92kk4rd68p\nwithin:\n  day: 1\n  start: "15:00"\n')
@@ -573,7 +582,7 @@ describe('the tree of events with parts', () => {
 })
 
 describe('moveOf for parts of events', () => {
-  const ev = (id: string, extra = '') => mk('event', `id: ${id}\ntype: event\nname: ${id}\n${extra}`)
+  const ev = (id: string, extra = '') => mk('event', `id: ${id}\ntype: event\nname:\n  - value: ${id}\n${extra}`)
   const fest = ev('fest', 'parent: f1\n')
   const part = ev('part', 'parent: fest\n')
   const other = ev('other', 'parent: f2\n')
@@ -599,7 +608,7 @@ describe('moveOf for parts of events', () => {
 
 describe('folderIndex order', () => {
   it('sorts by the name, whatever comes before its first letter', () => {
-    const org = (id: string, name: string) => mk('organization', `id: ${id}\ntype: organization\nname: ${JSON.stringify(name)}\n`)
+    const org = (id: string, name: string) => mk('organization', `id: ${id}\ntype: organization\nname:\n  - value: ${JSON.stringify(name)}\n`)
     const list = [org('a', 'Posaunenchor'), org('b', ' Schützengilde'), org('c', 'Förderverein'), org('d', '„Stadt“')]
     expect(folderIndex(list, 'organization').roots.map(titleOf)).toEqual(['Förderverein', 'Posaunenchor', ' Schützengilde', '„Stadt“'])
   })
@@ -607,10 +616,10 @@ describe('folderIndex order', () => {
 
 describe('migrated', () => {
   it('turns part_of into the parent of the event and drops its folder', () => {
-    const text = 'id: a\ntype: event\nname: Tanz\nparent: folder1\npart_of: fest1\nwithin:\n  day: 1\n  start: "16:00"\n'
-    expect(migrated(text)).toBe('id: a\ntype: event\nname: Tanz\nparent: fest1\nwithin:\n  day: 1\n  start: "16:00"\n')
-    expect(migrated('id: a\ntype: event\nname: Fest\nparent: folder1\n')).toBeUndefined()
-    expect(migrated('id: a\ntype: place\nname: Ort\npart_of: x\n')).toBeUndefined()
+    const text = 'id: a\ntype: event\nname:\n  - value: Tanz\nparent: folder1\npart_of: fest1\nwithin:\n  day: 1\n  start: "16:00"\n'
+    expect(migrated(text)).toBe('id: a\ntype: event\nname:\n  - value: Tanz\nparent: fest1\nwithin:\n  day: 1\n  start: "16:00"\n')
+    expect(migrated('id: a\ntype: event\nname:\n  - value: Fest\nparent: folder1\n')).toBeUndefined()
+    expect(migrated('id: a\ntype: place\nname:\n  - value: Ort\npart_of: x\n')).toBeUndefined()
   })
 })
 
@@ -670,7 +679,7 @@ describe('an upload link', () => {
 })
 
 it('says in German that a date is none, whichever check found it', () => {
-  const person = (born: string) => validateEntry({ id: '01kb4z8m3q7xv2n5r6t9c0ep3k', type: 'person', name: 'X', born }).map((i) => issueText(i.message))
+  const person = (born: string) => validateEntry({ id: '01kb4z8m3q7xv2n5r6t9c0ep3k', type: 'person', name: [{ value: 'X' }], born }).map((i) => issueText(i.message))
   expect(person('irgendwann')).toEqual(['Kein gültiges Datum'])
   expect(issueText('not a date')).toBe('Kein gültiges Datum')
 })

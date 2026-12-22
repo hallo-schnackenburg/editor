@@ -7,7 +7,7 @@ import { linkToken } from '@editor/lib/album-link'
 
 const fixture = (path: string) => readFileSync(new URL(`../../core/test/fixtures/examples/${path}`, import.meta.url), 'utf8')
 const PERSON = fixture('entities/3/k/01kb4z8m3q7xv2n5r6t9c0ep3k.yaml')
-const PLACE = 'id: 01m8yr78b83bqy7jxhfs8fgfaa\ntype: place\nname: Feuerwehrhaus\n'
+const PLACE = 'id: 01m8yr78b83bqy7jxhfs8fgfaa\ntype: place\nname:\n  - value: Feuerwehrhaus\n'
 const BRANCH = 'submission/anna/fest'
 
 async function setup(initial: Record<string, string> = { 'entities/3/k/01kb4z8m3q7xv2n5r6t9c0ep3k.yaml': PERSON, 'README.md': '# not an entry' }) {
@@ -76,7 +76,7 @@ describe('the index', () => {
   })
 
   it('adds what is newer than the index of CI: new, changed and removed files', async () => {
-    const { gh, cookie } = await setup({ 'entities/3/k/01kb4z8m3q7xv2n5r6t9c0ep3k.yaml': PERSON, 'entities/a/f/01m8yr78b83bqy7jxhfs8fgfaf.yaml': 'id: 01m8yr78b83bqy7jxhfs8fgfaf\ntype: place\nname: Alt\n' })
+    const { gh, cookie } = await setup({ 'entities/3/k/01kb4z8m3q7xv2n5r6t9c0ep3k.yaml': PERSON, 'entities/a/f/01m8yr78b83bqy7jxhfs8fgfaf.yaml': 'id: 01m8yr78b83bqy7jxhfs8fgfaf\ntype: place\nname:\n  - value: Alt\n' })
     const old = [
       { path: 'entities/3/k/01kb4z8m3q7xv2n5r6t9c0ep3k.yaml', sha: 'old', id: '01kb4z8m3q7xv2n5r6t9c0ep3k', type: 'person', title: 'Alt' },
       { path: 'entities/a/f/01m8yr78b83bqy7jxhfs8fgfaf.yaml', sha: 'x', id: '01m8yr78b83bqy7jxhfs8fgfaf', type: 'place', title: 'Alt' },

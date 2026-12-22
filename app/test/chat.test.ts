@@ -4,7 +4,7 @@ import { SignedOut } from '../src/api.js'
 import { FakeApi } from '../src/fake.js'
 import { idOf } from '../src/logic.js'
 import { Workspace } from '../src/workspace.svelte.js'
-import { entryPath } from '@editor/core'
+import { nameOf, entryPath } from '@editor/core'
 import { ID, PATH } from './ids.js'
 
 const ERIKA = PATH.erika
@@ -281,7 +281,7 @@ describe('making an entry', () => {
     await ws.send('Lege die Alte Fähre an')
     const entry = ws.selected!
     expect(entry.path).toBe(entryPath('place', idOf(entry)))
-    expect(entry.data).toMatchObject({ id: expect.stringMatching(/^[0-7][0-9a-hjkmnp-tv-z]{25}$/), name: 'Alte Fähre', description: 'Hier fuhr die Fähre.', kind: 'other' })
+    expect(entry.data).toMatchObject({ id: expect.stringMatching(/^[0-7][0-9a-hjkmnp-tv-z]{25}$/), name: [{ value: 'Alte Fähre' }], description: 'Hier fuhr die Fähre.', kind: 'other' })
     expect(ws.openForm).toBeUndefined()
     await vi.waitFor(() => expect(ws.dirty).toEqual([]))
     expect(texts(ws)).toEqual(['user: Lege die Alte Fähre an', 'status: Erledigt.'])
@@ -304,7 +304,7 @@ describe('making an entry', () => {
       ]),
     )
     await ws.send('Mach zwei')
-    const same = ws.entries.filter((e) => e.data?.name === 'Feuerwehrhaus Schnackenburg')
+    const same = ws.entries.filter((e) => nameOf(e.data) === 'Feuerwehrhaus Schnackenburg')
     expect(same).toHaveLength(2)
     expect(new Set(same.map(idOf)).size).toBe(2)
     expect(ws.entries.some((e) => e.data?.title === 'Ohne Thema')).toBe(true)
@@ -409,7 +409,7 @@ describe('objects made from files dropped into the chat', () => {
     await ws.send('Vier Fotos in den Ordner Winter')
     await vi.waitFor(() => expect(ws.dirty).toEqual([]))
     expect(ws.refused).toEqual([])
-    const group = ws.entries.find((e) => e.data?.type === 'folder' && e.data?.name === 'Winter')!
+    const group = ws.entries.find((e) => e.data?.type === 'folder' && nameOf(e.data) === 'Winter')!
     const photos = ws.entries.filter((e) => String(e.data?.title ?? '').startsWith('Foto '))
     expect(photos).toHaveLength(4)
     expect(photos.every((e) => e.data?.parent === idOf(group))).toBe(true)
@@ -502,7 +502,7 @@ describe('objects made from files dropped into the chat', () => {
       for (const s of ws.staged) s.exif = { taken: '2026-01-05', at: '2026-01-05T14:00:00' }
       await ws.send('Das sind Fotos')
       await vi.waitFor(() => expect(ws.entries.filter((e) => String(e.data?.title).startsWith('Foto ')).length).toBe(2))
-      const folder = ws.entries.find((e) => e.data?.type === 'folder' && String(e.data?.title ?? e.data?.name) === name)
+      const folder = ws.entries.find((e) => e.data?.type === 'folder' && String(e.data?.title ?? nameOf(e.data)) === name)
       expect(folder).toBeDefined()
       expect(folder?.data?.parent).toBeUndefined()
       expect(ws.entries.filter((e) => String(e.data?.title).startsWith('Foto ')).every((e) => e.data?.parent === folder?.data?.id)).toBe(true)
@@ -515,9 +515,9 @@ describe('objects made from files dropped into the chat', () => {
     staged(ws, 'a.jpg')
     for (const s of ws.staged) s.exif = { taken: '2026-01-05', at: '2026-01-05T14:00:00' }
     await ws.send('Das sind Fotos vom Lichterfest 2026. Das ist der Marktplatz.')
-    await vi.waitFor(() => expect(ws.entries.find((e) => e.data?.type === 'folder' && e.data?.title === 'Lichterfest 2026' || e.data?.name === 'Lichterfest 2026')).toBeDefined())
+    await vi.waitFor(() => expect(ws.entries.find((e) => e.data?.type === 'folder' && e.data?.title === 'Lichterfest 2026' || nameOf(e.data) === 'Lichterfest 2026')).toBeDefined())
     await vi.waitFor(() => {
-      const folder = ws.entries.find((e) => e.data?.type === 'folder' && (e.data?.name === 'Lichterfest 2026' || e.data?.title === 'Lichterfest 2026'))
+      const folder = ws.entries.find((e) => e.data?.type === 'folder' && (nameOf(e.data) === 'Lichterfest 2026' || e.data?.title === 'Lichterfest 2026'))
       expect(folder?.data?.ai_context).toBe('Das ist der Marktplatz')
     })
   })
@@ -561,7 +561,7 @@ describe('objects made from files dropped into the chat', () => {
         if (request.trail.length === 0) return [{ tool: 'create_entry', type: 'object', name: 'Winter', kind: 'group' }] as ToolCall[]
         if (request.trail.length === 1) return [{ tool: 'create_entry', type: 'object', name: 'Winterbild', kind: 'image', files: ['a.tif'], fields: { about: [idOf(ws.entries.find((e) => e.path === ERIKA)!)] } }, { tool: 'create_entry', type: 'place', name: 'Gartenstraße' }] as ToolCall[]
         if (request.trail.length === 2) {
-          const place = ws.entries.find((e) => e.data?.name === 'Gartenstraße')!
+          const place = ws.entries.find((e) => nameOf(e.data) === 'Gartenstraße')!
           ws.select(ERIKA) // another entry is open
           return [{ tool: 'patch', field: 'about', value: [idOf(place)], entry: objects()[0].path, add: true }] as ToolCall[]
         }
@@ -573,7 +573,7 @@ describe('objects made from files dropped into the chat', () => {
     await ws.send('Das ist die Gartenstraße')
     await vi.waitFor(() => expect(ws.dirty).toEqual([]))
     const object = ws.entries.find((e) => e.data?.title === 'Winterbild')!
-    const place = ws.entries.find((e) => e.data?.name === 'Gartenstraße')!
+    const place = ws.entries.find((e) => nameOf(e.data) === 'Gartenstraße')!
     expect(object.data?.about).toEqual([idOf(ws.entries.find((e) => e.path === ERIKA)!), idOf(place)])
   })
 
