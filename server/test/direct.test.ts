@@ -5,7 +5,7 @@ import { env, fakeGitHub, request, signIn } from './support.js'
 const PLACE_PATH = 'entities/a/a/01m8yr78b83bqy7jxhfs8fgfaa.yaml'
 const PLACE = 'id: 01m8yr78b83bqy7jxhfs8fgfaa\ntype: place\nname:\n  - value: Feuerwehrhaus\n'
 const ORG_PATH = 'entities/b/b/01m8yr78b83bqy7jxhfs8fgfbb.yaml'
-const ORG = 'id: 01m8yr78b83bqy7jxhfs8fgfbb\ntype: organization\nname:\n  - value: Feuerwehr\nrelations:\n  - kind: seat\n    with: 01m8yr78b83bqy7jxhfs8fgfaa\n'
+const ORG = 'id: 01m8yr78b83bqy7jxhfs8fgfbb\ntype: organization\nname:\n  - value: Feuerwehr\nseat:\n  - value: 01m8yr78b83bqy7jxhfs8fgfaa\n'
 
 async function setup() {
   const gh = fakeGitHub({ [PLACE_PATH]: PLACE, [ORG_PATH]: ORG })

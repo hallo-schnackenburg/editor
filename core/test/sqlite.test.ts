@@ -121,11 +121,11 @@ describe('dates and functions', () => {
   const MAYOR = ulid('d')
   const NEWS = ulid('e')
   const FEST = ulid('f')
-  const mayor = file('entities', MAYOR, 'type: person\nname:\n  - value: Christian Järnecke\ngender: male\nrelations:\n  - kind: office\n    with: ' + PLATZ + '\n    name: Samtgemeindebürgermeister\n')
+  const mayor = file('entities', MAYOR, 'type: person\nname:\n  - value: Christian Järnecke\ngender: male\nrelations:\n  - kind: function\n    with: ' + PLATZ + '\n    name: Samtgemeindebürgermeister\n')
   const news = file(
     'contents',
     NEWS,
-    `type: content\nkind: news\ntitle: Frühjahrsputz\npublished_at: 2026-12-09T16:00:00+01:00\nauthor:\n  - value: ${MAYOR}\n    as:\n      kind: office\n      with: ${PLATZ}\n      name: Samtgemeindebürgermeister\ntext:\n  body: Am 3. April.\n`,
+    `type: content\nkind: news\ntitle: Frühjahrsputz\npublished_at: 2026-12-09T16:00:00+01:00\nauthor:\n  - value: ${MAYOR}\n    as:\n      kind: function\n      with: ${PLATZ}\n      name: Samtgemeindebürgermeister\ntext:\n  body: Am 3. April.\n`,
   )
   const event = file('entities', FEST, `type: event\nname:\n  - value: Frühjahrsputz\nplace:\n  - value: ${PLATZ}\ndates:\n  - start: "2027-04-03T10:00"\n`)
   const rows = sqliteRows([place, mayor, news, event], new Date('2026-12-19T12:00:00Z'))

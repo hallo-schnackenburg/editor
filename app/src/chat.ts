@@ -4,7 +4,7 @@
 // prepared: the chat shows a question with a button, and the action is done when the person presses it, not by the assistant.
 // The rights and rules are those of the screens: what a button there does not allow, the assistant cannot do.
 
-import { MODEL, isDate, isMoment, revalued, valuesIn, type Value, isWhen, sourcesIn, placeSubtypes, kindSpec, readPeriod, periodText, readValue, relationLabel, ruleProblem, setField, setText, slugify, rolesOf, TEXT_ROLES } from '@editor/core'
+import { MODEL, isDate, isMoment, revalued, valuesIn, type Value, isWhen, sourcesIn, placeSubtypes, kindSpec, nameSpec, readPeriod, periodText, readValue, relationLabel, ruleProblem, setField, setText, slugify, rolesOf, TEXT_ROLES } from '@editor/core'
 import type { ToolCall } from './agent.js'
 import { SignedOut } from './api.js'
 import { FOLDER_KINDS, autoAddress, cleanRelation, filedAs, holderOf, holds, idOf, isFolder, nameFieldOf, namesOf, parentIdOf, relationsOf, setValue, titleOf, typeOf, withFile, withRelation, withText, withTitle, type Entry, type FolderKind, type Relation } from './logic.js'
@@ -53,6 +53,8 @@ interface FieldDef {
   /** A field with values: what they are, whether several hold at the same time, whether they have a period. */
   of?: 'edtf' | 'ref' | 'choice'
   many?: boolean
+  /** A text can stand instead of an entry (an address). */
+  free?: boolean
   period?: boolean
   function?: boolean
   options?: Record<string, string>
@@ -86,6 +88,7 @@ const LOOKING = new Set(['view_image', 'search', 'read_entry', 'list_changes', '
 /** The calls the person is asked about with a button (what others see); the question says it all, so words of the assistant beside them are not shown. */
 const ASKING = new Set(['submit_draft', 'accept_submission', 'close_submission', 'comment_submission'])
 const MAX_TEXT = 6000
+const ID = new RegExp(MODEL.ids.ulid.pattern)
 
 const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
 const isEmpty = (value: unknown): boolean => value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0)
@@ -93,17 +96,15 @@ const clip = (text: string, max = MAX_TEXT): string => (text.length > max ? `${t
 const describe = (e: Entry): string => `${typeOf(e) ?? '?'}: ${idOf(e)} — ${titleOf(e)} (${e.path})`
 
 /** What is wrong with a relation at an entry of this type, in words for the person; nothing when it is right. `target`: the type of the counterpart. */
-function relationFault(holder: string, relation: Relation, target?: string, targetKind?: string): string | undefined {
-  const label = relationLabel(relation)
+function relationFault(holder: string, relation: Relation, target?: string): string | undefined {
+  const typeLabel = (type: string) => MODEL.types[type as keyof typeof MODEL.types]?.label ?? type
+  if (!relation.kind) return 'Jede Relation braucht eine Art.'
   const spec = kindSpec(relation)
-  if (!relation.kind && !relation.role) return 'Jede Relation braucht eine Art.'
-  if (relation.kind && !spec) return `Die Art „${relation.kind}“ gibt es nicht.`
-  if (spec && !spec.on.includes(holder)) return `„${label}“ gibt es bei ${MODEL.types[holder as keyof typeof MODEL.types]?.label ?? holder} nicht (nur bei ${spec.on.map((t) => MODEL.types[t as keyof typeof MODEL.types]?.label ?? t).join(', ')}).`
-  if (spec?.with && !relation.with) return `„${label}“ braucht ein Gegenüber (${spec.with.label}).`
-  if (spec && !spec.with && relation.with) return `„${label}“ hat kein Gegenüber.`
-  if (spec?.name && !relation.name) return `„${label}“ braucht ${spec.name.label}.`
-  if (spec?.with && relation.with && target && !spec.with.ref.includes(target)) return `„${label}“ braucht als Gegenüber: ${spec.with.label}.`
-  if (spec?.with?.kinds && relation.with && targetKind && !spec.with.kinds.includes(targetKind)) return `„${label}“ braucht als Gegenüber: ${spec.with.label} (${spec.with.kinds.map((k) => (MODEL.types.place.fields.kind.options as Record<string, string>)[k] ?? k).join(', ')}).`
+  if (!spec) return `Die Art „${relation.kind}“ gibt es nicht.`
+  if (!spec.on.includes(holder)) return `„${spec.label}“ gibt es bei ${typeLabel(holder)} nicht (nur bei ${spec.on.map(typeLabel).join(', ')}).`
+  if (!relation.with) return `„${spec.label}“ braucht ein Gegenüber (${spec.with.label}).`
+  if (!spec.nameOptional && !relation.name) return `„${spec.label}“ braucht eine Bezeichnung.`
+  if (target && !spec.with.ref.includes(target)) return `„${spec.label}“ braucht als Gegenüber: ${spec.with.ref.map(typeLabel).join(', ')}.`
   return undefined
 }
 
@@ -172,7 +173,8 @@ function fitted(def: FieldDef, value: unknown, ids: Set<string>, holder?: string
       for (const item of list) {
         const plain = isRecord(item) ? item.value : item
         if (typeof plain !== 'string' || !plain) return no('Jede Angabe braucht einen Wert.')
-        const free = def.of === 'choice' && !(plain in (def.options ?? {}))
+        // A text of its own: what is no option, or (an address) no id of an entry.
+        const free = def.of === 'choice' ? !(plain in (def.options ?? {})) : def.free === true && (plain === 'other' || !(ids.has(plain) || ID.test(plain)))
         const fit = free ? { value: 'other' } : fitted({ ...def, kind: def.of!, single: true }, plain, ids, holder)
         if ('problem' in fit) return fit
         const said: Value = { value: String(fit.value) }
@@ -215,7 +217,7 @@ function fitted(def: FieldDef, value: unknown, ids: Set<string>, holder?: string
       for (const item of list) {
         if (!isRecord(item)) return no('Jede Relation braucht eine Art.')
         const relation = cleanRelation(item as unknown as Relation)
-        const fault = holder ? relationFault(holder, relation) : !relation.kind && !relation.role ? 'Jede Relation braucht eine Art.' : undefined
+        const fault = holder ? relationFault(holder, relation) : !relation.kind ? 'Jede Relation braucht eine Art.' : undefined
         if (fault) return { problem: fault }
         if (relation.with && !ids.has(relation.with)) return no(`Den Eintrag „${relation.with}“ gibt es nicht.`)
         if (relation.period) {
@@ -701,7 +703,7 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
         await ws.ensure([found.entry.path])
         const entry = ws.entries.find((e) => e.path === found.entry.path)
         const def = MODEL.types[type].fields.relations as unknown as FieldDef
-        const fit = fitted(def, [{ kind: call.kind, role: call.role, with: call.with, period: call.period, name: call.name, note: call.note }], ids(), type)
+        const fit = fitted(def, [{ kind: call.kind, with: call.with, period: call.period, name: call.name, note: call.note }], ids(), type)
         if (!entry || 'problem' in fit) {
           const problem = !entry ? 'Der Eintrag ist nicht mehr da.' : (fit as { problem: string }).problem
           return note(problem), problem
@@ -709,18 +711,18 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
         const relation = (fit.value as Relation[])[0]
         if (relation.with === idOf(entry)) return note('Ein Eintrag kann keine Relation mit sich selbst haben.'), 'Mit sich selbst geht nicht.'
         const counterpart = relation.with ? ws.entries.find((e) => idOf(e) === relation.with) : undefined
-        const fault = relationFault(type, relation, counterpart && typeOf(counterpart), counterpart && String(counterpart.data?.kind ?? ''))
+        const fault = relationFault(type, relation, counterpart && typeOf(counterpart))
         if (fault) return note(fault), fault
-        if (relationsOf(entry).some((r) => r.kind === relation.kind && r.role === relation.role && r.with === relation.with && r.period === relation.period)) return note(`Die Relation „${relationLabel(relation)}“ gibt es schon.`), 'Gibt es schon.'
-        const inverse = kindSpec(relation)?.inverse
-        if (inverse && counterpart && relationsOf(counterpart).some((r) => r.kind === inverse && r.with === idOf(entry))) return note(`Die Relation steht schon bei „${titleOf(counterpart)}“.`), 'Gibt es schon, bei der anderen Seite.'
+        if (relationsOf(entry).some((r) => r.kind === relation.kind && r.name === relation.name && r.with === relation.with && r.period === relation.period)) return note(`Die Relation „${relationLabel(relation, entry.data)}“ gibt es schon.`), 'Gibt es schon.'
+        const inverse = nameSpec(relation)?.inverse
+        if (inverse && counterpart && relationsOf(counterpart).some((r) => r.kind === relation.kind && r.name === inverse && r.with === idOf(entry))) return note(`Die Relation steht schon bei „${titleOf(counterpart)}“.`), 'Gibt es schon, bei der anderen Seite.'
         try {
           ws.setTextOf(entry.path, withRelation(entry, relation))
         } catch (error) {
           return note((error as Error).message), (error as Error).message
         }
         show = entry.path
-        logged(`Relation „${relationLabel(relation)}“ (${[counterpart ? titleOf(counterpart) : '', relation.period ? periodText(relation.period) : ''].filter(Boolean).join(', ')}) bei „${titleOf(entry)}“ hinzugefügt.`)
+        logged(`Relation „${relationLabel(relation, entry.data)}“ (${[counterpart ? titleOf(counterpart) : '', relation.period ? periodText(relation.period) : ''].filter(Boolean).join(', ')}) bei „${titleOf(entry)}“ hinzugefügt.`)
         return undefined
       }
       case 'make_pictures': {

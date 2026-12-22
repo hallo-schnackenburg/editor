@@ -3,7 +3,7 @@
   import { REF_CREATE } from './refcreate.js'
   import { ENTER_DONE, noNewline } from './text.js'
   import { MODEL, berlinLocal, valuesIn, fromBerlinLocal, nameOf, placeSubtypes, setField, slugify, sourceKey, sourcesIn, withoutSources, type EntryType, type FunctionRef, type NameValue, type Source, type Sources, type TextRole, type ValuesSpec } from '@editor/core'
-  import { isPhotoAlbum, FOLDER_TITLES, autoAddress, similarEntries, fullName, holderOf, idOf, calledOf, excludedTargets, fieldOfIssue, issueText, nameFieldOf, setRole, setValue, titleOf, titleOfId, typeOf, usedTexts, withTitle, withValues, type FieldKind, type FolderKind } from './logic.js'
+  import { incomingRelations, isPhotoAlbum, FOLDER_TITLES, autoAddress, similarEntries, fullName, holderOf, idOf, calledOf, excludedTargets, fieldOfIssue, issueText, nameFieldOf, setRole, setValue, titleOf, titleOfId, typeOf, usedTexts, withTitle, withValues, type FieldKind, type FolderKind } from './logic.js'
   import type { Workspace } from './workspace.svelte.js'
   import RefField from './RefField.svelte'
   import LinksField from './LinksField.svelte'
@@ -15,6 +15,7 @@
   import DatesField from './DatesField.svelte'
   import ValuesField from './ValuesField.svelte'
   import SuggestField from './SuggestField.svelte'
+  import IncomingRelations from './IncomingRelations.svelte'
   import RelationsField from './RelationsField.svelte'
   import PeriodInput from './PeriodInput.svelte'
   import RuleField from './RuleField.svelte'
@@ -155,10 +156,12 @@
     if (now && full && full !== nameOf(now.data)) ws.edit(withTitle(now, full))
   }
   const setNames = (name: string, list: NameValue[]) => (type === 'place' ? setPlace(name, 'names', list) : set(name, 'names', list))
-  /** The free texts used in other entries, offered again: labels of names, titles of offices. */
+  /** The free texts used in other entries, offered again: labels of names, names of relations. */
   const labels = $derived(usedTexts(ws.entries, 'name_labels'))
   const uses = $derived(usedTexts(ws.entries, 'use_labels'))
-  const titles = $derived(usedTexts(ws.entries, 'offices'))
+  const relationNames = $derived(usedTexts(ws.entries, 'relation_names'))
+  /** What other entries say of this one: written there, shown here. */
+  const seen = $derived(incomingRelations(entry, ws.entries))
   /** A source of the entry: the one that says the same, else a new one with a key of its own. */
   function makeSource(source: Source): string {
     const have = sourcesIn(entry.data)
@@ -412,8 +415,8 @@
         {/each}
       </div>
     {:else if kind === 'relations'}
-      {@const parts = Object.fromEntries(partsOf(field))}
-      <RelationsField {width} value={data(name) ?? []} entries={ws.entries} self={idOf(entry)} gender={data('gender')} type={type ?? ''} anyTarget={parts.with?.ref ?? []} {titles} sources={sourcesIn(entry.data)} make={makeSource} onchange={(list) => set(name, kind, list)} />
+      <RelationsField {width} value={data(name) ?? []} entries={ws.entries} self={idOf(entry)} gender={data('gender')} type={type ?? ''} used={relationNames} sources={sourcesIn(entry.data)} make={makeSource} onchange={(list) => set(name, kind, list)} />
+      {#if seen.length > 0}<div class="seen"><IncomingRelations {ws} rows={seen} /></div>{/if}
     {:else if kind === 'files'}
       <FilesField value={data(name) ?? []} kind={String(data('kind'))} external={data('storage') === 'external'} base={ws.user?.files} upload={(...args) => ws.upload(...args)} onchange={(files) => set(name, 'files', files)} />
     {:else}
@@ -447,6 +450,7 @@
 {/if}
 
 <style>
+  .seen { margin-top: 10px; }
   article { padding: 16px 20px 40px; }
   header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; align-items: flex-start; }
   header .title { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }

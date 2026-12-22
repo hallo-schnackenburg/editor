@@ -2,7 +2,7 @@
 // making a new one. The texts stay YAML texts all along, so that comments and the author's formatting survive.
 
 import type { FileEntry } from './prepare.js'
-import { MODEL, berlinMoment, parentOf, revalued, valueFields, valuesIn, canLieIn, nameOf, namesIn, renamed, sourcesIn, withoutSources, parseAddress, streetKey, relationLabel, relationProblems, checkEvent, checkParents, feastDay, occurrences, scheduleOf, spanFor, checkParent, checkSubtype, checkPath, checkRefs, isPersonAlbum, isWhen, periodStart, periodText, refsOf, entryPath, newId, readObject, slugify, foldText, setField, setText, validateEntryYaml, type EntryType, type IndexEntry as Line, type Issue, type Lookup, type NameValue, type Occurrence, type Source } from '@editor/core'
+import { MODEL, berlinMoment, parentOf, revalued, valueFields, valuesIn, canLieIn, nameOf, namesIn, renamed, sourcesIn, withoutSources, parseAddress, streetKey, relationLabel, relationName, relationNamesIn, relationProblems, seenAt, seenRelations, type SeenRelation, checkEvent, checkParents, feastDay, occurrences, scheduleOf, spanFor, checkParent, checkSubtype, checkPath, checkRefs, isPersonAlbum, isWhen, periodStart, periodText, refsOf, refFieldsOf, SEEN_FIELDS, entryPath, newId, readObject, slugify, foldText, setField, setText, validateEntryYaml, type EntryType, type IndexEntry as Line, type Issue, type Lookup, type NameValue, type Occurrence, type Source } from '@editor/core'
 
 export type Data = Record<string, unknown>
 
@@ -31,8 +31,7 @@ export function makeStub(line: Line): Entry {
   if (line.handle) data.handle = line.handle
   if (line.person) data.person = line.person
   if (line.recurring) data.recurring = true
-  if (line.offices) data.offices = line.offices
-  for (const key of ['name_labels', 'use_labels', 'kind_labels'] as const) if (line[key]) data[key] = line[key]
+  for (const key of ['relation_names', 'name_labels', 'use_labels', 'kind_labels'] as const) if (line[key]) data[key] = line[key]
   if (line.postal) data.postal_code = line.postal
   if (line.hint) data[line.type === 'content' ? 'published_at' : 'address'] = line.hint
   const text = marker(line.sha)
@@ -208,10 +207,9 @@ export function groups(entries: Entry[], filter = ''): { type: EntryType; label:
 
 export type FieldKind = 'string' | 'choice' | 'boolean' | 'date' | 'edtf' | 'datetime' | 'ref' | 'links' | 'tags' | 'location' | 'dates' | 'rule' | 'text' | 'files' | 'group' | 'relations' | 'names' | 'values' | 'sources' | 'uploadlinks' | 'other'
 
-/** One relation of an entry, read as a sentence: its kind (`kind`, of the catalog; or `role`, free text), the counterpart (`with`, none for "Kneipe"), when, from where. */
+/** One relation of an entry: its kind (of the catalog), its exact name (the key of a known one, or a text), the counterpart, when, from where. */
 export interface Relation {
   kind?: string
-  role?: string
   with?: string
   period?: string
   sources?: string[]
@@ -219,13 +217,13 @@ export interface Relation {
   note?: string
 }
 
-/** A relation without the parts that are empty, the texts trimmed. */
+/** A relation without the parts that are empty, the texts trimmed; a name that is a known one of its kind is its key. */
 export function cleanRelation(relation: Relation): Relation {
   const out: Record<string, unknown> = {}
-  const role = (relation.role ?? '').trim()
   if (relation.kind) out.kind = relation.kind
-  else if (role) out.role = role
-  for (const part of ['with', 'period', 'name', 'note'] as const) {
+  const name = relationName(relation.kind, relation.name ?? '')
+  if (name) out.name = name
+  for (const part of ['with', 'period', 'note'] as const) {
     const value = relation[part]?.trim()
     if (value) out[part] = value
   }
@@ -272,13 +270,13 @@ export const sourceOptions = (entries: readonly Entry[], taken: ReadonlySet<stri
       .sort((a, b) => a.label.localeCompare(b.label, 'de')),
   )
 
-/** The free texts used so far, to be offered again: the titles of offices, the labels of names, uses and places of an own kind (from the index for an entry that is not read). */
-export function usedTexts(entries: readonly Entry[], what: 'offices' | 'name_labels' | 'use_labels' | 'kind_labels'): string[] {
+/** The free texts used so far, to be offered again: the names of relations (with their kind, `function:Küster`), the labels of names, uses and places of an own kind (from the index for an entry that is not read). */
+export function usedTexts(entries: readonly Entry[], what: 'relation_names' | 'name_labels' | 'use_labels' | 'kind_labels'): string[] {
   const texts = entries.flatMap((e) => {
     if (e.unloaded) return (e.data?.[what] as string[] | undefined) ?? []
     if (what === 'kind_labels') return typeOf(e) === 'place' && typeof e.data?.label === 'string' ? [e.data.label] : []
     if (what === 'use_labels') return valuesIn(e.data, 'use').flatMap((v) => (v.value === 'other' && v.label ? [v.label] : []))
-    return what === 'offices' ? relationsOf(e).flatMap((r) => (r.kind === 'office' && r.name ? [r.name] : [])) : namesIn(e.data).flatMap((n) => (n.kind === 'other' && n.label ? [n.label] : []))
+    return what === 'relation_names' ? relationNamesIn(e.data) : namesIn(e.data).flatMap((n) => (n.kind === 'other' && n.label ? [n.label] : []))
   })
   return [...new Set(texts)].sort((a, b) => a.localeCompare(b, 'de'))
 }
@@ -302,22 +300,27 @@ export function withTitle(entry: Entry, title: string): string {
 }
 
 /** The relations an entry has, as written. */
-export const relationsOf = (entry: Entry): Relation[] => (Array.isArray(entry.data?.relations) ? (entry.data!.relations as unknown[]).filter((r): r is Relation => typeof r === 'object' && r !== null && (typeof (r as Relation).kind === 'string' || typeof (r as Relation).role === 'string')) : [])
+export const relationsOf = (entry: Entry): Relation[] => (Array.isArray(entry.data?.relations) ? (entry.data!.relations as unknown[]).filter((r): r is Relation => typeof r === 'object' && r !== null && typeof (r as Relation).kind === 'string') : [])
 
-/** The relations that are complete for an entry of this type: a kind or a role, and what the kind needs. The others are still being written. */
+/** The relations that are complete for an entry of this type: a kind, a counterpart, and a name where the kind needs one. The others are still being written. */
 export const completeRelations = (type: string | undefined, list: Relation[]): Relation[] => list.map(cleanRelation).filter((r) => type !== undefined && relationProblems(type, r).length === 0)
 
-/** The ids the relations of an entry are with (from the index for an entry that is not read). */
-export const relatesIn = (entry: Entry): string[] => (entry.unloaded ? (Array.isArray(entry.data?.relates) ? (entry.data!.relates as string[]) : []) : relationsOf(entry).flatMap((r) => (r.with ? [r.with] : [])))
+/** The ids an entry shows up at: the counterparts of its relations, where it lives or has its seat (from the index for an entry that is not read). */
+export const relatesIn = (entry: Entry): string[] => (entry.unloaded ? (Array.isArray(entry.data?.relates) ? (entry.data!.relates as string[]) : []) : seenAt(entry.data))
 
-/** The entries that have a relation with `id` (the index tells, without reading the files). */
+/** The entries that say something of `id` that is shown there (the index tells, without reading the files). */
 export const referrersOf = (id: string, entries: Entry[]): Entry[] => entries.filter((e) => idOf(e) !== id && relatesIn(e).includes(id))
 
-/** The relations other entries have with `id`, read from the entries that are loaded: sorted by kind, then by when. */
-export function incomingRelations(id: string, entries: Entry[]): { from: Entry; relation: Relation }[] {
-  const found = referrersOf(id, entries).flatMap((from) => (from.unloaded ? [] : relationsOf(from).filter((r) => r.with === id).map((relation) => ({ from, relation }))))
-  return found.sort((a, b) => relationLabel(a.relation).localeCompare(relationLabel(b.relation), 'de') || periodStart(a.relation.period) - periodStart(b.relation.period) || titleOf(a.from).localeCompare(titleOf(b.from), 'de'))
+/** What other entries say of this one, sorted by what it is, then by when; one that is not read yet has no `relation` and comes last. */
+export function incomingRelations(entry: Entry, entries: Entry[]): { from: Entry; relation?: SeenRelation }[] {
+  const id = idOf(entry)
+  const found = referrersOf(id, entries).flatMap((from): { from: Entry; relation?: SeenRelation }[] => (from.unloaded ? [{ from }] : seenRelations({ id, data: entry.data }, { id: idOf(from), data: from.data }).map((relation) => ({ from, relation }))))
+  return found.sort((a, b) => Number(!a.relation) - Number(!b.relation) || (a.relation?.label ?? '').localeCompare(b.relation?.label ?? '', 'de') || periodStart(a.relation?.period) - periodStart(b.relation?.period) || titleOf(a.from).localeCompare(titleOf(b.from), 'de'))
 }
+
+/** Whether an entry refers to `id` only in what is shown there as a relation (not also as its owner, its organizer, …). */
+export const onlyRelates = (entry: Entry, id: string): boolean =>
+  relatesIn(entry).includes(id) && (entry.unloaded === true || refFieldsOf(entry.data).every((ref) => ref.id !== id || ref.field === 'relations.with' || (SEEN_FIELDS as readonly string[]).includes(ref.field)))
 
 /** The text of an entry with one more relation. Refuses (throws) when the relation is not complete. */
 export function withRelation(entry: Entry, relation: Relation): string {

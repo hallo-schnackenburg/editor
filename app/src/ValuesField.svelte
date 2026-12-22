@@ -2,6 +2,7 @@
   import { cleanValue, isCurrent, type Source, type Sources, type Value, type ValuesSpec } from '@editor/core'
   import { tick, untrack } from 'svelte'
   import { type Entry } from './logic.js'
+  import { noNewline } from './text.js'
   import PeriodInput from './PeriodInput.svelte'
   import RefField from './RefField.svelte'
   import Extra, { ONE_LINE } from './Extra.svelte'
@@ -83,11 +84,13 @@
   {#each rows as row, i}
     <div class="row">
       <div class="line" class:inline>
-        <div class="value" class:date={spec.of === 'edtf'} class:ref={spec.of === 'ref'}>
+        <div class="value" class:date={spec.of === 'edtf'} class:address={spec.of === 'ref' && row.value === 'other'} class:ref={spec.of === 'ref' && row.value !== 'other'}>
           {#if spec.of === 'edtf'}
             <PeriodInput date={i === 0 ? id : `${id}-${i}`} value={row.value || undefined} onchange={(date) => { row.value = date ?? ''; emit() }} />
+          {:else if spec.of === 'ref' && row.value === 'other'}
+            <textarea id={i === 0 ? id : `${id}-${i}`} class="wrap" rows="1" autocomplete="off" aria-label={spec.label} value={row.label ?? ''} onkeydown={noNewline} oninput={(event) => { row.label = event.currentTarget.value; emit() }}></textarea>
           {:else if spec.of === 'ref'}
-            <RefField value={row.value ? [row.value] : []} targets={spec.ref ?? []} max={1} locked={row.value !== ''} {entries} exclude={[...exclude, ...rows.flatMap((r) => (r !== row && spec.many && r.value && isCurrent(r.period) ? [r.value] : []))]} onchange={(ids) => { if (!ids[0]) return; row.value = ids[0]; emit(); void advance(i) }} />
+            <RefField value={row.value ? [row.value] : []} targets={spec.ref ?? []} max={1} ontext={spec.free ? (text) => { row.value = 'other'; row.label = text; emit(); void advance(i) } : undefined} locked={row.value !== ''} {entries} exclude={[...exclude, ...rows.flatMap((r) => (r !== row && spec.many && r.value && isCurrent(r.period) ? [r.value] : []))]} onchange={(ids) => { if (!ids[0]) return; row.value = ids[0]; emit(); void advance(i) }} />
           {:else}
             <SuggestField label={spec.label} placeholder="" text={shown(row)} {suggestions} ontext={(text) => setText(row, text)} onpicked={() => void advance(i)} />
           {/if}
@@ -112,6 +115,8 @@
   .line { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .value { flex: 0 1 16rem; min-width: 8rem; }
   .value.date { flex-basis: 12rem; }
+  .value.address { flex: 1 1 18rem; max-width: 30rem; }
+  .value.address textarea { display: block; width: 100%; box-sizing: border-box; }
   .value.ref { flex: 0 1 auto; }
   .line.inline { flex-wrap: nowrap; }
   .tail { display: flex; max-width: 100%; gap: 6px; align-items: center; min-height: 2.25rem; min-width: 0; }

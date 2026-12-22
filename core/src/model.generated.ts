@@ -88,6 +88,19 @@ export const MODEL = {
           ],
           "sourced": true
         },
+        "residence": {
+          "label": "Wohnort",
+          "kind": "values",
+          "required": false,
+          "of": "ref",
+          "ref": [
+            "place"
+          ],
+          "free": true,
+          "period": true,
+          "sourced": true,
+          "description": "Where the person lives or lived: a place (a town, also a building), or an address as a text (`other` with a `label`). The place shows who lives there."
+        },
         "relations": {
           "label": "Relationen",
           "kind": "relations",
@@ -97,8 +110,8 @@ export const MODEL = {
               "label": "Art",
               "kind": "string"
             },
-            "role": {
-              "label": "Andere Art",
+            "name": {
+              "label": "Bezeichnung",
               "kind": "string"
             },
             "with": {
@@ -115,10 +128,6 @@ export const MODEL = {
             },
             "period": {
               "label": "Zeitraum",
-              "kind": "string"
-            },
-            "name": {
-              "label": "Bezeichnung",
               "kind": "string"
             },
             "sources": {
@@ -222,6 +231,19 @@ export const MODEL = {
           "kind": "names",
           "required": true
         },
+        "seat": {
+          "label": "Sitz",
+          "kind": "values",
+          "required": false,
+          "of": "ref",
+          "ref": [
+            "place"
+          ],
+          "free": true,
+          "period": true,
+          "sourced": true,
+          "description": "Where the organization has its seat: a place (a town, also a building), or an address as a text (`other` with a `label`). The place shows whose seat it is."
+        },
         "relations": {
           "label": "Relationen",
           "kind": "relations",
@@ -231,8 +253,8 @@ export const MODEL = {
               "label": "Art",
               "kind": "string"
             },
-            "role": {
-              "label": "Andere Art",
+            "name": {
+              "label": "Bezeichnung",
               "kind": "string"
             },
             "with": {
@@ -249,10 +271,6 @@ export const MODEL = {
             },
             "period": {
               "label": "Zeitraum",
-              "kind": "string"
-            },
-            "name": {
-              "label": "Bezeichnung",
               "kind": "string"
             },
             "sources": {
@@ -491,8 +509,8 @@ export const MODEL = {
               "label": "Art",
               "kind": "string"
             },
-            "role": {
-              "label": "Andere Art",
+            "name": {
+              "label": "Bezeichnung",
               "kind": "string"
             },
             "with": {
@@ -509,10 +527,6 @@ export const MODEL = {
             },
             "period": {
               "label": "Zeitraum",
-              "kind": "string"
-            },
-            "name": {
-              "label": "Bezeichnung",
               "kind": "string"
             },
             "sources": {
@@ -664,8 +678,8 @@ export const MODEL = {
               "label": "Art",
               "kind": "string"
             },
-            "role": {
-              "label": "Andere Art",
+            "name": {
+              "label": "Bezeichnung",
               "kind": "string"
             },
             "with": {
@@ -682,10 +696,6 @@ export const MODEL = {
             },
             "period": {
               "label": "Zeitraum",
-              "kind": "string"
-            },
-            "name": {
-              "label": "Bezeichnung",
               "kind": "string"
             },
             "sources": {
@@ -825,8 +835,8 @@ export const MODEL = {
               "label": "Art",
               "kind": "string"
             },
-            "role": {
-              "label": "Andere Art",
+            "name": {
+              "label": "Bezeichnung",
               "kind": "string"
             },
             "with": {
@@ -843,10 +853,6 @@ export const MODEL = {
             },
             "period": {
               "label": "Zeitraum",
-              "kind": "string"
-            },
-            "name": {
-              "label": "Bezeichnung",
               "kind": "string"
             },
             "sources": {
@@ -1131,7 +1137,7 @@ export const MODEL = {
           ],
           "many": true,
           "function": true,
-          "description": "Who wrote it. `as`: the function the person is named in, one of their relations (the same kind or role, counterpart and name)."
+          "description": "Who wrote it. `as`: the function the person is named in, one of their relations (the same kind, counterpart and name)."
         },
         "published_at": {
           "label": "Veröffentlicht",
@@ -1542,10 +1548,11 @@ export const MODEL = {
     }
   },
   "relationKinds": {
-    "office": {
-      "label": "Amt",
+    "function": {
+      "label": "Funktion",
       "on": [
-        "person"
+        "person",
+        "organization"
       ],
       "with": {
         "label": "Organisation",
@@ -1553,16 +1560,56 @@ export const MODEL = {
           "organization"
         ]
       },
-      "period": true,
-      "name": {
-        "label": "Bezeichnung"
-      },
-      "labelFromName": true
+      "names": {
+        "mayor": {
+          "label": "Bürgermeister:in",
+          "forms": {
+            "female": "Bürgermeisterin",
+            "male": "Bürgermeister"
+          }
+        },
+        "council_member": {
+          "label": "Stadträt:in",
+          "forms": {
+            "female": "Stadträtin",
+            "male": "Stadtrat"
+          }
+        },
+        "chair": {
+          "label": "Vorsitzende:r",
+          "forms": {
+            "female": "Vorsitzende",
+            "male": "Vorsitzender"
+          }
+        },
+        "marksmen_champion": {
+          "label": "Schützenkönig:in",
+          "forms": {
+            "female": "Schützenkönigin",
+            "male": "Schützenkönig"
+          }
+        },
+        "teacher": {
+          "label": "Lehrer:in",
+          "forms": {
+            "female": "Lehrerin",
+            "male": "Lehrer"
+          }
+        },
+        "employee": {
+          "label": "Mitarbeiter:in",
+          "forms": {
+            "female": "Mitarbeiterin",
+            "male": "Mitarbeiter"
+          }
+        }
+      }
     },
     "member": {
       "label": "Mitglied",
       "on": [
-        "person"
+        "person",
+        "organization"
       ],
       "with": {
         "label": "Organisation",
@@ -1570,65 +1617,76 @@ export const MODEL = {
           "organization"
         ]
       },
-      "period": true
+      "nameOptional": true,
+      "names": {
+        "honorary": {
+          "label": "Ehrenmitglied"
+        },
+        "supporting": {
+          "label": "Fördermitglied"
+        }
+      }
     },
-    "teacher": {
-      "label": "Lehrer:in",
-      "forms": {
-        "female": "Lehrerin",
-        "male": "Lehrer"
-      },
+    "relationship": {
+      "label": "Beziehung",
       "on": [
         "person"
       ],
       "with": {
-        "label": "Schule",
+        "label": "Person",
         "ref": [
-          "organization"
+          "person"
         ]
       },
-      "period": true
+      "names": {
+        "parent": {
+          "label": "Elternteil von",
+          "forms": {
+            "female": "Mutter von",
+            "male": "Vater von"
+          },
+          "inverse": "child"
+        },
+        "child": {
+          "label": "Kind von",
+          "forms": {
+            "female": "Tochter von",
+            "male": "Sohn von"
+          },
+          "inverse": "parent"
+        },
+        "spouse": {
+          "label": "Ehepartner:in von",
+          "forms": {
+            "female": "Ehefrau von",
+            "male": "Ehemann von"
+          },
+          "inverse": "spouse"
+        },
+        "sibling": {
+          "label": "Geschwister von",
+          "forms": {
+            "female": "Schwester von",
+            "male": "Bruder von"
+          },
+          "inverse": "sibling"
+        },
+        "godparent": {
+          "label": "Pat:in von",
+          "forms": {
+            "female": "Patin von",
+            "male": "Pate von"
+          },
+          "inverse": "godchild"
+        },
+        "godchild": {
+          "label": "Patenkind von",
+          "inverse": "godparent"
+        }
+      }
     },
-    "employee": {
-      "label": "Mitarbeiter:in",
-      "forms": {
-        "female": "Mitarbeiterin",
-        "male": "Mitarbeiter"
-      },
-      "on": [
-        "person"
-      ],
-      "with": {
-        "label": "Arbeitgeber",
-        "ref": [
-          "organization"
-        ]
-      },
-      "period": true
-    },
-    "founder": {
-      "label": "Gründer:in",
-      "forms": {
-        "female": "Gründerin",
-        "male": "Gründer"
-      },
-      "on": [
-        "person"
-      ],
-      "with": {
-        "label": "Organisation",
-        "ref": [
-          "organization"
-        ]
-      },
-      "period": true
-    },
-    "participant": {
-      "label": "Teilnehmer:in",
-      "forms": {
-        "female": "Teilnehmerin",
-        "male": "Teilnehmer"
-      },
+    "participation": {
+      "label": "Teilnahme",
       "on": [
         "person",
         "organization"
@@ -1639,187 +1697,91 @@ export const MODEL = {
           "event"
         ]
       },
-      "period": true
-    },
-    "resident": {
-      "label": "Bewohner:in",
-      "forms": {
-        "female": "Bewohnerin",
-        "male": "Bewohner"
-      },
-      "on": [
-        "person"
-      ],
-      "with": {
-        "label": "Ort",
-        "ref": [
-          "place"
-        ]
-      },
-      "period": true
-    },
-    "operator": {
-      "label": "Betreiber:in",
-      "forms": {
-        "female": "Betreiberin",
-        "male": "Betreiber"
-      },
-      "inverse": "operated_by",
-      "on": [
-        "person",
-        "organization"
-      ],
-      "with": {
-        "label": "Betrieb",
-        "ref": [
-          "organization",
-          "place",
-          "thing"
-        ]
-      },
-      "period": true
-    },
-    "seat": {
-      "label": "Sitz",
-      "on": [
-        "organization"
-      ],
-      "with": {
-        "label": "Ort",
-        "ref": [
-          "place"
-        ]
-      },
-      "period": true
-    },
-    "part_of": {
-      "label": "Ortsteil von",
-      "on": [
-        "place"
-      ],
-      "with": {
-        "label": "Ort",
-        "ref": [
-          "place"
-        ],
-        "kinds": [
-          "locality"
-        ]
-      },
-      "period": true
-    },
-    "parent_of": {
-      "label": "Elternteil von",
-      "forms": {
-        "female": "Mutter von",
-        "male": "Vater von"
-      },
-      "on": [
-        "person"
-      ],
-      "with": {
-        "label": "Person",
-        "ref": [
-          "person"
-        ]
+      "names": {
+        "participant": {
+          "label": "Teilnehmer:in",
+          "forms": {
+            "female": "Teilnehmerin",
+            "male": "Teilnehmer"
+          }
+        },
+        "speaker": {
+          "label": "Redner:in",
+          "forms": {
+            "female": "Rednerin",
+            "male": "Redner"
+          }
+        },
+        "music": {
+          "label": "Musik"
+        }
       }
     },
-    "partner": {
-      "label": "Ehepartner:in",
-      "forms": {
-        "female": "Ehefrau",
-        "male": "Ehemann"
-      },
+    "origin": {
+      "label": "Entstehung",
       "on": [
-        "person"
-      ],
-      "with": {
-        "label": "Person",
-        "ref": [
-          "person"
-        ]
-      },
-      "period": true
-    },
-    "sibling": {
-      "label": "Geschwister",
-      "on": [
-        "person"
-      ],
-      "with": {
-        "label": "Person",
-        "ref": [
-          "person"
-        ]
-      }
-    },
-    "built_by": {
-      "label": "Gebaut von",
-      "on": [
-        "thing",
-        "place"
-      ],
-      "with": {
-        "label": "Bauherr:in/Baumeister:in",
-        "ref": [
-          "person",
-          "organization"
-        ]
-      },
-      "period": true
-    },
-    "made_by": {
-      "label": "Hergestellt von",
-      "on": [
+        "organization",
+        "place",
         "thing"
       ],
       "with": {
-        "label": "Hersteller",
+        "label": "Person oder Organisation",
         "ref": [
           "person",
           "organization"
         ]
       },
-      "period": true
+      "names": {
+        "founded": {
+          "label": "Gegründet von",
+          "otherSide": {
+            "label": "Gründer:in von",
+            "forms": {
+              "female": "Gründerin von",
+              "male": "Gründer von"
+            }
+          }
+        },
+        "built": {
+          "label": "Gebaut von",
+          "otherSide": {
+            "label": "Erbauer:in von",
+            "forms": {
+              "female": "Erbauerin von",
+              "male": "Erbauer von"
+            }
+          }
+        },
+        "made": {
+          "label": "Hergestellt von",
+          "otherSide": {
+            "label": "Hersteller:in von",
+            "forms": {
+              "female": "Herstellerin von",
+              "male": "Hersteller von"
+            }
+          }
+        },
+        "donated": {
+          "label": "Gestiftet von",
+          "otherSide": {
+            "label": "Stifter:in von",
+            "forms": {
+              "female": "Stifterin von",
+              "male": "Stifter von"
+            }
+          }
+        }
+      }
     },
-    "donated_by": {
-      "label": "Gestiftet von",
+    "reference": {
+      "label": "Bezug",
       "on": [
-        "thing",
-        "place"
-      ],
-      "with": {
-        "label": "Stifter",
-        "ref": [
-          "person",
-          "organization"
-        ]
-      },
-      "period": true
-    },
-    "dedicated_to": {
-      "label": "Gewidmet",
-      "on": [
-        "thing",
-        "place"
-      ],
-      "with": {
-        "label": "Gewidmet",
-        "ref": [
-          "person",
-          "organization",
-          "event"
-        ]
-      },
-      "period": true
-    },
-    "depicts": {
-      "label": "Zeigt",
-      "on": [
+        "place",
         "thing"
       ],
       "with": {
-        "label": "Gezeigtes",
+        "label": "Gegenüber",
         "ref": [
           "person",
           "organization",
@@ -1828,37 +1790,57 @@ export const MODEL = {
           "thing"
         ]
       },
-      "period": true
+      "names": {
+        "shows": {
+          "label": "Zeigt",
+          "otherSide": {
+            "label": "Zu sehen auf"
+          }
+        },
+        "remembers": {
+          "label": "Erinnert an",
+          "otherSide": {
+            "label": "Erinnerung durch"
+          }
+        },
+        "named_after": {
+          "label": "Benannt nach",
+          "otherSide": {
+            "label": "Namensgeber:in von",
+            "forms": {
+              "female": "Namensgeberin von",
+              "male": "Namensgeber von"
+            }
+          }
+        },
+        "dedicated": {
+          "label": "Gewidmet",
+          "otherSide": {
+            "label": "Widmung durch"
+          }
+        }
+      }
     },
-    "used_by": {
-      "label": "Verwendet von",
+    "other": {
+      "label": "Frei",
       "on": [
+        "person",
+        "organization",
+        "place",
+        "event",
         "thing"
       ],
       "with": {
-        "label": "Verwender",
+        "label": "Gegenüber",
         "ref": [
           "person",
-          "organization"
+          "organization",
+          "place",
+          "event",
+          "thing"
         ]
       },
-      "period": true
-    },
-    "operated_by": {
-      "label": "Betrieben von",
-      "inverse": "operator",
-      "on": [
-        "thing",
-        "place"
-      ],
-      "with": {
-        "label": "Betreiber",
-        "ref": [
-          "person",
-          "organization"
-        ]
-      },
-      "period": true
+      "names": {}
     }
   }
 } as const

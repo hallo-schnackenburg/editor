@@ -8,11 +8,19 @@
   import { REF_CREATE, type RefCreate } from './refcreate.js'
   import type { Option } from './combo.js'
 
-  let { value, targets, max, entries, exclude = [], placeholder = '', kinds, locked = false, top, functions, onchange }: { value: string[]; targets: readonly string[]; max?: number; entries: Entry[]; exclude?: readonly string[]; placeholder?: string; kinds?: readonly string[]; locked?: boolean; top?: string; functions?: Record<string, FunctionRef>; onchange: (ids: string[], functions?: Record<string, FunctionRef>) => void } = $props()
+  let { value, targets, max, entries, exclude = [], placeholder = '', kinds, locked = false, top, functions, ontext, onchange }: { value: string[]; targets: readonly string[]; max?: number; entries: Entry[]; exclude?: readonly string[]; placeholder?: string; kinds?: readonly string[]; locked?: boolean; top?: string; functions?: Record<string, FunctionRef>; ontext?: (text: string) => void; onchange: (ids: string[], functions?: Record<string, FunctionRef>) => void } = $props()
 
   // Where an entry can be made on the fly (set by the form of an entry that can be edited).
   const maker = getContext<RefCreate | undefined>(REF_CREATE)
   const makeable = $derived((targets as readonly EntryType[]).filter((t) => MODEL.types[t].class === 'entity'))
+  /** A text can stand instead of an entry (an address): offered as it is typed, and taken when the field is left. */
+  const offers = (query: string) => (ontext && query.trim() && !exact(query) ? [{ label: `„${query.trim()}“`, run: () => ontext(query.trim()) }] : [])
+  const exact = (query: string) => options.find((o) => fold(o.label) === fold(query.trim()))
+  function leave(query: string) {
+    const same = exact(query)
+    if (same) pick(same.value)
+    else ontext?.(query)
+  }
   /** What the typed text offers to make: nothing when an entry of these types has exactly this title already, or the text gives no name. */
   function creates(query: string) {
     const name = query.trim()
@@ -77,7 +85,7 @@
   {/each}
   {#if locked && value.length === 0 && top}<span class="chip top">{top}</span>{/if}
   {#if !locked && (max === undefined || value.length < max)}
-  <Combobox {options} {creates} label={placeholder || 'Hinzufügen'} {placeholder} onpick={pick} />
+  <Combobox {options} creates={(query) => [...offers(query), ...creates(query)]} onleave={ontext && leave} label={placeholder || 'Hinzufügen'} {placeholder} onpick={pick} />
   {/if}
 </div>
 

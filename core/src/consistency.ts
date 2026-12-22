@@ -81,7 +81,7 @@ export type Lookup = (id: string) => { type: string; kind?: string } | undefined
 /** Every id in a reference field must exist and be of one of the types the field allows. */
 export function checkRefs(entry: unknown, lookup: Lookup): Issue[] {
   if (!isObj(entry) || typeof entry.type !== 'string' || !(entry.type in MODEL.types)) return []
-  type Spec = { ref?: readonly string[]; kind?: string; parts?: Record<string, Spec> }
+  type Spec = { ref?: readonly string[]; kind?: string; free?: true; parts?: Record<string, Spec> }
   const fields = MODEL.types[entry.type as EntryType].fields as Record<string, Spec>
   const issues: Issue[] = []
   const walk = (specs: Record<string, Spec>, data: Obj, at: string) => {
@@ -99,7 +99,7 @@ export function checkRefs(entry: unknown, lookup: Lookup): Issue[] {
       const values = spec.kind === 'values'
       const ids: unknown[] = Array.isArray(value) ? value.map((v: unknown) => (values && isObj(v) ? v.value : v)) : typeof value === 'string' ? [value] : []
       ids.forEach((id, i) => {
-        if (typeof id !== 'string') return
+        if (typeof id !== 'string' || (spec.free && id === 'other')) return
         const where = Array.isArray(value) ? `${at}/${name}/${i}${values ? '/value' : ''}` : `${at}/${name}`
         const target = lookup(id)
         if (!target) issues.push({ path: where, message: `"${id}" does not exist` })
@@ -108,14 +108,13 @@ export function checkRefs(entry: unknown, lookup: Lookup): Issue[] {
     }
   }
   walk(fields, entry, '')
-  // The counterpart of a relation of a kind must be of a type the kind takes.
+  // The counterpart of a relation must be of a type the kind takes.
   if (Array.isArray(entry.relations)) {
     entry.relations.forEach((relation, i) => {
       if (!isObj(relation) || typeof relation.with !== 'string') return
       const spec = kindSpec(relation as RelationData)?.with
       const target = lookup(relation.with)
-      if (spec && target && !spec.ref.includes(target.type)) issues.push({ path: `/relations/${i}/with`, message: `"${relation.with}" is a ${target.type}; allowed here: ${spec.ref.join(', ')}` })
-      else if (spec?.kinds && target?.kind && !spec.kinds.includes(target.kind)) issues.push({ path: `/relations/${i}/with`, message: `"${relation.with}" is a ${target.kind}; allowed here: ${spec.kinds.join(', ')}` })
+      if (spec && target && fields.relations?.parts?.with?.ref?.includes(target.type) && !spec.ref.includes(target.type)) issues.push({ path: `/relations/${i}/with`, message: `"${relation.with}" is a ${target.type}; allowed here: ${spec.ref.join(', ')}` })
     })
   }
   return issues
@@ -134,7 +133,7 @@ export interface FieldRef {
 /** The references of an entry with the field they are in: each pair once, in order of appearance. */
 export function refFieldsOf(entry: unknown): FieldRef[] {
   if (!isObj(entry) || typeof entry.type !== 'string' || !(entry.type in MODEL.types)) return []
-  type Spec = { ref?: readonly string[]; kind?: string; parts?: Record<string, Spec> }
+  type Spec = { ref?: readonly string[]; kind?: string; free?: true; parts?: Record<string, Spec> }
   const found = new Map<string, FieldRef>()
   const add = (field: string, id: string, current: boolean, as?: Value['as']) => {
     const known = found.get(`${field}\0${id}`)
@@ -155,7 +154,7 @@ export function refFieldsOf(entry: unknown): FieldRef[] {
         continue
       }
       if (!spec.ref) continue
-      if (spec.kind === 'values') for (const v of valuesIn(data, name)) add(field, v.value, isCurrent(v.period), v.as)
+      if (spec.kind === 'values') for (const v of valuesIn(data, name)) (spec.free && v.value === 'other') || add(field, v.value, isCurrent(v.period), v.as)
       else for (const id of Array.isArray(value) ? value : [value]) if (typeof id === 'string') add(field, id, current)
     }
   }

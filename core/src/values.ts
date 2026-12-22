@@ -11,7 +11,7 @@ type Data = Record<string, unknown>
 const isObj = (x: unknown): x is Data => typeof x === 'object' && x !== null && !Array.isArray(x)
 const text = (x: unknown): string | undefined => (typeof x === 'string' && x !== '' ? x : undefined)
 
-/** One value of a field: a date, the id of an entry, or one of the options (`other` with a `label`). */
+/** One value of a field: a date, the id of an entry, or one of the options; `other` with a `label` is a text of its own. */
 export interface Value {
   value: string
   label?: string
@@ -19,7 +19,7 @@ export interface Value {
   sources?: string[]
   note?: string
   /** The function a person is named in (which of their relations). */
-  as?: { kind?: string; role?: string; with?: string; name?: string }
+  as?: { kind?: string; with?: string; name?: string }
 }
 
 /** What the model says of a field with values. `many`: several hold at the same time. */
@@ -30,6 +30,8 @@ export interface ValuesSpec {
   ref?: readonly string[]
   options?: Record<string, string>
   many?: true
+  /** A text can stand instead of an entry (an address): `other` with a `label`. */
+  free?: true
   period?: true
   sourced?: true
   function?: true
@@ -222,7 +224,7 @@ export function checkValues(entry: unknown): Issue[] {
     if (!Array.isArray(entry[field])) continue
     const values = (entry[field] as unknown[]).flatMap((v, i) => (isObj(v) && text(v.value) ? [{ v: v as unknown as Value, i }] : []))
     for (const { v, i } of values) {
-      if (spec.of !== 'choice') continue
+      if (spec.of !== 'choice' && !spec.free) continue
       if (v.value === 'other' && !text(v.label)) issues.push({ path: `/${field}/${i}/label`, message: 'another value needs a label' })
       if (v.value !== 'other' && v.label !== undefined) issues.push({ path: `/${field}/${i}/label`, message: 'a label only goes with the value other' })
     }
@@ -232,7 +234,7 @@ export function checkValues(entry: unknown): Issue[] {
     }
     const seen = new Set<string>()
     for (const { v, i } of values) {
-      const key = JSON.stringify([v.value, v.label, v.period, v.as && [v.as.kind, v.as.role, v.as.with, v.as.name]])
+      const key = JSON.stringify([v.value, v.label, v.period, v.as && [v.as.kind, v.as.with, v.as.name]])
       if (seen.has(key)) issues.push({ path: `/${field}/${i}`, message: 'the same value twice' })
       seen.add(key)
     }

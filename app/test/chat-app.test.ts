@@ -2,7 +2,7 @@ import { nameOf } from '@editor/core'
 import { describe, expect, it, vi } from 'vitest'
 import { FakeAgent, type Agent, type AgentRequest, type ToolCall } from '../src/agent.js'
 import { FakeApi } from '../src/fake.js'
-import { makeEntry } from '../src/logic.js'
+import { idOf, makeEntry, titleOf } from '../src/logic.js'
 import { Workspace } from '../src/workspace.svelte.js'
 import { ID, PATH } from './ids.js'
 
@@ -353,40 +353,70 @@ describe('relations', () => {
     await vi.waitFor(() => expect(ws.dirty).toEqual([]))
   })
 
-  it('adds one with a free role, and a second one beside the first', async () => {
+  it('adds a free one, and a second one beside the first', async () => {
     let round = 0
-    const ws = await started(new Rounds(() => (round++ === 0 ? add({ entry: ID.erika, kind: undefined, role: 'Küster', with: ID.feuerwehr, period: '/1989' }) : add({ entry: ID.erika, kind: 'resident', with: ID.festplatz, period: '1990/' }))))
+    const ws = await started(new Rounds(() => (round++ === 0 ? add({ entry: ID.erika, kind: 'other', name: 'Küster', with: ID.feuerwehr, period: '/1989' }) : add({ entry: ID.erika, kind: 'function', name: 'Vorsitzende', with: ID.feuerwehr, period: '1990/' }))))
     await ws.send('Erst Küster')
-    await ws.send('Dann Bewohner')
+    await ws.send('Dann Vorsitzende')
     const entry = ws.entries.find((e) => e.path === ERIKA)!
-    expect(entry.data?.relations).toEqual([{ role: 'Küster', with: ID.feuerwehr, period: '/1989' }, { kind: 'resident', with: ID.festplatz, period: '1990/' }])
+    expect(entry.data?.relations).toEqual([{ kind: 'other', name: 'Küster', with: ID.feuerwehr, period: '/1989' }, { kind: 'function', name: 'chair', with: ID.feuerwehr, period: '1990/' }])
   })
 
   it('refuses what the kind does not allow, a counterpart that does not exist, a period that is none, a relation twice and one with itself', async () => {
     const answers: ToolCall[][] = [
-      add({ kind: 'seat', with: ID.festplatz }),
+      add({ kind: 'reference', name: 'shows', with: ID.festplatz }),
       add({ with: undefined }),
-      add({ kind: 'resident', with: ID.feuerwehr }),
+      add({ kind: 'relationship', name: 'child', with: ID.feuerwehr }),
+      add({ kind: 'function', with: ID.feuerwehr }),
       add({ with: 'gibts-nicht' }),
       add({ with: ID.feuerwehr, period: 'seit gestern' }),
       add({ with: ID.feuerwehr, period: '2005/..' }),
       add({ with: ID.feuerwehr, period: '2005/..' }),
-      add({ kind: 'partner', with: ID.erika }),
+      add({ kind: 'relationship', name: 'spouse', with: ID.erika }),
     ]
     let round = 0
     const ws = await started(new Rounds((request) => (request.trail.length > 0 ? [] : answers[round++])))
     await ws.select(ERIKA)
-    for (const message of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']) await ws.send(message)
+    for (const message of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i']) await ws.send(message)
     expect(notes(ws).filter((t) => t !== 'Erledigt.')).toEqual([
-      '„Sitz“ gibt es bei Person nicht (nur bei Organisation).',
+      '„Bezug“ gibt es bei Person nicht (nur bei Ort, Ding).',
       '„Mitglied“ braucht ein Gegenüber (Organisation).',
-      '„Bewohner:in“ braucht als Gegenüber: Ort.',
+      '„Beziehung“ braucht als Gegenüber: Person.',
+      '„Funktion“ braucht eine Bezeichnung.',
       'Relationen: Den Eintrag „gibts-nicht“ gibt es nicht.',
       'Relationen: „seit gestern“ ist kein Zeitraum.',
       'Die Relation „Mitglied“ gibt es schon.',
       'Ein Eintrag kann keine Relation mit sich selbst haben.',
     ])
     expect(ws.selected!.data?.relations).toEqual([{ kind: 'member', with: ID.feuerwehr, period: '2005/..' }])
+  })
+
+  it('refuses one that is written at the other side already', async () => {
+    let round = 0
+    const karl = () => ws.entries.find((e) => titleOf(e) === 'Karl Mustermann')
+    const calls: (() => ToolCall[])[] = [
+      () => [{ tool: 'create_entry', type: 'person', name: 'Karl Mustermann' }],
+      () => add({ entry: ID.erika, kind: 'relationship', name: 'parent', with: idOf(karl()!) }),
+      () => add({ entry: idOf(karl()!), kind: 'relationship', name: 'child', with: ID.erika }),
+    ]
+    const ws: Workspace = await started(new Rounds((request) => (request.trail.length > 0 ? [] : calls[round++]())))
+    for (const message of ['a', 'b', 'c']) await ws.send(message)
+    expect(ws.entries.find((e) => e.path === ERIKA)!.data?.relations).toEqual([{ kind: 'relationship', name: 'parent', with: idOf(karl()!) }])
+    expect(karl()!.data?.relations).toBeUndefined()
+    expect(notes(ws).at(-1)).toBe('Die Relation steht schon bei „Erika Mustermann“.')
+  })
+
+  it('writes where a person lives as a place, or as the text of an address', async () => {
+    let round = 0
+    const patch = (value: unknown): ToolCall[] => [{ tool: 'patch', entry: ID.erika, field: 'residence', value }]
+    const ws = await started(new Rounds((request) => (request.trail.length > 0 ? [] : [patch(ID.festplatz), patch('Hauptstraße 1, 29493 Schnackenburg'), patch('01kb4z8m3q7xv2n5r6t9zzzzzz')][round++])))
+    const residence = () => ws.entries.find((e) => e.path === ERIKA)!.data?.residence
+    await ws.send('a')
+    expect(residence()).toEqual([{ value: ID.festplatz }])
+    await ws.send('b')
+    expect(residence()).toEqual([{ value: 'other', label: 'Hauptstraße 1, 29493 Schnackenburg' }])
+    await ws.send('c')
+    expect(residence()).toEqual([{ value: 'other', label: 'Hauptstraße 1, 29493 Schnackenburg' }])
   })
 })
 

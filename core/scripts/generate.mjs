@@ -63,10 +63,11 @@ export function read(yamlText) {
       if (spec?.urls !== undefined && !(isRecord(spec.urls) && isRecord(spec.options) && Object.entries(spec.urls).every(([k, u]) => k in spec.options && /^https:\/\//.test(u)))) fail(`types.${type}.fields.${field}.urls must give https addresses of values of the options.`)
       if (!isRecord(spec) || typeof spec.label !== 'string' || [isRecord(spec.schema), Array.isArray(spec.ref), isRecord(spec.values)].filter(Boolean).length !== 1) fail(`types.${type}.fields.${field} needs a label and one of schema, ref (a list of types) and values.`)
       if (spec.values) {
-        const { edtf, ref, options, many, period, sources, function: fn, ...rest } = spec.values
+        const { edtf, ref, options, many, free, period, sources, function: fn, ...rest } = spec.values
         if (Object.keys(rest).length > 0) fail(`types.${type}.fields.${field}.values: unknown ${Object.keys(rest).join(', ')}.`)
         if ([edtf === true, Array.isArray(ref), isRecord(options)].filter(Boolean).length !== 1) fail(`types.${type}.fields.${field}.values needs one of edtf, ref and options.`)
-        for (const flag of [many, period, sources, fn]) if (flag !== undefined && flag !== true) fail(`types.${type}.fields.${field}.values: many, period, sources and function can only be true.`)
+        for (const flag of [many, free, period, sources, fn]) if (flag !== undefined && flag !== true) fail(`types.${type}.fields.${field}.values: many, free, period, sources and function can only be true.`)
+        if (free && !ref) fail(`types.${type}.fields.${field}.values: free (a text instead of an entry) goes with ref; a choice has it by itself.`)
         for (const target of ref ?? []) if (!(target in data.types)) fail(`types.${type}.fields.${field}.values.ref: "${target}" is not a type.`)
         if (options && 'other' in options) fail(`types.${type}.fields.${field}.values.options: "other" is there by itself (with a label).`)
       }
@@ -87,17 +88,20 @@ export function read(yamlText) {
       if (prop?.ref !== undefined && typeof prop.label !== 'string') fail(`defs.${name}.${part} needs a label.`)
     }
   }
+  const worded = (x) => isRecord(x) && typeof x.label === 'string' && (x.forms === undefined || (isRecord(x.forms) && Object.entries(x.forms).every(([g, form]) => ['female', 'male'].includes(g) && typeof form === 'string')))
+  if (!('other' in data.relation_kinds)) fail('relation_kinds needs other, for what fits none.')
   for (const [key, k] of Object.entries(data.relation_kinds)) {
     if (!NAME.test(key) || !isRecord(k) || typeof k.label !== 'string' || !Array.isArray(k.on) || k.on.length === 0) fail(`relation_kinds.${key} needs a lower-case key, a label and on (a list of types).`)
+    const unknown = Object.keys(k).filter((part) => !['label', 'on', 'with', 'names', 'name_optional'].includes(part))
+    if (unknown.length > 0) fail(`relation_kinds.${key}: unknown ${unknown.join(', ')}.`)
     for (const type of k.on) if (!(type in data.types) || !('relations' in (data.types[type].fields ?? {}))) fail(`relation_kinds.${key}.on: "${type}" is not a type with relations.`)
-    if (k.with !== undefined && !(isRecord(k.with) && typeof k.with.label === 'string' && Array.isArray(k.with.ref) && k.with.ref.length > 0 && k.with.ref.every((t) => t in data.types) && (k.with.kinds === undefined || (Array.isArray(k.with.kinds) && k.with.kinds.length > 0 && k.with.ref.includes('place'))))) fail(`relation_kinds.${key}.with needs a label and ref (a list of types).`)
-    if (k.name !== undefined && !(isRecord(k.name) && typeof k.name.label === 'string')) fail(`relation_kinds.${key}.name needs a label.`)
-    if (k.label_from_name !== undefined && !(k.label_from_name === true && k.name)) fail(`relation_kinds.${key}.label_from_name (true) needs a name.`)
-    if (k.inverse !== undefined) {
-      const other = data.relation_kinds[k.inverse]
-      if (!isRecord(other) || other.inverse !== key) fail(`relation_kinds.${key}.inverse: "${k.inverse}" has to name ${key} as its inverse.`)
-      if (!k.with || !other.with) fail(`relation_kinds.${key}: a kind with an inverse takes a counterpart on both sides.`)
-      for (const type of k.on) if (!other.with.ref.includes(type)) fail(`relation_kinds.${key}.on: "${type}" is not a counterpart of ${k.inverse}.`)
+    if (!(isRecord(k.with) && typeof k.with.label === 'string' && Array.isArray(k.with.ref) && k.with.ref.length > 0 && k.with.ref.every((t) => t in data.types))) fail(`relation_kinds.${key}.with needs a label and ref (a list of types).`)
+    for (const [name, n] of Object.entries(k.names ?? {})) {
+      if (!NAME.test(name) || !worded(n)) fail(`relation_kinds.${key}.names.${name} needs a lower-case key and a label (and forms for female and male).`)
+      if (n.inverse !== undefined && n.other_side !== undefined) fail(`relation_kinds.${key}.names.${name} has inverse or other_side, not both.`)
+      if (n.inverse !== undefined && k.names[n.inverse]?.inverse !== name) fail(`relation_kinds.${key}.names.${name}.inverse: "${n.inverse}" has to name ${name} as its inverse.`)
+      if (n.inverse !== undefined && !(k.on.every((t) => k.with.ref.includes(t)) && k.with.ref.every((t) => k.on.includes(t)))) fail(`relation_kinds.${key}.names.${name}.inverse: the kind has to stand at both sides.`)
+      if (n.other_side !== undefined && !worded(n.other_side)) fail(`relation_kinds.${key}.names.${name}.other_side needs a label.`)
     }
   }
   for (const [key, k] of Object.entries(data.name_kinds)) {
@@ -122,7 +126,7 @@ const subtypesOf = (t) => (t.kinds ? Object.assign({}, ...Object.values(t.kinds)
 const subtypeKeys = (t) => Object.keys(subtypesOf(t))
 
 /** The schema of a field with values: a list of `value` with what else is said about it. */
-function valuesSchema({ edtf, ref, options, period, sources, function: fn }) {
+function valuesSchema({ edtf, ref, options, free, period, sources, function: fn }) {
   return {
     type: 'array',
     minItems: 1,
@@ -130,12 +134,12 @@ function valuesSchema({ edtf, ref, options, period, sources, function: fn }) {
       type: 'object',
       required: ['value'],
       properties: {
-        value: edtf ? { $ref: '#/$defs/edtf' } : ref ? { description: `Id of: ${ref.join(', ')}.`, type: 'string', pattern: '__SLUG__' } : { enum: [...Object.keys(options), 'other'] },
-        ...(options ? { label: { type: 'string', minLength: 1 } } : {}),
+        value: edtf ? { $ref: '#/$defs/edtf' } : ref ? { description: `Id of: ${ref.join(', ')}${free ? ', or other with a label' : ''}.`, type: 'string', pattern: free ? '__SLUG_OR_OTHER__' : '__SLUG__' } : { enum: [...Object.keys(options), 'other'] },
+        ...(options || free ? { label: { type: 'string', minLength: 1 } } : {}),
         ...(period ? { period: { $ref: '#/$defs/period' } } : {}),
         ...(sources ? { sources: { $ref: '#/$defs/source_keys' }, note: { type: 'string', minLength: 1 } } : {}),
         ...(fn
-          ? { as: { type: 'object', minProperties: 1, properties: Object.fromEntries(['kind', 'role', 'with', 'name'].map((part) => [part, { type: 'string', minLength: 1 }])), additionalProperties: false } }
+          ? { as: { type: 'object', minProperties: 1, properties: Object.fromEntries(['kind', 'with', 'name'].map((part) => [part, { type: 'string', minLength: 1 }])), additionalProperties: false } }
           : {}),
       },
       additionalProperties: false,
@@ -157,7 +161,7 @@ export function schemaOf(model) {
   const slug = model.ids.ulid.pattern
   const patch = (node) => {
     if (Array.isArray(node)) return node.map(patch)
-    if (!isRecord(node)) return node === '__SLUG__' ? slug : node
+    if (!isRecord(node)) return node === '__SLUG__' ? slug : node === '__SLUG_OR_OTHER__' ? `^(?:other|${slug.replace(/^\^|\$$/g, '')})$` : node
     // A property of an object that is a reference (`original.holder`): the same schema as a reference field.
     if (Array.isArray(node.ref)) return patch(toSchema(node))
     // The German name of a property is for the editor, not for the schema (a property that is itself called `label` has a schema as its value).
@@ -226,11 +230,12 @@ export function kindOf(spec) {
 }
 
 /** What the code reads of a field with values: `of` (what the value is), the types or options of it, and which parts there are. */
-const valuesOf = ({ edtf, ref, options, many, period, sources, function: fn }) => ({
+const valuesOf = ({ edtf, ref, options, many, free, period, sources, function: fn }) => ({
   of: edtf ? 'edtf' : ref ? 'ref' : 'choice',
   ...(ref ? { ref } : {}),
   ...(options ? { options } : {}),
   ...(many ? { many: true } : {}),
+  ...(free ? { free: true } : {}),
   ...(period ? { period: true } : {}),
   ...(sources ? { sourced: true } : {}),
   ...(fn ? { function: true } : {}),
@@ -275,7 +280,18 @@ export function modelOf(model) {
     types,
     textRoles: roles,
     nameKinds: Object.fromEntries(Object.entries(model.name_kinds).map(([key, k]) => [key, { label: k.label, on: k.on }])),
-    relationKinds: Object.fromEntries(Object.entries(model.relation_kinds).map(([key, k]) => [key, { label: k.label, ...(k.forms ? { forms: k.forms } : {}), ...(k.inverse ? { inverse: k.inverse } : {}), on: k.on, ...(k.with ? { with: k.with } : {}), ...(k.period ? { period: true } : {}), ...(k.name ? { name: k.name } : {}), ...(k.label_from_name ? { labelFromName: true } : {}) }])),
+    relationKinds: Object.fromEntries(
+      Object.entries(model.relation_kinds).map(([key, k]) => [
+        key,
+        {
+          label: k.label,
+          on: k.on,
+          with: k.with,
+          ...(k.name_optional ? { nameOptional: true } : {}),
+          names: Object.fromEntries(Object.entries(k.names ?? {}).map(([name, { other_side: otherSide, ...n }]) => [name, { ...n, ...(otherSide ? { otherSide } : {}) }])),
+        },
+      ]),
+    ),
   }
   return `// Generated from contents.yaml by \`npm run generate\` in core. Do not edit.
 

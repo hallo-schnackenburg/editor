@@ -80,7 +80,7 @@ export type ToolCall = { id?: string } & (
   | { tool: 'rewrite_texts'; field: 'title' | 'caption' | 'alt' | 'description'; instruction: string }
   | { tool: 'make_pictures'; parent?: string; group?: string; fields?: Record<string, unknown>; subtype?: string; facts?: string[] }
   | { tool: 'refine_correction'; note: string; all?: boolean; group?: boolean }
-  | { tool: 'add_relation'; entry?: string; kind?: string; role?: string; with?: string; period?: string; name?: string; note?: string }
+  | { tool: 'add_relation'; entry?: string; kind?: string; with?: string; period?: string; name?: string; note?: string }
   | { tool: 'rename_draft'; name: string }
   | { tool: 'make_news'; entry?: string; moved_from?: string }
   // asked about first

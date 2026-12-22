@@ -1,6 +1,6 @@
 // What a change does to an entry, in a form to read: field by field (what an editor wants to see), or line by line (the YAML).
 
-import { MODEL, functionText, valueFields, valuesIn, nameLabel, namesIn, periodText, readObject, sourcesIn, type EntryType, type EventDate } from '@editor/core'
+import { MODEL, functionText, valueFields, valuesIn, nameLabel, namesIn, periodText, readObject, relationLabel, sourcesIn, type RelationData, type EntryType, type EventDate } from '@editor/core'
 import { occurrenceText, sourceText } from './logic.js'
 
 export interface FieldChange {
@@ -127,11 +127,12 @@ export function fieldChanges(before: string | undefined, after: string | undefin
     for (const [field, spec] of valueFields(type ?? object.type)) {
       if (!Array.isArray(object[field])) continue
       const values = valuesIn(object, field).map((v) => {
-        const said = spec.of === 'ref' ? (title(v.value) ?? v.value) : spec.of === 'edtf' ? periodText(v.value) : (v.label ?? spec.options?.[v.value] ?? v.value)
+        const said = spec.of === 'ref' && !(spec.free && v.value === 'other') ? (title(v.value) ?? v.value) : spec.of === 'edtf' ? periodText(v.value) : (v.label ?? spec.options?.[v.value] ?? v.value)
         return [said, v.as && functionText(v.as, undefined).label, periodText(v.period), ...known(v.sources), v.note].filter(Boolean).join(' · ')
       })
       object[field] = values.length === 1 && !spec.many ? values[0] : values
     }
+    if (Array.isArray(object.relations)) object.relations = object.relations.map((r: RelationData) => (r && typeof r === 'object' ? [[relationLabel(r, object), r.with && (title(r.with) ?? r.with)].filter(Boolean).join(' '), periodText(r.period), ...known(r.sources), r.note].filter(Boolean).join(' · ') : r))
     if (Array.isArray(object.dates)) object.dates = object.dates.map((d: EventDate) => (typeof d?.start === 'string' ? [occurrenceText(d), d.note, ...known(d.sources), d.cancelled && 'ausgefallen'].filter(Boolean).join(' · ') : d))
     if (object.sources) object.sources = Object.values(sources).map((s) => sourceText(s, title))
     for (const [field, spec] of Object.entries((MODEL.types as unknown as Record<string, { fields: Record<string, { kind: string; options?: Record<string, string> }> }>)[String(type ?? object.type)]?.fields ?? {})) {

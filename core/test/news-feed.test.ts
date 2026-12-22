@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildNews } from '../src/index.js'
 
 const file = (id: string, body: string) => ({ path: `x/${id}.yaml`, text: `id: ${id}\n${body}` })
-const christian = file('p1', 'type: person\nname:\n  - value: Christian Järnecke\ngender: male\nrelations:\n  - kind: office\n    with: o1\n    name: Samtgemeindebürgermeister\n')
+const christian = file('p1', 'type: person\nname:\n  - value: Christian Järnecke\ngender: male\nrelations:\n  - kind: function\n    with: o1\n    name: Samtgemeindebürgermeister\n')
 const samtgemeinde = file('o1', 'type: organization\nname:\n  - value: Samtgemeinde\n')
 const fest = file('e1', 'type: event\nname:\n  - value: Adventsfeier\n')
 const news = (id: string, title: string, published: string, extra = '') => file(id, `type: content:news\ntitle: ${JSON.stringify(title)}\npublished_at: ${published}\ntext:\n  body: |\n    Text ${id}\n${extra}`)
@@ -23,7 +23,7 @@ describe('the published news', () => {
   })
 
   it('names the authors with their function, and the mentions apart from them', () => {
-    const item = news('n1', 'Wasser', '2026-12-09T16:00:00+01:00', 'author:\n  - value: p1\n    as:\n      kind: office\n      with: o1\n      name: Samtgemeindebürgermeister\nabout:\n  - value: p1\n  - value: e1\n')
+    const item = news('n1', 'Wasser', '2026-12-09T16:00:00+01:00', 'author:\n  - value: p1\n    as:\n      kind: function\n      with: o1\n      name: Samtgemeindebürgermeister\nabout:\n  - value: p1\n  - value: e1\n')
     const [one] = buildNews([item, christian, samtgemeinde, fest], now).items
     expect(one.authors).toEqual([{ id: 'p1', type: 'person', name: 'Christian Järnecke', function: 'Samtgemeindebürgermeister' }])
     expect(one.mentions).toEqual([{ id: 'e1', type: 'event', name: 'Adventsfeier' }])

@@ -5,6 +5,7 @@
 import { refsOf } from './consistency.js'
 import { parentOf } from './groups.js'
 import { isStoredPath } from './paths.js'
+import { relationNamesIn, seenAt } from './relations.js'
 import { nameOf, namesIn, valueOf, valuesIn } from './values.js'
 import { readObject } from './yaml/read.js'
 import type { RepoFile } from './repo.js'
@@ -41,12 +42,12 @@ export interface IndexEntry {
   tags?: string[]
   /** A picture that came in through an upload link without an account: the hash of the secret of that browser (`uploaded.batch`), so that its pictures are found without reading the files. */
   batch?: string
-  /** The ids its relations are with (`with`): who has a relation with an entry is found here, without reading the files. */
+  /** The ids it shows up at: the counterparts of its relations, where it lives or has its seat. What an entry shows of others is found here, without reading the files. */
   relates?: string[]
   /** The other names of the entry (`other_names`): it is found by them too. */
   names?: string[]
-  /** The titles of the offices a person has, and the labels of names of an own kind: they are offered again when another one is written. */
-  offices?: string[]
+  /** The names of its relations that are no known ones, with their kind (`function:Küster`), and the labels of names of an own kind: they are offered again when another one is written. */
+  relation_names?: string[]
   name_labels?: string[]
   /** A place: the free uses it has (`use`), and what a place of another kind is (`label`). */
   use_labels?: string[]
@@ -95,13 +96,12 @@ export function indexEntry(file: RepoFile, sha: string): IndexEntry | undefined 
   if (typeof uploaded === 'object' && uploaded !== null && typeof (uploaded as { batch?: unknown }).batch === 'string') entry.batch = (uploaded as { batch: string }).batch
   const refs = refsOf(data)
   if (refs.length > 0) entry.refs = refs
-  const related: unknown[] = Array.isArray(data.relations) ? data.relations : []
-  const relates = [...new Set(related.flatMap((r: unknown) => (typeof r === 'object' && r !== null && typeof (r as { with?: unknown }).with === 'string' ? [(r as { with: string }).with] : [])))]
+  const relates = seenAt(data)
   if (relates.length > 0) entry.relates = relates
   const names = [...new Set(namesIn(data).map((n) => n.value))].filter((name) => name !== entry.title)
   if (names.length > 0) entry.names = names
-  const offices = (Array.isArray(data.relations) ? data.relations : []).flatMap((r: { kind?: unknown; name?: unknown } | null) => (r?.kind === 'office' && typeof r.name === 'string' && r.name ? [r.name] : []))
-  if (offices.length > 0) entry.offices = [...new Set(offices)]
+  const named = relationNamesIn(data)
+  if (named.length > 0) entry.relation_names = named
   const labels = namesIn(data).flatMap((n) => (n.kind === 'other' && n.label ? [n.label] : []))
   if (labels.length > 0) entry.name_labels = [...new Set(labels)]
   const uses = valuesIn(data, 'use').flatMap((v) => (v.value === 'other' && v.label ? [v.label] : []))

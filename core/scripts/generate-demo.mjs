@@ -148,7 +148,7 @@ for (const village of villages) {
     const id = unique(name)
     const entry = { id, type: 'organization', name }
     const home = placesIn(village)
-    if (home.length && chance(0.8)) entry.relations = some(home, int(1, 2)).map((p) => ({ kind: 'seat', with: p.id }))
+    if (home.length && chance(0.8)) entry.seat = [{ value: some(home, 1)[0].id }]
     if (chance(0.4)) entry.links = [{ label: 'Webseite', url: `https://example.org/${id}` }]
     organizations.push(entry)
   }

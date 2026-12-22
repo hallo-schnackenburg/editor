@@ -74,7 +74,7 @@ Was sich ändern kann oder umstritten ist, ist wie der Name eine Liste von Werte
 - Person: `born`, `born_in`, `died`, `died_in`. Ort: `parent`, `use` (nur Gebäude), `owner`. Ereignis: `place`, `organizer`. Ding: `place`, `owner`. Objekt: `date`, `made_by`, `made_in`. Inhalt: `author`, `about`.
 - Heutig ist ein Wert nach derselben Regel wie beim Namen. Wo nur einer zugleich gelten kann, zählt der oberste, und zwei heutige sind nur erlaubt, wenn beide eine Quelle haben.
 - Derselbe Wert zweimal mit demselben Zeitraum ist ein Fehler.
-- Wo eine Organisation sitzt, sagt nur die Relation „Sitz“. Eigentum an Orten und die Nutzung als Kneipe oder Geschäft sind keine Relationen mehr.
+- Wo eine Organisation sitzt, sagt nur das Feld „Sitz“. Eigentum an Orten und die Nutzung als Kneipe oder Geschäft sind keine Relationen mehr.
 - `parent` von Ereignissen und Ordnern, `owner` und `about` eines Objekts bleiben einfache Verweise.
 
 In `entries.sqlite` stehen in den Daten eines Eintrags nur die heutigen Werte als einfache Texte, alle Werte in `statements`. `refs` sagt in `current`, ob ein Verweis heute gilt. Alles dazu entscheidet `core/src/values.ts`.
@@ -85,27 +85,35 @@ Dieselben Arten haben `sources`: je Quelle ein kurzer Schlüssel mit `entry` (ei
 
 ## Relationen
 
-Person, Organisation, Ort, Ereignis und Ding haben ein Feld `relations`: eine Liste von Relationen zu anderen Einträgen, mit Zeitbezug. Eine Relation steht an dem Eintrag, der die Art trägt (die Person ist Bürgermeister, das Osterfeuer fand am Ort statt, die Kneipe war im Gebäude). Arten mit Gegenart (`inverse`, bisher Betreiber:in ↔ Betrieben von) sind eine einzige Relation: Sie wird an einem der beiden Einträge gespeichert und erscheint am anderen als abgeleitete Zeile mit der Gegenart („Betrieben von Stadt Schnackenburg“, mit Zeitraum und Quellen). Wer sie an beiden Seiten einträgt, bekommt die Warnung „doppelt gespeichert“; der Chat schreibt nur eine Seite. Die Gegenseite wird sonst abgeleitet: Der Index kennt zu jedem Eintrag die Gegenüber seiner Relationen (`relates`), der Editor zeigt sie am anderen Eintrag als Satz („Andreas Koch · Bürgermeister Schnackenburg · 2005–2012“), sortiert nach Art und Zeitraum, und legt von dort auch neue an.
+Person, Organisation, Ort, Ereignis und Ding haben ein Feld `relations`: eine Liste von Relationen zu anderen Einträgen. Eine Relation hat eine von wenigen allgemeinen Arten (`kind`) und eine genaue Bezeichnung (`name`):
 
-Die Arten stehen im Katalog `relation_kinds` in `contents.yaml`. Eine Art bringt ihre Valenzen mit:
+| Art | Von | Zu | Bekannte Bezeichnungen |
+|---|---|---|---|
+| Funktion (`function`) | Person, Organisation | Organisation | Bürgermeister:in, Stadträt:in, Vorsitzende:r, Schützenkönig:in, Lehrer:in, Mitarbeiter:in |
+| Mitglied (`member`) | Person, Organisation | Organisation | Ehrenmitglied, Fördermitglied (nur bei Bedarf) |
+| Beziehung (`relationship`) | Person | Person | Elternteil, Kind, Ehepartner:in, Geschwister, Pat:in, Patenkind |
+| Teilnahme (`participation`) | Person, Organisation | Ereignis | Teilnehmer:in, Redner:in, Musik |
+| Entstehung (`origin`) | Organisation, Ort, Ding | Person, Organisation | Gegründet von, Gebaut von, Hergestellt von, Gestiftet von |
+| Bezug (`reference`) | Ort, Ding | alles | Zeigt, Erinnert an, Benannt nach, Gewidmet |
+| Frei (`other`) | alles | alles | eigener Text |
 
-- `on`: an welchen Typen sie stehen kann (Bürgermeister an einer Person, Standort an Ereignis, Organisation oder Ding).
-- `with`: das Gegenüber, das sie nimmt: wie das Feld heißt (Ort, Organisation) und welche Typen es sein dürfen. Ohne `with` steht die Art allein („Kneipe“).
-- `period`: ein Zeitraum wird erwartet.
+Der Katalog steht in `relation_kinds` in `contents.yaml`. Eine bekannte Bezeichnung ist mit ihrem Schlüssel gespeichert (`name: mayor`) und liest sich in der Form der Person (Bürgermeisterin); jede andere ist ein eigener Text (`name: Samtgemeindebürgermeister`). Wer „Vorsitzender“ oder „Mutter“ tippt, bekommt die bekannte Bezeichnung (`relationName` in `core/src/relations.ts`).
 
-Gespeichert wird der Schlüssel (`kind: teacher`), der deutsche Wortlaut steht nur im Katalog. Im Editor tippt man „Lehr“, wählt „Lehrer:in“, und die Zeile zeigt genau die Felder, die die Art braucht. Der Assistent kennt denselben Katalog. Ein Titel in einer Organisation (Bürgermeister:in, Vorsitz, Stadtrat, Vorstand) ist ein Amt: die Art `office` mit dem Titel als `name`. Ein Amt gibt es nur an einer Organisation: Die Stadt Schnackenburg ist zweimal da, als Ort (mit Ortsteilen, Teil der Samtgemeinde) und als Organisation (mit Bürgermeister:in und Stadtrat), die über die Relation „Sitz“ mit dem Ort verbunden ist.
+- `with`: das Gegenüber, immer nötig.
+- `period`: der Zeitraum als EDTF: ein Datum (`1923`, `197X`, `1923?`) oder ein Intervall (`2005/2012`; `2022/..` für „seit“, dauert an; `1923/` für „1923–?“, das Ende ist unbekannt; `/1970` für „bis“). Das Ende darf nicht vor dem Anfang liegen, und es gibt nur Tage, die der Monat hat.
+- `sources`: Schlüssel aus der Quellenliste des Eintrags; `note`: eine Anmerkung.
 
-Was in keine Art passt, schreibt man mit `role` (Freitext, „Andere Art …“) statt `kind`; es nimmt jedes Gegenüber und einen Zeitraum. Eine Relation hat `kind` oder `role`, nie beides.
+Eine Relation wird einmal eingetragen und erscheint an beiden Einträgen (`seenRelations`). Am anderen Eintrag steht, wie sie von dort heißt: die Gegenbezeichnung (`inverse`: Mutter von Karl, Sohn von Anna), eigene Worte (`other_side`: Gegründet von Anna, Gründerin von Schützengilde), sonst „Bezeichnung: Name“ (Bürgermeister: Matthias Köhler). Eine Bezeichnung mit `inverse` kann an jeder Seite stehen; wer sie an beiden einträgt, bekommt die Warnung „doppelt gespeichert“.
 
-- `with`: das Gegenüber, eine Entität; wo die Art es nicht nimmt, fehlt es.
-- `period`: der Zeitraum als EDTF: ein Datum (`1923`, `197X`, `1923?`) oder ein Intervall, (`2005/2012`; `2022/..` für „seit“, dauert an; `1923/` für „1923–?“, das Ende ist unbekannt; `/1970` für „bis“). Das Ende darf nicht vor dem Anfang liegen, und es gibt nur Tage, die der Monat hat.
-- `sources`: Schlüssel aus der Quellenliste des Eintrags. `name`: die Bezeichnung, bei Arten, die eine haben (ein Amt: der Titel); `note`: eine Anmerkung.
+Der Index kennt zu jedem Eintrag, wo er erscheint (`relates`), und die eigenen Bezeichnungen (`relation_names`), die das Formular wieder anbietet. Beim Zusammenführen ziehen `with` und die Quellen mit, beim Löschen fallen die Relationen weg, die den Eintrag als Gegenüber haben. Eine neue Art oder Bezeichnung ist eine Zeile im Katalog, danach `npm run generate` in `core`.
 
-Ein Umzug sind zwei Relationen („bis 1980 im Gebäude A“, „seit 1980 im Gebäude B“). Beim Umbenennen eines Eintrags ziehen `with` und die Quellen mit, beim Löschen fallen die Relationen weg, die ihn als Gegenüber haben. Eine neue Art ist eine Zeile im Katalog, danach `npm run generate` in `core`.
+### Sitz und Wohnort
+
+Der Sitz einer Organisation (`seat`) und der Wohnort einer Person (`residence`) sind keine Relationen, sondern Werte mit Zeitraum und Quellen: ein Ort der Datenbank (auch ein Gebäude) oder eine Adresse als Text (`value: other` mit `label`). Ein ausgewählter Ort zeigt, wer dort seinen Sitz hat oder wohnt: „Einwohner:in“ am Ort, „Bewohner:in“ am Gebäude. Ein Umzug sind zwei Werte („bis 1980 im Gebäude A“, „seit 1980 im Gebäude B“). Die Stadt Schnackenburg ist zweimal da, als Ort (mit Ortsteilen, Teil der Samtgemeinde) und als Organisation (mit Bürgermeister:in und Stadtrat), deren Sitz der Ort ist.
 
 ## Funktion am Verweis
 
-Ein Inhalt kann eine Person in einer Funktion nennen („Christian Järnecke, Samtgemeindebürgermeister"). Sie steht am Verweis selbst, in `author` oder `about`: `- value: <id>` mit `as: { kind: office, with: <id>, name: Samtgemeindebürgermeister }` (Art oder Rolle, Gegenüber und Bezeichnung, wie sie in den Relationen der Person stehen). Beim Auswählen bietet das Feld jede Person zusätzlich mit jeder ihrer Relationen zu einer Organisation oder einem Ort an. Gelesen wird die Relation an der Person: Änderungen daran gelten überall. Fehlt sie (gelöscht oder geändert), liest sich die Funktion aus den gespeicherten Teilen.
+Ein Inhalt kann eine Person in einer Funktion nennen („Christian Järnecke, Samtgemeindebürgermeister"). Sie steht am Verweis selbst, in `author` oder `about`: `- value: <id>` mit `as: { kind: function, with: <id>, name: Samtgemeindebürgermeister }` (Art, Gegenüber und Bezeichnung, wie sie in den Relationen der Person stehen). Beim Auswählen bietet das Feld jede Person zusätzlich mit jeder ihrer Relationen zu einer Organisation oder einem Ort an. Gelesen wird die Relation an der Person: Änderungen daran gelten überall. Fehlt sie (gelöscht oder geändert), liest sich die Funktion aus den gespeicherten Teilen.
 
 ## Tags
 
@@ -135,4 +143,4 @@ Alle Prüfungen laufen im Browser vor dem Einreichen und in der CI mit demselben
 
 ## Gendern
 
-Die Namen der Relationsarten sind neutral mit Doppelpunkt (Bürgermeister:in, Vorsitzende:r); wo es keine neutrale Form gibt, ist es ein Wort (Mitglied). Eine Person hat ein optionales Feld `gender` (`female`, `male`, `diverse`). Bei weiblich und männlich zeigen die Relationen dieser Person die passende Form (`forms` an der Art: Bürgermeisterin, Bürgermeister), sonst die neutrale, auch bei divers. Ein früheres Geschlecht wird nicht festgehalten. Das Feld ändert nichts an den Daten der Relationen selbst.
+Die Bezeichnungen der Relationen sind neutral mit Doppelpunkt (Bürgermeister:in, Vorsitzende:r); wo es keine neutrale Form gibt, ist es ein Wort (Mitglied). Eine Person hat ein optionales Feld `gender` (`female`, `male`, `diverse`). Bei weiblich und männlich zeigen die Relationen dieser Person die passende Form (`forms` an der Bezeichnung: Bürgermeisterin, Bürgermeister), sonst die neutrale, auch bei divers. Ein früheres Geschlecht wird nicht festgehalten. Das Feld ändert nichts an den Daten der Relationen selbst.

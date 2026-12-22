@@ -22,7 +22,7 @@ const wald = mk('folder', 'Wald', 'of: object\nname: Wald\n', idOf(web))
 const bild = mk('object', 'Bild', 'kind: image\ntitle: Bild\n', idOf(chor))
 const loose = mk('object', 'Lose', 'kind: image\ntitle: Lose\n')
 const all = [schnackenburg, gummern, strasse, markt, house, rathaus, turm, natur, radfahren, kultur, fahrt, web, chor, wald, bild, loose]
-const verein = mk('organization', 'Verein', `name:\n  - value: Verein\nrelations:\n  - kind: seat\n    with: ${idOf(house)}\n`)
+const verein = mk('organization', 'Verein', `name:\n  - value: Verein\nseat:\n  - value: ${idOf(house)}\n`)
 
 describe('moveOf: places', () => {
   it('moves a building from one street to the next: only its parent changes', () => {

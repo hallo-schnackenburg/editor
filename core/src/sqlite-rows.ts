@@ -137,7 +137,7 @@ export function sqliteRows(files: readonly RepoFile[], now: Date = new Date()): 
       })
     if (Array.isArray(data.name)) state('name', names, nameLabel)
     // Who wrote a text and what it is about is no statement that changes: these are in `refs`.
-    for (const [field, spec] of valueFields(data.type)) if (!spec.function) state(field, valuesIn(data, field), (v) => (spec.options ? (v.label ?? spec.options[v.value]) : undefined))
+    for (const [field, spec] of valueFields(data.type)) if (!spec.function) state(field, valuesIn(data, field), (v) => v.label ?? spec.options?.[v.value])
 
     // When it took place: every listed date, one with an end as start/end.
     if (data.type === 'event') state('dates', (scheduleOf(data).dates ?? []).filter((d) => d && !d.cancelled && typeof d.start === 'string').map((d) => ({ value: d.end ? `${d.start}/${d.end}` : d.start, ...(d.sources ? { sources: d.sources } : {}), ...(d.note ? { note: d.note } : {}) })), () => undefined)

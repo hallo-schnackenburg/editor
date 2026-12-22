@@ -72,7 +72,8 @@ export function dropRefs(text: string, gone: ReadonlySet<string>): string {
         return [r]
       })
       if (JSON.stringify(next) !== JSON.stringify(value)) {
-        doc.set(field, doc.createNode(next))
+        if (next.length > 0) doc.set(field, doc.createNode(next))
+        else doc.delete(field)
         changed = true
       }
       continue

@@ -63,7 +63,7 @@ LISTS = {
 
 # What a field with values holds, in words.
 def values_form(spec)
-  what = spec["edtf"] ? "Datum, auch ungenau" : spec["ref"] ? "Verweis auf #{ref_names(spec['ref'])}" : spec["options"].values.join(" · ")
+  what = spec["edtf"] ? "Datum, auch ungenau" : spec["ref"] ? "Verweis auf #{ref_names(spec['ref'])}#{' oder Adresse als Text' if spec['free']}" : spec["options"].values.join(" · ")
   with = [("Zeitraum" if spec["period"]), ("Quellen" if spec["sources"]), ("Funktion" if spec["function"])].compact.join(" und ")
   "#{what}. #{spec['many'] ? 'Mehrere Werte zugleich' : 'Ein Wert zurzeit'}#{", mit #{with}" unless with.empty?}"
 end
@@ -71,7 +71,7 @@ end
 # The values of an entry in words: what it is, and its period.
 def values_text(spec, list)
   list.map do |v|
-    text = spec["edtf"] ? day(v["value"]) : spec["ref"] ? title(v["value"]) : v["label"] || spec["options"].fetch(v["value"])
+    text = spec["edtf"] ? day(v["value"]) : spec["ref"] && v["value"] != "other" ? title(v["value"]) : v["label"] || spec["options"].fetch(v["value"])
     [text, v["period"] && period(v["period"])].compact.join(", ")
   end.join("; ")
 end
@@ -113,8 +113,9 @@ def period(text)
 end
 
 def relation(rel, entry)
-  kind = KINDS[rel["kind"]]
-  [rel["name"] || kind&.dig("forms", entry["gender"]) || kind&.fetch("label") || rel["role"], rel["with"] && title(rel["with"]), rel["period"] && period(rel["period"])].compact.join(", ")
+  name = KINDS[rel["kind"]].dig("names", rel["name"])
+  word = name ? name.dig("forms", entry["gender"]) || name["label"] : rel["name"] || KINDS[rel["kind"]]["label"]
+  [word.end_with?(" von") ? "#{word} #{title(rel["with"])}" : "#{word}, #{title(rel["with"])}", rel["period"] && period(rel["period"])].compact.join(", ")
 end
 
 def value(key, field, val, entry)
@@ -243,13 +244,19 @@ end
 RELATIONS = ENTRIES.flat_map { |e| e["relations"] || [] }
 KIND_USE = RELATIONS.map { |r| r["kind"] }.tally
 
+# What a relation with this name is called at the entry it points to.
+def other_side(kind, name)
+  name["inverse"] ? kind["names"][name["inverse"]]["label"] : name.dig("other_side", "label") || "#{name["label"]}: Name"
+end
+
 def relations
-  KINDS.group_by { |_, k| k["on"] }.sort_by { |on, list| [on.include?("person") ? 0 : 1, -list.size] }.map do |on, list|
-    rows = list.map do |key, k|
-      with = k["with"] ? ref_names(k["with"]["ref"]) : "steht allein"
-      %(<li><div class="what"><b>#{h k['label']}</b><code>#{key}</code></div><p>#{h with}#{', mit eigener Bezeichnung' if k['name']}#{', ohne Zeitraum' unless k['period']}</p><p class="n">#{KIND_USE[key] ? "#{KIND_USE[key]} mal" : 'nie'}</p></li>)
-    end
-    %(<div class="kinds"><h3>#{h ref_names(on)}</h3><ul>#{rows.join}</ul></div>)
+  KINDS.map do |key, k|
+    everything = ->(types) { types.sort == KINDS["other"]["on"].sort }
+    names = (k["names"] || {}).values.map { |n| %(<li><b>#{h n["label"]}</b><span>#{h other_side(k, n)}</span></li>) }
+    use = KIND_USE[key] ? "#{KIND_USE[key]} mal" : "nie"
+    note = k["names"].nil? ? "Eigene Bezeichnung." : k["name_optional"] ? "Eine Bezeichnung nur bei Bedarf." : ""
+    from, to = [k["on"], k["with"]["ref"]].map { |types| everything.(types) ? "alles" : ref_names(types).sub(" oder ", ", ") }
+    %(<div class="kinds"><h3>#{h k["label"]} <span>#{use}</span></h3><p>#{h from} → #{h to}#{". #{note}" unless note.empty?}</p>#{%(<ul class="names"><li class="head"><span>hier</span><span>am anderen Eintrag</span></li>#{names.join}</ul>) unless names.empty?}</div>)
   end.join
 end
 
@@ -260,7 +267,7 @@ end.join
 
 SECTIONS = WORDS["gruppen"].flat_map { |g| g["typen"] }.each_with_index.map { |t, i| %(<div class="band#{' light' if i.even?}"><div class="wrap">#{type_section(t)}</div></div>) }.join
 PERSON = BY_ID.fetch(WORDS["typen"]["person"]["beispiel"])
-SENTENCES = [[title(PERSON["id"]), "#{PERSON["relations"].first["period"].to_s.end_with?("/..") ? "ist" : "war"} #{PERSON["relations"].first["name"]}", "der #{title(PERSON["relations"].first["with"])}"], ["Stadt Schnackenburg", "besitzt", "die Fähre"], ["Schützengilde", "veranstaltet", "das Schützenfest"], ["Eine Neuigkeit", "handelt von", "der Jahreshauptversammlung"]]
+SENTENCES = [[title(PERSON["id"]), "#{PERSON["relations"].first["period"].to_s.end_with?("/..") ? "ist" : "war"} #{PERSON["relations"].first.then { |r| KINDS[r["kind"]].dig("names", r["name"]) }.dig("forms", PERSON["gender"])}", "der #{title(PERSON["relations"].first["with"])}"], ["Stadt Schnackenburg", "besitzt", "die Fähre"], ["Schützengilde", "veranstaltet", "das Schützenfest"], ["Eine Neuigkeit", "handelt von", "der Jahreshauptversammlung"]]
               .map { |a, v, b| "<li><b>#{h a}</b><i>#{h v}</i><b>#{h b}</b></li>" }.join
 OPEN = WORDS["fragen"].size
 
@@ -297,7 +304,7 @@ File.write(File.join(SITE, "index.html"), <<~HTML)
   <p class="how">Unten stehen die Felder von heute: was hineingehört, in welcher Form, und bei wie vielen Einträgen es ausgefüllt ist. Der kleine Name daneben ist der in den Dateien. Die Fragen sind nummeriert, damit man sich darauf beziehen kann.</p></div></div>
   <div class="band"><div class="wrap" id="entwurf">#{draft}</div></div>
   #{SECTIONS}
-  <div class="band"><div class="wrap" id="relationen"><h2>Relationen</h2><p class="lead">Eine Relation verbindet zwei Einträge, meist mit einem Zeitraum: #{h title(PERSON["id"])}, #{h relation(PERSON["relations"].first, PERSON)}. Was in keine Art passt, lässt sich frei benennen.</p>
+  <div class="band"><div class="wrap" id="relationen"><h2>Relationen</h2><p class="lead">Eine Relation verbindet zwei Einträge: #{h title(PERSON["id"])}, #{h relation(PERSON["relations"].first, PERSON)}. Sie wird einmal eingetragen und steht an beiden. Zeitraum, Quellen und Notiz gibt es überall, und statt der bekannten Bezeichnungen geht immer auch eine eigene.</p>
   <div class="relations">#{relations}</div>#{questions('relationen')}</div></div>
   <div class="band light"><div class="wrap" id="daten"><h2>Daten und Zeiträume</h2><p class="lead">Auch Ungenaues lässt sich eintragen.</p><ul class="dates">#{WORDS['daten'].map { |code, text| "<li><code>#{h code}</code><span>#{h text}</span></li>" }.join}</ul></div></div>
   <div class="band"><div class="wrap" id="fragen"><h2>Fragen</h2><p class="lead">Was offen ist.</p>#{questions('alle')}

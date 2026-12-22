@@ -177,36 +177,27 @@
       "pattern": "^(?:(?:\\d{4}|\\d{3}X|\\d{2}XX)(?:-(?:0[1-9]|1[0-2]|XX)(?:-(?:0[1-9]|[12]\\d|3[01]|XX))?)?[?~%]?(?:/(?:(?:\\d{4}|\\d{3}X|\\d{2}XX)(?:-(?:0[1-9]|1[0-2]|XX)(?:-(?:0[1-9]|[12]\\d|3[01]|XX))?)?[?~%]?|\\.\\.)?)?|/(?:\\d{4}|\\d{3}X|\\d{2}XX)(?:-(?:0[1-9]|1[0-2]|XX)(?:-(?:0[1-9]|[12]\\d|3[01]|XX))?)?[?~%]?|/)$"
     },
     "relations": {
-      "description": "What connects an entry to another one, over time, read as a sentence: the kind (`kind`, one of relation_kinds, with the valences it brings; or `role`, free text, for what no kind fits), the counterpart (`with`, an entity), when (`period`), where it is known from (`sources`, keys of the sources of the entry) and a note. Written at the entry that has the kind; the other side is derived (the index, `refs`). Exactly one of kind and role.",
+      "description": "What connects an entry to another one, over time: the kind (`kind`, one of relation_kinds; `other` for what fits none), its exact name (`name`: a known one of the kind by its key, or a text), the counterpart (`with`), when (`period`), where it is known from (`sources`, keys of the sources of the entry) and a note. Written once, at one of the two entries; it is shown at both.",
       "type": "array",
       "items": {
         "type": "object",
+        "required": [
+          "kind",
+          "with"
+        ],
         "properties": {
           "kind": {
             "enum": [
-              "office",
+              "function",
               "member",
-              "teacher",
-              "employee",
-              "founder",
-              "participant",
-              "resident",
-              "operator",
-              "seat",
-              "part_of",
-              "parent_of",
-              "partner",
-              "sibling",
-              "built_by",
-              "made_by",
-              "donated_by",
-              "dedicated_to",
-              "depicts",
-              "used_by",
-              "operated_by"
+              "relationship",
+              "participation",
+              "origin",
+              "reference",
+              "other"
             ]
           },
-          "role": {
+          "name": {
             "type": "string",
             "minLength": 1
           },
@@ -217,10 +208,6 @@
           },
           "period": {
             "$ref": "#/$defs/period"
-          },
-          "name": {
-            "type": "string",
-            "minLength": 1
           },
           "sources": {
             "$ref": "#/$defs/source_keys"
@@ -869,6 +856,38 @@
             "additionalProperties": false
           }
         },
+        "residence": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "value"
+            ],
+            "properties": {
+              "value": {
+                "description": "Id of: place, or other with a label.",
+                "type": "string",
+                "pattern": "^(?:other|[0-7][0-9a-hjkmnp-tv-z]{25})$"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "period": {
+                "$ref": "#/$defs/period"
+              },
+              "sources": {
+                "$ref": "#/$defs/source_keys"
+              },
+              "note": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "additionalProperties": false
+          }
+        },
         "relations": {
           "$ref": "#/$defs/relations"
         },
@@ -917,6 +936,38 @@
         "subtype": false,
         "name": {
           "$ref": "#/$defs/names"
+        },
+        "seat": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "value"
+            ],
+            "properties": {
+              "value": {
+                "description": "Id of: place, or other with a label.",
+                "type": "string",
+                "pattern": "^(?:other|[0-7][0-9a-hjkmnp-tv-z]{25})$"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "period": {
+                "$ref": "#/$defs/period"
+              },
+              "sources": {
+                "$ref": "#/$defs/source_keys"
+              },
+              "note": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "additionalProperties": false
+          }
         },
         "relations": {
           "$ref": "#/$defs/relations"
@@ -1529,10 +1580,6 @@
                     "type": "string",
                     "minLength": 1
                   },
-                  "role": {
-                    "type": "string",
-                    "minLength": 1
-                  },
                   "with": {
                     "type": "string",
                     "minLength": 1
@@ -1571,10 +1618,6 @@
                 "minProperties": 1,
                 "properties": {
                   "kind": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "role": {
                     "type": "string",
                     "minLength": 1
                   },

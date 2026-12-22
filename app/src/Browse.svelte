@@ -1,11 +1,12 @@
 <script lang="ts">
+  import IncomingRelations from './IncomingRelations.svelte'
   import LabelReview from './LabelReview.svelte'
   import { imagePathsOf } from './labeling.js'
   import { isChecked } from './labeling.svelte.js'
   import { fieldChanges } from './diff.js'
   import { untrack } from 'svelte'
-  import { MODEL, TEXT_ROLES, berlinLocal, derivedRelations, functionText, kindSpec, nameLabel, namesIn, rolesOf, periodText, sourcesIn, valuesIn, type ValuesSpec, relationLabel, type EntryType, type FunctionRef } from '@editor/core'
-  import { isPhotoAlbum, idOf, isFolder, newLinkVersion, renewedLinks, setValue, nextDates, programmeOf, occurrenceText, parentIdOf, refsIn, shownTitle, sortedTags, sourceText, dayOfWhen, timeOfWhen, titleOf, typeOf, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
+  import { MODEL, TEXT_ROLES, berlinLocal, functionText, nameLabel, namesIn, rolesOf, periodText, sourcesIn, valuesIn, type ValuesSpec, relationLabel, type EntryType, type FunctionRef } from '@editor/core'
+  import { incomingRelations, isPhotoAlbum, onlyRelates, idOf, isFolder, newLinkVersion, renewedLinks, setValue, nextDates, programmeOf, occurrenceText, parentIdOf, refsIn, shownTitle, sortedTags, sourceText, dayOfWhen, timeOfWhen, titleOf, typeOf, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
   import { ruleText } from './ruletext.js'
   import { renderMarkdown } from './markdown.js'
   import { bucketPreview } from './viewer.js'
@@ -408,16 +409,8 @@
       return field.kind === 'relations' && Array.isArray(value) ? value.filter((r): r is Record<string, any> => !!r && typeof r === 'object') : []
     }),
   )
-  /** What other entries have stored about the open one and that reads the other way round here (one relation, shown at both sides). */
-  const mirrored = $derived(
-    selected && model && 'relations' in model.fields
-      ? derivedRelations(
-          idOf(selected),
-          relations,
-          ws.entries.flatMap((e) => (Array.isArray(e.data?.relations) ? [{ id: idOf(e), relations: e.data.relations as Record<string, any>[] }] : [])),
-        )
-      : [],
-  )
+  /** What other entries say of the open one, as it reads here. */
+  const seen = $derived(selected && model && 'relations' in model.fields ? incomingRelations(selected, ws.entries) : [])
   /** Whether the names say more than the heading: several, or one with a kind, a period, a source. */
   const namesSay = (data: Record<string, unknown> | undefined): boolean => {
     const names = namesIn(data)
@@ -433,7 +426,7 @@
   const parts = $derived(new Set(programme.map((p) => p.part)))
   /** Where the entry lies ("In") comes first among the fields. */
   const rank = (name: string) => (name === 'parent' ? 0 : 1)
-  const incoming = $derived(types.map((t) => ({ type: t, entries: links.filter((e) => typeOf(e) === t && !parts.has(e)) })).filter((g) => g.entries.length > 0))
+  const incoming = $derived(types.map((t) => ({ type: t, entries: links.filter((e) => typeOf(e) === t && !parts.has(e) && !(seen.length > 0 && onlyRelates(e, idOf(selected!)))) })).filter((g) => g.entries.length > 0))
 
   const roleLabel = (role: string) => MODEL.textRoles[role as keyof typeof MODEL.textRoles]?.label ?? role
   const fmtBytes = (n: number) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} kB`)
@@ -601,9 +594,10 @@
                   <div class={spec.of === 'ref' && plain ? 'refs' : undefined}>
                     {#each values as v}
                       {@const target = spec.of === 'ref' ? index.byId.get(v.value) : undefined}
+                      {@const free = spec.free && v.value === 'other'}
                       {@const about = [periodText(v.period), v.note, ...(v.sources ?? []).map(sourceName)].filter(Boolean).join(' · ')}
                       <div class={spec.of === 'ref' ? 'rel' : undefined}>
-                        {#if target}<button class="ref" onclick={() => open(v.value)}>{titleOf(target)}{#if v.as}, {functionText(v.as, target.data).label}{/if}</button>{:else if spec.of === 'ref'}<span class="ref broken" title="Diesen Eintrag gibt es nicht">{v.value}</span>{:else if spec.of === 'edtf'}{periodText(v.value)}{:else}{v.label ?? spec.options?.[v.value] ?? v.value}{/if}
+                        {#if target}<button class="ref" onclick={() => open(v.value)}>{titleOf(target)}{#if v.as}, {functionText(v.as, target.data).label}{/if}</button>{:else if spec.of === 'ref' && !free}<span class="ref broken" title="Diesen Eintrag gibt es nicht">{v.value}</span>{:else if spec.of === 'edtf'}{periodText(v.value)}{:else}{v.label ?? spec.options?.[v.value] ?? v.value}{/if}
                         {#if about}{' '}<span class="muted small">{about}</span>{/if}
                       </div>
                     {/each}
@@ -652,7 +646,7 @@
             {/if}
           {/each}
         </dl>
-        {#if relations.length > 0 || mirrored.length > 0}
+        {#if relations.length > 0 || seen.length > 0}
           <div class="relations">
             <h2>Relationen</h2>
             {#each relations as r}
@@ -665,15 +659,7 @@
                 {#if r.sources?.length} <span class="muted small">{r.sources.map(sourceName).filter(Boolean).join(' · ')}</span>{/if}
               </div>
             {/each}
-            {#each mirrored as r (r.kind + r.with)}
-              {@const target = index.byId.get(r.with)}
-              <div class="rel mirrored" title="Gespeichert bei dem verknüpften Eintrag">
-                {relationLabel(r, selected?.data)}
-                {#if target}<button class="ref" onclick={() => open(r.with)}>{titleOf(target)}</button>{/if}
-                {#if r.note} <span class="muted small">{r.note}</span>{/if}
-                {#if r.period} <span class="muted small">{periodText(r.period)}</span>{/if}
-              </div>
-            {/each}
+            <IncomingRelations {ws} rows={seen} />
           </div>
         {/if}
         {/if}

@@ -3,7 +3,7 @@
 // answers the model's calls and sends the whole trail again, so this Worker keeps nothing between requests.
 // Everything but `handleChat` is free of the network, so it can be tested on its own.
 
-import { decodePlusCode, ENTRY_TYPES, findPlusCode, MODEL, TEXT_ROLES, type EntryType } from '@editor/core'
+import { decodePlusCode, ENTRY_TYPES, findPlusCode, KINDS, MODEL, TEXT_ROLES, type EntryType } from '@editor/core'
 import { costOf, modelOf, sumCosts, toolChoice, type Cost } from './usage.js'
 import { MAX_BODY, json } from '@editor/lib/common'
 
@@ -90,7 +90,7 @@ export type ToolCall = { id?: string } & (
   | { tool: 'rewrite_texts'; field: 'title' | 'caption' | 'alt' | 'description'; instruction: string }
   | { tool: 'make_pictures'; parent?: string; fields?: Record<string, unknown>; subtype?: string; facts?: string[] }
   | { tool: 'refine_correction'; note: string; all?: boolean; group?: boolean }
-  | { tool: 'add_relation'; entry?: string; kind?: string; role?: string; with?: string; period?: string; name?: string; note?: string }
+  | { tool: 'add_relation'; entry?: string; kind?: string; with?: string; period?: string; name?: string; note?: string }
   | { tool: 'rename_draft'; name: string }
   | { tool: 'make_news'; entry?: string; moved_from?: string }
   // asked about first
@@ -192,6 +192,8 @@ interface FieldDef {
   kind: string
   of?: 'edtf' | 'ref' | 'choice'
   many?: boolean
+  /** A text can stand instead of an entry (an address). */
+  free?: boolean
   period?: boolean
   function?: boolean
   options?: Record<string, string>
@@ -215,9 +217,9 @@ function describeField(name: string, field: FieldDef): string {
       : field.kind === 'ref'
         ? `${field.single ? 'one id' : 'a list of ids'} of ${(field.ref ?? []).join(' or ')}`
         : field.kind === 'values'
-          ? `${field.of === 'edtf' ? 'a date as EDTF' : field.of === 'choice' ? `one of ${Object.entries(field.options ?? {}).map(([key, label]) => `${key} (${label})`).join(', ')}, or any other German word` : `an id of ${(field.ref ?? []).join(' or ')}`}; ${field.many ? 'a list, several can hold at the same time' : 'one value'}. Give the plain value when nothing more is known, else a list of {value${field.period ? ', period?' : ''}, sources?, note?} with everything there is, ${field.period ? 'also what held earlier (with the period, or "/" for "früher")' : 'also what other sources say'}`
+          ? `${field.of === 'edtf' ? 'a date as EDTF' : field.of === 'choice' ? `one of ${Object.entries(field.options ?? {}).map(([key, label]) => `${key} (${label})`).join(', ')}, or any other German word` : `an id of ${(field.ref ?? []).join(' or ')}${field.free ? ', or an address as a text (street and number, postal code, town) when it is no place of the database' : ''}`}; ${field.many ? 'a list, several can hold at the same time' : 'one value'}. Give the plain value when nothing more is known, else a list of {value${field.period ? ', period?' : ''}, sources?, note?} with everything there is, ${field.period ? 'also what held earlier (with the period, or "/" for "früher")' : 'also what other sources say'}`
         : field.kind === 'relations'
-          ? 'a list of {role, with?, period?, sources?, note?}; sources are keys of the sources of the entry; add one with add_relation'
+          ? 'a list of {kind, name?, with, period?, sources?, note?}; sources are keys of the sources of the entry; add one with add_relation'
         : field.kind === 'tags'
           ? 'a list of short texts (keywords) about what the entry is or shows'
           : field.kind === 'names'
@@ -242,10 +244,13 @@ function describeField(name: string, field: FieldDef): string {
   return `${name} (${field.label}: ${detail}${field.description ? `. ${field.description}` : ''})`
 }
 
-/** The kinds of relations, as the prompt names them; made from the catalog. */
+/** The kinds of relations with their known names, as the prompt names them; made from the catalog. */
 export function describeKinds(): string {
-  return Object.entries(MODEL.relationKinds as unknown as Record<string, { label: string; on: readonly string[]; with?: { label: string; ref: readonly string[]; kinds?: readonly string[] }; period?: true; name?: { label: string }; inverse?: string }>)
-    .map(([key, k]) => `- ${key} (${k.label}): at ${k.on.join(', ')}; ${k.with ? `with ${k.with.label} (${k.with.ref.join(', ')}${k.with.kinds ? `, only of kind ${k.with.kinds.join('/')}` : ''})` : 'no counterpart'}${k.name ? `; name: ${k.name.label}` : ''}${k.period ? '; period' : ''}${k.inverse ? `; the same relation from the other side is ${k.inverse}` : ''}`)
+  return Object.entries(KINDS)
+    .map(([key, k]) => {
+      const names = Object.entries(k.names).map(([name, n]) => `${name} (${n.label}${n.inverse && n.inverse !== name ? `; from the other side ${n.inverse}` : ''})`)
+      return `- ${key} (${k.label}): at ${k.on.join(', ')}; with ${k.with.ref.join(', ')}; name${k.nameOptional ? ' (only if there is more to say than the kind)' : ''}: ${names.length > 0 ? `${names.join(', ')}, or any other German text` : 'a German text'}`
+    })
     .join('\n')
 }
 
@@ -321,9 +326,9 @@ When you make a person (create_entry type person), set gender (female or male) i
 
 Places: a place of kind locality has a rank, a place of kind building a use (the field use: a Museum is museum, a Kirche church, the Feuerwehrhaus fire_station; what it was used for earlier goes there too, with the period). A cemetery, a harbour, a sports ground or a dyke is of kind grounds; a place that is none of the kinds is of kind other with a label that says what it is (Aussichtspunkt). A name beginning with Amt, Samtgemeinde, Verbandsgemeinde is joint_municipality, Landkreis or Kreis is county, a Bundesland is state; a Gemeinde is municipality, an Ortsteil district. Decide the rank yourself from the name and what you know; never ask the person for it, and never ask whether to make a missing place: make it, with its rank and the place it lies in. A request to change where places lie ("Lanz lies in the Amt, the Amt in the Landkreis") is done whole: make what is missing, then set the parent of each place that has to move (the value is the id).
 
-Relations (the field relations) connect an entry to another one over time: a person is a member of a club, a club has its seat in a building. Where an event takes place, who organizes it, who owns a place or a thing, and what a building is used for are no relations but fields (place, organizer, owner, use), with a period for what held earlier. Call add_relation at the entry that has the kind (the person, the organization), once for every relation. A kind that is marked "the same relation from the other side" is ONE relation with its other kind: write it at one entry only (where the person is working), never at both; it is shown at both. kind is one of the kinds below (what the person says is matched to one: a title in an organization, "Bürgermeister", "Vorsitzende", "Stadtrat", is an office with the title as name, in the form that fits the person's gender: Bürgermeisterin, Bürgermeister, or Bürgermeister:in when it is unknown; a town, a Gemeinde or a Samtgemeinde that has offices is an organization besides the place of the same name: the office is at the organization, made when there is none); each kind says where it stands and what counterpart it takes, and you give with (the id of the counterpart from the list: search first; make it from its name with create_entry when there is none) only for a kind that takes one. Use role (free text) only when no kind fits, never for one that does. period is EDTF (2005/2012; 2022/.. for "since", it goes on; 1923/ from 1923 when it ended but nobody knows when; /1970 for "until"; 1923?; 197X). "Mayors were Koch 2005 to 2012, Brade 2012 to 2022, Köhler since 2022" is three add_relation calls (kind office, name Bürgermeister), each at its person. A move of an organization is two relations of the kind seat (until 1980 at building A, since 1980 at building B); of an event it is two values of its field place. Never guess a period: leave it out when it was not said.
+Relations (the field relations) connect an entry to another one over time: a person is the mayor of a town, a member of a club, the mother of somebody. Where an event takes place, who organizes it, who owns a place or a thing, what a building is used for, where a person lives and where an organization has its seat are no relations but fields (place, organizer, owner, use, residence, seat), with a period for what held earlier. A relation has a kind (one of the kinds below), a name (the exact word) and a counterpart (with: the id from the list; search first, make it from its name with create_entry when there is none). name is the key of a known name of the kind when one says it (mayor, parent), never its German label; else the German word in the form that fits the person's gender (Samtgemeindebürgermeisterin). What fits no kind has the kind other, with the German words as its name. Every relation is written once, at one of the two entries (where the person is working, if the kind can stand there), never at both; it is shown at both. "Anna is Karl's mother" is relationship with the name parent at Anna, with Karl; at Karl it would be child, with Anna. A title in an organization is a function there; a town, a Gemeinde or a Samtgemeinde that has functions is an organization besides the place of the same name: the function is at the organization, made when there is none. Call add_relation once for every relation. period is EDTF (2005/2012; 2022/.. for "since", it goes on; 1923/ from 1923 when it ended but nobody knows when; /1970 for "until"; 1923?; 197X). "Mayors were Koch 2005 to 2012, Brade 2012 to 2022, Köhler since 2022" is three add_relation calls (kind function, name mayor), each at its person. A move of an organization is two values of its field seat (until 1980 at building A, since 1980 at building B), of a person two values of residence. Never guess a period: leave it out when it was not said.
 
-Kinds of relations (key, German label, where it stands, the counterpart it takes, whether a period is asked for):
+Kinds of relations (key, German label, where it can be written, the types of the counterpart, the known names):
 ${describeKinds()}
 
 A place (the open entry or a new one) that has no location gets one at once, without being asked: call find_coordinates with its name (and the place it lies in, e.g. "Am Markt Schnackenburg") before or together with the other changes. Write the coordinates when one match clearly is the place meant; if several fit, ask which; if there is none, say so in one short sentence. Do not do this for a place that has a location already.
@@ -411,15 +416,14 @@ export const TOOLS = [
     facts: { type: 'array', items: { type: 'string' }, description: 'What the conversation says about these pictures that holds for all of them: the occasion, the series they belong to, the place, corrections of words. From this message and from the earlier ones of the conversation, one short German sentence each, in the person\'s words. The KI-Kontext of their group is known to the naming already; give only what is not in it.' },
   }),
   tool('attach_files', 'Put files dropped into the chat into an object.', { files: { type: 'array', items: { type: 'string' }, description: 'Their names, as in the list of files.' }, entry: OPEN_ENTRY }, ['files']),
-  tool('add_relation', 'Add a relation to an entry, to the ones it has: its kind, with whom (with, if the kind takes a counterpart) and when (period). Made at once; the person can take it back.', {
-    entry: { type: 'string', description: 'The id or the path of the entry that has the role (the person, the organization). Without it: the open entry.' },
-    kind: { type: 'string', enum: Object.keys(MODEL.relationKinds), description: 'The kind of the relation.' },
-    role: { type: 'string', description: 'Only when no kind fits: what it is, in words.' },
-    with: { type: 'string', description: 'The id of the counterpart (exactly as in the list), for a kind that takes one.' },
+  tool('add_relation', 'Add a relation to an entry, to the ones it has: its kind, its name, with whom (with) and when (period). Made at once; the person can take it back.', {
+    entry: { type: 'string', description: 'The id or the path of the entry it is written at (the person, the organization). Without it: the open entry.' },
+    kind: { type: 'string', enum: Object.keys(MODEL.relationKinds), description: 'The kind of the relation; other when none fits.' },
+    with: { type: 'string', description: 'The id of the counterpart (exactly as in the list).' },
     period: { type: 'string', description: 'When, as EDTF: 2005/2012, 2022/ (since), /1970 (until), 1923, 197X (the seventies), 1923? (uncertain). Only what the person said.' },
-    name: { type: 'string', description: 'The name of the relation, for a kind that has one (an office: the title, e.g. Samtgemeindebürgermeister).' },
+    name: { type: 'string', description: 'What it is exactly: the key of a known name of the kind (mayor), else a German text (Samtgemeindebürgermeister). Needed, except for member.' },
     note: { type: 'string', description: 'A remark, only if the person gave one.' },
-  }, []),
+  }, ['kind', 'with']),
   tool('make_news', 'Make a news item about an event (a content in the folder Neuigkeiten), from its changes in this draft or the dates to come it holds. Made at once; the person can take it back.', { entry: OPEN_ENTRY, moved_from: { type: 'string', description: 'Only if the person says the date was moved and the event shows no change: the earlier start, "2027-01-29T17:00" or "2027-01-29".' } }),
   tool('rename_draft', 'Give the draft another name.', { name: { type: 'string', description: 'The new name as it is written for people ("Elbstraße"), not an id or a path.' } }, ['name']),
   tool('save', 'Save everything that is unsaved to the draft ("Fertig"). Made at once; the person can take it back.'),
@@ -540,7 +544,7 @@ const PARSERS: Record<string, (input: Parsed) => ToolCall | undefined> = {
           subtype: text(i.subtype),
         }
       : undefined,
-  add_relation: (i) => ((typeof i.kind === 'string' && i.kind in MODEL.relationKinds) || (text(i.role) && !isPlaceholder(i.role)) ? { tool: 'add_relation', entry: text(i.entry), kind: typeof i.kind === 'string' && i.kind in MODEL.relationKinds ? i.kind : undefined, role: typeof i.kind === 'string' && i.kind in MODEL.relationKinds ? undefined : text(i.role), with: text(i.with), period: text(i.period), name: text(i.name), note: text(i.note) } : undefined),
+  add_relation: (i) => (typeof i.kind === 'string' && i.kind in KINDS && !(typeof i.name === 'string' && isPlaceholder(i.name)) ? { tool: 'add_relation', entry: text(i.entry), kind: i.kind, with: text(i.with), period: text(i.period), name: text(i.name), note: text(i.note) } : undefined),
   make_pictures: (i) => ({ tool: 'make_pictures', parent: text(i.parent), group: text(i.group), fields: isRecord(i.fields) ? Object.fromEntries(Object.entries(i.fields).filter(([, value]) => !isPlaceholder(value))) : undefined, subtype: text(i.subtype), facts: names(i.facts) }),
   view_image: (i) => ({ tool: 'view_image', entry: text(i.entry) }),
   label_images: (i) => ({ tool: 'label_images', entry: text(i.entry), facts: names(i.facts) }),

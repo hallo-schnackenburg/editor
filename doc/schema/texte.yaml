@@ -29,15 +29,17 @@ typen:
       born_in: Wo die Person geboren ist
       died: Tag oder Jahr des Todes
       died_in: Wo die Person gestorben ist
-      relations: Ämter, Mitgliedschaften, Familie und mehr, siehe Relationen
+      residence: Wo die Person wohnt oder gewohnt hat. Ein Ort, auch ein Gebäude, oder eine Adresse als Text
+      relations: Funktionen, Mitgliedschaften, Familie und mehr, siehe Relationen
       parent: In welchem Ordner der Eintrag liegt
   organization:
     mehrzahl: Organisationen
-    satz: Verein, Behörde, Betrieb, Kirchengemeinde. Die Stadt gibt es zweimal, als Ort und als Organisation. Ämter hängen an der Organisation.
+    satz: Verein, Behörde, Betrieb, Kirchengemeinde. Die Stadt gibt es zweimal, als Ort und als Organisation. Funktionen wie Bürgermeister:in gehören zur Organisation.
     beispiel: 01m9b570sj3qaakt093bxjtb1x
     felder:
       name: Alle Namen, jeder mit Art, Zeitraum und Quelle. Der oberste heutige ohne Art wird angezeigt
-      relations: Sitz, Betrieb und mehr, siehe Relationen
+      seat: Wo die Organisation ihren Sitz hat. Ein Ort, auch ein Gebäude, oder eine Adresse als Text
+      relations: Gegründet von, Mitglied und mehr, siehe Relationen
       parent: In welchem Ordner der Eintrag liegt
   place:
     mehrzahl: Orte
@@ -53,7 +55,7 @@ typen:
       postal_code: Gilt auch für alles, was darin liegt
       use: Wozu ein Gebäude dient oder diente, etwa als Schule, Kneipe oder Wohnhaus
       owner: Wem er gehört oder gehörte
-      relations: Betreiber:in und mehr, siehe Relationen
+      relations: Gebaut von, benannt nach und mehr, siehe Relationen
   event:
     mehrzahl: Ereignisse
     satz: Etwas Einmaliges oder eine Tradition, die wiederkehrt. Aus den Terminen entsteht der Kalender.
@@ -76,7 +78,7 @@ typen:
       name: Alle Namen, jeder mit Art, Zeitraum und Quelle. Der oberste heutige ohne Art wird angezeigt
       place: Wo es ist, heute und früher
       owner: Wem es gehört, heute und früher
-      relations: Gebaut von, gestiftet von, gewidmet und mehr, siehe Relationen
+      relations: Gestiftet von, zeigt, erinnert an und mehr, siehe Relationen
       parent: In welchem Ordner der Eintrag liegt
   content:
     mehrzahl: Inhalte
@@ -151,6 +153,5 @@ daten:
   - ["/1970", "bis 1970, der Anfang ist unbekannt"]
 
 fragen:
-  - { nr: 11, bei: relationen, titel: Die Relationen werden neu entworfen, text: "Vorbild ist das Amt: eine allgemeine Art, dazu die genaue Bezeichnung. Welche Arten bleiben, und welche fehlen?" }
   - { nr: 17, bei: alle, titel: Welche Arten von Namen?, text: "Es gibt Geburtsname, Spitzname, Künstlername, Abkürzung und im Volksmund, dazu freie Arten. Fehlt eine, die oft vorkommt?" }
   - { nr: 18, bei: place, titel: Auch der Rang eines Ortes ändert sich, text: "Aus einer Gemeinde wird ein Ortsteil. Der Rang hat bisher keinen Zeitraum. Brauchen wir ihn?" }

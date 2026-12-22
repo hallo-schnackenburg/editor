@@ -5,6 +5,7 @@ import { uid } from './fixtures.js'
 const A = uid('anna')
 const B = uid('anna-zwei')
 const BOOK = uid('kirchenbuch')
+const C = uid('carl')
 const person = (name: unknown, rest: object = {}) => ({ id: A, type: 'person', name, ...rest })
 const problems = (data: unknown) => [...validateEntry(data), ...checkConsistency(data)].map((i) => `${i.path}: ${i.message}`)
 
@@ -80,11 +81,11 @@ describe('sources', () => {
     expect(sourceKey('', [])).toBe('quelle')
   })
 
-  const text = `id: ${A}\ntype: person\nname:\n  - value: Anna\n    sources: [buch, enkelin]\nrelations:\n  - role: x\n    sources: [buch]\nsources:\n  buch:\n    entry: ${BOOK}\n  enkelin:\n    text: Gespräch\n`
+  const text = `id: ${A}\ntype: person\nname:\n  - value: Anna\n    sources: [buch, enkelin]\nrelations:\n  - kind: other\n    name: x\n    with: ${C}\n    sources: [buch]\nsources:\n  buch:\n    entry: ${BOOK}\n  enkelin:\n    text: Gespräch\n`
 
   it('go with the entry they are, and nothing names them any more', () => {
     const data = readObject(dropRefs(text, new Set([BOOK])))!
-    expect(data).toMatchObject({ name: [{ value: 'Anna', sources: ['enkelin'] }], relations: [{ role: 'x' }], sources: { enkelin: { text: 'Gespräch' } } })
+    expect(data).toMatchObject({ name: [{ value: 'Anna', sources: ['enkelin'] }], relations: [{ kind: 'other', name: 'x', with: C }], sources: { enkelin: { text: 'Gespräch' } } })
     expect(JSON.stringify(data)).not.toContain('buch')
   })
 
@@ -106,7 +107,7 @@ describe('sources', () => {
       expect(readObject(mergeObject(base, mine, theirs, { theirsFields: new Set(['sources']) }).text)!.sources).toMatchObject({ b: { text: 'B2' } })
     })
     it('stay when one side took one out that the other refers to', () => {
-      const merged = mergeObject(base, at('  - value: Anna\n', ''), at('  - value: Anna\n    sources: [a]\n', '  a: { text: A }\n').replace('type: person', 'type: person\nrelations: [{ role: x, sources: [a] }]'))
+      const merged = mergeObject(base, at('  - value: Anna\n', ''), at('  - value: Anna\n    sources: [a]\n', '  a: { text: A }\n').replace('type: person', 'type: person\nrelations: [{ kind: other, name: x, with: b, sources: [a] }]'))
       expect(readObject(merged.text)!.sources).toEqual({ a: { text: 'A' } })
     })
   })
