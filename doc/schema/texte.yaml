@@ -99,7 +99,7 @@ typen:
     satz: Ein Archivstück, etwa ein Foto, ein Brief oder eine Tonaufnahme. Oft ist es selbst die Quelle für das, was wir wissen.
     beispiel: 01m9e2qxmpn7j0rtzffqrp1y6w
     felder:
-      kind: Was für ein Stück es ist. Eine Postkarte ist etwa eine Ansichtskarte oder Feldpostkarte, eine Karte eine Trauerkarte, Glückwunschkarte oder Einladung
+      kind: Was für ein Stück es ist. Eine Postkarte ist etwa eine Ansichtskarte oder Feldpostkarte, eine Karte eine Trauerkarte, Glückwunschkarte oder Einladung, ein Beleg eine Quittung oder Rechnung
       parent: In welchem Ordner oder Album es liegt
       date: Wann es entstanden ist
       title: Kurzer Titel

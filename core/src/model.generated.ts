@@ -1250,6 +1250,7 @@ export const MODEL = {
         "letter": "Brief",
         "postcard": "Postkarte",
         "card": "Karte",
+        "receipt": "Beleg",
         "note": "Notiz",
         "protocol": "Protokoll",
         "brochure": "Broschüre"
@@ -1553,6 +1554,7 @@ export const MODEL = {
             "letter": "Brief",
             "postcard": "Postkarte",
             "card": "Karte",
+            "receipt": "Beleg",
             "note": "Notiz",
             "protocol": "Protokoll",
             "brochure": "Broschüre"
