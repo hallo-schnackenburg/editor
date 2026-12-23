@@ -6,7 +6,8 @@
 #             about entities or not. An object is a piece of the archive (a photo, a letter, a recording, an album): the
 #             YAML file describes it; its files live in the object store, somewhere else, or it has none. An account is somebody who signs in, not a person of the town.
 # values      a field that can change or be disputed: a list of { value, period, sources, note }. `values` says what the value is (`edtf` a date, `ref` an entry, `options` one of
-#             a list, or `other` with a `label`), whether several hold at the same time (`many`) and which parts there are (`period`, `sources` with `note`, `function`: `as`).
+#             a list, or `other` with a `label`), whether several hold at the same time (`many`) and which parts there are (`period`, `sources` with `note`, `function`: `as`,
+#             `at`: where in the picture; then the value may also be `unknown`).
 # types       the types of entries. `class` says which kind, `dir` where the files of the type are kept (the
 #             folder below the class folder is free for contents, fixed for the others), `id` the rule for the id.
 # text_roles  the purposes a text of a content can be written for; see below.
@@ -636,9 +637,14 @@ types:
         label: Entstehungsort
         description: "Where it was made, only when it does not follow from who made it (a letter from Lenzen, written by somebody who lives in Hamburg)."
         values: { ref: [place], sources: true }
+      depicted:
+        label: Abgebildet
+        applies: [image]
+        description: "The people to be seen, marked and named by people (never found or recognized by a program): a person, `other` with a `label` (a name, for somebody who has no entry), or `unknown`. `at` is where the face is, the middle and the size as parts of the width and the height of the picture; without it the person is somewhere in the picture. Who is here is not in `about` too. Not in the published database for now."
+        values: { ref: [person], many: true, free: true, sources: true, at: true }
       about:
         label: Erwähnt
-        description: "What the object shows or mentions. Any entity; the type of the entry says what it is. The same field as on contents."
+        description: "What the object shows or mentions (people to be seen in a picture are in `depicted`). Any entity; the type of the entry says what it is. The same field as on contents."
         ref: [person, organization, place, event, thing]
       original:
         label: Original

@@ -66,7 +66,7 @@ const tagsOf = (entry: Entry | undefined): string[] => (Array.isArray(entry?.dat
 export function otherFields(entry: Entry): Record<string, unknown> {
   const out: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(entry.data ?? {})) {
-    if (['id', 'type', 'parent', 'title', 'caption', 'alt', 'notes', 'tags', 'import', 'checked', 'uploaded'].includes(key)) continue
+    if (['id', 'type', 'parent', 'title', 'caption', 'alt', 'notes', 'tags', 'depicted', 'import', 'checked', 'uploaded'].includes(key)) continue
     if (key === 'files' && Array.isArray(value)) out.files = value.map((f) => Object.fromEntries(Object.entries(f as Record<string, unknown>).filter(([k]) => ['role', 'original_name', 'mime', 'num'].includes(k))))
     else out[key] = value
   }

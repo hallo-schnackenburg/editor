@@ -20,6 +20,16 @@ export interface Value {
   note?: string
   /** The function a person is named in (which of their relations). */
   as?: { kind?: string; with?: string; name?: string }
+  /** Where in the picture it is (a face). */
+  at?: Region
+}
+
+/** A part of a picture: its middle and its size, as parts of the width and the height of the picture (0 to 1). */
+export interface Region {
+  x: number
+  y: number
+  w: number
+  h: number
 }
 
 /** What the model says of a field with values. `many`: several hold at the same time. */
@@ -35,6 +45,8 @@ export interface ValuesSpec {
   period?: true
   sourced?: true
   function?: true
+  /** A value can have a place in the picture, and be `unknown`. */
+  at?: true
   applies?: readonly string[]
 }
 
@@ -95,6 +107,9 @@ export function currentValues(data: Data | undefined, field: string): Value[] {
   return spec && !spec.many ? now.slice(0, 1) : now
 }
 
+/** Whether a value of a field with references leads to an entry: not when it is a text of its own (`other`) or nobody known (`unknown`). */
+export const leadsTo = (spec: { free?: true; at?: true }, value: string): boolean => !(spec.free && value === 'other') && !(spec.at && value === 'unknown')
+
 /** What a value says in the data as it is today: a free one its label. */
 const saying = (v: Value): string => (v.value === 'other' && v.label ? v.label : v.value)
 
@@ -116,6 +131,7 @@ export function cleanValue(v: Value): Value | undefined {
     ...(v.sources?.length ? { sources: v.sources } : {}),
     ...(note ? { note } : {}),
     ...(v.as ? { as: v.as } : {}),
+    ...(v.at ? { at: v.at } : {}),
   }
 }
 
@@ -253,9 +269,10 @@ export function checkValues(entry: unknown): Issue[] {
     }
     const seen = new Set<string>()
     for (const { v, i } of values) {
-      const key = JSON.stringify([v.value, v.label, v.period, v.as && [v.as.kind, v.as.with, v.as.name]])
+      const key = JSON.stringify([v.value, v.label, v.period, v.as && [v.as.kind, v.as.with, v.as.name], v.at && [v.at.x, v.at.y, v.at.w, v.at.h]])
       if (seen.has(key)) issues.push({ path: `/${field}/${i}`, message: 'the same value twice' })
       seen.add(key)
+      if (spec.at && v.value === 'unknown' && !v.at) issues.push({ path: `/${field}/${i}/at`, message: 'somebody unknown needs a place in the picture' })
     }
   }
   const told = new Set<string>()

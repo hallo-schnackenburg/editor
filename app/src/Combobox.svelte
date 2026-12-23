@@ -3,7 +3,8 @@
 
   // A text field that searches its options and shows them in a dropdown (instead of a select box). `value` is the chosen one (a field with
   // one choice); without it the field is for adding: the choice is handed on and the field is empty again. `onleave` gets what was typed and not chosen.
-  let { options, value, placeholder = '', label, empty, onpick, creates, onleave }: { options: Option[]; value?: string; placeholder?: string; label: string; empty?: string; onpick: (value: string) => void; creates?: (query: string) => { label: string; run: () => void }[]; onleave?: (query: string) => void } = $props()
+  // `quiet`: nothing is listed, and so nothing can be taken by mistake, before something is typed.
+  let { options, value, placeholder = '', label, empty, onpick, creates, onleave, quiet = false }: { options: Option[]; value?: string; placeholder?: string; label: string; empty?: string; onpick: (value: string) => void; creates?: (query: string) => { label: string; run: () => void }[]; onleave?: (query: string) => void; quiet?: boolean } = $props()
 
   let query = $state('')
   let open = $state(false)
@@ -74,11 +75,11 @@
     value={open ? query : (chosen?.label ?? '')}
     oninput={(event) => {
       query = event.currentTarget.value
-      open = true
+      open = !quiet || query.trim() !== ''
       active = 0
     }}
-    onfocus={show}
-    onclick={() => !open && show()}
+    onfocus={() => !quiet && show()}
+    onclick={() => !quiet && !open && show()}
     onblur={() => {
       const left = query.trim()
       open = false

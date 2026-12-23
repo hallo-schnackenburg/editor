@@ -83,8 +83,9 @@ export function mergeObject(base: string, mine: string, theirs: string, options:
   const conflicts: Conflict[] = []
   const taken: string[] = []
   const many = new Set(['other', ...valueFields(m.type).flatMap(([field, spec]) => (spec.many ? [field] : []))])
-  /** What a value is about: the same one written differently by both sides is a question. */
-  const about = (field: string, v: unknown): unknown => (field === 'other' ? JSON.stringify([(v as Entry).label, (v as Entry).period]) : (v as Entry).value)
+  const placed = new Set(valueFields(m.type).flatMap(([field, spec]) => (spec.at ? [field] : [])))
+  /** What a value is about: the same one written differently by both sides is a question. Faces without an entry are the same only at the same place. */
+  const about = (field: string, v: unknown): unknown => (field === 'other' ? JSON.stringify([(v as Entry).label, (v as Entry).period]) : placed.has(field) && ['other', 'unknown'].includes(String((v as Entry).value)) ? JSON.stringify([(v as Entry).label, (v as Entry).at]) : (v as Entry).value)
   /** A list that is merged as a set: plain values, or values of which several hold, unless both sides wrote something else about the same one. */
   const isSet = (field: string): boolean => {
     if ([m[field], t[field]].every(plain) && (b[field] === undefined || plain(b[field]))) return true

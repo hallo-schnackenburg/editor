@@ -57,6 +57,7 @@ interface FieldDef {
   free?: boolean
   period?: boolean
   function?: boolean
+  at?: boolean
   options?: Record<string, string>
   single?: boolean
   parts?: Record<string, FieldDef>
@@ -175,10 +176,11 @@ function fitted(def: FieldDef, value: unknown, ids: Set<string>, holder?: string
         if (typeof plain !== 'string' || !plain) return no('Jede Angabe braucht einen Wert.')
         // A text of its own: what is no option, or (an address) no id of an entry.
         const free = def.of === 'choice' ? !(plain in (def.options ?? {})) : def.free === true && (plain === 'other' || !(ids.has(plain) || ID.test(plain)))
-        const fit = free ? { value: 'other' } : def.of === 'text' ? { value: plain.trim() } : fitted({ ...def, kind: def.of!, single: true }, plain, ids, holder)
+        const nobody = !!def.at && plain === 'unknown'
+        const fit = nobody ? { value: 'unknown' } : free ? { value: 'other' } : def.of === 'text' ? { value: plain.trim() } : fitted({ ...def, kind: def.of!, single: true }, plain, ids, holder)
         if ('problem' in fit) return fit
         const said: Value = { value: String(fit.value) }
-        if (free) said.label = plain
+        if (free && !nobody) said.label = plain
         if (isRecord(item)) {
           if (typeof item.label === 'string' && said.value === 'other') said.label = item.label
           if (typeof item.period === 'string' && item.period) {
@@ -190,6 +192,7 @@ function fitted(def: FieldDef, value: unknown, ids: Set<string>, holder?: string
           if (typeof item.note === 'string') said.note = item.note
           if (Array.isArray(item.sources)) said.sources = item.sources.filter((key): key is string => typeof key === 'string')
           if (def.function && isRecord(item.as)) said.as = item.as
+          if (def.at && isRecord(item.at)) said.at = item.at as unknown as Value['at']
           const missing = said.sources?.find((key) => !sources.has(key))
           if (missing !== undefined) return no(`Die Quelle „${missing}“ gibt es in diesem Eintrag nicht.`)
         }

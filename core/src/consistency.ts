@@ -6,7 +6,7 @@ import { fileDir } from './paths.js'
 import { periodProblem, periodYears } from './period.js'
 import { kindSpec, relationProblems, type RelationData } from './relations.js'
 import type { Issue } from './types.js'
-import { checkValues, isCurrent, valueFields, valueOf, valuesIn, type Value } from './values.js'
+import { checkValues, isCurrent, leadsTo, valueFields, valueOf, valuesIn, type Value } from './values.js'
 
 type Obj = Record<string, unknown>
 const isObj = (x: unknown): x is Obj => typeof x === 'object' && x !== null && !Array.isArray(x)
@@ -61,6 +61,8 @@ function objectIssues(entry: unknown): Issue[] {
   for (const [name, spec] of Object.entries(model.fields as Record<string, { applies?: readonly string[] }>)) {
     if (spec.applies && !spec.applies.includes(entry.kind) && entry[name] !== undefined) issues.push({ path: `/${name}`, message: `does not apply to ${kind.label}` })
   }
+  const depicted = new Set(valuesIn(entry, 'depicted').map((v) => v.value))
+  if (Array.isArray(entry.about)) entry.about.forEach((id, i) => typeof id === 'string' && depicted.has(id) && issues.push({ path: `/about/${i}`, message: 'is in depicted already', warning: true }))
   const files = Array.isArray(entry.files) ? entry.files.filter(isObj) : []
   const external = entry.storage === 'external'
   if (external && !Array.isArray(entry.external)) issues.push({ path: '/external', message: 'storage is external: say where (external)', warning: true })
@@ -81,7 +83,7 @@ export type Lookup = (id: string) => { type: string; kind?: string } | undefined
 /** Every id in a reference field must exist and be of one of the types the field allows. */
 export function checkRefs(entry: unknown, lookup: Lookup): Issue[] {
   if (!isObj(entry) || typeof entry.type !== 'string' || !(entry.type in MODEL.types)) return []
-  type Spec = { ref?: readonly string[]; kind?: string; free?: true; parts?: Record<string, Spec> }
+  type Spec = { ref?: readonly string[]; kind?: string; free?: true; at?: true; parts?: Record<string, Spec> }
   const fields = MODEL.types[entry.type as EntryType].fields as Record<string, Spec>
   const issues: Issue[] = []
   const walk = (specs: Record<string, Spec>, data: Obj, at: string) => {
@@ -99,7 +101,7 @@ export function checkRefs(entry: unknown, lookup: Lookup): Issue[] {
       const values = spec.kind === 'values'
       const ids: unknown[] = Array.isArray(value) ? value.map((v: unknown) => (values && isObj(v) ? v.value : v)) : typeof value === 'string' ? [value] : []
       ids.forEach((id, i) => {
-        if (typeof id !== 'string' || (spec.free && id === 'other')) return
+        if (typeof id !== 'string' || !leadsTo(spec, id)) return
         const where = Array.isArray(value) ? `${at}/${name}/${i}${values ? '/value' : ''}` : `${at}/${name}`
         const target = lookup(id)
         if (!target) issues.push({ path: where, message: `"${id}" does not exist` })
@@ -133,7 +135,7 @@ export interface FieldRef {
 /** The references of an entry with the field they are in: each pair once, in order of appearance. */
 export function refFieldsOf(entry: unknown): FieldRef[] {
   if (!isObj(entry) || typeof entry.type !== 'string' || !(entry.type in MODEL.types)) return []
-  type Spec = { ref?: readonly string[]; kind?: string; free?: true; parts?: Record<string, Spec> }
+  type Spec = { ref?: readonly string[]; kind?: string; free?: true; at?: true; parts?: Record<string, Spec> }
   const found = new Map<string, FieldRef>()
   const add = (field: string, id: string, current: boolean, as?: Value['as']) => {
     const known = found.get(`${field}\0${id}`)
@@ -154,7 +156,7 @@ export function refFieldsOf(entry: unknown): FieldRef[] {
         continue
       }
       if (!spec.ref) continue
-      if (spec.kind === 'values') for (const v of valuesIn(data, name)) (spec.free && v.value === 'other') || add(field, v.value, isCurrent(v.period), v.as)
+      if (spec.kind === 'values') for (const v of valuesIn(data, name)) !leadsTo(spec, v.value) || add(field, v.value, isCurrent(v.period), v.as)
       else for (const id of Array.isArray(value) ? value : [value]) if (typeof id === 'string') add(field, id, current)
     }
   }

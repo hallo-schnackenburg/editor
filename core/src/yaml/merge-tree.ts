@@ -59,8 +59,9 @@ export function dropRefs(text: string, gone: ReadonlySet<string>): string {
   const doc = parseDocument(text)
   if (doc.errors.length > 0 || !isMap(doc.contents)) return text
   const data = doc.toJS() as Obj
-  const type = data.type
-  if (typeof type !== 'string' || !(type in MODEL.types)) return text
+  // The type path has subtypes (`object:image:photo`): the fields are those of the first part.
+  const type = typeof data.type === 'string' ? data.type.split(':')[0]! : undefined
+  if (type === undefined || !(type in MODEL.types)) return text
   let changed = false
   for (const [field, spec] of Object.entries(MODEL.types[type as keyof typeof MODEL.types].fields) as [string, { ref?: readonly string[]; kind?: string }][]) {
     const value = data[field]

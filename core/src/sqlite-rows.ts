@@ -60,8 +60,8 @@ export interface SqliteRows {
   search: { id: string; title: string; names: string; tags: string; body: string }[]
 }
 
-/** Fields that are for the people who work on the archive. */
-const INTERNAL = ['notes', 'ai_context', 'other_persons', 'import', 'checked', 'uploaded']
+/** Fields that are for the people who work on the archive. Who is to be seen in a picture is not published yet (Sven, 2026-12-23). */
+const INTERNAL = ['depicted', 'notes', 'ai_context', 'other_persons', 'import', 'checked', 'uploaded']
 
 const str = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : typeof value === 'number' ? String(value) : undefined)
 const isObj = (x: unknown): x is Data => typeof x === 'object' && x !== null && !Array.isArray(x)
@@ -137,7 +137,7 @@ export function sqliteRows(files: readonly RepoFile[], now: Date = new Date()): 
       })
     if (Array.isArray(data.name)) state('name', names, nameLabel)
     // Who wrote a text and what it is about is no statement that changes: these are in `refs`.
-    for (const [field, spec] of valueFields(data.type)) if (!spec.function) state(field, valuesIn(data, field), (v) => v.label ?? spec.options?.[v.value])
+    for (const [field, spec] of valueFields(data.type)) if (!spec.function && !INTERNAL.includes(field)) state(field, valuesIn(data, field), (v) => v.label ?? spec.options?.[v.value])
 
     // What has no field of its own: what it is about is the label.
     state('other', statementsIn(data), (v) => v.label)

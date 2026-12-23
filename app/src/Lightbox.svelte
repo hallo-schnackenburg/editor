@@ -1,9 +1,21 @@
+<script lang="ts" module>
+  /** What lies over the picture needs to know: how big the picture and the window are, and where a point of the picture (0 to 1) is in the window. */
+  export interface Stage {
+    stage: Size
+    shown: Size
+    point: (x: number, y: number) => { left: number; top: number }
+  }
+</script>
+
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import { addressOf, sourceOf, type Viewable } from './viewer.js'
   import { clampView, fit, HOME, zoomAt, type Size, type View } from './zoom.js'
 
   type Item = Viewable & { sha256: string }
-  let { files, start, base, onclose }: { files: Item[]; start: number; base?: string; onclose: () => void } = $props()
+  // `over` lies on the picture and moves with it, `side` is a column beside it; `onpoint` gets a click on the picture (then a double click does not enlarge),
+  // `onbeside` a click beside it, and says whether that was all.
+  let { files, start, base, onclose, over, side, onpoint, onbeside }: { files: Item[]; start: number; base?: string; onclose: () => void; over?: Snippet<[Stage]>; side?: Snippet; onpoint?: (x: number, y: number, shown: Size) => void; onbeside?: () => boolean } = $props()
 
   // svelte-ignore state_referenced_locally
   let index = $state(start)
@@ -43,6 +55,12 @@
   const apply = (next: View) => (view = clampView(next, stage, shown))
   // Points are measured from the middle of the window.
   let area: HTMLElement | undefined
+  let frame: HTMLElement | undefined
+  const placed = $derived<Stage>({
+    stage,
+    shown: { w: shown.w * view.z, h: shown.h * view.z },
+    point: (x, y) => ({ left: stage.w / 2 + view.x + (x - 0.5) * shown.w * view.z, top: stage.h / 2 + view.y + (y - 0.5) * shown.h * view.z }),
+  })
   const centered = (x: number, y: number) => {
     const box = area!.getBoundingClientRect()
     return { x: x - box.left - box.width / 2, y: y - box.top - box.height / 2 }
@@ -59,11 +77,15 @@
   const pointers = new Map<number, { x: number; y: number }>()
   let last = 0 // distance of the two pointers
   let moved = false
+  let from = { x: 0, y: 0 } // where the pointer went down: a hand that trembles has not moved the picture
   function onpointerdown(event: PointerEvent) {
-    if ((event.target as Element).closest('button, a')) return
+    if ((event.target as Element).closest('button, a, input')) return
     ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
-    moved = false
+    if (pointers.size === 1) {
+      moved = false
+      from = { x: event.clientX, y: event.clientY }
+    }
     if (pointers.size === 2) last = distance()
   }
   const distance = () => {
@@ -76,7 +98,7 @@
     const now = { x: event.clientX, y: event.clientY }
     pointers.set(event.pointerId, now)
     if (pointers.size === 1) {
-      if (Math.hypot(now.x - before.x, now.y - before.y) > 0) moved = true
+      if (Math.hypot(now.x - from.x, now.y - from.y) > 3) moved = true
       apply({ ...view, x: view.x + now.x - before.x, y: view.y + now.y - before.y })
     } else if (pointers.size === 2) {
       const [a, b] = [...pointers.values()]
@@ -91,7 +113,17 @@
     last = 0
   }
 
+  function click(event: MouseEvent) {
+    if (moved) return
+    const box = frame!.getBoundingClientRect()
+    const [x, y] = [(event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height]
+    // A click beside the picture closes; one that ended a move does not.
+    if (x >= 0 && x <= 1 && y >= 0 && y <= 1) onpoint?.(x, y, placed.shown)
+    else if (!onbeside?.()) onclose()
+  }
+
   function toggle(event: MouseEvent) {
+    if (onpoint) return
     view = view.z > 1 ? HOME : zoomAt(HOME, 2.5, centered(event.clientX, event.clientY), stage, shown)
   }
 
@@ -112,7 +144,8 @@
       '0': () => (view = HOME),
     }
     const action = keys[event.key]
-    if (!action) return
+    // What is typed in a field is no command.
+    if (!action || (event.key !== 'Escape' && (event.target as Element | null)?.matches?.('input, textarea'))) return
     event.preventDefault()
     action()
   }
@@ -138,9 +171,11 @@
     <button onclick={onclose} aria-label="Schließen">×</button>
   </header>
 
+  <div class="main">
+  <div class="window">
   <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
   <div
-    class="area"
+    class="area" class:marking={!!onpoint}
     bind:this={area}
     bind:clientWidth={stage.w}
     bind:clientHeight={stage.h}
@@ -150,12 +185,9 @@
     {onpointerup}
     onpointercancel={onpointerup}
     ondblclick={toggle}
-    onclick={(event) => {
-      // A click beside the picture closes; one that ended a move does not.
-      if (event.target === area && !moved) onclose()
-    }}
+    onclick={click}
   >
-    <div class="frame" class:zoomed={view.z > 1} class:working={!!largeUrl && !loaded && !failed} style:width="{shown.w}px" style:height="{shown.h}px" style:transform="translate({view.x}px, {view.y}px) scale({view.z})">
+    <div class="frame" bind:this={frame} class:zoomed={view.z > 1} class:working={!!largeUrl && !loaded && !failed} style:width="{shown.w}px" style:height="{shown.h}px" style:transform="translate({view.x}px, {view.y}px) scale({view.z})">
       {#if previewUrl}
         <img src={previewUrl} alt="" draggable="false" onload={(event) => { const img = event.currentTarget as HTMLImageElement; if (!source.width) natural = { w: img.naturalWidth, h: img.naturalHeight } }} />
       {:else}
@@ -166,6 +198,7 @@
       {/if}
     </div>
     {#if failed}<span class="hint">Das große Bild ließ sich nicht laden.</span>{/if}
+    {@render over?.(placed)}
   </div>
 
   {#if index > 0}<button class="step prev" onclick={() => go(-1)} aria-label="Vorherige Datei">‹</button>{/if}
@@ -176,6 +209,9 @@
     <button class="level" onclick={() => (view = HOME)} aria-label="Einpassen">{Math.round(view.z * 100)} %</button>
     <button onclick={() => by(1.4)} aria-label="Vergrößern">+</button>
   </footer>
+  </div>
+  {#if side}<aside>{@render side()}</aside>{/if}
+  </div>
 </div>
 
 <style>
@@ -189,7 +225,15 @@
   button:hover { background: rgba(255, 255, 255, 0.22); }
   header button { font-size: 1.3rem; }
 
+  .main { flex: 1; min-height: 0; display: flex; }
+  .window { position: relative; flex: 1; min-width: 0; display: flex; }
+  aside { flex: none; box-sizing: border-box; width: 260px; overflow: auto; padding: 8px 16px 16px; font-size: 0.9333rem; touch-action: auto; }
+  @media (max-width: 700px) {
+    .main { flex-direction: column; }
+    aside { width: auto; height: 34%; border-top: 1px solid rgba(255, 255, 255, 0.15); }
+  }
   .area { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; cursor: grab; }
+  .area.marking { cursor: crosshair; }
   .area:active { cursor: grabbing; }
   .frame { position: relative; flex: none; transform-origin: center; will-change: transform; background: #222; }
   .frame img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; user-select: none; }

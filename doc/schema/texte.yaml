@@ -108,6 +108,7 @@ typen:
       alt: Was zu sehen ist, für Menschen, die es nicht sehen können
       made_by: Wer es gemacht hat
       made_in: Wo es gemacht wurde, wenn es sich nicht aus der Urheber:in ergibt
+      depicted: Wer auf einem Bild zu sehen ist, von Menschen markiert und benannt. Eine Person, ein Name als Text oder unbekannt
       about: Wen oder was es zeigt oder erwähnt
       original: Wo das Original liegt, mit Signatur
       owner: Wem es gehört. Bei hochgeladenen Bildern das Konto, bei Leihgaben die Eigentümer:in

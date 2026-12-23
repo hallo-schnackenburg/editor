@@ -1,14 +1,15 @@
 // One lightbox for the whole app: whatever shows a picture can open it bigger for a moment, without changing anything else (no selection, no open entry).
 import { bucketPreview, type Viewable } from './viewer.js'
 import type { Entry } from './logic.js'
+import type { Value } from '@editor/core'
 
 export type Tile = Viewable & { sha256: string }
 
-export const pictures = $state<{ open?: { files: Tile[]; start: number; base?: string } }>({})
+export const pictures = $state<{ open?: { files: Tile[]; start: number; base?: string; faces?: Value[] } }>({})
 
-/** Opens the lightbox on the picture `start` of `files`. */
-export function look(files: Tile[], start: number, base?: string): void {
-  if (files.length > 0) pictures.open = { files, start: Math.max(0, Math.min(start, files.length - 1)), base }
+/** Opens the lightbox on the picture `start` of `files`; with `faces` (who is to be seen in it) with their names. */
+export function look(files: Tile[], start: number, base?: string, faces?: Value[]): void {
+  if (files.length > 0) pictures.open = { files, start: Math.max(0, Math.min(start, files.length - 1)), base, ...(faces?.length ? { faces } : {}) }
 }
 
 export function unlook(): void {

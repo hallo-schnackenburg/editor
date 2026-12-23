@@ -2,7 +2,7 @@
   import { onMount, setContext, untrack } from 'svelte'
   import { REF_CREATE } from './refcreate.js'
   import { ENTER_DONE, noNewline } from './text.js'
-  import { formOf, fitsRank, MODEL, berlinLocal, valuesIn, fromBerlinLocal, nameOf, placeSubtypes, setField, slugify, sourceKey, sourcesIn, withoutSources, type EntryType, type FunctionRef, type NameValue, type Source, type Sources, type TextRole, type ValuesSpec } from '@editor/core'
+  import { formOf, fitsRank, MODEL, berlinLocal, valuesIn, fromBerlinLocal, nameOf, placeSubtypes, setField, slugify, sourceKey, sourcesIn, withoutSources, type EntryType, type FunctionRef, type NameValue, type Source, type Sources, type TextRole, type Value, type ValuesSpec } from '@editor/core'
   import { incomingRelations, isPhotoAlbum, FOLDER_TITLES, autoAddress, similarEntries, fullName, holderOf, idOf, calledOf, excludedTargets, fieldOfIssue, issueText, nameFieldOf, setRole, setValue, fieldLabel, titleOf, titleOfId, withSubtype, typeOf, usedTexts, withTitle, withValues, type FieldKind, type FolderKind } from './logic.js'
   import type { Workspace } from './workspace.svelte.js'
   import RefField from './RefField.svelte'
@@ -14,6 +14,8 @@
   import Dots from './Dots.svelte'
   import DatesField from './DatesField.svelte'
   import ValuesField from './ValuesField.svelte'
+  import DepictedField from './DepictedField.svelte'
+  import { tilesOf } from './pictures.svelte.js'
   import SuggestField from './SuggestField.svelte'
   import IncomingRelations from './IncomingRelations.svelte'
   import RelationsField from './RelationsField.svelte'
@@ -130,6 +132,15 @@
   function setRefs(name: string, ids: string[], functions: Record<string, FunctionRef> = {}) {
     const have = valuesIn(entry.data, name)
     set(name, 'values', ids.map((id) => ({ ...have.find((v) => v.value === id), value: id, as: functions[id] })))
+  }
+  /** Who is to be seen in a picture is said once: not among what it mentions as well. */
+  function setDepicted(people: Value[]) {
+    set('depicted', 'values', people)
+    const now = ws.selected
+    if (now?.path !== entry.path || !Array.isArray(now.data?.about)) return
+    const about = now.data.about as string[]
+    const left = about.filter((id) => !people.some((p) => p.value === id))
+    if (left.length < about.length) ws.edit(setValue(now, 'about', 'ref', left))
   }
   /**
    * What the name or the address of a place settles by itself: a house that lies in no place yet goes where its address says (the
@@ -382,12 +393,14 @@
         <!-- One id, a string: the same chooser, with room for one. -->
         <RefField value={data(name) ? [data(name)] : []} targets={(field as { ref: readonly string[] }).ref} max={1} locked={name === 'parent'} top={type === 'folder' && name === 'parent' ? FOLDER_TITLES[String(data('of')) as FolderKind] : undefined} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} onchange={(ids) => set(name, 'string', ids[0] ?? '')} />
       {:else}
-        <RefField value={data(name) ?? []} targets={(field as { ref: readonly string[] }).ref} max={(field as { max?: number }).max} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} onchange={(ids) => set(name, kind, ids)} />
+        <RefField value={data(name) ?? []} targets={(field as { ref: readonly string[] }).ref} max={(field as { max?: number }).max} entries={ws.entries} exclude={[...excludedTargets(entry, name, ws.entries), ...(name === 'about' ? valuesIn(entry.data, 'depicted').map((v) => v.value) : [])]} onchange={(ids) => set(name, kind, ids)} />
       {/if}
     {:else if kind === 'links'}
       <LinksField value={data(name) ?? []} onchange={(links) => set(name, kind, links)} />
     {:else if kind === 'values' && field.function}
       <RefField value={valuesIn(entry.data, name).map((v) => v.value)} targets={field.ref} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} functions={functionsIn(name)} onchange={(ids, functions) => setRefs(name, ids, functions)} />
+    {:else if kind === 'values' && field.at}
+      <DepictedField tile={tilesOf(entry, ws.user?.files)[0]} base={ws.user?.files} {width} id={`f-${name}`} value={valuesIn(entry.data, name)} spec={field as ValuesSpec} sources={sourcesIn(entry.data)} entries={ws.entries} make={makeSource} onchange={setDepicted} />
     {:else if kind === 'values'}
       <ValuesField {width} id={`f-${name}`} value={valuesIn(entry.data, name)} spec={{ ...(field as ValuesSpec), label: labelOf(name) }} labels={name === 'use' ? uses : name === 'occupation' ? occupations : []} locked={name === 'parent'} sources={sourcesIn(entry.data)} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} make={makeSource} onchange={(list) => set(name, kind, list)} />
     {:else if kind === 'names'}

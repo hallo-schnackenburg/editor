@@ -64,11 +64,12 @@ export function read(yamlText) {
       if (!isRecord(spec) || typeof spec.label !== 'string' || [isRecord(spec.schema), Array.isArray(spec.ref), isRecord(spec.values)].filter(Boolean).length !== 1) fail(`types.${type}.fields.${field} needs a label and one of schema, ref (a list of types) and values.`)
       if (!worded(spec)) fail(`types.${type}.fields.${field}.forms: only female and male, each a text.`)
       if (spec.values) {
-        const { edtf, ref, options, text, many, free, period, sources, function: fn, ...rest } = spec.values
+        const { edtf, ref, options, text, many, free, period, sources, function: fn, at, ...rest } = spec.values
         if (Object.keys(rest).length > 0) fail(`types.${type}.fields.${field}.values: unknown ${Object.keys(rest).join(', ')}.`)
         if ([edtf === true, Array.isArray(ref), isRecord(options), text === true].filter(Boolean).length !== 1) fail(`types.${type}.fields.${field}.values needs one of edtf, ref, options and text.`)
-        for (const flag of [many, free, period, sources, fn]) if (flag !== undefined && flag !== true) fail(`types.${type}.fields.${field}.values: many, free, period, sources and function can only be true.`)
+        for (const flag of [many, free, period, sources, fn, at]) if (flag !== undefined && flag !== true) fail(`types.${type}.fields.${field}.values: many, free, period, sources, function and at can only be true.`)
         if (free && !ref) fail(`types.${type}.fields.${field}.values: free (a text instead of an entry) goes with ref; a choice has it by itself.`)
+        if (at && !(ref && free && many)) fail(`types.${type}.fields.${field}.values: at (where in the picture) goes with ref, free and many.`)
         for (const target of ref ?? []) if (!(target in data.types)) fail(`types.${type}.fields.${field}.values.ref: "${target}" is not a type.`)
         if (options && 'other' in options) fail(`types.${type}.fields.${field}.values.options: "other" is there by itself (with a label).`)
       }
@@ -127,7 +128,7 @@ const subtypesOf = (t) => (t.kinds ? Object.assign({}, ...Object.values(t.kinds)
 const subtypeKeys = (t) => Object.keys(subtypesOf(t))
 
 /** The schema of a field with values: a list of `value` with what else is said about it. */
-function valuesSchema({ edtf, ref, options, text, free, period, sources, function: fn }) {
+function valuesSchema({ edtf, ref, options, text, free, period, sources, function: fn, at }) {
   return {
     type: 'array',
     minItems: 1,
@@ -135,13 +136,14 @@ function valuesSchema({ edtf, ref, options, text, free, period, sources, functio
       type: 'object',
       required: ['value'],
       properties: {
-        value: text ? { type: 'string', minLength: 1 } : edtf ? { $ref: '#/$defs/edtf' } : ref ? { description: `Id of: ${ref.join(', ')}${free ? ', or other with a label' : ''}.`, type: 'string', pattern: free ? '__SLUG_OR_OTHER__' : '__SLUG__' } : { enum: [...Object.keys(options), 'other'] },
+        value: text ? { type: 'string', minLength: 1 } : edtf ? { $ref: '#/$defs/edtf' } : ref ? { description: `Id of: ${ref.join(', ')}${free ? ', or other with a label' : ''}${at ? ', or unknown' : ''}.`, type: 'string', pattern: at ? '__SLUG_OTHER_OR_UNKNOWN__' : free ? '__SLUG_OR_OTHER__' : '__SLUG__' } : { enum: [...Object.keys(options), 'other'] },
         ...(options || free ? { label: { type: 'string', minLength: 1 } } : {}),
         ...(period ? { period: { $ref: '#/$defs/period' } } : {}),
         ...(sources ? { sources: { $ref: '#/$defs/source_keys' }, note: { type: 'string', minLength: 1 } } : {}),
         ...(fn
           ? { as: { type: 'object', minProperties: 1, properties: Object.fromEntries(['kind', 'with', 'name'].map((part) => [part, { type: 'string', minLength: 1 }])), additionalProperties: false } }
           : {}),
+        ...(at ? { at: { type: 'object', required: ['x', 'y', 'w', 'h'], properties: Object.fromEntries(['x', 'y', 'w', 'h'].map((part) => [part, { type: 'number', minimum: 0, maximum: 1 }])), additionalProperties: false } } : {}),
       },
       additionalProperties: false,
     },
@@ -162,7 +164,7 @@ export function schemaOf(model) {
   const slug = model.ids.ulid.pattern
   const patch = (node) => {
     if (Array.isArray(node)) return node.map(patch)
-    if (!isRecord(node)) return node === '__SLUG__' ? slug : node === '__SLUG_OR_OTHER__' ? `^(?:other|${slug.replace(/^\^|\$$/g, '')})$` : node
+    if (!isRecord(node)) return node === '__SLUG__' ? slug : node === '__SLUG_OR_OTHER__' ? `^(?:other|${slug.replace(/^\^|\$$/g, '')})$` : node === '__SLUG_OTHER_OR_UNKNOWN__' ? `^(?:other|unknown|${slug.replace(/^\^|\$$/g, '')})$` : node
     // A property of an object that is a reference (`original.holder`): the same schema as a reference field.
     if (Array.isArray(node.ref)) return patch(toSchema(node))
     // The German name of a property is for the editor, not for the schema (a property that is itself called `label` has a schema as its value).
@@ -237,7 +239,7 @@ export function kindOf(spec) {
 }
 
 /** What the code reads of a field with values: `of` (what the value is), the types or options of it, and which parts there are. */
-const valuesOf = ({ edtf, ref, options, text, many, free, period, sources, function: fn }) => ({
+const valuesOf = ({ edtf, ref, options, text, many, free, period, sources, function: fn, at }) => ({
   of: text ? 'text' : edtf ? 'edtf' : ref ? 'ref' : 'choice',
   ...(ref ? { ref } : {}),
   ...(options ? { options } : {}),
@@ -246,6 +248,7 @@ const valuesOf = ({ edtf, ref, options, text, many, free, period, sources, funct
   ...(period ? { period: true } : {}),
   ...(sources ? { sourced: true } : {}),
   ...(fn ? { function: true } : {}),
+  ...(at ? { at: true } : {}),
 })
 
 /** The parts of an object field (`original`: holder, reference), described like fields. A list of objects (`relations`) has the parts of its items, a map of objects (`sources`) those of its values. */

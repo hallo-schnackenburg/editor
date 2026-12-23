@@ -6,6 +6,7 @@
   import Active from './Active.svelte'
   import Activity from './Activity.svelte'
   import Lightbox from './Lightbox.svelte'
+  import Faces from './Faces.svelte'
   import { pictures, unlook } from './pictures.svelte.js'
 
   let { ws }: { ws: Workspace } = $props()
@@ -64,7 +65,9 @@
   <Browse {ws} />
 </div>
 
-{#if pictures.open}
+{#if pictures.open?.faces}
+  <Faces tile={pictures.open.files[pictures.open.start]} base={pictures.open.base} value={pictures.open.faces} entries={ws.entries} onclose={unlook} />
+{:else if pictures.open}
   <Lightbox files={pictures.open.files} start={pictures.open.start} base={pictures.open.base} onclose={unlook} />
 {/if}
 

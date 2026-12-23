@@ -133,6 +133,8 @@ const WORDS: [RegExp, string][] = [
   [/^missing field "label"$/, 'Die Bezeichnung fehlt'],
   [/^missing field "value"$/, 'Der Wert fehlt'],
   [/^the same value twice$/, 'Zweimal dieselbe Angabe'],
+  [/^somebody unknown needs a place in the picture$/, 'Unbekannte brauchen eine Stelle im Bild'],
+  [/^is in depicted already$/, 'Steht schon unter „Abgebildet“'],
   [/^another kind of place needs a label$/, 'Die Bezeichnung fehlt'],
   [/^only a building has a use$/, 'Gibt es nur bei Gebäuden'],
   [/^the source ".*" is not in the list of sources$/, 'Diese Quelle fehlt in der Liste'],

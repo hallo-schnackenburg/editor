@@ -1333,6 +1333,23 @@ export const MODEL = {
           "sourced": true,
           "description": "Where it was made, only when it does not follow from who made it (a letter from Lenzen, written by somebody who lives in Hamburg)."
         },
+        "depicted": {
+          "label": "Abgebildet",
+          "kind": "values",
+          "required": false,
+          "of": "ref",
+          "ref": [
+            "person"
+          ],
+          "many": true,
+          "free": true,
+          "sourced": true,
+          "at": true,
+          "description": "The people to be seen, marked and named by people (never found or recognized by a program): a person, `other` with a `label` (a name, for somebody who has no entry), or `unknown`. `at` is where the face is, the middle and the size as parts of the width and the height of the picture; without it the person is somewhere in the picture. Who is here is not in `about` too. Not in the published database for now.",
+          "applies": [
+            "image"
+          ]
+        },
         "about": {
           "label": "Erwähnt",
           "kind": "ref",
@@ -1344,7 +1361,7 @@ export const MODEL = {
             "event",
             "thing"
           ],
-          "description": "What the object shows or mentions. Any entity; the type of the entry says what it is. The same field as on contents."
+          "description": "What the object shows or mentions (people to be seen in a picture are in `depicted`). Any entity; the type of the entry says what it is. The same field as on contents."
         },
         "original": {
           "label": "Original",
