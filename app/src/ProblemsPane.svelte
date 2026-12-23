@@ -3,7 +3,7 @@
   import { idOf, parentIdOf, titleOf, typeOf, type Entry, type FreeText } from './logic.js'
   import type { Workspace } from './workspace.svelte.js'
 
-  let { ws, free, onopen }: { ws: Workspace; free: { labels: FreeText[]; types: FreeText[] }; onopen: (path: string) => void } = $props()
+  let { ws, free, unnamed, onopen }: { ws: Workspace; unnamed: FreeText[]; free: { labels: FreeText[]; types: FreeText[] }; onopen: (path: string) => void } = $props()
 
   type Problem =
     | { kind: 'duplicate'; key: string; name: string; group: Entry[] }
@@ -103,6 +103,7 @@
       </li>
     {/each}
   </ul>{/if}
+  {@render texts('Zu erkennen', unnamed)}
   {@render texts('Freie Bezeichnungen', free.labels)}
   {@render texts('Freie Typen', free.types)}
 </aside>

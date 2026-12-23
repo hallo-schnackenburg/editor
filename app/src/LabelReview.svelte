@@ -11,8 +11,8 @@
 
   let { ws, onopen }: { ws: Workspace; onopen: (path: string) => void } = $props()
   const l = $derived(ws.labeling)
-  const was = (item: Proposal, field: LabelField) => (field === 'about' ? '' : field === 'tags' ? item.current.tags.join(', ') : field === 'subtype' ? (item.subtypes[item.current.subtype] ?? item.current.subtype) : item.current[field])
-  const kindOf = (item: Proposal) => item.type === 'content' ? 'Inhalt' : ((MODEL.types.object as unknown as { kinds: Record<string, { label: string }> }).kinds[item.kind]?.label ?? 'Objekt')
+  const was = (item: Proposal, field: LabelField) => (field === 'about' ? '' : field === 'tags' ? item.current.tags.join(', ') : field === 'type' ? (item.types[item.current.type] ?? '') : field === 'recognizable' ? '' : item.current[field])
+  const PARTS = MODEL.types.object.fields.recognizable.parts
   let applying = $state(false)
   async function apply(only?: Proposal[]) {
     applying = true
@@ -90,7 +90,7 @@
     e.preventDefault()
     if (!applying) void take(item)
   }
-  const text = (item: Proposal, field: Exclude<LabelField, 'tags' | 'about'>, value: string) => {
+  const text = (item: Proposal, field: Exclude<LabelField, 'tags' | 'about' | 'recognizable'>, value: string) => {
     item.answer[field] = value
     item.pick[field] = true
     l.touch(item)
@@ -99,6 +99,11 @@
     item.tagsText = value
     item.answer.tags = value.split(',').map((t) => t.trim()).filter(Boolean)
     item.pick.tags = true
+    l.touch(item)
+  }
+  const flag = (item: Proposal, part: 'faces' | 'buildings', on: boolean) => {
+    item.answer.recognizable = { faces: false, buildings: false, ...item.answer.recognizable, [part]: on }
+    item.pick.recognizable = true
     l.touch(item)
   }
   /** What the picture shows: entries are taken out or added like in the form. */
@@ -132,14 +137,12 @@
           {#if item.type !== 'content'}<button class="pic" onclick={() => lookAt(item)} aria-label="Vergrößern">{#if item.picture}<img src={item.picture} alt="" loading="lazy" />{/if}</button>{/if}
           <div class="head">
             <div class="kind muted small">
-              <span>{item.type === 'content' ? 'Inhalt' : `Objekt · ${kindOf(item)}`}</span>
-              {#if item.answer.subtype !== undefined}
-                <span>·</span>
-                <select value={item.answer.subtype} onchange={(e) => text(item, 'subtype', e.currentTarget.value)} aria-label="Untertyp">
-                  <option value="">--</option>
-                  {#each Object.entries(item.subtypes) as [key, name]}<option value={key}>{name}</option>{/each}
+              {#if item.type === 'content'}<span>Inhalt</span>
+              {:else if item.answer.type !== undefined}
+                <select value={item.answer.type || item.current.type} onchange={(e) => text(item, 'type', e.currentTarget.value)} aria-label="Typ">
+                  {#each Object.entries(item.types) as [key, name]}<option value={key}>{name}</option>{/each}
                 </select>
-              {:else if item.current.subtype}<span>· {item.subtypes[item.current.subtype] ?? item.current.subtype}</span>{/if}
+              {:else}<span>{was(item, 'type')}</span>{/if}
               <span class="each">
                 <button onclick={() => drop(item)} disabled={applying}>Verwerfen</button>
                 <button class="primary" onclick={() => take(item)} disabled={applying}>Ok</button>
@@ -149,11 +152,17 @@
             <span class="muted mono tiny">{item.path}</span>
           </div>
         </div>
-        {#each LABEL_FIELDS.filter((f) => f !== 'subtype') as field}
-          {#if item.answer[field] !== undefined}
+        {#each LABEL_FIELDS.filter((f) => f !== 'type') as field}
+          {#if item.answer[field] !== undefined && !(field === 'recognizable' && !(item.answer.type || item.current.type).startsWith('image'))}
             <div class="field">
               <label class="name"><input type="checkbox" bind:checked={item.pick[field]} onchange={() => l.touch(item)} />{labelOfField(field)}</label>
-              {#if field === 'about'}
+              {#if field === 'recognizable'}
+                <div class="flags">
+                  {#each ['faces', 'buildings'] as const as part}
+                    <label><input type="checkbox" checked={item.answer.recognizable?.[part] === true} onchange={(e) => flag(item, part, e.currentTarget.checked)} />{PARTS[part].label}</label>
+                  {/each}
+                </div>
+              {:else if field === 'about'}
                 <RefField value={item.answer.about ?? []} targets={MODEL.types.object.fields.about.ref} entries={ws.entries} exclude={item.current.about ?? []} onchange={(ids) => refs(item, ids)} />
               {:else if field === 'tags'}
                 <textarea class="wrap" rows="1" autocomplete="off" data-1p-ignore data-lpignore="true" value={item.tagsText} onkeydown={(e) => enter(e, item)} oninput={(e) => tags(item, e.currentTarget.value)}></textarea>
@@ -206,6 +215,8 @@
   .was:hover { text-decoration: underline; }
   .tiny { font-size: 0.7333rem; overflow-wrap: anywhere; }
   .field { display: grid; gap: 3px; }
+  .flags { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 3px 0; }
+  .flags label { display: flex; align-items: center; gap: 6px; }
   /* The list of proposals scrolls and would cut off a menu that lies over it: here the menu takes its own room. */
   .field :global(.combo ul) { position: static; box-shadow: none; }
   .name { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 0.8667rem; }

@@ -7,7 +7,7 @@
   import { untrack } from 'svelte'
   import { inOrder } from './marks.js'
   import { MODEL, TEXT_ROLES, berlinLocal, leadsTo, functionText, nameLabel, namesIn, rolesOf, periodText, sourcesIn, statementsIn, transcriptOf, valuesIn, type ValuesSpec, relationLabel, type EntryType, type FunctionRef } from '@editor/core'
-  import { fieldLabel, freeTextsIn, incomingRelations, isPhotoAlbum, onlyRelates, idOf, isFolder, newLinkVersion, renewedLinks, setValue, nextDates, programmeOf, occurrenceText, parentIdOf, refsIn, shownTitle, sortedTags, sourceText, dayOfWhen, timeOfWhen, titleOf, typeOf, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
+  import { unnamedPictures, fieldLabel, freeTextsIn, incomingRelations, isPhotoAlbum, onlyRelates, idOf, isFolder, newLinkVersion, renewedLinks, setValue, nextDates, programmeOf, occurrenceText, parentIdOf, refsIn, shownTitle, sortedTags, sourceText, dayOfWhen, timeOfWhen, titleOf, typeOf, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
   import { ruleText } from './ruletext.js'
   import { renderMarkdown } from './markdown.js'
   import Linked from './Linked.svelte'
@@ -105,7 +105,8 @@
   const problemCount = $derived(ws.duplicateGroups.length + ws.accountMatches.length + ws.danglingRefs.length)
   /** The own words of the team, only to look at: they are no problems, so they are not counted. */
   const free = $derived(freeTextsIn(ws.entries))
-  const toClear = $derived(problemCount > 0 || free.labels.length > 0 || free.types.length > 0)
+  const unnamed = $derived(unnamedPictures(ws.entries))
+  const toClear = $derived(problemCount > 0 || unnamed.length > 0 || free.labels.length > 0 || free.types.length > 0)
   $effect(() => {
     if (!toClear) untrack(() => sideTab === 'problems' && (sideTab = 'versions'))
   })
@@ -557,6 +558,8 @@
                 <dt>{field.label}</dt>
                 <dd><UploadLinks id={idOf(selected)} links={Array.isArray(selected.data?.upload_links) ? selected.data.upload_links : []} working={value === true && !(typeof selected.data?.upload_until === 'string' && selected.data.upload_until < berlinToday)} load={(id, version) => ws.albumLink(id, version, titleOf(selected))} renew={ws.editable ? () => renewUploadLink(selected) : undefined} /></dd>
               {/if}
+            {:else if name === 'recognizable'}
+              <!-- Only for the work: in the form and in "Klären". -->
             {:else if field.kind === 'group' && value && typeof value === 'object' && !Array.isArray(value)}
               <!-- A field made of parts: every part is a row of its own, the part's label in front (Von, Ort). -->
               {#each Object.entries((field as { parts?: Record<string, { label: string; kind: string }> }).parts ?? {}) as [part, spec]}
@@ -751,7 +754,7 @@
     {:else if sideTab === 'files'}
       <StagedPane {ws} />
     {:else if sideTab === 'problems'}
-      <ProblemsPane {ws} {free} onopen={look} />
+      <ProblemsPane {ws} {free} {unnamed} onopen={look} />
     {:else}
       <SubmissionsPane {ws} onopen={() => (creating = undefined)} onlook={look} />
     {/if}

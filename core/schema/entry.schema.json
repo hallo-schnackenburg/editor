@@ -1744,6 +1744,7 @@
             "print",
             "plan",
             "letter",
+            "postcard",
             "note",
             "protocol",
             "brochure"
@@ -1848,6 +1849,22 @@
             },
             "additionalProperties": false
           }
+        },
+        "recognizable": {
+          "type": "object",
+          "required": [
+            "faces",
+            "buildings"
+          ],
+          "properties": {
+            "faces": {
+              "type": "boolean"
+            },
+            "buildings": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
         },
         "depicted": {
           "type": "array",

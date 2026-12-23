@@ -2,10 +2,10 @@
 // collects what differs. The proposals are entered at once; the person looks at them afterwards (`LabelReview.svelte`), corrects them,
 // marks them as checked or takes them back.
 
-import type { Agent, LabelAnswer } from './agent.js'
+import type { Agent, LabelAnswer, Recognizable } from './agent.js'
 import { candidatesOf, imageContexts, topicNameOf, knownTags, referencesOf, roleText, showable, shrink, spotOf, textForModel, LABEL_FIELDS, type LabelField } from './labeling.js'
-import { idOf, isFolder, parentIdOf, refsIn, setRole, setValue, titleOf, typeOf, nameFieldOf, type Entry } from './logic.js'
-import { MODEL, transcriptsIn, valueOf } from '@editor/core'
+import { idOf, isFolder, parentIdOf, refsIn, setRole, setValue, objectTypeOf, objectTypes, withObjectType, titleOf, typeOf, nameFieldOf, type Entry } from './logic.js'
+import { transcriptsIn, valueOf, valuesIn } from '@editor/core'
 import { untrack } from 'svelte'
 import { bucketPreview, sourceOf } from './viewer.js'
 import type { Workspace } from './workspace.svelte.js'
@@ -16,10 +16,9 @@ export interface Proposal {
   type?: 'object' | 'content'
   /** The preview of the picture, to show beside the proposal. */
   picture?: string
-  current: { title: string; subtype: string; date: string; description: string; caption: string; alt: string; teaser?: string; summary?: string; about?: string[]; tags: string[]; checked?: Checked }
-  /** What the object is ("Bild", "Foto") and the subtypes it could be given (key to name). */
-  kind: string
-  subtypes: Record<string, string>
+  current: { title: string; type: string; recognizable?: Recognizable; date: string; description: string; caption: string; alt: string; teaser?: string; summary?: string; about?: string[]; tags: string[]; checked?: Checked }
+  /** What the object could be (`document:postcard`, with the words for it). */
+  types: Record<string, string>
   answer: LabelAnswer
   /** Which of the proposed fields are taken. */
   pick: Record<LabelField, boolean>
@@ -429,12 +428,11 @@ export class Labeling {
     // Without the picture the helper only guesses from the texts around it, which gives plausible nonsense.
     if (preview && !image) throw new Error('Das Bild konnte nicht geladen werden.')
     const text = (field: string) => (typeof entry.data?.[field] === 'string' ? (entry.data[field] as string) : '')
-    const kind = text('kind')
-    const subtypes = { ...((MODEL.types.object as unknown as { kinds: Record<string, { subtypes?: Record<string, string> }> }).kinds[kind]?.subtypes ?? {}) }
     // A picture that is made again after its proposal was entered is looked at as it was before.
     const current = original ?? {
       title: titleOf(entry),
-      subtype: text('subtype'),
+      type: objectTypeOf(entry),
+      recognizable: entry.data?.recognizable as Recognizable | undefined,
       date: valueOf(entry.data, 'date') ?? '',
       description: text('description'),
       caption: text('caption'),
@@ -443,6 +441,9 @@ export class Labeling {
       tags: tagsOf(entry),
       checked: checkedOf(entry),
     }
+    // A picture may turn out to be a document (a scanned letter), but not one with people named in it: a document has no place for them.
+    const kind = current.type.split(':')[0]!
+    const types = objectTypes(kind === 'image' && valuesIn(entry.data, 'depicted').length === 0 ? ['image', 'document'] : [kind])
     const targets = showable(this.ws.entries)
     await this.ws.ensure(targets.map((e) => e.path))
     const candidates = candidatesOf(showable(this.ws.entries), this.ws.entries, spotOf(entry))
@@ -453,10 +454,12 @@ export class Labeling {
     const written = transcriptsIn(entry.data)
     const transcript = written.length > 0 ? { text: written.map((said) => said.text).join('\n\n'), checked: written.every((said) => !said.model || !!said.checked) } : undefined
     const asked = performance.now()
-    const answer = await agent.label!({ ...current, transcript, series, hint: [...new Set([...groupFacts, ...this.hints, ...extra])].join('\n') || undefined, notes: text('notes'), description: current.description || undefined, date: current.date || undefined, subtype: current.subtype || undefined, subtypes: Object.keys(subtypes).length > 0 ? subtypes : undefined, object: { ...otherFields(entry), about: current.about?.length ? current.about : undefined }, contexts, known, image, candidates, references }, signal)
+    const answer = await agent.label!({ ...current, transcript, series, hint: [...new Set([...groupFacts, ...this.hints, ...extra])].join('\n') || undefined, notes: text('notes'), description: current.description || undefined, date: current.date || undefined, type: current.type, types, object: { ...otherFields(entry), about: current.about?.length ? current.about : undefined }, contexts, known, image, candidates, references }, signal)
     this.#timing.model.push(performance.now() - asked)
+    // What is known already is not asked again.
+    if (current.recognizable) delete answer.recognizable
     if (!LABEL_FIELDS.some((f) => answer[f] !== undefined)) return undefined
-    return { path, picture: preview, current, kind, subtypes, answer, pick: { title: true, subtype: true, date: true, description: true, caption: true, alt: true, teaser: true, summary: true, about: true, tags: true }, tagsText: (answer.tags ?? []).join(', '), remarks: [...extra] }
+    return { path, picture: preview, current, types, answer, pick: { title: true, type: true, recognizable: true, date: true, description: true, caption: true, alt: true, teaser: true, summary: true, about: true, tags: true }, tagsText: (answer.tags ?? []).join(', '), remarks: [...extra] }
   }
 
   /** The small copies of the pictures to compare with, by their address: made once. */
@@ -506,12 +509,12 @@ export class Labeling {
       const fresh = this.ws.entries.find((x) => x.path === e.path)
       return fresh ? [{ title: titleOf(fresh), description: typeof fresh.data?.description === 'string' ? fresh.data.description : undefined }] : []
     })
-    const current = original ?? { title: titleOf(entry), subtype: '', date: '', description: '', caption: '', alt: '', teaser: roleText(entry, 'teaser'), summary: roleText(entry, 'summary'), tags: tagsOf(entry), checked: checkedOf(entry) }
+    const current = original ?? { title: titleOf(entry), type: '', date: '', description: '', caption: '', alt: '', teaser: roleText(entry, 'teaser'), summary: roleText(entry, 'summary'), tags: tagsOf(entry), checked: checkedOf(entry) }
     const content = { body: textForModel(entry), teaser: current.teaser ?? '', summary: current.summary ?? '', topic: topicNameOf(entry, this.ws.entries), objects }
     if (!content.body) return undefined
     const answer = await agent.label!({ title: current.title, caption: '', alt: '', notes: '', tags: current.tags, contexts: [], known, hint: [...this.hints, ...extra].join('\n') || undefined, content }, signal)
     if (!LABEL_FIELDS.some((f) => answer[f] !== undefined)) return undefined
-    return { path: entry.path, type: 'content', current, kind: '', subtypes: {}, answer, pick: { title: true, subtype: true, date: true, description: true, caption: true, alt: true, teaser: true, summary: true, about: true, tags: true }, tagsText: (answer.tags ?? []).join(', '), remarks: [...extra] }
+    return { path: entry.path, type: 'content', current, types: {}, answer, pick: { title: true, type: true, recognizable: true, date: true, description: true, caption: true, alt: true, teaser: true, summary: true, about: true, tags: true }, tagsText: (answer.tags ?? []).join(', '), remarks: [...extra] }
   }
 
   /**
@@ -586,7 +589,23 @@ export class Labeling {
         this.ws.setTextOf(item.path, setValue(entry!, field, kind, value))
         entry = this.ws.entries.find((e) => e.path === item.path)
       }
-      for (const field of ['teaser', 'summary', 'title', 'description', 'date', 'subtype', 'caption', 'alt'] as const) {
+      // What it is comes first: it decides which fields there are.
+      const typed = !undo && item.pick.type && !!item.answer.type
+      if (typed || written.type) {
+        const target = typed ? item.answer.type! : item.current.type
+        if (objectTypeOf(entry) !== target) {
+          this.ws.setTextOf(item.path, withObjectType(entry, target))
+          entry = this.ws.entries.find((e) => e.path === item.path)
+        }
+        written.type = typed
+      }
+      if (entry?.data?.kind === 'image' && (item.answer.recognizable || written.recognizable)) {
+        const want = !undo && item.pick.recognizable && !!item.answer.recognizable
+        const target = want ? item.answer.recognizable : item.current.recognizable
+        if (JSON.stringify(entry.data.recognizable) !== JSON.stringify(target)) set('recognizable', 'group', target ? { ...target } : {})
+        written.recognizable = want
+      }
+      for (const field of ['teaser', 'summary', 'title', 'description', 'date', 'caption', 'alt'] as const) {
         const value = item.answer[field]
         const want = !undo && item.pick[field] && !!value
         if (!want && !written[field]) continue

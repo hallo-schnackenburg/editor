@@ -44,9 +44,9 @@ describe('who is to be seen in a picture', () => {
     expect((readObject(merged.text)!.depicted as { at: { x: number } }[]).map((v) => v.at.x)).toEqual([0.1, 0.3, 0.6])
   })
   it('is not in the published database', () => {
-    const rows = sqliteRows([{ path: entryPath('object', bild), text: picture(three) }])
+    const rows = sqliteRows([{ path: entryPath('object', bild), text: picture(`recognizable:\n  faces: true\n  buildings: false\n${three}`) }])
     expect(rows.entries).toHaveLength(1)
-    expect(JSON.stringify({ ...rows, labels: [] })).not.toMatch(/depicted|Lehrerin/)
+    expect(JSON.stringify({ ...rows, labels: [] })).not.toMatch(/depicted|Lehrerin|recognizable/)
     expect(JSON.stringify({ ...rows, labels: [] })).not.toContain(anna)
   })
 })

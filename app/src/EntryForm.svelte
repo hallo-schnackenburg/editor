@@ -3,7 +3,7 @@
   import { REF_CREATE } from './refcreate.js'
   import { ENTER_DONE, noNewline } from './text.js'
   import { formOf, fitsRank, MODEL, berlinLocal, valuesIn, fromBerlinLocal, nameOf, placeSubtypes, setField, slugify, sourceKey, sourcesIn, withoutSources, type EntryType, type FunctionRef, type NameValue, type Source, type Sources, type TextRole, type Value, type ValuesSpec } from '@editor/core'
-  import { incomingRelations, isPhotoAlbum, FOLDER_TITLES, autoAddress, similarEntries, fullName, holderOf, idOf, calledOf, excludedTargets, fieldOfIssue, issueText, nameFieldOf, setRole, setValue, fieldLabel, titleOf, titleOfId, withSubtype, typeOf, usedTexts, withTitle, withValues, type FieldKind, type FolderKind } from './logic.js'
+  import { withObjectType, incomingRelations, isPhotoAlbum, FOLDER_TITLES, autoAddress, similarEntries, fullName, holderOf, idOf, calledOf, excludedTargets, fieldOfIssue, issueText, nameFieldOf, setRole, setValue, fieldLabel, titleOf, titleOfId, withSubtype, typeOf, usedTexts, withTitle, withValues, type FieldKind, type FolderKind } from './logic.js'
   import type { Workspace } from './workspace.svelte.js'
   import RefField from './RefField.svelte'
   import LinksField from './LinksField.svelte'
@@ -58,6 +58,8 @@
     // What a place of this rank cannot have is shown only while it is there, to be taken out.
     if (type === 'place' && !fitsRank(name, data('subtype'))) return data(name) !== undefined
     const kinds = (field as { applies?: readonly string[] }).applies
+    // A picture without a face to be known has nobody to be named.
+    if (name === 'depicted' && data('recognizable')?.faces === false && valuesIn(entry.data, name).length === 0) return false
     return !kinds || kinds.includes(String(data('kind')))
   }
   const kinds = $derived((model as { kinds?: Record<string, { label: string; subtypes: Record<string, string> }> } | undefined)?.kinds)
@@ -81,6 +83,10 @@
   // The subtype belongs to the kind, and so do the use of a building and the word for another place: when the kind changes, those of the old one go.
   function setKind(value: string, label?: string) {
     ws.assistant.edited(entry.path, 'kind')
+    if (type === 'object' && value) {
+      ws.edit(withObjectType(entry, value))
+      return ws.assistant.nudge(entry.path)
+    }
     const first = setField(entry.text, 'kind', value || undefined, entry.data?.kind)
     if (!first.ok) return
     let text = first.text
@@ -422,6 +428,12 @@
       <RuleField value={data(name)} onchange={setRule} />
     {:else if kind === 'text'}
       <TextRoles value={data(name) ?? {}} roles={rolesOf(data('kind'))} onchange={(role: TextRole, text: string) => ws.edit(setRole(entry, role, text))} />
+    {:else if name === 'recognizable'}
+      <div class="flags" id={`f-${name}`}>
+        {#each partsOf(field) as [part, spec] (part)}
+          <label><input type="checkbox" checked={data(name)?.[part] === true} onchange={(event) => set(name, 'group', { faces: false, buildings: false, ...(data(name) ?? {}), [part]: event.currentTarget.checked })} />{spec.label}</label>
+        {/each}
+      </div>
     {:else if kind === 'group'}
       <div class="parts">
         {#each partsOf(field) as [part, spec] (part)}
@@ -495,6 +507,8 @@
   .fixed { padding: 6px 0; }
   .issue { color: var(--bad); font-size: 0.8667rem; margin-top: 3px; }
   .field.bad textarea, .field.bad input[type='date'], .field.bad select { border-color: var(--bad); }
+  .flags { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+  .flags label { display: flex; align-items: center; gap: 6px; }
   .parts { display: flex; flex-direction: column; gap: 10px; }
   .part > label { display: block; font-size: 0.8667rem; font-weight: 500; color: var(--muted); margin-bottom: 3px; }
   .yaml { min-height: 28rem; }

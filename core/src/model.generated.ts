@@ -1248,6 +1248,7 @@ export const MODEL = {
         "print": "Druckgrafik",
         "plan": "Karte / Plan",
         "letter": "Brief",
+        "postcard": "Postkarte",
         "note": "Notiz",
         "protocol": "Protokoll",
         "brochure": "Broschüre"
@@ -1302,7 +1303,8 @@ export const MODEL = {
           "required": false,
           "description": "What is to be seen, for people who cannot see it. To be required for images (rule not yet written).",
           "applies": [
-            "image"
+            "image",
+            "document"
           ]
         },
         "made_by": {
@@ -1332,6 +1334,25 @@ export const MODEL = {
           ],
           "sourced": true,
           "description": "Where it was made, only when it does not follow from who made it (a letter from Lenzen, written by somebody who lives in Hamburg)."
+        },
+        "recognizable": {
+          "label": "Zu erkennen",
+          "kind": "group",
+          "required": false,
+          "description": "Whether the picture shows faces, or buildings, so clearly that somebody who knows them could say who or which one it is. Proposed by the assistant (only that there are some, never whose), corrected by people; without it nobody has looked yet. Not in the published database.",
+          "applies": [
+            "image"
+          ],
+          "parts": {
+            "faces": {
+              "label": "Gesichter",
+              "kind": "boolean"
+            },
+            "buildings": {
+              "label": "Gebäude",
+              "kind": "boolean"
+            }
+          }
         },
         "depicted": {
           "label": "Abgebildet",
@@ -1527,6 +1548,7 @@ export const MODEL = {
           "label": "Dokument",
           "subtypes": {
             "letter": "Brief",
+            "postcard": "Postkarte",
             "note": "Notiz",
             "protocol": "Protokoll",
             "brochure": "Broschüre"

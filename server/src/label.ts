@@ -34,9 +34,9 @@ export interface LabelRequest {
   date?: string
   /** What the person said about the picture (or the pictures of the run): facts to be used, e.g. the occasion. */
   hint?: string
-  /** The subtype the object has (a key), and the ones its kind may have (key to name): the model sets one only when it is clear. */
-  subtype?: string
-  subtypes?: Record<string, string>
+  /** What the object is (`image`, `image:photo`), and what it could be (key to name): the model says it only when it is clear. */
+  type?: string
+  types?: Record<string, string>
   /** The picture is one of a series (the pictures of a run): how many, and the titles of the ones before it. */
   series?: { total: number; titles: string[] }
   /** The tags that exist (without the internal ones): they are used before new ones are made. */
@@ -74,7 +74,10 @@ export interface LabelAnswer {
   summary?: string
   description?: string
   date?: string
-  subtype?: string
+  /** What the object is instead (`document:postcard`). */
+  type?: string
+  /** Whether the picture shows faces, or buildings, that somebody could name. Never whose or which. */
+  recognizable?: { faces: boolean; buildings: boolean }
   title?: string
   caption?: string
   alt?: string
@@ -121,8 +124,8 @@ export function parseLabelRequest(data: unknown): LabelRequest {
     series: isRecord(data.series) && Number.isInteger(data.series.total) && (data.series.total as number) > 1 ? { total: Math.min(data.series.total as number, 5000), titles: list(data.series.titles, 80, 150) } : undefined,
     date: text(data.date, 40) || undefined,
     description: text(data.description, 1500) || undefined,
-    subtype: text(data.subtype, 40) || undefined,
-    subtypes: isRecord(data.subtypes) ? Object.fromEntries(Object.entries(data.subtypes).flatMap(([k, v]) => (typeof v === 'string' ? [[text(k, 40), text(v, 60)]] : [])).slice(0, 12)) : undefined,
+    type: text(data.type, 60) || undefined,
+    types: isRecord(data.types) ? Object.fromEntries(Object.entries(data.types).flatMap(([k, v]) => (typeof v === 'string' ? [[text(k, 60), text(v, 80)]] : [])).slice(0, 20)) : undefined,
     transcript: isRecord(data.transcript) && text(data.transcript.text, 4000) ? { text: text(data.transcript.text, 4000), checked: data.transcript.checked === true } : undefined,
     object: isRecord(data.object) && JSON.stringify(data.object).length <= 4000 ? data.object : undefined,
     image,
@@ -156,7 +159,9 @@ Rules (answer in German):
 - title: a short name that says what the picture shows, for a list of many pictures (up to about 50 characters). Only the motif: not the name of the group the picture lies in, not the occasion, the year or a place that holds for a whole series (they are in the caption, the description and the tags; the caption must be understandable alone, with occasion, place and date, because a picture is also shown without its title). Never where the motif stands in relation to its surroundings ("zwischen den Ständen", "vor dem Zaun", "neben dem Haus", "im Hintergrund"): that is no part of a title unless the surroundings are the motif itself; it belongs into the caption or the description. No file names, no numbers alone, no "Bild" or "Foto". A picture with old texts keeps the occasion and the time that they tell in its caption, and in the title only when they are what makes it distinct. Write decades out ("1980er Jahre"), not "80er".
 - date: the date of the picture as EDTF (1950, 1950-06, 1950-06-14, 195X for a decade, 1950? when it is not sure), only when the object has no date (see date) and the old title, caption, texts, transcript or file name tell it clearly: a year in the caption, a date in a file name such as 20230812_154131. Never guess it from how the picture looks.
 - description: two to four plain sentences for the archive: what the picture shows, and what the old texts and the contents tell about the occasion, the time and the place, so that somebody who knows nothing about it understands it. Only when the object has no description (see description); never make up facts, say less. Not the same as the caption or the alternative text. It is about this one picture alone and never about what it is kept with: no sentence that it belongs to a collection, a group, a folder, a series, the archive or a kind of papers ("gehört zu einer Sammlung", "gehört zu den Ephemera des Archivs", "Teil einer Gruppe"), and no list of what else is there. That is only so for now and the text stays. It holds also when facts_from_the_person say it: a fact that lists what a group holds ("drei Postkarten und eine Quittung") is only there to tell you which of them this picture is.
-- subtype: only when the object has subtypes to offer (see the request) and the picture clearly is one of them, for example photo for a photograph; otherwise leave it out. Never change a subtype the object has already.
+- type: what the object is, a key of types_to_choose_from, only when the picture clearly is one of them; otherwise leave it out. What counts is the thing that was scanned or photographed for the archive: where the writing is the main thing (a letter, the written side of a postcard, a receipt, a printed card, a certificate, a page of a book) it is a document, with the kind of document when one fits and "document" alone when none does. Where the picture is the main thing (a photograph, a drawing) it is an image. A postcard has two sides: only the side with the message, the address or the stamp is a document (document:postcard); the side with the picture is an image, also with a title, a greeting or the name of the place printed on it, and even when a text says that it is a postcard. A photograph of a sign, a poster on a wall or a building with writing on it stays a photograph.
+- faces: true when at least one real face can be seen from the front or the side, large enough to make out its eyes, nose and mouth, also in a group (a choir, a class, a band) and on an old photograph; false when there is none, or only people from behind, or so far away or blurred that their faces are only spots. In doubt true: a person looks at it. Drawn, painted or printed portraits of real people count, faces of figures, statues, dolls and advertisements do not. Say only that there are faces: never who it is, and nothing about the people. Always answer it for an image.
+- buildings: true when a building (a house, a church, a mill, a bridge, also a ruin or the inside of a room that is known by its look) can be seen so well that somebody who knows the town could say which one it is; false when there is none, or only roofs, walls or houses far away in the background. It does not matter whether you know which one it is, nor whether it is in shows. Always answer it for an image.
 - caption: one short sentence for the readers of the website. Keep the old one when it is already good.
 - alt: what can be seen, for people who cannot see the picture: one or two plain sentences, without "Bild von" and without guessing. Name people, places or dates only when the texts or the picture itself (a sign, a caption in the picture) say so.
 - tags: up to five keywords. Use the tags that exist whenever one fits; make a new tag only when none fits. Never a tag that starts with an underscore.
@@ -198,7 +203,9 @@ const TOOL = {
     type: 'object',
     properties: {
       title: { type: 'string' },
-      subtype: { type: 'string' },
+      type: { type: 'string', description: 'A key of types_to_choose_from.' },
+      faces: { type: 'boolean', description: 'Whether there are faces that somebody could name.' },
+      buildings: { type: 'boolean', description: 'Whether there is a building that somebody could name.' },
       shows: { type: 'array', items: { type: 'string' }, description: 'Keys of known_buildings_and_things that the picture shows.' },
       date: { type: 'string' },
       description: { type: 'string' },
@@ -265,8 +272,8 @@ export function buildLabelModelRequest(request: LabelRequest, model: string) {
     title: request.title,
     date: request.date ?? null,
     description: request.description ?? null,
-    subtype: request.subtype,
-    subtypes_to_choose_from: request.subtypes,
+    type: request.type,
+    types_to_choose_from: request.types,
     caption: request.caption,
     alt: request.alt,
     notes: request.notes,
@@ -373,8 +380,11 @@ export function sanitizeLabel(raw: unknown, request: LabelRequest, model = ''): 
   const caption = clean(text(raw.caption, 600)).slice(0, 240)
   const alt = clean(text(raw.alt, 1000)).slice(0, 300)
   if (title && !same(title, request.title)) answer.title = title
-  const subtype = text(raw.subtype, 40)
-  if (subtype && !request.subtype && request.subtypes && Object.hasOwn(request.subtypes, subtype)) answer.subtype = subtype
+  // What a person said it is stays; "photo" is also what a scan was called before anybody looked at it.
+  const type = text(raw.type, 60)
+  const open = !request.type?.includes(':') || (request.type === 'image:photo' && type.startsWith('document'))
+  if (type && type !== request.type && open && request.types && Object.hasOwn(request.types, type)) answer.type = type
+  if (request.image && (answer.type ?? request.type)?.startsWith('image') && (typeof raw.faces === 'boolean' || typeof raw.buildings === 'boolean')) answer.recognizable = { faces: raw.faces === true, buildings: raw.buildings === true }
   const date = text(raw.date, 40)
   if (date && !request.date && isDate(date)) answer.date = date
   const description = alone(clean(text(raw.description, 1500))).slice(0, 800)

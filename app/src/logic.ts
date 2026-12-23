@@ -2,7 +2,7 @@
 // making a new one. The texts stay YAML texts all along, so that comments and the author's formatting survive.
 
 import type { FileEntry } from './prepare.js'
-import { MODEL, KINDS, fitsRank, wordedFor, type Words, cleanStatement, statementsIn, type Statement, berlinMoment, parentOf, revalued, valueFields, valuesIn, canLieIn, nameOf, namesIn, renamed, sourcesIn, withoutSources, parseAddress, streetKey, relationLabel, relationName, relationNamesIn, relationProblems, seenAt, seenRelations, type SeenRelation, checkEvent, checkParents, feastDay, occurrences, scheduleOf, spanFor, checkParent, checkSubtype, checkPath, checkRefs, isPersonAlbum, isWhen, periodStart, periodText, refsOf, refFieldsOf, SEEN_FIELDS, entryPath, newId, readObject, slugify, foldText, setField, setText, validateEntryYaml, type EntryType, type IndexEntry as Line, type Issue, type Lookup, type NameValue, type Occurrence, type Source, type Transcript, writtenIn } from '@editor/core'
+import { MODEL, KINDS, fitsRank, wordedFor, type Words, cleanStatement, statementsIn, type Statement, berlinMoment, parentOf, revalued, valueFields, valuesIn, canLieIn, nameOf, namesIn, renamed, sourcesIn, withoutSources, parseAddress, streetKey, relationLabel, relationName, relationNamesIn, relationProblems, seenAt, seenRelations, type SeenRelation, checkEvent, checkParents, feastDay, occurrences, scheduleOf, spanFor, checkParent, checkSubtype, checkPath, checkRefs, isPersonAlbum, isWhen, periodStart, periodText, refsOf, refFieldsOf, SEEN_FIELDS, entryPath, newId, readObject, slugify, foldText, setField, setText, validateEntryYaml, type EntryType, type IndexEntry as Line, type Issue, type Lookup, type NameValue, type Occurrence, type Source, type Transcript, unnamedIn, type Unnamed, writtenIn } from '@editor/core'
 
 export type Data = Record<string, unknown>
 
@@ -32,7 +32,7 @@ export function makeStub(line: Line): Entry {
   if (line.person) data.person = line.person
   if (line.gender) data.gender = line.gender
   if (line.recurring) data.recurring = true
-  for (const key of ['relation_names', 'name_labels', 'use_labels', 'kind_labels', 'other_labels', 'occupations'] as const) if (line[key]) data[key] = line[key]
+  for (const key of ['relation_names', 'name_labels', 'use_labels', 'kind_labels', 'other_labels', 'occupations', 'unnamed'] as const) if (line[key]) data[key] = line[key]
   if (line.written) data.written = line.written
   if (line.postal) data.postal_code = line.postal
   if (line.hint) data[line.type === 'content' ? 'published_at' : 'address'] = line.hint
@@ -301,7 +301,7 @@ function freeTexts(e: Entry, what: FreeTexts): string[] {
 
 /** A free text of the entries, for the overview: what it says, where it stands (Name, Nutzung, …), and the entries that have it. */
 export interface FreeText {
-  what: FreeTexts
+  what: FreeTexts | Unnamed
   text: string
   where: string
   entries: Entry[]
@@ -330,6 +330,41 @@ export function freeTextsIn(entries: readonly Entry[]): { labels: FreeText[]; ty
     return rows.sort((a, b) => b.entries.length - a.entries.length || a.text.localeCompare(b.text, 'de') || a.where.localeCompare(b.where, 'de'))
   }
   return { labels: collect(['name_labels', 'relation_names', 'other_labels']), types: collect(['kind_labels', 'use_labels']) }
+}
+
+/** The pictures with faces nobody is named for, and those with buildings none of which is referred to: rows for the overview like those of the free texts. */
+export function unnamedPictures(entries: readonly Entry[]): FreeText[] {
+  const buildings = new Set(entries.filter((e) => typeOf(e) === 'place' && ['building', 'crossing'].includes(String(e.data?.kind))).map(idOf))
+  const open = (e: Entry): readonly string[] => (typeOf(e) !== 'object' ? [] : e.unloaded ? ((e.data?.unnamed as string[] | undefined) ?? []) : unnamedIn(e.data))
+  const rows = [
+    { what: 'faces' as const, text: 'Gesichter', where: 'Nicht benannt', entries: entries.filter((e) => open(e).includes('faces')) },
+    { what: 'buildings' as const, text: 'Gebäude', where: 'Nicht zugeordnet', entries: entries.filter((e) => open(e).includes('buildings') && !refsIn(e).some((id) => buildings.has(id))) },
+  ]
+  return rows.filter((row) => row.entries.length > 0).map((row) => ({ ...row, entries: row.entries.sort((a, b) => titleOf(a).localeCompare(titleOf(b), 'de')) }))
+}
+
+/** What an object can be, as `image:photo` or `document`, with the words for it ("Bild · Foto"). */
+const OBJECT_KINDS = MODEL.types.object.kinds as unknown as Record<string, { label: string; subtypes: Record<string, string>; files?: { roles?: readonly string[]; numbered?: boolean } }>
+export const objectTypes = (kinds: readonly string[] = Object.keys(OBJECT_KINDS)): Record<string, string> =>
+  Object.fromEntries(kinds.flatMap((kind) => [[kind, OBJECT_KINDS[kind]!.label], ...Object.entries(OBJECT_KINDS[kind]!.subtypes).map(([key, label]) => [`${kind}:${key}`, `${OBJECT_KINDS[kind]!.label} · ${label}`])]))
+export const objectTypeOf = (entry: Entry): string => [entry.data?.kind, entry.data?.subtype].filter((x) => typeof x === 'string' && x).join(':')
+
+/** The text of an object that is of another kind from now on (`document:postcard`; without a subtype it keeps its own where the kind has it): its files get the roles of the kind, and the fields the kind has not go. */
+export function withObjectType(entry: Entry, type: string): string {
+  const [kind = '', subtype] = type.split(':')
+  const rule = OBJECT_KINDS[kind]
+  if (!rule) return entry.text
+  const own = entry.data?.subtype
+  const values: Record<string, unknown> = { kind, subtype: subtype ?? (kind !== entry.data?.kind && typeof own === 'string' && own in rule.subtypes ? own : undefined) }
+  if (kind !== entry.data?.kind) {
+    for (const [name, field] of Object.entries(MODEL.types.object.fields as Record<string, { applies?: readonly string[] }>)) if (field.applies && !field.applies.includes(kind) && entry.data?.[name] !== undefined) values[name] = undefined
+    const roles = rule.files?.roles
+    if (Array.isArray(entry.data?.files) && entry.data.storage !== 'external' && roles) {
+      const files = (entry.data.files as FileEntry[]).map(({ num: _num, ...file }) => ({ ...file, role: roles.includes(String(file.role)) ? file.role : roles[0]! }) as FileEntry)
+      values.files = rule.files?.numbered ? renumbered(files) : files
+    }
+  }
+  return withValues(entry, values)
 }
 
 /** The text of an entry with several fields changed at once (`undefined` takes one out). */

@@ -1,7 +1,7 @@
 // What a change does to an entry, in a form to read: field by field (what an editor wants to see), or line by line (the YAML).
 
 import { MODEL, functionText, leadsTo, valueFields, valuesIn, nameLabel, namesIn, periodText, readObject, relationLabel, sourcesIn, statementsIn, transcriptsIn, withoutTranscripts, type RelationData, type EntryType, type EventDate } from '@editor/core'
-import { fieldLabel, occurrenceText, sourceText } from './logic.js'
+import { objectTypes, fieldLabel, occurrenceText, sourceText } from './logic.js'
 
 export interface FieldChange {
   /** The field as it is written in the entry ("text.teaser" for a role of the text). */
@@ -118,6 +118,7 @@ export function fieldChanges(before: string | undefined, after: string | undefin
   const read = (text: string | undefined, type?: string): Record<string, unknown> | undefined => {
     const object = text === undefined ? undefined : readObject(text)
     if (!object) return object
+    const kindOf = object.kind
     const title = nameOf ?? (() => undefined)
     // The names, the values and the sources as people read them; one name or value that says nothing more is a plain text.
     const sources = sourcesIn(object)
@@ -141,6 +142,13 @@ export function fieldChanges(before: string | undefined, after: string | undefin
     if (object.sources) object.sources = Object.values(sources).map((s) => sourceText(s, title))
     for (const [field, spec] of Object.entries((MODEL.types as unknown as Record<string, { fields: Record<string, { kind: string; options?: Record<string, string> }> }>)[String(type ?? object.type)]?.fields ?? {})) {
       if (spec.kind === 'choice' && typeof object[field] === 'string') object[field] = spec.options?.[object[field] as string] ?? object[field]
+    }
+    if ((type ?? object.type) === 'object') {
+      // What it is stands in one line (Dokument · Postkarte), and what is to be recognized in words.
+      const said = objectTypes()[[kindOf, object.subtype].filter(Boolean).join(':')]
+      if (said) Object.assign(object, { kind: said, subtype: undefined })
+      const seen = object.recognizable as Record<string, unknown> | undefined
+      if (seen && typeof seen === 'object') object.recognizable = Object.entries(MODEL.types.object.fields.recognizable.parts).flatMap(([part, spec]) => (seen[part] === true ? [spec.label] : [])).join(', ') || 'Nichts'
     }
     if (!nameOf) return object
     // A reference is an id: what the person reads is the name of the entry it leads to.

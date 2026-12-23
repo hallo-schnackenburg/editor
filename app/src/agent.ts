@@ -134,8 +134,9 @@ export interface LabelRequest {
   hint?: string
   description?: string
   date?: string
-  subtype?: string
-  subtypes?: Record<string, string>
+  /** What the object is (`image:photo`), and what it could be (key to name). */
+  type?: string
+  types?: Record<string, string>
   /** What is written on the picture, and whether a person compared it. */
   transcript?: { text: string; checked: boolean }
   /** All the other fields of the object, with the original file names. */
@@ -158,6 +159,11 @@ export interface Candidate {
   context?: string
   metres?: number
 }
+/** Whether a picture shows faces, or buildings, that somebody could name. */
+export interface Recognizable {
+  faces: boolean
+  buildings: boolean
+}
 export interface LabelAnswer {
   /** The ids of the entries the picture shows, in addition to those it refers to. */
   about?: string[]
@@ -165,7 +171,8 @@ export interface LabelAnswer {
   summary?: string
   description?: string
   date?: string
-  subtype?: string
+  type?: string
+  recognizable?: Recognizable
   title?: string
   caption?: string
   alt?: string

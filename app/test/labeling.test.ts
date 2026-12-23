@@ -38,8 +38,10 @@ it('finds the pictures below a folder and the folders under it, each once', () =
   const g2 = makeEntry('folders/a/g2.yaml', 'id: g2\ntype: folder\nof: object\nname: Chor\nparent: g1\n')
   const i1 = makeEntry('objects/a/i1.yaml', 'id: i1\ntype: object\nkind: image\ntitle: A\nparent: g2\n')
   const i2 = makeEntry('objects/a/i2.yaml', 'id: i2\ntype: object\nkind: document\ntitle: B\nparent: g1\n')
-  const all = [g1, g2, i1, i2]
-  expect(imagesBelow(all, g1, folderIndex(all, 'object').members).map((e) => e.path)).toEqual(['objects/a/i1.yaml'])
+  const scan = makeEntry('objects/a/i3.yaml', 'id: i3\ntype: object:document\ntitle: C\nparent: g1\nfiles:\n  - role: page\n    mime: image/png\n')
+  const pdf = makeEntry('objects/a/i4.yaml', 'id: i4\ntype: object:document\ntitle: D\nparent: g1\nfiles:\n  - role: page\n    mime: application/pdf\n')
+  const all = [g1, g2, i1, i2, scan, pdf]
+  expect(imagesBelow(all, g1, folderIndex(all, 'object').members).map((e) => e.path).sort()).toEqual(['objects/a/i1.yaml', 'objects/a/i3.yaml'])
 })
 
 describe('what a picture could show', () => {

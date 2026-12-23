@@ -65,7 +65,15 @@ export function knownTags(entries: Entry[]): string[] {
   return [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'de')).map(([t]) => t).slice(0, 400)
 }
 
-/** The pictures (objects of the kind image) of a folder, and of the folders below it. */
+/** Whether the helper can look at an object: a picture, or a document whose first page is one (a scan). */
+const isPicture = (e: Entry): boolean => {
+  if (typeOf(e) !== 'object') return false
+  if (e.data?.kind === 'image') return true
+  const files = e.data?.files
+  return e.data?.kind === 'document' && (e.unloaded || (Array.isArray(files) && String((files[0] as { mime?: unknown } | undefined)?.mime ?? '').startsWith('image/')))
+}
+
+/** The pictures (also scanned documents) of a folder, and of the folders below it. */
 export function imagesBelow(entries: Entry[], group: Entry, members: Map<string, Entry[]>): Entry[] {
   const seen = new Set<string>()
   const out: Entry[] = []
@@ -74,7 +82,7 @@ export function imagesBelow(entries: Entry[], group: Entry, members: Map<string,
     seen.add(idOf(g))
     for (const m of members.get(idOf(g)) ?? []) {
       if (isFolder(m)) walk(m)
-      else if (typeOf(m) === 'object' && m.data?.kind === 'image') out.push(m)
+      else if (isPicture(m)) out.push(m)
     }
   }
   void entries
@@ -96,8 +104,7 @@ export const contentPathsIn = (entries: Entry[], folder: string): string[] => {
 export function imagePathsOf(entry: Entry, entries: Entry[]): string[] {
   if (typeOf(entry) === 'content') return [entry.path]
   if (isFolder(entry)) return entry.data?.of === 'object' ? imagesBelow(entries, entry, folderIndex(entries, 'object').members).map((e) => e.path) : []
-  if (typeOf(entry) !== 'object') return []
-  return entry.data?.kind === 'image' ? [entry.path] : []
+  return isPicture(entry) ? [entry.path] : []
 }
 
 /** The kinds of places a picture can show as one thing (a street or a town is where it is, not what it shows). */
@@ -206,7 +213,7 @@ function turned(canvas: HTMLCanvasElement, turn: number): HTMLCanvasElement {
 }
 
 /** The fields a proposal may change, with their labels in the form. */
-export const LABEL_FIELDS = ['subtype', 'title', 'date', 'caption', 'description', 'alt', 'teaser', 'summary', 'about', 'tags'] as const
+export const LABEL_FIELDS = ['type', 'title', 'date', 'caption', 'description', 'alt', 'teaser', 'summary', 'recognizable', 'about', 'tags'] as const
 export type LabelField = (typeof LABEL_FIELDS)[number]
 export const labelOfField = (field: LabelField): string => {
   if (field === 'title') return 'Titel'

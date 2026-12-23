@@ -188,15 +188,32 @@ describe('the other fields of the object', () => {
   })
 })
 
-describe('the subtype', () => {
-  const base = { title: 'x', subtype: '', subtypes: { photo: 'Foto', drawing: 'Zeichnung' } }
-  it('is taken when it is offered and the object has none', () => {
-    expect(sanitizeLabel({ subtype: 'photo' }, parseLabelRequest(base))).toEqual({ subtype: 'photo' })
+describe('what the picture is', () => {
+  const types = { image: 'Bild', 'image:photo': 'Bild · Foto', document: 'Dokument', 'document:postcard': 'Dokument · Postkarte' }
+  const image = { mime: 'image/jpeg', data: 'AAAA' }
+  const said = (raw: object, request: object) => sanitizeLabel(raw, parseLabelRequest({ title: 'x', type: 'image', types, image, ...request }))
+  it('is taken when it is offered and nobody has said it yet', () => {
+    expect(said({ type: 'image:photo' }, {})).toEqual({ type: 'image:photo' })
+    expect(said({ type: 'document:postcard' }, {})).toEqual({ type: 'document:postcard' })
+    expect(said({ type: 'document' }, { type: 'image:photo' })).toEqual({ type: 'document' })
   })
   it('is not taken when it is not offered, or when the object has one already', () => {
-    expect(sanitizeLabel({ subtype: 'letter' }, parseLabelRequest(base))).toEqual({})
-    expect(sanitizeLabel({ subtype: 'photo' }, parseLabelRequest({ ...base, subtype: 'drawing' }))).toEqual({})
-    expect(sanitizeLabel({ subtype: 'photo' }, parseLabelRequest({ title: 'x' }))).toEqual({})
+    expect(said({ type: 'document:letter' }, {})).toEqual({})
+    expect(said({ type: 'image' }, {})).toEqual({})
+    expect(said({ type: 'image:photo' }, { type: 'image:drawing' })).toEqual({})
+    expect(said({ type: 'document' }, { type: 'image:drawing' })).toEqual({})
+    expect(said({ type: 'image:photo' }, { types: undefined })).toEqual({})
+  })
+  it('is offered to the model with its words', () => {
+    expect(JSON.stringify(buildLabelModelRequest(parseLabelRequest({ title: 'x', type: 'image', types }), 'm'))).toContain('Dokument · Postkarte')
+  })
+  it('says of an image whether there are faces and buildings, never of a document or without a picture', () => {
+    expect(said({ faces: true, buildings: false }, { type: 'image:photo' })).toEqual({ recognizable: { faces: true, buildings: false } })
+    expect(said({ faces: 'yes', buildings: true }, {})).toEqual({ recognizable: { faces: false, buildings: true } })
+    expect(said({ title: 'y' }, {})).toEqual({ title: 'y' })
+    expect(said({ type: 'document', faces: true, buildings: true }, {})).toEqual({ type: 'document' })
+    expect(said({ faces: true }, { type: 'document' })).toEqual({})
+    expect(said({ faces: true }, { image: undefined })).toEqual({})
   })
 })
 

@@ -589,7 +589,7 @@ types:
         files: { roles: [main], max: 1 }
       document:
         label: Dokument
-        subtypes: { letter: Brief, note: Notiz, protocol: Protokoll, brochure: Broschüre }
+        subtypes: { letter: Brief, postcard: Postkarte, note: Notiz, protocol: Protokoll, brochure: Broschüre }
         files: { roles: [page], numbered: true }
       audio:
         label: Audio
@@ -626,7 +626,7 @@ types:
       alt:
         label: Alternativtext
         description: "What is to be seen, for people who cannot see it. To be required for images (rule not yet written)."
-        applies: [image]
+        applies: [image, document]
         schema: { type: string, minLength: 1 }
       made_by:
         label: "Urheber:in"
@@ -637,6 +637,17 @@ types:
         label: Entstehungsort
         description: "Where it was made, only when it does not follow from who made it (a letter from Lenzen, written by somebody who lives in Hamburg)."
         values: { ref: [place], sources: true }
+      recognizable:
+        label: Zu erkennen
+        applies: [image]
+        description: "Whether the picture shows faces, or buildings, so clearly that somebody who knows them could say who or which one it is. Proposed by the assistant (only that there are some, never whose), corrected by people; without it nobody has looked yet. Not in the published database."
+        schema:
+          type: object
+          required: [faces, buildings]
+          properties:
+            faces: { label: Gesichter, type: boolean }
+            buildings: { label: Gebäude, type: boolean }
+          additionalProperties: false
       depicted:
         label: Abgebildet
         applies: [image]
