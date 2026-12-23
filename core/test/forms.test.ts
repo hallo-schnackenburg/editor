@@ -39,6 +39,8 @@ describe('the deputies', () => {
   it('are functions of their own, in every form', () => {
     for (const text of ['Stellvertretende Bürgermeisterin', 'Stellvertretender Bürgermeister', 'Stellvertretende:r Bürgermeister:in']) expect(relationName('function', text), text).toBe('deputy_mayor')
     for (const text of ['2. Vorsitzender', '2. Vorsitzende']) expect(relationName('function', text), text).toBe('second_chair')
+    for (const text of ['Samtgemeindebürgermeister', 'Samtgemeindebürgermeisterin']) expect(relationName('function', text), text).toBe('joint_mayor')
+    expect(relationName('function', 'Bürgermeister')).toBe('mayor')
     expect(relationLabel({ kind: 'function', name: 'second_chair' }, { type: 'person', gender: 'male' })).toBe('2. Vorsitzender')
   })
 })

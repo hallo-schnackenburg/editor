@@ -347,6 +347,8 @@
               "birth_name",
               "nickname",
               "stage_name",
+              "short_name",
+              "long_name",
               "abbreviation",
               "vernacular",
               "other"

@@ -49,7 +49,9 @@ describe('names', () => {
 
   it('have the kinds of their type, or one of their own with a label', () => {
     expect(nameKindsFor('person').map(([key]) => key)).toEqual(['birth_name', 'nickname', 'stage_name'])
-    expect(nameLabel({ value: 'x', kind: 'other', label: 'Kurzname' })).toBe('Kurzname')
+    expect(nameLabel({ value: 'x', kind: 'other', label: 'Beiname' })).toBe('Beiname')
+    for (const type of ['organization', 'place', 'event', 'thing']) expect(nameKindsFor(type).slice(0, 2), type).toEqual([['short_name', 'Kurzname'], ['long_name', 'Langname']])
+    expect(nameOf({ type: 'place', name: [{ value: 'Land Niedersachsen', kind: 'long_name' }, { value: 'Niedersachsen' }] })).toBe('Niedersachsen')
     expect(problems({ id: A, type: 'place', name: [{ value: 'A' }, { value: 'B', kind: 'birth_name' }] })).toEqual(['/name/1/kind: Geburtsname is not a kind of name of this type'])
     expect(problems(person([{ value: 'A' }, { value: 'B', kind: 'other' }]))).toEqual(['/name/1/label: another kind of name needs a label'])
     expect(problems(person([{ value: 'A' }, { value: 'B', kind: 'nickname', label: 'x' }]))).toEqual(['/name/1/label: a label only goes with the kind other'])

@@ -100,7 +100,7 @@ Person, Organisation, Ort, Ereignis und Ding haben ein Feld `relations`: eine Li
 
 | Art | Von | Zu | Bekannte Bezeichnungen |
 |---|---|---|---|
-| Funktion (`function`) | Person, Organisation | Organisation | Bürgermeister:in, Stellvertretende:r Bürgermeister:in, Stadträt:in, Vorsitzende:r, 2. Vorsitzende:r, Schützenkönig:in, Lehrer:in, Mitarbeiter:in |
+| Funktion (`function`) | Person, Organisation | Organisation | Bürgermeister:in, Stellvertretende:r Bürgermeister:in, Samtgemeindebürgermeister:in, Stadträt:in, Vorsitzende:r, 2. Vorsitzende:r, Schützenkönig:in, Lehrer:in, Mitarbeiter:in |
 | Mitglied (`member`) | Person, Organisation | Organisation | Ehrenmitglied, Fördermitglied (optional) |
 | Beziehung (`relationship`) | Person | Person | Elternteil, Kind, Ehepartner:in, Geschwister, Pat:in, Patenkind |
 | Teilnahme (`participation`) | Person, Organisation | Ereignis | Teilnehmer:in, Redner:in, Musik |

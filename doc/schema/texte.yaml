@@ -154,5 +154,5 @@ daten:
   - ["/1970", "bis 1970, der Anfang ist unbekannt"]
 
 fragen:
-  - { nr: 17, bei: alle, titel: Welche Arten von Namen?, text: "Es gibt Geburtsname, Spitzname, Künstlername, Abkürzung und im Volksmund, dazu freie Arten. Fehlt eine, die oft vorkommt?" }
+  - { nr: 17, bei: alle, titel: Welche Arten von Namen?, text: "Es gibt Geburtsname, Spitzname, Künstlername, Kurzname, Langname, Abkürzung und im Volksmund, dazu freie Arten. Fehlt eine, die oft vorkommt?" }
   - { nr: 18, bei: place, titel: Auch der Rang eines Ortes ändert sich, text: "Aus einer Gemeinde wird ein Ortsteil. Der Rang hat bisher keinen Zeitraum. Brauchen wir ihn?" }

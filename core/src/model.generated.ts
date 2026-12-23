@@ -1583,6 +1583,24 @@ export const MODEL = {
         "person"
       ]
     },
+    "short_name": {
+      "label": "Kurzname",
+      "on": [
+        "organization",
+        "place",
+        "event",
+        "thing"
+      ]
+    },
+    "long_name": {
+      "label": "Langname",
+      "on": [
+        "organization",
+        "place",
+        "event",
+        "thing"
+      ]
+    },
     "abbreviation": {
       "label": "Abkürzung",
       "on": [
@@ -1622,6 +1640,13 @@ export const MODEL = {
           "forms": {
             "female": "Stellvertretende Bürgermeisterin",
             "male": "Stellvertretender Bürgermeister"
+          }
+        },
+        "joint_mayor": {
+          "label": "Samtgemeindebürgermeister:in",
+          "forms": {
+            "female": "Samtgemeindebürgermeisterin",
+            "male": "Samtgemeindebürgermeister"
           }
         },
         "council_member": {
