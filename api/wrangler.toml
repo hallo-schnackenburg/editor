@@ -82,7 +82,7 @@ crons = ["40 2 * * *"]
 
 [env.staging.vars]
 ALLOWED_ORIGIN = "https://editor.staging.schnackenburg.de"
-GITHUB_CLIENT_ID = ""
+GITHUB_CLIENT_ID = "Iv23linYmv615KvK53Uq"
 DATA_REPO = "hallo-schnackenburg/database-staging"
 BASE_BRANCH = "main"
 S3_ENDPOINT = "https://nbg1.your-objectstorage.com"
