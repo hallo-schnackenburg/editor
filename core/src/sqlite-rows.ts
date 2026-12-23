@@ -61,11 +61,19 @@ export interface SqliteRows {
   search: { id: string; title: string; names: string; tags: string; body: string }[]
 }
 
-/** Fields that are for the people who work on the archive. Who is to be seen in a picture is not published yet, nor what is written on a file (`transcript` at the files; Sven, 2026-12-23). */
-const INTERNAL = ['depicted', 'recognizable', 'notes', 'ai_context', 'other_persons', 'import', 'checked', 'uploaded']
+/** Fields that are for the people who work on the archive. Of what is to be seen in a picture only the places and things are published (`publicOf`), nor what is written on a file (`transcript` at the files; Sven, 2026-12-23). */
+const INTERNAL = ['recognizable', 'notes', 'ai_context', 'other_persons', 'import', 'checked', 'uploaded']
 
 const str = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : typeof value === 'number' ? String(value) : undefined)
 const isObj = (x: unknown): x is Data => typeof x === 'object' && x !== null && !Array.isArray(x)
+
+/** An entry without the people in its picture (`depicted`): with an entry, only by name, or unknown. What leads to nothing goes too, for it may have been a person. */
+function publicOf(data: Data, typeOf: ReadonlyMap<string, string>): Data {
+  if (data.depicted === undefined) return data
+  const { depicted: _all, ...rest } = data
+  const shown = valuesIn(data, 'depicted').filter((v) => ['place', 'thing'].includes(typeOf.get(v.value) ?? ''))
+  return shown.length > 0 ? { ...rest, depicted: shown } : rest
+}
 
 /** The years of an EDTF date or interval: 196X is 1960 to 1969, 1960/1969 the two ends. */
 export function yearsOf(date: string | undefined): { from: number | null; to: number | null } {
@@ -88,10 +96,15 @@ export function sqliteRows(files: readonly RepoFile[], now: Date = new Date()): 
   const seen = new Set<string>()
   const byId = new Map<string, Data>()
   const named = new Map<SqliteRows['refs'][number], FunctionRef>()
+  const types = new Map(files.flatMap((file): [string, string][] => {
+    const data = isStoredPath(file.path) ? readObject(file.text) : undefined
+    return data && str(data.id) ? [[String(data.id), str(data.type) ?? '']] : []
+  }))
   for (const file of [...files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))) {
     if (!isStoredPath(file.path)) continue
-    const data = readObject(file.text)
-    if (!data) continue
+    const read = readObject(file.text)
+    if (!read) continue
+    const data = publicOf(read, types)
     const id = str(data.id) ?? file.path.slice(file.path.lastIndexOf('/') + 1).replace(/\.yaml$/, '')
     if (seen.has(id)) continue
     seen.add(id)

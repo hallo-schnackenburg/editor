@@ -66,18 +66,6 @@ export interface IndexEntry {
   files?: string[]
   /** Something is written on the files of an object (their transcripts): the search reads the texts of these. */
   written?: true
-  /** A picture that shows faces or buildings one could name, and says nothing of them yet (of buildings: whether one of its `refs` is one, only the index as a whole tells). */
-  unnamed?: Unnamed[]
-}
-
-export type Unnamed = 'faces' | 'buildings'
-
-/** What is to be recognized in a picture and not named: faces nobody is named or marked for, and buildings (named or not, for an entry does not know what it refers to). */
-export function unnamedIn(data: Record<string, unknown> | undefined): Unnamed[] {
-  const seen = data?.recognizable
-  if (typeof seen !== 'object' || seen === null) return []
-  const { faces, buildings } = seen as { faces?: unknown; buildings?: unknown }
-  return [...(faces === true && valuesIn(data, 'depicted').length === 0 ? (['faces'] as const) : []), ...(buildings === true ? (['buildings'] as const) : [])]
 }
 
 export interface RepoIndex {
@@ -138,8 +126,6 @@ export function indexEntry(file: RepoFile, sha: string): IndexEntry | undefined 
     const hashes = data.files.flatMap((f: unknown) => (typeof f === 'object' && f !== null && typeof (f as { sha256?: unknown }).sha256 === 'string' ? [(f as { sha256: string }).sha256] : []))
     if (hashes.length > 0) entry.files = hashes
     if (isWritten(data)) entry.written = true
-    const unnamed = unnamedIn(data)
-    if (unnamed.length > 0) entry.unnamed = unnamed
   }
   if (Array.isArray(data.tags)) {
     const tags = data.tags.filter((t): t is string => typeof t === 'string')

@@ -1,9 +1,9 @@
-import { buildIndex, readObject, validateEntryYaml } from '@editor/core'
+import { readObject, validateEntryYaml } from '@editor/core'
 import { describe, expect, it } from 'vitest'
 import { fieldChanges } from '../src/diff.js'
 import { FakeApi } from '../src/fake.js'
 import { Labeling } from '../src/labeling.svelte.js'
-import { makeEntry, makeStub, objectTypes, objectTypeOf, unnamedPictures, withObjectType } from '../src/logic.js'
+import { makeEntry, objectTypes, objectTypeOf, withObjectType } from '../src/logic.js'
 import { Workspace } from '../src/workspace.svelte.js'
 
 const ID = '01m9zzzzzzzzzzzzzzzzzzzzzz'
@@ -41,24 +41,6 @@ it('is told in words in the comparison', () => {
   expect(told(picture('recognizable:\n  faces: false\n  buildings: false\n'))).toEqual([['Zu erkennen', undefined, 'Nichts']])
 })
 
-describe('what is to be recognized', () => {
-  const HOUSE = '01m9zzzzzzzzzzzzzzzzzzzzz1'
-  const entry = (faces: boolean, buildings: boolean, more = '') => ({ path: PATH, text: picture(`recognizable:\n  faces: ${faces}\n  buildings: ${buildings}\n${more}`) })
-  const house = { path: `entities/z/1/${HOUSE}.yaml`, text: `id: ${HOUSE}\ntype: place:building\nname:\n  - value: Kirche\n` }
-  const rows = (file: { path: string; text: string }, read: boolean) => {
-    const files = [file, house]
-    const entries = read ? files.map((f) => makeEntry(f.path, f.text)) : buildIndex(files, 'c', (t) => String(t.length)).entries.map(makeStub)
-    return unnamedPictures(entries).map((r) => [r.what, r.entries.length])
-  }
-  it.each([true, false])('is listed until it is named (read: %s)', (read) => {
-    expect(rows(entry(true, true), read)).toEqual([['faces', 1], ['buildings', 1]])
-    expect(rows(entry(false, false), read)).toEqual([])
-    expect(rows(entry(true, true, `about:\n  - ${HOUSE}\n`), read)).toEqual([['faces', 1]])
-    expect(rows(entry(true, true, `depicted:\n  - value: unknown\n    at: {x: 0.1, y: 0.1, w: 0.1, h: 0.1}\n`), read)).toEqual([['buildings', 1]])
-    expect(rows({ path: PATH, text: picture() }, read)).toEqual([])
-  })
-})
-
 describe('Hübschen', () => {
   async function run(text: string, answer: object) {
     const ws = new Workspace(new FakeApi())
@@ -91,6 +73,15 @@ describe('Hübschen', () => {
     labeling.discard(item)
     await settle()
     expect(data().recognizable).toBeUndefined()
+  })
+  it('enters what is to be seen beside the people, whom it does not tell the helper of', async () => {
+    const people = 'depicted:\n  - value: other\n    label: Otto\n  - value: 01m9zzzzzzzzzzzzzzzzzzzzz2\n'
+    const { labeling, asked, data, item } = await run(picture(people), { depicted: ['01m9zzzzzzzzzzzzzzzzzzzzz1'] })
+    expect(JSON.stringify(asked[0])).not.toMatch(/Otto|zzzz2/)
+    expect(data().depicted).toEqual([{ value: 'other', label: 'Otto' }, { value: '01m9zzzzzzzzzzzzzzzzzzzzz2' }, { value: '01m9zzzzzzzzzzzzzzzzzzzzz1' }])
+    labeling.discard(item)
+    await settle()
+    expect(data().depicted).toHaveLength(2)
   })
   it('does not ask again what is known, and offers no document where people are named', async () => {
     const { asked, data } = await run(picture(`${seen}depicted:\n  - value: other\n    label: Otto\n`), { title: 'Neu', recognizable: { faces: false, buildings: true } })

@@ -109,8 +109,8 @@ typen:
       made_by: Wer es gemacht hat
       made_in: Wo es gemacht wurde, wenn es sich nicht aus der Urheber:in ergibt
       recognizable: Ob Gesichter oder Gebäude zu sehen sind, die jemand erkennen könnte. Vom Assistenten vorgeschlagen, nicht veröffentlicht
-      depicted: Wer auf einem Bild zu sehen ist, von Menschen markiert und benannt. Eine Person, ein Name als Text oder unbekannt
-      about: Wen oder was es zeigt oder erwähnt
+      depicted: Wer und was auf einem Bild zu sehen ist. Personen (auch nur mit Namen oder unbekannt) markieren und benennen Menschen, dazu Orte und Dinge
+      about: Wen oder was es erwähnt, ohne dass man es sieht
       original: Wo das Original liegt, mit Signatur
       owner: Wem es gehört. Bei hochgeladenen Bildern das Konto, bei Leihgaben die Eigentümer:in
       recipient: An wen es gerichtet war

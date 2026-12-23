@@ -1,19 +1,22 @@
 <script lang="ts">
   import type { Source, Sources, Value, ValuesSpec } from '@editor/core'
   import Faces from './Faces.svelte'
-  import type { Entry } from './logic.js'
+  import { asSeen, isSomebody, type Entry } from './logic.js'
   import { inOrder } from './marks.js'
   import type { Tile } from './pictures.svelte.js'
   import ValuesField from './ValuesField.svelte'
 
-  // Who is to be seen in a picture: the picture with the marked faces, which opens to mark them, and the people in the order of the rows.
-  let { tile, base, width, value, id, spec, sources, entries, make, onchange }: { tile?: Tile; base?: string; width: number; value: Value[]; id: string; spec: ValuesSpec; sources: Sources; entries: Entry[]; make: (source: Source) => string; onchange: (values: Value[]) => void } = $props()
+  // Who and what is to be seen in a picture: the picture with the marked faces, which opens to mark them (unless there are none, `faces`), and the
+  // people in the order of the rows, then the places and things.
+  let { faces = true, tile, base, width, value, id, spec, sources, entries, make, onchange }: { faces?: boolean; tile?: Tile; base?: string; width: number; value: Value[]; id: string; spec: ValuesSpec; sources: Sources; entries: Entry[]; make: (source: Source) => string; onchange: (values: Value[]) => void } = $props()
 
-  const people = $derived(inOrder(value))
+  const somebody = $derived(isSomebody(entries))
+  const people = $derived(inOrder(value.filter(somebody)))
+  const others = $derived(value.filter((v) => !somebody(v)))
   let marking = $state(false)
 </script>
 
-{#if tile && typeof tile.preview === 'string'}
+{#if tile && typeof tile.preview === 'string' && (faces || people.length > 0)}
   <button type="button" class="picture" onclick={() => (marking = true)}>
     <span class="frame">
       <img src={tile.preview} alt="" />
@@ -22,10 +25,10 @@
     <span>Gesichter markieren</span>
   </button>
 {/if}
-<ValuesField {width} {id} value={people} {spec} {sources} {entries} {make} {onchange} />
+<ValuesField {width} {id} value={asSeen(value, entries)} {spec} {sources} {entries} {make} {onchange} />
 
 {#if marking && tile}
-  <Faces {tile} {base} value={people} {entries} {onchange} onclose={() => (marking = false)} />
+  <Faces {tile} {base} value={people} {entries} onchange={(marked) => onchange([...marked, ...others])} onclose={() => (marking = false)} />
 {/if}
 
 <style>

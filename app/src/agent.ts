@@ -165,8 +165,8 @@ export interface Recognizable {
   buildings: boolean
 }
 export interface LabelAnswer {
-  /** The ids of the entries the picture shows, in addition to those it refers to. */
-  about?: string[]
+  /** The ids of the places and things the picture shows, in addition to those it names. */
+  depicted?: string[]
   teaser?: string
   summary?: string
   description?: string
@@ -225,8 +225,8 @@ export class FakeAgent implements Agent {
     if (request.content) return request.content.summary || !request.content.body ? {} : { summary: request.content.body.split(/(?<=[.!?])\s/)[0].slice(0, 300) }
     const first = request.contexts[0]?.title
     // A thing or a building is taken for shown when the title names it.
-    const about = (request.candidates ?? []).filter((c) => request.title.includes(c.name) && !(request.object?.about as string[] | undefined)?.includes(c.id)).map((c) => c.id)
-    return { ...(first && /^[\d\s-]*$/.test(request.title) ? { title: `${first}, Bild` } : {}), ...(about.length > 0 ? { about } : {}) }
+    const depicted = (request.candidates ?? []).filter((c) => request.title.includes(c.name) && !(request.object?.depicted as string[] | undefined)?.includes(c.id)).map((c) => c.id)
+    return { ...(first && /^[\d\s-]*$/.test(request.title) ? { title: `${first}, Bild` } : {}), ...(depicted.length > 0 ? { depicted } : {}) }
   }
 
   async assist(request: AssistRequest): Promise<AssistAnswer> {

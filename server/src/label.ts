@@ -68,8 +68,8 @@ export interface Candidate {
 }
 
 export interface LabelAnswer {
-  /** The ids of the candidates the picture shows (only ones the object does not refer to yet). */
-  about?: string[]
+  /** The ids of the candidates the picture shows (only ones the object does not name yet). */
+  depicted?: string[]
   teaser?: string
   summary?: string
   description?: string
@@ -237,7 +237,7 @@ function named(c: Candidate, request: LabelRequest): boolean {
  */
 function shown(raw: unknown, request: LabelRequest, model: string): string[] {
   if (!Array.isArray(raw)) return []
-  const have = Array.isArray(request.object?.about) ? request.object.about : []
+  const have = Array.isArray(request.object?.depicted) ? request.object.depicted : []
   const compared = (c: Candidate) => !model.includes('haiku') && !!request.references?.some((x) => x.id === c.id)
   const ids = (request.candidates ?? []).filter((c, i) => raw.includes(keyOf(i)) && !have.includes(c.id) && (named(c, request) || compared(c))).map((c) => c.id)
   return ids.slice(0, 5)
@@ -391,8 +391,8 @@ export function sanitizeLabel(raw: unknown, request: LabelRequest, model = ''): 
   if (description && !request.description) answer.description = description
   if (caption && !same(caption, request.caption)) answer.caption = caption
   if (alt && !same(alt, request.alt)) answer.alt = alt
-  const about = shown(raw.shows, request, model)
-  if (about.length > 0) answer.about = about
+  const depicted = (answer.type ?? request.type ?? 'image').startsWith('image') ? shown(raw.shows, request, model) : []
+  if (depicted.length > 0) answer.depicted = depicted
   const tags = newTags(raw.tags, request)
   if (tags.length > 0) answer.tags = tags
   return answer

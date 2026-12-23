@@ -1,7 +1,7 @@
 // Pure helpers for naming pictures: what the contents say about a picture, and a small copy of it for the model.
 
 import { scaleDown } from './scale.js'
-import { MODEL, currentValues } from '@editor/core'
+import { MODEL, currentValues, valuesIn } from '@editor/core'
 import { folderIndex, idOf, isFolder, namesOf, parentIdOf, titleOf, typeOf, type Entry } from './logic.js'
 import type { Candidate } from './agent.js'
 
@@ -152,14 +152,14 @@ export function candidatesOf(targets: readonly Entry[], all: readonly Entry[], s
 }
 
 /**
- * The pictures to compare with: ones that a person has looked at (`good`) and that refer to one of the candidates. Each candidate gets one before
+ * The pictures to compare with: ones that a person has looked at (`good`) and that show one of the candidates. Each candidate gets one before
  * any gets a second; a picture that shows only this one comes first. At most `max`.
  */
 export function referencesOf(candidates: readonly Entry[], pictures: readonly Entry[], good: (picture: Entry) => boolean, max = 6): { id: string; picture: Entry }[] {
   const ids = new Set(candidates.map(idOf))
-  const aboutOf = (e: Entry) => (Array.isArray(e.data?.about) ? (e.data.about as unknown[]).filter((id): id is string => typeof id === 'string' && ids.has(id)) : [])
-  const usable = pictures.filter((e) => typeOf(e) === 'object' && e.data?.kind === 'image' && aboutOf(e).length > 0 && good(e))
-  const each = [...ids].map((id) => usable.filter((e) => aboutOf(e).includes(id)).sort((a, b) => aboutOf(a).length - aboutOf(b).length).map((picture) => ({ id, picture })))
+  const shownIn = (e: Entry) => valuesIn(e.data, 'depicted').map((v) => v.value).filter((id) => ids.has(id))
+  const usable = pictures.filter((e) => typeOf(e) === 'object' && e.data?.kind === 'image' && shownIn(e).length > 0 && good(e))
+  const each = [...ids].map((id) => usable.filter((e) => shownIn(e).includes(id)).sort((a, b) => shownIn(a).length - shownIn(b).length).map((picture) => ({ id, picture })))
   const out: { id: string; picture: Entry }[] = []
   for (let round = 0; out.length < max && each.some((list) => list.length > round); round++) for (const list of each) if (list[round] && out.length < max) out.push(list[round])
   return out
@@ -213,7 +213,7 @@ function turned(canvas: HTMLCanvasElement, turn: number): HTMLCanvasElement {
 }
 
 /** The fields a proposal may change, with their labels in the form. */
-export const LABEL_FIELDS = ['type', 'title', 'date', 'caption', 'description', 'alt', 'teaser', 'summary', 'recognizable', 'about', 'tags'] as const
+export const LABEL_FIELDS = ['type', 'title', 'date', 'caption', 'description', 'alt', 'teaser', 'summary', 'recognizable', 'depicted', 'tags'] as const
 export type LabelField = (typeof LABEL_FIELDS)[number]
 export const labelOfField = (field: LabelField): string => {
   if (field === 'title') return 'Titel'

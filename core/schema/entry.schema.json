@@ -1876,7 +1876,7 @@
             ],
             "properties": {
               "value": {
-                "description": "Id of: person, or other with a label, or unknown.",
+                "description": "Id of: person, place, thing, or other with a label, or unknown.",
                 "type": "string",
                 "pattern": "^(?:other|unknown|[0-7][0-9a-hjkmnp-tv-z]{25})$"
               },

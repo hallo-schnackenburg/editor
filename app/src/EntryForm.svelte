@@ -58,8 +58,6 @@
     // What a place of this rank cannot have is shown only while it is there, to be taken out.
     if (type === 'place' && !fitsRank(name, data('subtype'))) return data(name) !== undefined
     const kinds = (field as { applies?: readonly string[] }).applies
-    // A picture without a face to be known has nobody to be named.
-    if (name === 'depicted' && data('recognizable')?.faces === false && valuesIn(entry.data, name).length === 0) return false
     return !kinds || kinds.includes(String(data('kind')))
   }
   const kinds = $derived((model as { kinds?: Record<string, { label: string; subtypes: Record<string, string> }> } | undefined)?.kinds)
@@ -139,7 +137,7 @@
     const have = valuesIn(entry.data, name)
     set(name, 'values', ids.map((id) => ({ ...have.find((v) => v.value === id), value: id, as: functions[id] })))
   }
-  /** Who is to be seen in a picture is said once: not among what it mentions as well. */
+  /** Who and what is to be seen in a picture is said once: not among what it mentions as well. */
   function setDepicted(people: Value[]) {
     set('depicted', 'values', people)
     const now = ws.selected
@@ -406,7 +404,7 @@
     {:else if kind === 'values' && field.function}
       <RefField value={valuesIn(entry.data, name).map((v) => v.value)} targets={field.ref} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} functions={functionsIn(name)} onchange={(ids, functions) => setRefs(name, ids, functions)} />
     {:else if kind === 'values' && field.at}
-      <DepictedField tile={tilesOf(entry, ws.user?.files)[0]} base={ws.user?.files} {width} id={`f-${name}`} value={valuesIn(entry.data, name)} spec={field as ValuesSpec} sources={sourcesIn(entry.data)} entries={ws.entries} make={makeSource} onchange={setDepicted} />
+      <DepictedField faces={data('recognizable')?.faces !== false} tile={tilesOf(entry, ws.user?.files)[0]} base={ws.user?.files} {width} id={`f-${name}`} value={valuesIn(entry.data, name)} spec={field as ValuesSpec} sources={sourcesIn(entry.data)} entries={ws.entries} make={makeSource} onchange={setDepicted} />
     {:else if kind === 'values'}
       <ValuesField {width} id={`f-${name}`} value={valuesIn(entry.data, name)} spec={{ ...(field as ValuesSpec), label: labelOf(name) }} labels={name === 'use' ? uses : name === 'occupation' ? occupations : []} locked={name === 'parent'} sources={sourcesIn(entry.data)} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} make={makeSource} onchange={(list) => set(name, kind, list)} />
     {:else if kind === 'names'}

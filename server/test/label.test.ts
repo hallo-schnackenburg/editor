@@ -87,14 +87,14 @@ describe('the buildings and things a picture shows', () => {
   })
   it('takes only keys that were given, as ids, and none the object refers to already', () => {
     const caption = 'Die Fähre Ilka vor der St.-Nicolai-Kirche'
-    expect(sanitizeLabel({ shows: ['k2', 'k9', 'kirche', 3, 'k1', 'k1'] }, request({ caption, candidates })).about).toEqual(['ilka', 'kirche'])
-    expect(sanitizeLabel({ shows: ['k1'] }, request({ caption, candidates, object: { about: ['ilka'] } }))).toEqual({})
+    expect(sanitizeLabel({ shows: ['k2', 'k9', 'kirche', 3, 'k1', 'k1'] }, request({ caption, candidates })).depicted).toEqual(['ilka', 'kirche'])
+    expect(sanitizeLabel({ shows: ['k1'] }, request({ caption, candidates, object: { depicted: ['ilka'] } }))).toEqual({})
     expect(sanitizeLabel({ shows: 'k1' }, request({ caption, candidates }))).toEqual({})
     expect(sanitizeLabel({ shows: ['k1'] }, request({ caption }))).toEqual({})
   })
   it('takes what the texts do not name only when there was a picture of it to compare with, and never from Haiku', () => {
     const references = [{ id: 'kirche', mime: 'image/jpeg', data: 'BBBB' }]
-    const of = (over: Partial<LabelRequest>, model = 'claude-sonnet-5-5') => sanitizeLabel({ shows: ['k2'] }, request({ candidates, ...over }), model).about
+    const of = (over: Partial<LabelRequest>, model = 'claude-sonnet-5-5') => sanitizeLabel({ shows: ['k2'] }, request({ candidates, ...over }), model).depicted
     expect(of({})).toBeUndefined()
     expect(of({ caption: 'Dorfkirche Kapern' })).toBeUndefined()
     expect(of({ references })).toEqual(['kirche'])
@@ -102,7 +102,7 @@ describe('the buildings and things a picture shows', () => {
     expect(of({ hint: 'Das ist die St. Nicolai Kirche.' }, 'claude-haiku-5-5')).toEqual(['kirche'])
     expect(of({ object: { files: [{ original_name: 'St.-Nicolai-Kirche_001.jpg' }] } }, 'claude-haiku-5-5')).toEqual(['kirche'])
     const museum = [{ id: 'museum', name: 'Grenzlandmuseum', kind: 'Gebäude' }]
-    expect(sanitizeLabel({ shows: ['k1'] }, request({ candidates: museum, caption: 'Garten des Grenzlandmuseums' }), 'claude-haiku-5-5').about).toEqual(['museum'])
+    expect(sanitizeLabel({ shows: ['k1'] }, request({ candidates: museum, caption: 'Garten des Grenzlandmuseums' }), 'claude-haiku-5-5').depicted).toEqual(['museum'])
   })
   it('takes no picture to compare with that is too large, of no candidate, or one too many', () => {
     const one = { id: 'ilka', mime: 'image/jpeg', data: 'AAAA' }
@@ -203,6 +203,11 @@ describe('what the picture is', () => {
     expect(said({ type: 'image:photo' }, { type: 'image:drawing' })).toEqual({})
     expect(said({ type: 'document' }, { type: 'image:drawing' })).toEqual({})
     expect(said({ type: 'image:photo' }, { types: undefined })).toEqual({})
+  })
+  it('names what is to be seen of an image only', () => {
+    const more = { candidates: [{ id: 'ilka', name: 'Ilka', kind: 'Ding' }], caption: 'Fähre Ilka' }
+    expect(said({ shows: ['k1'] }, more)).toEqual({ depicted: ['ilka'] })
+    expect(said({ shows: ['k1'], type: 'document' }, more)).toEqual({ type: 'document' })
   })
   it('is offered to the model with its words', () => {
     expect(JSON.stringify(buildLabelModelRequest(parseLabelRequest({ title: 'x', type: 'image', types }), 'm'))).toContain('Dokument · Postkarte')

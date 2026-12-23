@@ -1360,13 +1360,15 @@ export const MODEL = {
           "required": false,
           "of": "ref",
           "ref": [
-            "person"
+            "person",
+            "place",
+            "thing"
           ],
           "many": true,
           "free": true,
           "sourced": true,
           "at": true,
-          "description": "The people to be seen, marked and named by people (never found or recognized by a program): a person, `other` with a `label` (a name, for somebody who has no entry), or `unknown`. `at` is where the face is, the middle and the size as parts of the width and the height of the picture; without it the person is somewhere in the picture. Who is here is not in `about` too. Not in the published database for now.",
+          "description": "Who and what is to be seen: people, places (a building, a street, a square, a water) and things. People are marked and named by people (never found or recognized by a program): a person, `other` with a `label` (a name, for somebody who has no entry), or `unknown`. `at` is where the face is, the middle and the size as parts of the width and the height of the picture; without it the person is somewhere in the picture. Buildings and things may be proposed by the assistant. What is here is not in `about` too. In the published database only the places and things, for now.",
           "applies": [
             "image"
           ]
@@ -1382,7 +1384,7 @@ export const MODEL = {
             "event",
             "thing"
           ],
-          "description": "What the object shows or mentions (people to be seen in a picture are in `depicted`). Any entity; the type of the entry says what it is. The same field as on contents."
+          "description": "What the object is about or mentions without showing it (what is to be seen in a picture is in `depicted`). Any entity; the type of the entry says what it is. The same field as on contents."
         },
         "original": {
           "label": "Original",

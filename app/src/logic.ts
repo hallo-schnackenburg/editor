@@ -2,7 +2,8 @@
 // making a new one. The texts stay YAML texts all along, so that comments and the author's formatting survive.
 
 import type { FileEntry } from './prepare.js'
-import { MODEL, KINDS, fitsRank, wordedFor, type Words, cleanStatement, statementsIn, type Statement, berlinMoment, parentOf, revalued, valueFields, valuesIn, canLieIn, nameOf, namesIn, renamed, sourcesIn, withoutSources, parseAddress, streetKey, relationLabel, relationName, relationNamesIn, relationProblems, seenAt, seenRelations, type SeenRelation, checkEvent, checkParents, feastDay, occurrences, scheduleOf, spanFor, checkParent, checkSubtype, checkPath, checkRefs, isPersonAlbum, isWhen, periodStart, periodText, refsOf, refFieldsOf, SEEN_FIELDS, entryPath, newId, readObject, slugify, foldText, setField, setText, validateEntryYaml, type EntryType, type IndexEntry as Line, type Issue, type Lookup, type NameValue, type Occurrence, type Source, type Transcript, unnamedIn, type Unnamed, writtenIn } from '@editor/core'
+import { MODEL, KINDS, fitsRank, wordedFor, type Words, cleanStatement, statementsIn, type Statement, berlinMoment, parentOf, revalued, valueFields, valuesIn, canLieIn, nameOf, namesIn, renamed, sourcesIn, withoutSources, parseAddress, streetKey, relationLabel, relationName, relationNamesIn, relationProblems, seenAt, seenRelations, type SeenRelation, checkEvent, checkParents, feastDay, occurrences, scheduleOf, spanFor, checkParent, checkSubtype, checkPath, checkRefs, isPersonAlbum, isWhen, periodStart, periodText, refsOf, refFieldsOf, SEEN_FIELDS, entryPath, newId, readObject, slugify, foldText, setField, setText, validateEntryYaml, type EntryType, type IndexEntry as Line, type Issue, type Lookup, type NameValue, type Occurrence, type Source, type Transcript, type Value, writtenIn } from '@editor/core'
+import { inOrder } from './marks.js'
 
 export type Data = Record<string, unknown>
 
@@ -32,7 +33,7 @@ export function makeStub(line: Line): Entry {
   if (line.person) data.person = line.person
   if (line.gender) data.gender = line.gender
   if (line.recurring) data.recurring = true
-  for (const key of ['relation_names', 'name_labels', 'use_labels', 'kind_labels', 'other_labels', 'occupations', 'unnamed'] as const) if (line[key]) data[key] = line[key]
+  for (const key of ['relation_names', 'name_labels', 'use_labels', 'kind_labels', 'other_labels', 'occupations'] as const) if (line[key]) data[key] = line[key]
   if (line.written) data.written = line.written
   if (line.postal) data.postal_code = line.postal
   if (line.hint) data[line.type === 'content' ? 'published_at' : 'address'] = line.hint
@@ -301,7 +302,7 @@ function freeTexts(e: Entry, what: FreeTexts): string[] {
 
 /** A free text of the entries, for the overview: what it says, where it stands (Name, Nutzung, …), and the entries that have it. */
 export interface FreeText {
-  what: FreeTexts | Unnamed
+  what: FreeTexts
   text: string
   where: string
   entries: Entry[]
@@ -332,15 +333,16 @@ export function freeTextsIn(entries: readonly Entry[]): { labels: FreeText[]; ty
   return { labels: collect(['name_labels', 'relation_names', 'other_labels']), types: collect(['kind_labels', 'use_labels']) }
 }
 
-/** The pictures with faces nobody is named for, and those with buildings none of which is referred to: rows for the overview like those of the free texts. */
-export function unnamedPictures(entries: readonly Entry[]): FreeText[] {
-  const buildings = new Set(entries.filter((e) => typeOf(e) === 'place' && ['building', 'crossing'].includes(String(e.data?.kind))).map(idOf))
-  const open = (e: Entry): readonly string[] => (typeOf(e) !== 'object' ? [] : e.unloaded ? ((e.data?.unnamed as string[] | undefined) ?? []) : unnamedIn(e.data))
-  const rows = [
-    { what: 'faces' as const, text: 'Gesichter', where: 'Nicht benannt', entries: entries.filter((e) => open(e).includes('faces')) },
-    { what: 'buildings' as const, text: 'Gebäude', where: 'Nicht zugeordnet', entries: entries.filter((e) => open(e).includes('buildings') && !refsIn(e).some((id) => buildings.has(id))) },
-  ]
-  return rows.filter((row) => row.entries.length > 0).map((row) => ({ ...row, entries: row.entries.sort((a, b) => titleOf(a).localeCompare(titleOf(b), 'de')) }))
+/** Whether what is to be seen in a picture is somebody: a person, a name, somebody unknown (also an entry that is not there), not a place or a thing. */
+export const isSomebody = (entries: readonly Entry[]): ((v: Pick<Value, 'value'>) => boolean) => {
+  const others = new Set(entries.filter((e) => ['place', 'thing'].includes(typeOf(e) ?? '')).map(idOf))
+  return (v) => !others.has(v.value)
+}
+
+/** What is to be seen in a picture as it is listed: the people in the order of the rows, then the places and things. */
+export function asSeen(values: readonly Value[], entries: readonly Entry[]): Value[] {
+  const somebody = isSomebody(entries)
+  return [...inOrder(values.filter(somebody)), ...values.filter((v) => !somebody(v))]
 }
 
 /** What an object can be, as `image:photo` or `document`, with the words for it ("Bild · Foto"). */
