@@ -150,7 +150,7 @@ describe('marking faces', () => {
 it('lists the people in the form in the order of the rows, and names somebody unknown there', () => {
   let kept: Value[] = []
   const value: Value[] = [{ value: 'anna', at: at(0.8) }, { value: 'unknown', at: at(0.1), note: 'mit Hut' }]
-  shown = mount(DepictedField, { target: document.body, props: { tile, width: 900, id: 'f-depicted', value, spec: { label: 'Abgebildet', kind: 'values', of: 'ref', ref: ['person'], many: true, free: true, sourced: true, at: true }, sources: {}, entries: [anna], make: () => 'neu', onchange: (v: Value[]) => (kept = v) } })
+  shown = mount(DepictedField, { target: document.body, props: { tile, width: 900, id: 'f-about', value, spec: { label: 'Abgebildet', kind: 'values', of: 'ref', ref: ['person'], many: true, free: true, sourced: true, at: true }, sources: {}, entries: [anna], make: () => 'neu', onchange: (v: Value[]) => (kept = v) } })
   flushSync()
   expect(document.body.textContent).not.toContain('fehlt')
   const input = document.querySelector<HTMLInputElement>('.combo input')!
@@ -169,7 +169,7 @@ describe('a picture with places and things', () => {
   const spec = { label: 'Abgebildet', kind: 'values', of: 'ref', ref: ['person', 'place', 'thing'], many: true, free: true, sourced: true, at: true }
   function form(value: Value[], faces: boolean) {
     let kept = value
-    shown = mount(DepictedField, { target: document.body, props: { faces, tile, width: 900, id: 'f-depicted', value, spec, sources: {}, entries: [anna, church], make: () => 'neu', onchange: (v: Value[]) => (kept = v) } })
+    shown = mount(DepictedField, { target: document.body, props: { faces, tile, width: 900, id: 'f-about', value, spec, sources: {}, entries: [anna, church], make: () => 'neu', onchange: (v: Value[]) => (kept = v) } })
     flushSync()
     return () => kept
   }
@@ -201,8 +201,8 @@ describe('a picture with places and things', () => {
 
 it('is read as names in the list of changes', () => {
   const text = 'id: b\ntype: object:image\ntitle: B\n'
-  const [change] = fieldChanges(text, `${text}depicted:\n  - value: anna\n  - value: unknown\n    at: {x: 0.1, y: 0.1, w: 0.1, h: 0.1}\n`, (id) => (id === 'anna' ? 'Anna Beispiel' : undefined))
-  expect(change.label).toBe('Abgebildet')
+  const [change] = fieldChanges(text, `${text}about:\n  - value: anna\n  - value: unknown\n    at: {x: 0.1, y: 0.1, w: 0.1, h: 0.1}\n`, (id) => (id === 'anna' ? 'Anna Beispiel' : undefined))
+  expect(change.label).toBe('Bildet ab/Erwähnt')
   expect(JSON.stringify(change)).toContain('Anna Beispiel')
   expect(JSON.stringify(change)).toContain('Unbekannt')
 })

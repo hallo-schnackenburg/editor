@@ -50,8 +50,8 @@ describe('saves that fail', () => {
 })
 
 describe('what an answer saves', () => {
-  const noteOf = (ws: Workspace, path: string) => ws.entries.find((e) => e.path === path)?.data?.note
-  const patchErika = () => new Once((round) => (round === 0 ? [{ tool: 'patch', entry: ID.erika, field: 'note', value: 'Die Chronistin.' }] : []))
+  const noteOf = (ws: Workspace, path: string) => ws.entries.find((e) => e.path === path)?.data?.notes
+  const patchErika = () => new Once((round) => (round === 0 ? [{ tool: 'patch', entry: ID.erika, field: 'notes', value: 'Die Chronistin.' }] : []))
 
   it('does not rename or save the entry the person is typing in', async () => {
     const ws = await started(patchErika())
@@ -87,10 +87,10 @@ describe('what an answer saves', () => {
 })
 
 describe('"Rückgängig" for an answer', () => {
-  const noteOf = (ws: Workspace) => ws.entries.find((e) => e.path === ERIKA)?.data?.note
+  const noteOf = (ws: Workspace) => ws.entries.find((e) => e.path === ERIKA)?.data?.notes
 
   it('takes the whole answer back, also after other entries were read in between', async () => {
-    const agent = new Once((round) => (round === 0 ? [{ tool: 'patch', entry: ID.erika, field: 'note', value: 'Die Chronistin.' }] : []))
+    const agent = new Once((round) => (round === 0 ? [{ tool: 'patch', entry: ID.erika, field: 'notes', value: 'Die Chronistin.' }] : []))
     const ws = await started(agent)
     const before = noteOf(ws)
     await ws.send('Notiz an Erika')
@@ -119,7 +119,7 @@ describe('"Rückgängig" for an answer', () => {
   })
 
   it('refuses when something was changed after the answer', async () => {
-    const agent = new Once((round) => (round === 0 ? [{ tool: 'patch', entry: ID.erika, field: 'note', value: 'Die Chronistin.' }] : []))
+    const agent = new Once((round) => (round === 0 ? [{ tool: 'patch', entry: ID.erika, field: 'notes', value: 'Die Chronistin.' }] : []))
     const ws = await started(agent)
     await ws.send('Notiz an Erika')
     await vi.waitFor(() => expect(ws.saving).toBe(false))
@@ -145,23 +145,23 @@ describe('what the assistant is told about a call that did not work', () => {
 
 describe('a fact about the open picture while no proposal is selected', () => {
   it('is not shown as a problem; the assistant is told to put it into the entry and goes on', async () => {
-    const agent = new Once((round) => (round === 0 ? [{ id: 'r', tool: 'refine_correction', note: 'Die Gartenstraße.' }] : [{ tool: 'patch', entry: ID.erika, field: 'note', value: 'Gartenstraße.' }]))
+    const agent = new Once((round) => (round === 0 ? [{ id: 'r', tool: 'refine_correction', note: 'Die Gartenstraße.' }] : [{ tool: 'patch', entry: ID.erika, field: 'notes', value: 'Gartenstraße.' }]))
     const ws = await started(agent)
     await ws.send('Das ist die Gartenstraße')
     expect(agent.asked).toHaveLength(2)
     expect(agent.asked[1].trail[0].results[0].text).toContain('put it into that entry yourself')
     expect(ws.chat.some((m) => m.text.includes('Hübschen'))).toBe(false)
-    expect(ws.entries.find((e) => e.path === ERIKA)?.data?.note).toBe('Gartenstraße.')
+    expect(ws.entries.find((e) => e.path === ERIKA)?.data?.notes).toBe('Gartenstraße.')
   })
 })
 
 describe('an entry named by its title', () => {
   it('is found when the assistant writes the title as an id would be', async () => {
-    const agent = new Once((round) => (round === 0 ? [{ tool: 'patch', entry: 'Erika Mustermann', field: 'note', value: 'y' }] : []))
+    const agent = new Once((round) => (round === 0 ? [{ tool: 'patch', entry: 'Erika Mustermann', field: 'notes', value: 'y' }] : []))
     const ws = await started(agent)
     await ws.send('Notiz')
     expect(ws.chat.filter((m) => m.problem).map((m) => m.text)).toEqual([])
-    expect(ws.entries.find((e) => e.path === ERIKA)?.data?.note).toBe('y')
+    expect(ws.entries.find((e) => e.path === ERIKA)?.data?.notes).toBe('y')
   })
 })
 

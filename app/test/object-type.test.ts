@@ -75,16 +75,16 @@ describe('Hübschen', () => {
     expect(data().recognizable).toBeUndefined()
   })
   it('enters what is to be seen beside the people, whom it does not tell the helper of', async () => {
-    const people = 'depicted:\n  - value: other\n    label: Otto\n  - value: 01m9zzzzzzzzzzzzzzzzzzzzz2\n'
-    const { labeling, asked, data, item } = await run(picture(people), { depicted: ['01m9zzzzzzzzzzzzzzzzzzzzz1'] })
+    const people = 'about:\n  - value: other\n    label: Otto\n  - value: 01m9zzzzzzzzzzzzzzzzzzzzz2\n'
+    const { labeling, asked, data, item } = await run(picture(people), { about: ['01m9zzzzzzzzzzzzzzzzzzzzz1'] })
     expect(JSON.stringify(asked[0])).not.toMatch(/Otto|zzzz2/)
-    expect(data().depicted).toEqual([{ value: 'other', label: 'Otto' }, { value: '01m9zzzzzzzzzzzzzzzzzzzzz2' }, { value: '01m9zzzzzzzzzzzzzzzzzzzzz1' }])
+    expect(data().about).toEqual([{ value: 'other', label: 'Otto' }, { value: '01m9zzzzzzzzzzzzzzzzzzzzz2' }, { value: '01m9zzzzzzzzzzzzzzzzzzzzz1' }])
     labeling.discard(item)
     await settle()
-    expect(data().depicted).toHaveLength(2)
+    expect(data().about).toHaveLength(2)
   })
   it('does not ask again what is known, and offers no document where people are named', async () => {
-    const { asked, data } = await run(picture(`${seen}depicted:\n  - value: other\n    label: Otto\n`), { title: 'Neu', recognizable: { faces: false, buildings: true } })
+    const { asked, data } = await run(picture(`${seen}about:\n  - value: other\n    label: Otto\n`), { title: 'Neu', recognizable: { faces: false, buildings: true } })
     expect(Object.keys(asked[0].types).every((t) => t.startsWith('image'))).toBe(true)
     expect(data().recognizable).toEqual({ faces: true, buildings: false })
   })

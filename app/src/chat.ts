@@ -58,6 +58,7 @@ interface FieldDef {
   period?: boolean
   function?: boolean
   at?: boolean
+  find?: boolean
   options?: Record<string, string>
   single?: boolean
   parts?: Record<string, FieldDef>
@@ -193,6 +194,11 @@ function fitted(def: FieldDef, value: unknown, ids: Set<string>, holder?: string
           if (Array.isArray(item.sources)) said.sources = item.sources.filter((key): key is string => typeof key === 'string')
           if (def.function && isRecord(item.as)) said.as = item.as
           if (def.at && isRecord(item.at)) said.at = item.at as unknown as Value['at']
+          if (def.find) {
+            if (item.original === true) said.original = true
+            for (const part of ['reference', 'uri', 'retrieved'] as const) if (typeof item[part] === 'string' && item[part]) said[part] = item[part]
+            if (said.uri && !/^https?:\/\/\S+$/.test(said.uri)) return no(`„${said.uri}“ ist keine Adresse im Netz.`)
+          }
           const missing = said.sources?.find((key) => !sources.has(key))
           if (missing !== undefined) return no(`Die Quelle „${missing}“ gibt es in diesem Eintrag nicht.`)
         }
@@ -216,7 +222,7 @@ function fitted(def: FieldDef, value: unknown, ids: Set<string>, holder?: string
       return { value: out }
     }
     case 'group': {
-      // A field made of parts (the original: who has it, its number): each part is checked as its own field; the parts that are empty are left out.
+      // A field made of parts (what is to be recognized: faces, buildings): each part is checked as its own field; the parts that are empty are left out.
       if (!isRecord(value) || !def.parts) return no('Ein Objekt mit Teilen erwartet.')
       const out: Record<string, unknown> = {}
       for (const [key, part] of Object.entries(value)) {

@@ -8,7 +8,7 @@ Lesbare Fassung zum Durchsehen: https://schema.schnackenburg.de (`doc/schema/sit
 
 - **Entität**: etwas Reales (Person, Organisation, Ort, Ereignis, Ding). Kurz gehalten: was sie ausmacht und wie sie verbunden ist.
 - **Inhalt**: ein Text, über Entitäten oder nicht. Er verweist mit `about` auf sie und mit `objects` auf Objekte.
-- **Objekt**: ein Stück des Archivs (Foto, Brief, Aufnahme, Album). Die YAML-Datei beschreibt es. Die Dateien liegen im Object Store, der Inhalt kann auch anderswo liegen (`storage: external`), oder es gibt keine.
+- **Objekt**: ein Stück des Archivs (Foto, Brief, Aufnahme, Album). Die YAML-Datei beschreibt es. Die Dateien liegen im Object Store, oder es gibt keine: dann sagt `found_at` (Fundstellen), wo der Inhalt zu finden ist.
 
 Bei Objekten ist „Datei“ das, was im Store liegt, und „Objekt“ die Beschreibung davon. Ein Objekt hat null bis viele Dateien.
 
@@ -33,9 +33,9 @@ Bei Objekten ist „Datei“ das, was im Store liegt, und „Objekt“ die Besch
 
 - **ID**: eine ULID in Kleinbuchstaben, beim Anlegen des Entwurfs erzeugt. Die Datei liegt wie alle Einträge unter `objects/<vorletztes Zeichen>/<letztes Zeichen>/<id>.yaml`.
 - **Typ** (`kind`): `image`, `document`, `audio`, `video`. Der **Untertyp** (`subtype`) gehört zum Typ (Foto, Zeichnung, Brief, Album, …). Bei Dokumenten ist `postcard` (Postkarte) eine Ansichtskarte oder Feldpostkarte, `card` (Karte) jede andere gedruckte Karte: Trauerkarte, Glückwunschkarte, Einladung; `receipt` (Beleg) eine Quittung oder Rechnung. Was in keinen Untertyp passt, ist einfach ein Dokument. Landkarten sind Bilder (`plan`, Landkarte / Plan). Beides steht in der Datei nicht als eigener Schlüssel, sondern im Typ-Pfad (siehe unten).
-- **Dateien pro Typ**: Bild genau eine mit der Rolle `main`, Dokument beliebig viele Seiten (`page`, mit eindeutiger `num`), Audio und Video mit `main`. Bei `storage: external` sind nur `thumbnail` und `screenshot` erlaubt, und `external` ist Pflicht. Die Mindestzahl wird erst geprüft, wenn es den Upload gibt.
+- **Dateien pro Typ**: Bild genau eine mit der Rolle `main`, Dokument beliebig viele Seiten (`page`, mit eindeutiger `num`), Audio und Video mit `main`. Hat das Objekt Fundstellen (`found_at`), dürfen Dateien mit der Rolle `thumbnail` oder `screenshot` dabei sein, die es nur begleiten. Die Mindestzahl wird erst geprüft, wenn es den Upload gibt.
 - **Felder, die nur zu manchen Typen gehören** (`applies`): `recipient` und `language` bei Dokumenten, `alt` bei Bildern.
-- **Verweise statt Texten**: `made_by` (wer es gemacht hat), `made_in` (Ort der Entstehung, nur wenn er sich nicht aus dem Urheber ergibt), `about` (was es zeigt oder erwähnt), `original.holder`, `owner`, `recipient`. Koordinaten stehen am Ort, nicht am Objekt.
+- **Verweise statt Texten**: `made_by` (wer es gemacht hat), `made_in` (Ort der Entstehung, nur wenn er sich nicht aus dem Urheber ergibt), `about` (was es zeigt oder erwähnt), `found_at` (wo es zu finden ist), `owner`, `recipient`. Koordinaten stehen am Ort, nicht am Objekt.
 - **Ordner**: `parent` am Objekt nennt den Ordner (Art `object`). Ein Ordner kann in Ordnern liegen, aber nicht in sich selbst, auch nicht über andere.
 - **Datum**: EDTF (`1963`, `1963-07`, `196X`, `1960/1969`, `1963?`, `1888~` für „um 1888“).
 
@@ -71,15 +71,16 @@ Frühere Namen sind keine Relationen. Der Index führt alle weiteren Namen als `
 
 Was sich ändern kann oder umstritten ist, ist wie der Name eine Liste von Werten: `value`, `period`, `sources`, `note`, bei freien Angaben `label`. In `contents.yaml` steht dafür am Feld `values`, mit dem Inhalt (`edtf`, `ref`, `options` oder `text`) und dem, was erlaubt ist: `many` (mehrere zugleich), `period`, `sources`, `function`.
 
-- Person: `born`, `born_in`, `died`, `died_in`, `occupation`, `residence`. Ort: `parent`, `use` (nur Gebäude). Ereignis: `place`, `organizer`. Ding: `place`, `owner`. Objekt: `date`, `made_by`, `made_in`, `depicted` (nur Bilder). Inhalt: `author`, `about`.
+- Person: `born`, `born_in`, `died`, `died_in`, `occupation`, `residence`. Ort: `parent`, `use` (nur Gebäude). Ereignis: `place`, `organizer`. Ding: `place`, `owner`. Objekt: `date`, `made_by`, `made_in`, `about`, `found_at`. Inhalt: `author`, `about`.
 - Heutig ist ein Wert nach derselben Regel wie beim Namen. Wo nur einer zugleich gelten kann, zählt der oberste, und zwei heutige sind nur erlaubt, wenn beide eine Quelle haben.
 - `occupation` (Beruf) ist freier Text in der Form der Person (Fischerin), mehrere zugleich sind möglich. Eine Stelle an einer Organisation ist eine Funktion.
 - Derselbe Wert zweimal mit demselben Zeitraum ist ein Fehler.
 - Wo eine Organisation sitzt, sagt nur das Feld „Sitz“. Die Nutzung als Kneipe oder Geschäft ist keine Relation mehr. Orte haben keine Eigentümer:in, nur Dinge und Objekte; kommt es einmal vor, ist es eine freie Relation.
 - `transcript` (Abschrift) steht an der einzelnen Datei eines Objekts: was darauf geschrieben ist, buchstabengetreu, je Bereich mit einer Zeile `## Nachricht`. Fließtext läuft durch, `↵` steht, wo im Original eine Zeile endet (`Pa↵cket` mitten im Wort); echte Umbrüche gibt es nur, wo sie etwas bedeuten (Absatz, Anschrift, Stempel). Suche und Hübschen lesen ohne `↵`. `[?]` steht hinter einem unsicheren Wort (`[?Haus]`: eine andere Lesung hat „Haus“), `[...]` für Unlesbares. `model` sagt, welches Modell gelesen hat (ohne: von Hand geschrieben), `checked`, wann und von wem der Text mit dem Bild verglichen wurde. Bis dahin heißt er „ungeprüft“. In `entries.sqlite` steht er vorerst nicht. Im Datenrepository liegt der Text als eigene Datei neben dem Eintrag (`<id>.<erste 12 Zeichen des sha256 der Datei>.txt`), im Eintrag steht dafür `digest`; Editor und Prüfung sehen den Eintrag immer mit Text (`core/src/transcript-files.ts`).
 - `recognizable` (Zu erkennen, nur Bilder) sagt mit `faces` und `buildings`, ob Gesichter oder Gebäude so deutlich zu sehen sind, dass jemand sie benennen könnte. Hübschen schlägt es vor, nur dass es sie gibt, nie wer es ist; ohne das Feld hat noch niemand nachgesehen. „Gesichter markieren“ bietet das Formular nur an, wenn „Gesichter“ angehakt oder schon jemand benannt ist.
-- `depicted` (Abgebildet) sagt, wer und was auf einem Bild zu sehen ist: Orte (Gebäude, Straßen, Gewässer) und Dinge, und Personen: mit Eintrag, als Name (`other` mit `label`) oder `unknown`. `at` ist die Stelle im Bild: Mitte (`x`, `y`) und Größe (`w`, `h`) als Anteil der Breite und Höhe. Reihe und Reihenfolge folgen daraus und werden nicht gespeichert. Personen markieren und benennen nur Menschen, nie ein Programm; Gebäude und Dinge schlägt Hübschen vor. Was hier steht, steht nicht auch in `about` (Erwähnt: worum es geht, ohne dass man es sieht). In `entries.sqlite` stehen vorerst nur die Orte und Dinge.
-- `parent` von Ereignissen und Ordnern, `owner` und `about` eines Objekts bleiben einfache Verweise.
+- `about` eines Objekts (Bildet ab/Erwähnt) sagt, wen und was ein Bild zeigt oder ein Dokument und eine Aufnahme erwähnt: Einträge aller Arten, oder ein Name ohne Eintrag (`other` mit `label`). Nur bei Bildern gibt es außerdem `unknown` und `at`, die Stelle im Bild: Mitte (`x`, `y`) und Größe (`w`, `h`) als Anteil der Breite und Höhe. Reihe und Reihenfolge folgen daraus und werden nicht gespeichert. Personen auf Bildern markieren und benennen nur Menschen, nie ein Programm; Gebäude und Dinge schlägt Hübschen vor. In `entries.sqlite` stehen keine Personen, die ein Bild oder Film zeigt, und keine Namen ohne Eintrag.
+- `found_at` (Fundstellen) sagt, wo ein Objekt außer bei uns zu finden ist: `value` (Person oder Organisation, oder `other` mit `label`), `original` (das Original ist dort), `reference` (Signatur), `uri`, `note` und `retrieved` (wann es zuletzt dort gesehen wurde).
+- `parent` von Ereignissen und Ordnern und `owner` eines Objekts bleiben einfache Verweise.
 
 In `entries.sqlite` stehen in den Daten eines Eintrags nur die heutigen Werte als einfache Texte, alle Werte in `statements`. `refs` sagt in `current`, ob ein Verweis heute gilt. Alles dazu entscheidet `core/src/values.ts`.
 
@@ -150,7 +151,8 @@ Alle Prüfungen laufen im Browser vor dem Einreichen und in der CI mit demselben
 | `location`, `geocode` am Objekt | entfallen, der Ort steht an der Entität |
 | `origin` (eingebettete Entität) | `made_by` und `made_in` (Verweise) |
 | `subjects` | `about` |
-| `original.holder`, `owner` | Verweise auf Person oder Organisation |
+| `original.holder` | `found_at` mit `original: true` |
+| `owner` | Verweis auf Person oder Organisation |
 | `recipient` (Text) | Verweis |
 | Entitätstyp `business` | `organization` |
 | Entitätstyp `building` | Ort mit Typ „Gebäude“ |

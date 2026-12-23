@@ -25,14 +25,12 @@
   import FilesField from './FilesField.svelte'
   import TextRoles from './TextRoles.svelte'
   import { rolesOf } from '@editor/core'
+  import { fieldChanges } from './diff.js'
+  import { groupLine, planOf } from './form-groups.js'
   import ConfirmDialog from './ConfirmDialog.svelte'
 
-  /** Fields that are folded until they are opened (open at once when they have a value). */
-  const collapsible = new Set(['original'])
   /** The dates of a life stand beside their places. */
   const placeOf: Record<string, string> = { born: 'born_in', died: 'died_in' }
-  let expanded = $state<Record<string, boolean>>({})
-  const isOpen = (name: string): boolean => expanded[name] ?? data(name) !== undefined
   let { ws, ondone }: { ws: Workspace; ondone: () => void } = $props()
   setContext(REF_CREATE, { allowed: () => ws.editable, make: (type: EntryType, label: string) => ws.make(type, label) })
 
@@ -62,7 +60,7 @@
   }
   const kinds = $derived((model as { kinds?: Record<string, { label: string; subtypes: Record<string, string> }> } | undefined)?.kinds)
   // A kind of object can have no files of its own.
-  const noFiles = $derived((kinds?.[String(data('kind'))] as { files?: { max?: number } } | undefined)?.files?.max === 0 && data('storage') !== 'external')
+  const noFiles = $derived((kinds?.[String(data('kind'))] as { files?: { max?: number } } | undefined)?.files?.max === 0)
   // Of a type with kinds: the subtypes of the kind. Of a place: the rank, for the kinds that have one (localities).
   const subtypesFor = (kind: string): Record<string, string> => kinds?.[kind]?.subtypes ?? (type === 'place' ? placeSubtypes(kind) : {})
   const subtypes = $derived(subtypesFor(String(data('kind'))))
@@ -116,7 +114,6 @@
   }
   /** The width of the form: the rows of its lists take one line where it is wide enough. */
   let width = $state(0)
-  const setPart = (name: string, part: string, value: unknown) => set(name, 'group', { ...(data(name) ?? {}), [part]: value })
   /** The tags used anywhere (the internal ones are not suggested), the most used first. */
   const tags = $derived.by(() => {
     const count = new Map<string, number>()
@@ -136,15 +133,6 @@
   function setRefs(name: string, ids: string[], functions: Record<string, FunctionRef> = {}) {
     const have = valuesIn(entry.data, name)
     set(name, 'values', ids.map((id) => ({ ...have.find((v) => v.value === id), value: id, as: functions[id] })))
-  }
-  /** Who and what is to be seen in a picture is said once: not among what it mentions as well. */
-  function setDepicted(people: Value[]) {
-    set('depicted', 'values', people)
-    const now = ws.selected
-    if (now?.path !== entry.path || !Array.isArray(now.data?.about)) return
-    const about = now.data.about as string[]
-    const left = about.filter((id) => !people.some((p) => p.value === id))
-    if (left.length < about.length) ws.edit(setValue(now, 'about', 'ref', left))
   }
   /**
    * What the name or the address of a place settles by itself: a house that lies in no place yet goes where its address says (the
@@ -220,13 +208,31 @@
   const inNews = $derived(type === 'content' && data('kind') === 'news' && ws.entries.find((e) => idOf(e) === data('parent'))?.data?.subtype === 'news')
 
   const labelField = $derived(type ? nameFieldOf(type) : undefined)
-  /** The fields as they are shown: where the entry lies comes first. */
-  const fieldsInOrder = $derived.by(() => {
-    const all = Object.entries(model?.fields ?? {})
-    return [...all.filter(([k]) => k === 'parent'), ...all.filter(([k]) => k !== 'parent')]
-  })
-
-  /** The fields of one paragraph that may be longer than the line. */
+  /** Whether a field is in the form: what the kind of the entry has, and what is not set somewhere else. */
+  function visible(name: string, field: { hidden?: boolean; readonly?: boolean }): boolean {
+    if (field.hidden || (field.readonly && !data(name)) || !applies(name, field)) return false
+    if (name === 'parent') return !!data(name) || type === 'folder'
+    if (name === 'files') return !noFiles
+    // What the assistant noted is there to be corrected, not to be filled in.
+    if (name === 'ai_context') return !!data(name)
+    // Ticked where it is said what the picture shows.
+    if (name === 'recognizable') return false
+    if (type === 'folder') {
+      if (name === 'of' || name === 'upload_links') return false
+      if (name === 'upload') return isPhotoAlbum(entry.data)
+      if (name === 'upload_until') return data('upload') === true && isPhotoAlbum(entry.data)
+    }
+    if (type === 'place' && name === 'label') return false
+    if (type === 'event' && (name === 'schedule' || name === 'rule')) return data('recurring') === true && !(name === 'schedule' && data('rule') && !data(name))
+    return true
+  }
+  const fields = $derived((model?.fields ?? {}) as Record<string, any>)
+  /** The fields as they are shown: the open ones, and those in the folded groups. */
+  const plan = $derived(planOf(type ?? '', Object.entries(fields).flatMap(([name, field]) => (visible(name, field) ? [name] : []))))
+  let opened = $state<Record<string, boolean>>({})
+  /** What the fields say in words, for the lines of the folded groups. */
+  const words = $derived(new Map(fieldChanges(undefined, entry.text, (id) => titleOfId(id, ws.entries)).map((c) => [c.field, c.after ?? c.list?.map((l) => l.text).join(', ') ?? ''])))
+  const lineOf = (names: readonly string[]) => groupLine(names, entry.data, (name) => (words.get(name) ?? '').replace(/ · https?:\/\/\S+/g, '').replace(/\s+/g, ' '))
 
   // A new entry comes with a name to be replaced: the cursor is there, with the name selected.
   onMount(() => {
@@ -333,15 +339,14 @@
     <!-- Return in a field finishes the form (as "Speichern"); in a text with several lines Cmd/Ctrl+Return does. -->
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <fieldset class="fields" disabled={!editable} use:finishing bind:clientWidth={width}>
-      {#each fieldsInOrder as [name, field] (name)}
+      {#each plan.open as name (name)}
+        {@const field = fields[name]}
         {@const kind = field.kind as FieldKind}
-        {#if !(field as { hidden?: boolean }).hidden && !((field as { readonly?: boolean }).readonly && !data(name)) && !(type === 'folder' && name === 'of') && !(type === 'place' && name === 'label') && !(type === 'event' && (name === 'schedule' || name === 'rule') && data('recurring') !== true) && !(type === 'event' && name === 'schedule' && data('rule') && !data(name)) && !(name === 'parent' && !data(name) && type !== 'folder') && applies(name, field) && !(name === 'files' && noFiles) && !(type === 'folder' && name === 'upload' && !isPhotoAlbum(entry.data)) && !(type === 'folder' && name === 'upload_until' && (data('upload') !== true || !isPhotoAlbum(entry.data))) && !(type === 'folder' && name === 'upload_links')}
         {#if name === 'kind'}
           <div class="pair">{@render box(name, field, kind)}{#if Object.keys(subtypes).length > 0}{@render subtype()}{/if}</div>
-        {:else if placeOf[name]}
+        {:else if type === 'person' && placeOf[name]}
           {@const place = placeOf[name]}
-          {@const placeField = (model!.fields as Record<string, { kind: string }>)[place]}
-          <div class="pair">{@render box(name, field, kind)}{@render box(place, placeField as typeof field, placeField.kind as FieldKind)}</div>
+          <div class="pair">{@render box(name, field, kind)}{@render box(place, fields[place], fields[place].kind as FieldKind)}</div>
         {:else if type === 'person' && Object.values(placeOf).includes(name)}
           <!-- beside its date -->
         {:else if type === 'folder' && name === 'name' && data('subtype') !== 'news'}
@@ -350,22 +355,35 @@
         {:else}
           {@render box(name, field, kind)}
         {/if}
-        {/if}
       {/each}
+      {#if plan.groups.length > 0}
+        <div class="groups">
+          {#each plan.groups as { group, fields: names } (group.key)}
+            {@const faulty = names.some((name) => forField(name).length > 0)}
+            {@const open = opened[group.key] ?? faulty}
+            {@const line = open ? '' : lineOf(names)}
+            <section>
+              <button type="button" class="fold" aria-expanded={open} onclick={() => (opened[group.key] = !open)}><span class="mark" aria-hidden="true">{open ? '▾' : '▸'}</span><span>{group.label}</span>{#if line}<span class="line">{line}</span>{/if}</button>
+              {#if open}
+                <div class="grouped">
+                  {#each names as name (name)}{@render box(name, fields[name], fields[name].kind as FieldKind, fields[name].label === group.label)}{/each}
+                </div>
+              {/if}
+            </section>
+          {/each}
+        </div>
+      {/if}
     </fieldset>
   {/if}
 </article>
 
-{#snippet box(name: string, field: any, kind: FieldKind)}
+{#snippet box(name: string, field: any, kind: FieldKind, unnamed = false)}
   {@const made = ws.assistant.filled[entry.path]?.[name]}
   {@const looking = !!ws.assistant.asking[entry.path]?.includes(name) && (data(name) === undefined || data(name) === null || data(name) === '' || (Array.isArray(data(name)) && data(name).length === 0))}
   <div class="field" class:bad={forField(name).length > 0} class:ai={!!made} data-at={made?.at}>
-    {#if collapsible.has(name)}
-      <button type="button" class="fold" aria-expanded={isOpen(name)} onclick={() => (expanded[name] = !isOpen(name))}><span aria-hidden="true">{isOpen(name) ? '▾' : '▸'}</span> {field.label}</button>
-    {:else if kind !== 'text'}
+    {#if kind !== 'text' && !unnamed}
       <label for={`f-${name}`}>{labelOf(name)}{#if field.required}<span class="req" title="Pflichtfeld"> *</span>{/if}{#if looking && kind !== 'string' && kind !== 'location'}<span class="label-dots"><Dots /></span>{/if}{#if made}<button type="button" class="spark" title={`Vom Assistenten eingetragen${made.source ? ` (${made.source})` : ''}: zurücknehmen`} aria-label="Eintrag des Assistenten zurücknehmen" onclick={() => ws.assistant.undo(entry.path, name)}>✦</button>{/if}</label>
     {/if}
-    {#if !collapsible.has(name) || isOpen(name)}
     {#if (field as { readonly?: boolean }).readonly}
       <div class="static" id={`f-${name}`}>{data(name)}</div>
     {:else if kind === 'string' && (field as { multiline?: boolean }).multiline}
@@ -397,16 +415,21 @@
         <!-- One id, a string: the same chooser, with room for one. -->
         <RefField value={data(name) ? [data(name)] : []} targets={(field as { ref: readonly string[] }).ref} max={1} locked={name === 'parent'} top={type === 'folder' && name === 'parent' ? FOLDER_TITLES[String(data('of')) as FolderKind] : undefined} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} onchange={(ids) => set(name, 'string', ids[0] ?? '')} />
       {:else}
-        <RefField value={data(name) ?? []} targets={(field as { ref: readonly string[] }).ref} max={(field as { max?: number }).max} entries={ws.entries} exclude={[...excludedTargets(entry, name, ws.entries), ...(name === 'about' ? valuesIn(entry.data, 'depicted').map((v) => v.value) : [])]} onchange={(ids) => set(name, kind, ids)} />
+        <RefField value={data(name) ?? []} targets={(field as { ref: readonly string[] }).ref} max={(field as { max?: number }).max} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} onchange={(ids) => set(name, kind, ids)} />
       {/if}
     {:else if kind === 'links'}
       <LinksField value={data(name) ?? []} onchange={(links) => set(name, kind, links)} />
     {:else if kind === 'values' && field.function}
       <RefField value={valuesIn(entry.data, name).map((v) => v.value)} targets={field.ref} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} functions={functionsIn(name)} onchange={(ids, functions) => setRefs(name, ids, functions)} />
-    {:else if kind === 'values' && field.at}
-      <DepictedField faces={data('recognizable')?.faces === true} tile={tilesOf(entry, ws.user?.files)[0]} base={ws.user?.files} {width} id={`f-${name}`} value={valuesIn(entry.data, name)} spec={field as ValuesSpec} sources={sourcesIn(entry.data)} entries={ws.entries} make={makeSource} onchange={setDepicted} />
+    {:else if kind === 'values' && field.at && data('kind') === 'image'}
+      <div class="flags">
+        {#each partsOf(fields.recognizable) as [part, spec] (part)}
+          <label><input type="checkbox" checked={data('recognizable')?.[part] === true} onchange={(event) => set('recognizable', 'group', { faces: false, buildings: false, ...(data('recognizable') ?? {}), [part]: event.currentTarget.checked })} />{spec.label}</label>
+        {/each}
+      </div>
+      <DepictedField faces={data('recognizable')?.faces === true} tile={tilesOf(entry, ws.user?.files)[0]} base={ws.user?.files} {width} id={`f-${name}`} value={valuesIn(entry.data, name)} spec={field as ValuesSpec} sources={sourcesIn(entry.data)} entries={ws.entries} make={makeSource} onchange={(values) => set(name, kind, values)} />
     {:else if kind === 'values'}
-      <ValuesField {width} id={`f-${name}`} value={valuesIn(entry.data, name)} spec={{ ...(field as ValuesSpec), label: labelOf(name) }} labels={name === 'use' ? uses : name === 'occupation' ? occupations : []} locked={name === 'parent'} sources={sourcesIn(entry.data)} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} make={makeSource} onchange={(list) => set(name, kind, list)} />
+      <ValuesField {width} id={`f-${name}`} value={valuesIn(entry.data, name)} spec={{ ...(field as ValuesSpec), at: undefined, label: labelOf(name) }} labels={name === 'use' ? uses : name === 'occupation' ? occupations : []} locked={name === 'parent'} sources={sourcesIn(entry.data)} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} make={makeSource} onchange={(list) => set(name, kind, list)} />
     {:else if kind === 'names'}
       <NamesField {width} id={`f-${name}`} value={data(name) ?? []} type={type ?? ''} {labels} sources={sourcesIn(entry.data)} entries={ws.entries} make={makeSource} onchange={(list) => setNames(name, list)} onleave={type === 'place' ? fullNameOf : undefined} />
       {#if similar.length > 0}
@@ -426,35 +449,13 @@
       <RuleField value={data(name)} onchange={setRule} />
     {:else if kind === 'text'}
       <TextRoles value={data(name) ?? {}} roles={rolesOf(data('kind'))} onchange={(role: TextRole, text: string) => ws.edit(setRole(entry, role, text))} />
-    {:else if name === 'recognizable'}
-      <div class="flags" id={`f-${name}`}>
-        {#each partsOf(field) as [part, spec] (part)}
-          <label><input type="checkbox" checked={data(name)?.[part] === true} onchange={(event) => set(name, 'group', { faces: false, buildings: false, ...(data(name) ?? {}), [part]: event.currentTarget.checked })} />{spec.label}</label>
-        {/each}
-      </div>
-    {:else if kind === 'group'}
-      <div class="parts">
-        {#each partsOf(field) as [part, spec] (part)}
-          <div class="part">
-            <label for={`f-${name}-${part}`}>{spec.label}</label>
-            {#if spec.kind === 'ref' && spec.single}
-              <RefField value={data(name)?.[part] ? [data(name)[part]] : []} targets={spec.ref ?? []} max={1} entries={ws.entries} exclude={[]} onchange={(ids) => setPart(name, part, ids[0] ?? '')} />
-            {:else if spec.kind === 'ref'}
-              <RefField value={data(name)?.[part] ?? []} targets={spec.ref ?? []} entries={ws.entries} exclude={[]} onchange={(ids) => setPart(name, part, ids)} />
-            {:else}
-              <textarea id={`f-${name}-${part}`} class="wrap" rows="1" value={data(name)?.[part] ?? ''} onkeydown={noNewline} oninput={(event) => setPart(name, part, event.currentTarget.value)}></textarea>
-            {/if}
-          </div>
-        {/each}
-      </div>
     {:else if kind === 'relations'}
       <RelationsField {width} value={data(name) ?? []} entries={ws.entries} self={idOf(entry)} gender={formOf(entry.data)} type={type ?? ''} used={relationNames} sources={sourcesIn(entry.data)} make={makeSource} onchange={(list) => set(name, kind, list)} />
       {#if seen.length > 0}<div class="seen"><IncomingRelations {ws} rows={seen} /></div>{/if}
     {:else if kind === 'files'}
-      <FilesField value={data(name) ?? []} kind={String(data('kind'))} external={data('storage') === 'external'} base={ws.user?.files} transcriber={ws.transcriber} path={entry.path} by={ws.user?.login} upload={(...args) => ws.upload(...args)} onchange={(files) => set(name, 'files', files)} />
+      <FilesField value={data(name) ?? []} kind={String(data('kind'))} elsewhere={valuesIn(entry.data, 'found_at').length > 0} base={ws.user?.files} transcriber={ws.transcriber} path={entry.path} by={ws.user?.login} upload={(...args) => ws.upload(...args)} onchange={(files) => set(name, 'files', files)} />
     {:else}
       <span class="muted">Dieses Feld lässt sich nur im YAML ändern.</span>
-    {/if}
     {/if}
     {#each new Set(forField(name).map((i) => issueText(i.message))) as text}<div class="issue">{text}</div>{/each}
   </div>
@@ -498,17 +499,21 @@
   .fields { display: flex; flex-direction: column; gap: 16px; border: 0; padding: 0; margin: 0; min-width: 0; }
   .pair { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
   .pair > :global(.field) { min-width: 0; max-width: 100%; }
-  .fold { border: 0; background: none; padding: 0; font-weight: 600; color: inherit; }
+  .groups { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+  .groups section { border-bottom: 1px solid var(--line); }
+  .fold { display: flex; gap: 8px; align-items: baseline; width: 100%; min-height: 2.5rem; padding: 8px 0; border: 0; border-radius: 0; background: none; font-weight: 600; color: inherit; text-align: left; }
+  .fold > span { flex: none; }
+  .fold .mark { width: 0.8rem; color: var(--muted); font-weight: 400; }
+  .fold .line { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-weight: 400; font-size: 0.8667rem; }
+  .grouped { display: flex; flex-direction: column; gap: 16px; padding: 4px 0 16px; }
   .static { padding: 0.3rem 0; color: var(--muted); overflow-wrap: anywhere; }
   .field > label { display: block; font-weight: 600; margin-bottom: 4px; }
   .req { color: var(--bad); }
   .fixed { padding: 6px 0; }
   .issue { color: var(--bad); font-size: 0.8667rem; margin-top: 3px; }
   .field.bad textarea, .field.bad input[type='date'], .field.bad select { border-color: var(--bad); }
-  .flags { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+  .flags { margin-bottom: 8px; display: flex; flex-wrap: wrap; gap: 6px 18px; }
   .flags label { display: flex; align-items: center; gap: 6px; }
-  .parts { display: flex; flex-direction: column; gap: 10px; }
-  .part > label { display: block; font-size: 0.8667rem; font-weight: 500; color: var(--muted); margin-bottom: 3px; }
   .yaml { min-height: 28rem; }
   input[type='checkbox'] { width: auto; }
   select { width: auto; min-width: min(12rem, 100%); max-width: 100%; }

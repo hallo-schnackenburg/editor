@@ -64,12 +64,13 @@ export function read(yamlText) {
       if (!isRecord(spec) || typeof spec.label !== 'string' || [isRecord(spec.schema), Array.isArray(spec.ref), isRecord(spec.values)].filter(Boolean).length !== 1) fail(`types.${type}.fields.${field} needs a label and one of schema, ref (a list of types) and values.`)
       if (!worded(spec)) fail(`types.${type}.fields.${field}.forms: only female and male, each a text.`)
       if (spec.values) {
-        const { edtf, ref, options, text, many, free, period, sources, function: fn, at, ...rest } = spec.values
+        const { edtf, ref, options, text, many, free, period, sources, function: fn, at, find, ...rest } = spec.values
         if (Object.keys(rest).length > 0) fail(`types.${type}.fields.${field}.values: unknown ${Object.keys(rest).join(', ')}.`)
         if ([edtf === true, Array.isArray(ref), isRecord(options), text === true].filter(Boolean).length !== 1) fail(`types.${type}.fields.${field}.values needs one of edtf, ref, options and text.`)
-        for (const flag of [many, free, period, sources, fn, at]) if (flag !== undefined && flag !== true) fail(`types.${type}.fields.${field}.values: many, free, period, sources, function and at can only be true.`)
+        for (const flag of [many, free, period, sources, fn, at, find]) if (flag !== undefined && flag !== true) fail(`types.${type}.fields.${field}.values: many, free, period, sources, function, at and find can only be true.`)
         if (free && !ref) fail(`types.${type}.fields.${field}.values: free (a text instead of an entry) goes with ref; a choice has it by itself.`)
         if (at && !(ref && free && many)) fail(`types.${type}.fields.${field}.values: at (where in the picture) goes with ref, free and many.`)
+        if (find && !(ref && free && many && !sources)) fail(`types.${type}.fields.${field}.values: find (where something is to be found) goes with ref, free and many, and not with sources.`)
         for (const target of ref ?? []) if (!(target in data.types)) fail(`types.${type}.fields.${field}.values.ref: "${target}" is not a type.`)
         if (options && 'other' in options) fail(`types.${type}.fields.${field}.values.options: "other" is there by itself (with a label).`)
       }
@@ -128,7 +129,7 @@ const subtypesOf = (t) => (t.kinds ? Object.assign({}, ...Object.values(t.kinds)
 const subtypeKeys = (t) => Object.keys(subtypesOf(t))
 
 /** The schema of a field with values: a list of `value` with what else is said about it. */
-function valuesSchema({ edtf, ref, options, text, free, period, sources, function: fn, at }) {
+function valuesSchema({ edtf, ref, options, text, free, period, sources, function: fn, at, find }) {
   return {
     type: 'array',
     minItems: 1,
@@ -142,6 +143,15 @@ function valuesSchema({ edtf, ref, options, text, free, period, sources, functio
         ...(sources ? { sources: { $ref: '#/$defs/source_keys' }, note: { type: 'string', minLength: 1 } } : {}),
         ...(fn
           ? { as: { type: 'object', minProperties: 1, properties: Object.fromEntries(['kind', 'with', 'name'].map((part) => [part, { type: 'string', minLength: 1 }])), additionalProperties: false } }
+          : {}),
+        ...(find
+          ? {
+              original: { const: true },
+              reference: { type: 'string', minLength: 1 },
+              uri: { type: 'string', pattern: '^https?://\\S+$' },
+              note: { type: 'string', minLength: 1 },
+              retrieved: { type: 'string', format: 'date' },
+            }
           : {}),
         ...(at ? { at: { type: 'object', required: ['x', 'y', 'w', 'h'], properties: Object.fromEntries(['x', 'y', 'w', 'h'].map((part) => [part, { type: 'number', minimum: 0, maximum: 1 }])), additionalProperties: false } } : {}),
       },
@@ -165,7 +175,7 @@ export function schemaOf(model) {
   const patch = (node) => {
     if (Array.isArray(node)) return node.map(patch)
     if (!isRecord(node)) return node === '__SLUG__' ? slug : node === '__SLUG_OR_OTHER__' ? `^(?:other|${slug.replace(/^\^|\$$/g, '')})$` : node === '__SLUG_OTHER_OR_UNKNOWN__' ? `^(?:other|unknown|${slug.replace(/^\^|\$$/g, '')})$` : node
-    // A property of an object that is a reference (`original.holder`): the same schema as a reference field.
+    // A property of an object that is a reference (`relations.with`): the same schema as a reference field.
     if (Array.isArray(node.ref)) return patch(toSchema(node))
     // The German name of a property is for the editor, not for the schema (a property that is itself called `label` has a schema as its value).
     return Object.fromEntries(Object.entries(node).filter(([k, v]) => !(k === 'label' && typeof v === 'string')).map(([k, v]) => [k, patch(v)]))
@@ -239,7 +249,7 @@ export function kindOf(spec) {
 }
 
 /** What the code reads of a field with values: `of` (what the value is), the types or options of it, and which parts there are. */
-const valuesOf = ({ edtf, ref, options, text, many, free, period, sources, function: fn, at }) => ({
+const valuesOf = ({ edtf, ref, options, text, many, free, period, sources, function: fn, at, find }) => ({
   of: text ? 'text' : edtf ? 'edtf' : ref ? 'ref' : 'choice',
   ...(ref ? { ref } : {}),
   ...(options ? { options } : {}),
@@ -249,9 +259,10 @@ const valuesOf = ({ edtf, ref, options, text, many, free, period, sources, funct
   ...(sources ? { sourced: true } : {}),
   ...(fn ? { function: true } : {}),
   ...(at ? { at: true } : {}),
+  ...(find ? { find: true } : {}),
 })
 
-/** The parts of an object field (`original`: holder, reference), described like fields. A list of objects (`relations`) has the parts of its items, a map of objects (`sources`) those of its values. */
+/** The parts of an object field (`recognizable`: faces, buildings), described like fields. A list of objects (`relations`) has the parts of its items, a map of objects (`sources`) those of its values. */
 function partsOf(spec, model) {
   const def = spec.schema.$ref ? model.defs[spec.schema.$ref.replace('#/$defs/', '')] : undefined
   const schema = def ? (def.items ?? def.additionalProperties) : spec.schema

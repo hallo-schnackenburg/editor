@@ -5,18 +5,18 @@
   import type { Api } from './api.js'
   import { prepareFile, type FileEntry } from './prepare.js'
   import Lightbox from './Lightbox.svelte'
-  import { movedFile, renumbered, withFile, withTranscript } from './logic.js'
+  import { isAccompanying, movedFile, renumbered, withPreview, withFile, withTranscript } from './logic.js'
   import TranscriptView from './TranscriptView.svelte'
   import type { Transcriber } from './transcriber.svelte.js'
   import { bucketPreview, type Viewable } from './viewer.js'
 
   type Rule = { roles?: readonly string[]; numbered?: boolean; max?: number }
-  let { value, kind, external, base, transcriber, path, by, upload, onchange }: { value: FileEntry[]; kind: string; external: boolean; base?: string; transcriber: Transcriber; path: string; by?: string; upload: Api['upload']; onchange: (files: FileEntry[]) => void } = $props()
+  let { value, kind, elsewhere, base, transcriber, path, by, upload, onchange }: { value: FileEntry[]; kind: string; elsewhere: boolean; base?: string; transcriber: Transcriber; path: string; by?: string; upload: Api['upload']; onchange: (files: FileEntry[]) => void } = $props()
 
   const rule = $derived(((MODEL.types.object as unknown as { kinds: Record<string, { files: Rule }> }).kinds[kind]?.files ?? {}) as Rule)
-  // What is kept elsewhere has only a picture of it (a thumbnail); otherwise the kind says which role a file has.
-  const full = $derived(!external && rule.max !== undefined && rule.max > 1 && value.length >= rule.max)
-  const replaces = $derived(!external && rule.max === 1)
+  // The kind says which role a file has. What is to be found elsewhere (`elsewhere`) can have a file that is only a preview of it.
+  const full = $derived(rule.max !== undefined && rule.max > 1 && value.filter((f) => !isAccompanying(f)).length >= rule.max)
+  const replaces = $derived(rule.max === 1)
 
   interface Pending {
     id: number
@@ -52,13 +52,13 @@
       // Hashing is the first half of the bar, sending the second.
       const prepared = await prepareFile(file, (f) => (mine().fraction = f / 2))
       const sha = prepared.entry.sha256 as string
-      const planned = withFile(current, prepared.entry, kind, external)
+      const planned = withFile(current, prepared.entry, kind)
       if ('problem' in planned) throw new Error(planned.problem)
       const result = await upload(file, prepared.entry, (f) => (mine().fraction = 0.5 + f / 2), { preview: prepared.preview, web: prepared.web })
       if (result.status === 'conflict') throw new Error(result.message ?? 'Der Speicher hat schon eine andere Datei unter diesem Pfad.')
       if (prepared.preview) local.set(sha, { url: URL.createObjectURL(prepared.preview), preview: prepared.preview, web: prepared.web })
       // The list may have changed while the file was sent: the place in it is worked out again.
-      const placed = withFile(current, prepared.entry, kind, external)
+      const placed = withFile(current, prepared.entry, kind)
       if ('problem' in placed) throw new Error(placed.problem)
       put(placed.files)
       pending = pending.filter((p) => p.id !== item.id)
@@ -72,7 +72,7 @@
     for (const file of files) void add(file)
   }
 
-  const numbered = $derived(!external && !!rule.numbered)
+  const numbered = $derived(!!rule.numbered)
   const remove = (sha: string) => {
     const left = current.filter((f) => f.sha256 !== sha)
     put(numbered ? renumbered(left) : left)
@@ -102,6 +102,7 @@
       <span class="what">
         <span>{file.role}{#if file.num}{' '}{file.num}{/if}</span>
         <span class="muted">{file.original_name ?? ''} · {sizeOf(file.bytes)}</span>
+        {#if elsewhere || isAccompanying(file)}<label class="only"><input type="checkbox" checked={isAccompanying(file)} onchange={(event) => put(withPreview(current, String(file.sha256), kind, event.currentTarget.checked))} />Nur Vorschau</label>{/if}
       </span>
       {#if placeOf(file) >= 0}<button type="button" aria-busy={transcriber.running.includes(String(file.sha256))} onclick={() => (writing = placeOf(file))}>Abschrift</button>{/if}
       {#if base && typeof file.path === 'string'}<a href={`${base.replace(/\/$/, '')}/${file.path}`} target="_blank" rel="noreferrer">Öffnen</a>{/if}
@@ -146,6 +147,8 @@
 {/if}
 
 <style>
+  .only { display: inline-flex; gap: 6px; align-items: center; font-size: 0.8667rem; }
+  .only input { width: auto; }
   .files { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
   li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px; border: 1px solid var(--line); border-radius: 8px; }
   img, .blank { width: 48px; height: 48px; object-fit: cover; border-radius: 4px; background: var(--accent-wash); flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 0.8rem; }

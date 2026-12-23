@@ -83,7 +83,7 @@ describe('the kind of an object', () => {
 
   it('decides which fields apply', () => {
     expect(checkObject({ ...photo(), language: 'de' })).toEqual([{ path: '/language', message: 'does not apply to Bild' }])
-    expect(checkObject({ type: 'object', kind: 'document', parent: 'g', language: 'de', alt: 'x', depicted: [], recognizable: { faces: false, buildings: false } }).map((i) => i.path)).toEqual(['/recognizable', '/depicted'])
+    expect(checkObject({ type: 'object', kind: 'document', parent: 'g', language: 'de', alt: 'x', recognizable: { faces: false, buildings: false } }).map((i) => i.path)).toEqual(['/recognizable'])
   })
 
   it('decides the roles, the numbers and the count of the files', () => {
@@ -101,24 +101,24 @@ describe('the kind of an object', () => {
     expect(adviseObject(loose)).toEqual([])
   })
 
-  it('wants the place when the content is kept elsewhere, and only then', () => {
-    const where = { type: 'object', kind: 'image', parent: 'g', storage: 'external' }
-    expect(checkObject(where)).toEqual([])
-    expect(adviseObject(where)).toEqual([{ path: '/external', message: 'storage is external: say where (external)', warning: true }])
-    expect(checkObject({ type: 'object', kind: 'image', parent: 'g', external: [{ site: 'Arcinsys' }] })[0].path).toBe('/external')
+  it('can have a file that only accompanies it when it is to be found elsewhere', () => {
     const file = photo().files[0]
-    expect(checkObject({ type: 'object', kind: 'image', parent: 'g', storage: 'external', external: [{ site: 'Arcinsys' }], files: [{ ...file, role: 'thumbnail' }] })).toEqual([])
-    expect(checkObject({ type: 'object', kind: 'image', parent: 'g', storage: 'external', external: [{ site: 'Arcinsys' }], files: [file] })[0].path).toBe('/files/0/role')
+    const found_at = [{ value: 'other', label: 'Arcinsys' }]
+    const where = { type: 'object', kind: 'image', parent: 'g' }
+    expect(checkObject({ ...where, found_at })).toEqual([])
+    expect(checkObject({ ...where, found_at, files: [{ ...file, role: 'thumbnail' }, file] })).toEqual([])
+    expect(checkObject({ ...where, files: [{ ...file, role: 'thumbnail' }] })[0].path).toBe('/files/0/role')
+    expect(checkObject({ ...where, found_at, files: [file, file] })[0].path).toBe('/files')
   })
 })
 
 describe('the references inside an object', () => {
-  it('are checked in values and in original too', () => {
-    const photo = { ...example('01kb4z8m3q7xv2n5r6t9c0d1ae'), made_by: [{ value: EX['erika-mustermann'] }, { value: 'gibts-nicht' }], made_in: [{ value: EX['erika-mustermann'] }], original: { holder: EX['osterfeuer'] } }
+  it('are checked in values, also where it is to be found', () => {
+    const photo = { ...example('01kb4z8m3q7xv2n5r6t9c0d1ae'), made_by: [{ value: EX['erika-mustermann'] }, { value: 'gibts-nicht' }], made_in: [{ value: EX['erika-mustermann'] }], found_at: [{ value: EX['osterfeuer'] }, { value: 'other', label: 'YouTube' }] }
     expect(checkRefs(photo, lookup).map((i) => `${i.path}: ${i.message}`)).toEqual([
       '/made_by/1/value: "gibts-nicht" does not exist',
       `/made_in/0/value: "${EX['erika-mustermann']}" is a person; allowed here: place`,
-      `/original/holder: "${EX.osterfeuer}" is a event; allowed here: person, organization`,
+      `/found_at/0/value: "${EX.osterfeuer}" is a event; allowed here: person, organization`,
     ])
   })
 })

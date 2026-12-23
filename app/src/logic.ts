@@ -116,8 +116,7 @@ const WORDS: [RegExp, string][] = [
   [/ has at most \d+ files?$/, 'Dieser Typ hat nicht so viele Dateien'],
   [/ has no files of its own$/, 'Eine Gruppe hat keine eigenen Dateien'],
   [/ has to be in a group$/, 'Gehört in mindestens eine Gruppe'],
-  [/^storage is external: say where/, 'Anderswo abgelegt: bitte die Fundstelle angeben'],
-  [/^external only goes with storage: external$/, 'Eine Fundstelle gehört nur zu „Anderswo“'],
+  [/^must match pattern .*https/, 'Kein gültiger Link'],
   [/ is not a group$/, 'Das ist keine Gruppe'],
   [/^an entry cannot be in itself/, 'Ein Eintrag kann nicht in sich selbst liegen'],
   [/^not a valid id: a ULID/, 'Keine gültige ID (ULID in Kleinbuchstaben, 26 Zeichen)'],
@@ -139,7 +138,7 @@ const WORDS: [RegExp, string][] = [
   [/^missing field "value"$/, 'Der Wert fehlt'],
   [/^the same value twice$/, 'Zweimal dieselbe Angabe'],
   [/^somebody unknown needs a place in the picture$/, 'Unbekannte brauchen eine Stelle im Bild'],
-  [/^is in depicted already$/, 'Steht schon unter „Abgebildet“'],
+  [/^only in a picture$/, 'Gibt es nur auf Bildern'],
   [/^another kind of place needs a label$/, 'Die Bezeichnung fehlt'],
   [/^only a building has a use$/, 'Gibt es nur bei Gebäuden'],
   [/^the source ".*" is not in the list of sources$/, 'Diese Quelle fehlt in der Liste'],
@@ -335,11 +334,11 @@ export function freeTextsIn(entries: readonly Entry[]): { labels: FreeText[]; ty
 
 /** Whether what is to be seen in a picture is somebody: a person, a name, somebody unknown (also an entry that is not there), not a place or a thing. */
 export const isSomebody = (entries: readonly Entry[]): ((v: Pick<Value, 'value'>) => boolean) => {
-  const others = new Set(entries.filter((e) => ['place', 'thing'].includes(typeOf(e) ?? '')).map(idOf))
+  const others = new Set(entries.filter((e) => typeOf(e) !== undefined && typeOf(e) !== 'person').map(idOf))
   return (v) => !others.has(v.value)
 }
 
-/** What is to be seen in a picture as it is listed: the people in the order of the rows, then the places and things. */
+/** What is to be seen in a picture as it is listed: the people in the order of the rows, then everything else. */
 export function asSeen(values: readonly Value[], entries: readonly Entry[]): Value[] {
   const somebody = isSomebody(entries)
   return [...inOrder(values.filter(somebody)), ...values.filter((v) => !somebody(v))]
@@ -360,9 +359,14 @@ export function withObjectType(entry: Entry, type: string): string {
   const values: Record<string, unknown> = { kind, subtype: subtype ?? (kind !== entry.data?.kind && typeof own === 'string' && own in rule.subtypes ? own : undefined) }
   if (kind !== entry.data?.kind) {
     for (const [name, field] of Object.entries(MODEL.types.object.fields as Record<string, { applies?: readonly string[] }>)) if (field.applies && !field.applies.includes(kind) && entry.data?.[name] !== undefined) values[name] = undefined
+    // A place in the picture, and somebody nobody knows, are only in a picture.
+    if (kind !== 'image' && entry.data?.about !== undefined) {
+      const about = valuesIn(entry.data, 'about').filter((v) => v.value !== 'unknown').map(({ at: _at, ...v }) => v)
+      values.about = about.length > 0 ? about : undefined
+    }
     const roles = rule.files?.roles
-    if (Array.isArray(entry.data?.files) && entry.data.storage !== 'external' && roles) {
-      const files = (entry.data.files as FileEntry[]).map(({ num: _num, ...file }) => ({ ...file, role: roles.includes(String(file.role)) ? file.role : roles[0]! }) as FileEntry)
+    if (Array.isArray(entry.data?.files) && roles) {
+      const files = (entry.data.files as FileEntry[]).map(({ num: _num, ...file }) => ({ ...file, role: roles.includes(String(file.role)) || isAccompanying(file) ? file.role : roles[0]! }) as FileEntry)
       values.files = rule.files?.numbered ? renumbered(files) : files
     }
   }
@@ -478,18 +482,36 @@ export function setValue(entry: Entry, field: string, kind: FieldKind, value: un
   return result.text
 }
 
+/** What is said about where an object is to be found, beside the name of the place. */
+export const foundParts = (v: Value): string[] =>
+  [v.original ? 'Original' : undefined, v.reference, v.uri, v.retrieved && `zuletzt gesehen ${periodText(v.retrieved)}`].filter((part): part is string => !!part)
+
+/** A file that only accompanies what is to be found elsewhere: a small picture of it. */
+export const isAccompanying = (file: { role?: unknown }): boolean => file.role === 'thumbnail' || file.role === 'screenshot'
+
+/** The files with one of them only as a preview of what is to be found elsewhere, or as the thing itself again. */
+export function withPreview(files: FileEntry[], sha: string, kind: string, preview: boolean): FileEntry[] {
+  const rule = OBJECT_KINDS[kind]?.files
+  const next = files.map((file) => {
+    if (file.sha256 !== sha) return file
+    const { num: _num, ...rest } = file
+    return { ...rest, role: preview ? 'thumbnail' : (rule?.roles?.[0] ?? 'main') } as FileEntry
+  })
+  return rule?.numbered ? renumbered(next) : next
+}
+
 /**
- * The list of files of an object with one more file: the role it has follows from the kind of the object (the first role of the kind; a file of
- * what is kept elsewhere is a thumbnail), pages are numbered on, and an object that has room for one file takes the new one in place of the old.
+ * The list of files of an object with one more file: the role it has follows from the kind of the object (the first role of the kind), pages are numbered on, and an object that has room for one file takes the new one in place of the old.
  */
-export function withFile(existing: FileEntry[], file: FileEntry, kind: string, external: boolean): { files: FileEntry[] } | { problem: string } {
+export function withFile(existing: FileEntry[], file: FileEntry, kind: string): { files: FileEntry[] } | { problem: string } {
   const rule = ((MODEL.types.object as unknown as { kinds: Record<string, { files?: { roles?: readonly string[]; numbered?: boolean; max?: number } }> }).kinds[kind]?.files ?? {}) as { roles?: readonly string[]; numbered?: boolean; max?: number }
   if (existing.some((f) => f.sha256 === file.sha256)) return { problem: 'Diese Datei gehört schon dazu.' }
-  if (!external && rule.max === 0) return { problem: 'Dieses Objekt hat keine eigenen Dateien.' }
-  const entry: FileEntry = { ...file, role: external ? 'thumbnail' : (rule.roles?.[0] ?? 'main') }
-  if (!external && rule.max === 1) return { files: [entry] }
-  if (!external && rule.max !== undefined && existing.length >= rule.max) return { problem: `Hier sind höchstens ${rule.max} Dateien vorgesehen.` }
-  if (rule.numbered && !external) entry.num = Math.max(0, ...existing.map((f) => (typeof f.num === 'number' ? f.num : 0))) + 1
+  const own = existing.filter((f) => !isAccompanying(f))
+  if (rule.max === 0) return { problem: 'Dieses Objekt hat keine eigenen Dateien.' }
+  const entry: FileEntry = { ...file, role: rule.roles?.[0] ?? 'main' }
+  if (rule.max === 1) return { files: [entry, ...existing.filter(isAccompanying)] }
+  if (rule.max !== undefined && own.length >= rule.max) return { problem: `Hier sind höchstens ${rule.max} Dateien vorgesehen.` }
+  if (rule.numbered) entry.num = Math.max(0, ...existing.map((f) => (typeof f.num === 'number' ? f.num : 0))) + 1
   return { files: [...existing, entry] }
 }
 
@@ -502,7 +524,10 @@ export const withTranscript = (files: FileEntry[], sha: string, transcript: Tran
   })
 
 /** The files with the numbers (of the pages) following the order of the list again: after a file moved or was removed. */
-export const renumbered = (files: FileEntry[]): FileEntry[] => files.map((file, i) => ({ ...file, num: i + 1 }))
+export const renumbered = (files: FileEntry[]): FileEntry[] => {
+  let num = 0
+  return files.map((file) => (isAccompanying(file) ? file : { ...file, num: ++num }))
+}
 
 /** The list with the file `by` places further (negative: earlier); the same list when it cannot move. Numbered files get their numbers anew. */
 export function movedFile(files: FileEntry[], sha: string, by: number, numbered: boolean): FileEntry[] {
@@ -983,30 +1008,11 @@ export function planRemovalOf(id: string, type: EntryType | undefined, all: Entr
     const own = typeOf(other)
     if (other === entry || !own || !other.data) continue
     let text = other.text
-    for (const [field, spec] of Object.entries(MODEL.types[own].fields) as [string, { ref?: readonly string[]; kind?: string; parts?: Record<string, { ref?: readonly string[] }> }][]) {
+    for (const [field, spec] of Object.entries(MODEL.types[own].fields) as [string, { ref?: readonly string[]; kind?: string }][]) {
       // A source that is this entry goes, and what named it no longer does.
       if (spec.kind === 'sources') {
         const keys = new Set(Object.entries(sourcesIn(other.data)).flatMap(([key, source]) => (source.entry === id ? [key] : [])))
         if (keys.size > 0) text = withValues(withText(other, text), withoutSources(readObject(text) ?? {}, keys))
-        continue
-      }
-      // A group of fields with references of their own (`original.holder`): taken out of it; a group that is empty then goes.
-      if (spec.parts && spec.kind !== 'relations') {
-        const group = other.data[field]
-        if (typeof group !== 'object' || group === null || Array.isArray(group)) continue
-        const copy: Record<string, unknown> = { ...(group as Record<string, unknown>) }
-        for (const [name, part] of Object.entries(spec.parts)) {
-          if (!takes(part)) continue
-          const inner = copy[name]
-          if (Array.isArray(inner) && inner.includes(id)) {
-            const rest = inner.filter((v) => v !== id)
-            if (rest.length > 0) copy[name] = rest
-            else delete copy[name]
-          } else if (inner === id) delete copy[name]
-        }
-        if (JSON.stringify(copy) === JSON.stringify(group)) continue
-        const result = setField(text, field, Object.keys(copy).length > 0 ? copy : undefined, group)
-        if (result.ok) text = result.text
         continue
       }
       if (spec.kind === 'values') {

@@ -196,10 +196,11 @@ export const MODEL = {
           "required": false,
           "multiline": true
         },
-        "note": {
-          "label": "Anmerkungen",
+        "notes": {
+          "label": "Notizen",
           "kind": "string",
           "required": false,
+          "description": "Internal: what people note for each other about the entry. Not in the published database.",
           "multiline": true
         },
         "ai_context": {
@@ -344,10 +345,11 @@ export const MODEL = {
           "required": false,
           "multiline": true
         },
-        "note": {
-          "label": "Anmerkungen",
+        "notes": {
+          "label": "Notizen",
           "kind": "string",
           "required": false,
+          "description": "Internal: what people note for each other about the entry. Not in the published database.",
           "multiline": true
         },
         "ai_context": {
@@ -603,10 +605,11 @@ export const MODEL = {
           "required": false,
           "multiline": true
         },
-        "note": {
-          "label": "Anmerkungen",
+        "notes": {
+          "label": "Notizen",
           "kind": "string",
           "required": false,
+          "description": "Internal: what people note for each other about the entry. Not in the published database.",
           "multiline": true
         },
         "ai_context": {
@@ -781,10 +784,11 @@ export const MODEL = {
           "required": false,
           "multiline": true
         },
-        "note": {
-          "label": "Anmerkungen",
+        "notes": {
+          "label": "Notizen",
           "kind": "string",
           "required": false,
+          "description": "Internal: what people note for each other about the entry. Not in the published database.",
           "multiline": true
         },
         "ai_context": {
@@ -947,10 +951,11 @@ export const MODEL = {
           "required": false,
           "multiline": true
         },
-        "note": {
-          "label": "Anmerkungen",
+        "notes": {
+          "label": "Notizen",
           "kind": "string",
           "required": false,
+          "description": "Internal: what people note for each other about the entry. Not in the published database.",
           "multiline": true
         },
         "ai_context": {
@@ -1087,10 +1092,11 @@ export const MODEL = {
           "required": false,
           "description": "The links that were given out for the album, oldest first: the last one is the one that works. Each has a `version` (what the link is made from, with the id of the album), when it was made (`from`) and by whom (`by`), and when it was replaced by the next one (`ended`). Only read for albums with `upload` on."
         },
-        "note": {
-          "label": "Anmerkungen",
+        "notes": {
+          "label": "Notizen",
           "kind": "string",
           "required": false,
+          "description": "Internal: what people note for each other about the entry. Not in the published database.",
           "multiline": true
         },
         "ai_context": {
@@ -1323,8 +1329,9 @@ export const MODEL = {
             "organization"
           ],
           "many": true,
+          "free": true,
           "sourced": true,
-          "description": "Who made it."
+          "description": "Who made it: an entry, or `other` with a `label` (a name). The line under a picture (Foto: name) is made of it."
         },
         "made_in": {
           "label": "Entstehungsort",
@@ -1356,29 +1363,11 @@ export const MODEL = {
             }
           }
         },
-        "depicted": {
-          "label": "Abgebildet",
+        "about": {
+          "label": "Bildet ab/Erwähnt",
           "kind": "values",
           "required": false,
           "of": "ref",
-          "ref": [
-            "person",
-            "place",
-            "thing"
-          ],
-          "many": true,
-          "free": true,
-          "sourced": true,
-          "at": true,
-          "description": "Who and what is to be seen: people, places (a building, a street, a square, a water) and things. People are marked and named by people (never found or recognized by a program): a person, `other` with a `label` (a name, for somebody who has no entry), or `unknown`. `at` is where the face is, the middle and the size as parts of the width and the height of the picture; without it the person is somewhere in the picture. Buildings and things may be proposed by the assistant. What is here is not in `about` too. In the published database only the places and things, for now.",
-          "applies": [
-            "image"
-          ]
-        },
-        "about": {
-          "label": "Erwähnt",
-          "kind": "ref",
-          "required": false,
           "ref": [
             "person",
             "organization",
@@ -1386,39 +1375,28 @@ export const MODEL = {
             "event",
             "thing"
           ],
-          "description": "What the object is about or mentions without showing it (what is to be seen in a picture is in `depicted`). Any entity; the type of the entry says what it is. The same field as on contents."
+          "many": true,
+          "free": true,
+          "sourced": true,
+          "at": true,
+          "description": "Who and what a picture shows, and what a document or a recording mentions, in one field: any entity, or `other` with a `label` (a name without an entry). In a picture people are marked and named by people (never found or recognized by a program), also as `unknown`; `at` is where the face is, the middle and the size as parts of the width and the height of the picture; without it the person is somewhere in the picture. Buildings and things may be proposed by the assistant. The published database has no people of a picture or a film, and no names without an entry."
         },
-        "original": {
-          "label": "Original",
-          "kind": "group",
+        "found_at": {
+          "label": "Fundstellen",
+          "kind": "values",
           "required": false,
-          "description": "Where the original is, if there is one (there is only one).",
-          "parts": {
-            "holder": {
-              "label": "Aufbewahrung",
-              "kind": "ref",
-              "ref": [
-                "person",
-                "organization"
-              ],
-              "single": true
-            },
-            "reference": {
-              "label": "Signatur",
-              "kind": "string"
-            },
-            "uri": {
-              "label": "Link",
-              "kind": "string"
-            },
-            "note": {
-              "label": "Notiz",
-              "kind": "string"
-            }
-          }
+          "of": "ref",
+          "ref": [
+            "person",
+            "organization"
+          ],
+          "many": true,
+          "free": true,
+          "find": true,
+          "description": "Where the object is to be found besides our store: the archive that keeps the original (`original: true`), a platform or a website. An entry, or `other` with a `label` (YouTube), with the call number or id there (`reference`), the address (`uri`), a note and the day somebody last saw it there (`retrieved`). An object without files of its own is only there; a file may then accompany it (role thumbnail or screenshot)."
         },
         "owner": {
-          "label": "Eigentümer",
+          "label": "Eigentümer:in",
           "kind": "ref",
           "required": false,
           "ref": [
@@ -1430,7 +1408,7 @@ export const MODEL = {
           "description": "Whom the picture or original belongs to: the account of whoever uploaded it through the photo site (set when they sign in or claim the upload), or, for a loan or deposit, the owner of the original who is not its holder. Only the owner may change or remove an uploaded picture there."
         },
         "recipient": {
-          "label": "Empfänger",
+          "label": "Empfänger:in",
           "kind": "ref",
           "required": false,
           "ref": [
@@ -1448,12 +1426,6 @@ export const MODEL = {
           "applies": [
             "document"
           ]
-        },
-        "credit": {
-          "label": "Bildnachweis",
-          "kind": "string",
-          "required": false,
-          "description": "The credit line shown with the picture (© name, Foto: name), with a note on the rights where there is one."
         },
         "license": {
           "label": "Lizenz",
@@ -1479,24 +1451,8 @@ export const MODEL = {
           "label": "Notizen",
           "kind": "string",
           "required": false,
-          "description": "Internal notes of the person capturing the object.",
+          "description": "Internal: what people note for each other about the entry. Not in the published database.",
           "multiline": true
-        },
-        "storage": {
-          "label": "Ablage",
-          "kind": "choice",
-          "required": false,
-          "options": {
-            "local": "Hier",
-            "external": "Anderswo"
-          },
-          "description": "local (default): the content is in our object store, described by files. external: it is somewhere else, described by external; files then only accompany it (thumbnail, screenshot)."
-        },
-        "external": {
-          "label": "Externe Fundstelle",
-          "kind": "other",
-          "required": false,
-          "description": "One entry per place, when storage is external."
         },
         "tags": {
           "label": "Tags",

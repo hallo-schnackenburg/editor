@@ -41,7 +41,7 @@ export class WorkerAgent implements Agent {
     const data = (await response.json().catch(() => ({}))) as LabelAnswer & { error?: string; cost?: { usd?: number } }
     spend.add(data.cost?.usd)
     if (!response.ok) throw new Error(data.error ?? `Der Server antwortete mit ${response.status}.`)
-    return { teaser: data.teaser, summary: data.summary, description: data.description, date: data.date, type: data.type, recognizable: data.recognizable, title: data.title, caption: data.caption, alt: data.alt, tags: data.tags, depicted: data.depicted }
+    return { teaser: data.teaser, summary: data.summary, description: data.description, date: data.date, type: data.type, recognizable: data.recognizable, title: data.title, caption: data.caption, alt: data.alt, tags: data.tags, about: data.about }
   }
 
   async transcribe(image: string, signal?: AbortSignal): Promise<Reading & { model: string }> {

@@ -567,7 +567,7 @@ export class Workspace implements Host {
     for (const id of ids) {
       const staged = this.staged.find((s) => s.id === id)
       if (!staged?.entry) continue
-      const next = withFile(list, staged.entry, String(entry.data.kind), entry.data.storage === 'external')
+      const next = withFile(list, staged.entry, String(entry.data.kind))
       if ('problem' in next) problems.push(`„${staged.name}“: ${next.problem}`)
       else {
         list = next.files

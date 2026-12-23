@@ -16,7 +16,7 @@ const person = file('entities', ERIKA, 'type: person\nname:\n  - value: Erika M�
 const photo = file(
   'objects',
   FOTO,
-  `type: object\nkind: image\ntitle: Antreten auf dem Marktplatz\ndate:\n  - value: 196X\ntags:\n  - Schützenfest\nabout:\n  - ${ERIKA}\nnotes: "not public"\nimport:\n  from: images\n  url: https://example.org/a.jpg\nchecked:\n  at: 2026-12-21\n  by: sven\nuploaded:\n  at: 2026-12-21\nfiles:\n  - role: main\n    sha256: ${'a'.repeat(64)}\n    path: aa/aa/${'a'.repeat(8)}/original.jpg\n    variants:\n      - kind: preview\n        sha256: ${'b'.repeat(64)}\n        path: aa/aa/x/original.${'b'.repeat(12)}.jpg\n`,
+  `type: object\nkind: document\ntitle: Antreten auf dem Marktplatz\ndate:\n  - value: 196X\ntags:\n  - Schützenfest\nabout:\n  - value: ${ERIKA}\nnotes: "not public"\nimport:\n  from: images\n  url: https://example.org/a.jpg\nchecked:\n  at: 2026-12-21\n  by: sven\nuploaded:\n  at: 2026-12-21\nfiles:\n  - role: main\n    sha256: ${'a'.repeat(64)}\n    path: aa/aa/${'a'.repeat(8)}/original.jpg\n    variants:\n      - kind: preview\n        sha256: ${'b'.repeat(64)}\n        path: aa/aa/x/original.${'b'.repeat(12)}.jpg\n`,
 )
 
 describe('yearsOf', () => {
@@ -33,7 +33,7 @@ describe('sqliteRows', () => {
 
   it('has a row per entry, with parent, years and position', () => {
     expect(rows.entries.map((e) => e.id)).toEqual([PLATZ, ERIKA, FOTO])
-    expect(rows.entries[2]).toMatchObject({ type: 'object', kind: 'image', date: '196X', year_from: 1960, year_to: 1969 })
+    expect(rows.entries[2]).toMatchObject({ type: 'object', kind: 'document', date: '196X', year_from: 1960, year_to: 1969 })
     expect(rows.entries[0]).toMatchObject({ lat: 53.04, lon: 11.55 })
   })
 

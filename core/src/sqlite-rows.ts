@@ -61,18 +61,22 @@ export interface SqliteRows {
   search: { id: string; title: string; names: string; tags: string; body: string }[]
 }
 
-/** Fields that are for the people who work on the archive. Of what is to be seen in a picture only the places and things are published (`publicOf`), nor what is written on a file (`transcript` at the files; Sven, 2026-12-23). */
+/** Fields that are for the people who work on the archive. Not published either: the people a picture shows (`publicOf`), and what is written on a file (`transcript` at the files; Sven, 2026-12-23). */
 const INTERNAL = ['recognizable', 'notes', 'ai_context', 'other_persons', 'import', 'checked', 'uploaded']
 
 const str = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : typeof value === 'number' ? String(value) : undefined)
 const isObj = (x: unknown): x is Data => typeof x === 'object' && x !== null && !Array.isArray(x)
 
-/** An entry without the people in its picture (`depicted`): with an entry, only by name, or unknown. What leads to nothing goes too, for it may have been a person. */
+/**
+ * An object without the people a picture or a film shows (`about`): with an entry, only by name, or unknown. Of what leads to no entry nothing is
+ * published, for it may be a person; whom a document or a recording mentions is, when there is an entry.
+ */
 function publicOf(data: Data, typeOf: ReadonlyMap<string, string>): Data {
-  if (data.depicted === undefined) return data
-  const { depicted: _all, ...rest } = data
-  const shown = valuesIn(data, 'depicted').filter((v) => ['place', 'thing'].includes(typeOf.get(v.value) ?? ''))
-  return shown.length > 0 ? { ...rest, depicted: shown } : rest
+  if (data.type !== 'object' || data.about === undefined) return data
+  const { about: _all, ...rest } = data
+  const shows = ['image', 'video'].includes(String(data.kind))
+  const about = valuesIn(data, 'about').filter((v) => typeOf.has(v.value) && !(shows && typeOf.get(v.value) === 'person'))
+  return about.length > 0 ? { ...rest, about } : rest
 }
 
 /** The years of an EDTF date or interval: 196X is 1960 to 1969, 1960/1969 the two ends. */

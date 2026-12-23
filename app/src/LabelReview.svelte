@@ -11,7 +11,7 @@
 
   let { ws, onopen }: { ws: Workspace; onopen: (path: string) => void } = $props()
   const l = $derived(ws.labeling)
-  const was = (item: Proposal, field: LabelField) => (field === 'depicted' ? '' : field === 'tags' ? item.current.tags.join(', ') : field === 'type' ? (item.types[item.current.type] ?? '') : field === 'recognizable' ? '' : item.current[field])
+  const was = (item: Proposal, field: LabelField) => (field === 'about' ? '' : field === 'tags' ? item.current.tags.join(', ') : field === 'type' ? (item.types[item.current.type] ?? '') : field === 'recognizable' ? '' : item.current[field])
   const PARTS = MODEL.types.object.fields.recognizable.parts
   let applying = $state(false)
   async function apply(only?: Proposal[]) {
@@ -90,7 +90,7 @@
     e.preventDefault()
     if (!applying) void take(item)
   }
-  const text = (item: Proposal, field: Exclude<LabelField, 'tags' | 'depicted' | 'recognizable'>, value: string) => {
+  const text = (item: Proposal, field: Exclude<LabelField, 'tags' | 'about' | 'recognizable'>, value: string) => {
     item.answer[field] = value
     item.pick[field] = true
     l.touch(item)
@@ -108,8 +108,8 @@
   }
   /** What the picture shows: entries are taken out or added like in the form. */
   const refs = (item: Proposal, ids: string[]) => {
-    item.answer.depicted = ids
-    item.pick.depicted = true
+    item.answer.about = ids
+    item.pick.about = true
     l.touch(item)
   }
 </script>
@@ -153,7 +153,7 @@
           </div>
         </div>
         {#each LABEL_FIELDS.filter((f) => f !== 'type') as field}
-          {#if item.answer[field] !== undefined && !((field === 'recognizable' || field === 'depicted') && !(item.answer.type || item.current.type).startsWith('image'))}
+          {#if item.answer[field] !== undefined && !((field === 'recognizable' || field === 'about') && !(item.answer.type || item.current.type).startsWith('image'))}
             <div class="field">
               <label class="name"><input type="checkbox" bind:checked={item.pick[field]} onchange={() => l.touch(item)} />{labelOfField(field)}</label>
               {#if field === 'recognizable'}
@@ -162,8 +162,8 @@
                     <label><input type="checkbox" checked={item.answer.recognizable?.[part] === true} onchange={(e) => flag(item, part, e.currentTarget.checked)} />{PARTS[part].label}</label>
                   {/each}
                 </div>
-              {:else if field === 'depicted'}
-                <RefField value={item.answer.depicted ?? []} targets={['place', 'thing']} entries={ws.entries} exclude={(item.current.depicted ?? []).map((v) => v.value)} onchange={(ids) => refs(item, ids)} />
+              {:else if field === 'about'}
+                <RefField value={item.answer.about ?? []} targets={['place', 'thing']} entries={ws.entries} exclude={(item.current.about ?? []).map((v) => v.value)} onchange={(ids) => refs(item, ids)} />
               {:else if field === 'tags'}
                 <textarea class="wrap" rows="1" autocomplete="off" data-1p-ignore data-lpignore="true" value={item.tagsText} onkeydown={(e) => enter(e, item)} oninput={(e) => tags(item, e.currentTarget.value)}></textarea>
               {:else if field === 'date'}

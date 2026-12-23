@@ -7,7 +7,7 @@
 #             YAML file describes it; its files live in the object store, somewhere else, or it has none. An account is somebody who signs in, not a person of the town.
 # values      a field that can change or be disputed: a list of { value, period, sources, note }. `values` says what the value is (`edtf` a date, `ref` an entry, `options` one of
 #             a list, or `other` with a `label`), whether several hold at the same time (`many`) and which parts there are (`period`, `sources` with `note`, `function`: `as`,
-#             `at`: where in the picture; then the value may also be `unknown`).
+#             `at`: where in the picture; then the value may also be `unknown`; `find`: where something is to be found, with `reference`, `uri`, `note`, `retrieved`, `original`).
 # types       the types of entries. `class` says which kind, `dir` where the files of the type are kept (the
 #             folder below the class folder is free for contents, fixed for the others), `id` the rule for the id.
 # text_roles  the purposes a text of a content can be written for; see below.
@@ -114,8 +114,9 @@ types:
         label: Beschreibung
         multiline: true
         schema: { type: string }
-      note:
-        label: Anmerkungen
+      notes:
+        label: Notizen
+        description: "Internal: what people note for each other about the entry. Not in the published database."
         multiline: true
         schema: { type: string }
       ai_context:
@@ -172,8 +173,9 @@ types:
         label: Beschreibung
         multiline: true
         schema: { type: string }
-      note:
-        label: Anmerkungen
+      notes:
+        label: Notizen
+        description: "Internal: what people note for each other about the entry. Not in the published database."
         multiline: true
         schema: { type: string }
       ai_context:
@@ -274,8 +276,9 @@ types:
         label: Beschreibung
         multiline: true
         schema: { type: string }
-      note:
-        label: Anmerkungen
+      notes:
+        label: Notizen
+        description: "Internal: what people note for each other about the entry. Not in the published database."
         multiline: true
         schema: { type: string }
       ai_context:
@@ -346,8 +349,9 @@ types:
         label: Beschreibung
         multiline: true
         schema: { type: string }
-      note:
-        label: Anmerkungen
+      notes:
+        label: Notizen
+        description: "Internal: what people note for each other about the entry. Not in the published database."
         multiline: true
         schema: { type: string }
       ai_context:
@@ -408,8 +412,9 @@ types:
         label: Beschreibung
         multiline: true
         schema: { type: string }
-      note:
-        label: Anmerkungen
+      notes:
+        label: Notizen
+        description: "Internal: what people note for each other about the entry. Not in the published database."
         multiline: true
         schema: { type: string }
       ai_context:
@@ -494,8 +499,9 @@ types:
         label: Link
         description: "The links that were given out for the album, oldest first: the last one is the one that works. Each has a `version` (what the link is made from, with the id of the album), when it was made (`from`) and by whom (`by`), and when it was replaced by the next one (`ended`). Only read for albums with `upload` on."
         schema: { $ref: '#/$defs/upload_links' }
-      note:
-        label: Anmerkungen
+      notes:
+        label: Notizen
+        description: "Internal: what people note for each other about the entry. Not in the published database."
         multiline: true
         schema: { type: string }
       ai_context:
@@ -632,8 +638,8 @@ types:
       made_by:
         label: "Urheber:in"
         forms: { female: Urheberin, male: Urheber }
-        description: "Who made it."
-        values: { ref: [person, organization], many: true, sources: true }
+        description: "Who made it: an entry, or `other` with a `label` (a name). The line under a picture (Foto: name) is made of it."
+        values: { ref: [person, organization], many: true, free: true, sources: true }
       made_in:
         label: Entstehungsort
         description: "Where it was made, only when it does not follow from who made it (a letter from Lenzen, written by somebody who lives in Hamburg)."
@@ -649,44 +655,27 @@ types:
             faces: { label: Gesichter, type: boolean }
             buildings: { label: Gebäude, type: boolean }
           additionalProperties: false
-      depicted:
-        label: Abgebildet
-        applies: [image]
-        description: "Who and what is to be seen: people, places (a building, a street, a square, a water) and things. People are marked and named by people (never found or recognized by a program): a person, `other` with a `label` (a name, for somebody who has no entry), or `unknown`. `at` is where the face is, the middle and the size as parts of the width and the height of the picture; without it the person is somewhere in the picture. Buildings and things may be proposed by the assistant. What is here is not in `about` too. In the published database only the places and things, for now."
-        values: { ref: [person, place, thing], many: true, free: true, sources: true, at: true }
       about:
-        label: Erwähnt
-        description: "What the object is about or mentions without showing it (what is to be seen in a picture is in `depicted`). Any entity; the type of the entry says what it is. The same field as on contents."
-        ref: [person, organization, place, event, thing]
-      original:
-        label: Original
-        description: "Where the original is, if there is one (there is only one)."
-        schema:
-          type: object
-          minProperties: 1
-          properties:
-            holder: { label: Aufbewahrung, ref: [person, organization], single: true }
-            reference: { label: Signatur, type: string, minLength: 1 }
-            uri: { label: Link, type: string, format: uri }
-            note: { label: Notiz, type: string, minLength: 1 }
-          additionalProperties: false
+        label: Bildet ab/Erwähnt
+        description: "Who and what a picture shows, and what a document or a recording mentions, in one field: any entity, or `other` with a `label` (a name without an entry). In a picture people are marked and named by people (never found or recognized by a program), also as `unknown`; `at` is where the face is, the middle and the size as parts of the width and the height of the picture; without it the person is somewhere in the picture. Buildings and things may be proposed by the assistant. The published database has no people of a picture or a film, and no names without an entry."
+        values: { ref: [person, organization, place, event, thing], many: true, free: true, sources: true, at: true }
+      found_at:
+        label: Fundstellen
+        description: "Where the object is to be found besides our store: the archive that keeps the original (`original: true`), a platform or a website. An entry, or `other` with a `label` (YouTube), with the call number or id there (`reference`), the address (`uri`), a note and the day somebody last saw it there (`retrieved`). An object without files of its own is only there; a file may then accompany it (role thumbnail or screenshot)."
+        values: { ref: [person, organization], many: true, free: true, find: true }
       owner:
-        label: Eigentümer
+        label: "Eigentümer:in"
         description: "Whom the picture or original belongs to: the account of whoever uploaded it through the photo site (set when they sign in or claim the upload), or, for a loan or deposit, the owner of the original who is not its holder. Only the owner may change or remove an uploaded picture there."
         ref: [person, organization, account]
         single: true
       recipient:
-        label: Empfänger
+        label: "Empfänger:in"
         applies: [document]
         ref: [person, organization]
       language:
         label: Sprache
         applies: [document]
         schema: { type: string, pattern: '^[a-z]{2,3}$' }
-      credit:
-        label: Bildnachweis
-        description: "The credit line shown with the picture (© name, Foto: name), with a note on the rights where there is one."
-        schema: { type: string }
       license:
         label: Lizenz
         description: "What others may do with it. Optional: without one, all rights are reserved."
@@ -705,21 +694,9 @@ types:
           cc0: https://creativecommons.org/publicdomain/zero/1.0/deed.de
       notes:
         label: Notizen
-        description: "Internal notes of the person capturing the object."
+        description: "Internal: what people note for each other about the entry. Not in the published database."
         multiline: true
         schema: { type: string }
-      storage:
-        label: Ablage
-        description: "local (default): the content is in our object store, described by files. external: it is somewhere else, described by external; files then only accompany it (thumbnail, screenshot)."
-        schema: { enum: [local, external] }
-        options: { local: Hier, external: Anderswo }
-      external:
-        label: Externe Fundstelle
-        description: "One entry per place, when storage is external."
-        schema:
-          type: array
-          minItems: 1
-          items: { $ref: '#/$defs/external_entry' }
       tags:
         label: Tags
         description: "Free keywords about what the entry is or shows. Facts of the work on it (import, upload, checked) have fields of their own."
@@ -868,18 +845,6 @@ defs:
         sources: { label: Quellen, $ref: '#/$defs/source_keys' }
         note: { label: Notiz, type: string, minLength: 1 }
       additionalProperties: false
-  external_entry:
-    description: "One place outside of our store where the content can be found. Everything is optional, but an entry says at least something."
-    type: object
-    minProperties: 1
-    properties:
-      type: { enum: [archive, platform, website] }
-      site: { type: string, minLength: 1, description: 'Name of the archive or platform, e.g. Arcinsys, YouTube. Text, not an entity.' }
-      uri: { type: string, pattern: '^https?://\S+$' }
-      reference: { type: string, minLength: 1, description: 'Call number or id at that place.' }
-      note: { type: string, minLength: 1 }
-      retrieved: { type: string, format: date, description: 'The day somebody last saw the content there.' }
-    additionalProperties: false
   when:
     description: "A date (2026-04-04) or a date with the time (2026-04-04T19:00), local time."
     type: string

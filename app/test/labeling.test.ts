@@ -50,7 +50,7 @@ describe('what a picture could show', () => {
   const church = makeEntry('entities/a/church.yaml', 'id: church\ntype: place:building\nname:\n  - value: Kirche\n  - value: St. Nicolai\nparent:\n  - value: town\nlocation:\n  lat: 53.03732\n  lon: 11.56547\nai_context: Backstein mit Turm.\n')
   const ferry = makeEntry('entities/a/ferry.yaml', 'id: ferry\ntype: thing\nname:\n  - value: Fähre Ilka\nplace:\n  - value: town\n')
   const all = [town, street, church, ferry]
-  const picture = (id: string, shown: string[]) => makeEntry(`objects/a/${id}.yaml`, `id: ${id}\ntype: object:image\ntitle: ${id}\ndepicted:\n${shown.map((a) => `  - value: ${a}\n`).join('')}`)
+  const picture = (id: string, shown: string[]) => makeEntry(`objects/a/${id}.yaml`, `id: ${id}\ntype: object:image\ntitle: ${id}\nabout:\n${shown.map((a) => `  - value: ${a}\n`).join('')}`)
 
   it('is the buildings and the things, not the streets and towns', () => {
     expect(showable(all).map((e) => e.data?.id)).toEqual(['church', 'ferry'])
@@ -109,22 +109,22 @@ describe('the run', () => {
 
   it('gives the helper the buildings and things, and enters what the picture shows beside what the entry refers to', async () => {
     const ferry = makeEntry('entities/a/ferry.yaml', 'id: ferry\ntype: thing\nname:\n  - value: Fähre Ilka\n')
-    const shot = makeEntry('objects/a/shot.yaml', 'id: shot\ntype: object:image\ntitle: Am Ufer\ndepicted:\n  - value: someone\n    at: {x: 0.1, y: 0.1, w: 0.1, h: 0.1}\n')
+    const shot = makeEntry('objects/a/shot.yaml', 'id: shot\ntype: object:image\ntitle: Am Ufer\nabout:\n  - value: someone\n    at: {x: 0.1, y: 0.1, w: 0.1, h: 0.1}\n')
     const seen: LabelRequest[] = []
     const { ws, labeling } = await make(async (request) => {
       seen.push(request)
-      return { depicted: ['ferry'] }
+      return { about: ['ferry'] }
     })
     ws.entries = [...ws.entries, ferry, shot]
-    const shown = () => (ws.entries.find((e) => e.path === shot.path)!.data?.depicted as { value: string }[]).map((v) => v.value)
+    const shown = () => (ws.entries.find((e) => e.path === shot.path)!.data?.about as { value: string }[]).map((v) => v.value)
     await labeling.run([shot.path])
     expect(seen[0].candidates).toContainEqual(expect.objectContaining({ id: 'ferry', name: 'Fähre Ilka' }))
     expect(shown()).toEqual(['someone', 'ferry'])
     const item = labeling.items[0]
-    item.pick.depicted = false
+    item.pick.about = false
     labeling.touch(item)
     expect(shown()).toEqual(['someone'])
-    item.pick.depicted = true
+    item.pick.about = true
     labeling.touch(item)
     labeling.discard(item)
     await vi.waitFor(() => expect(shown()).toEqual(['someone']))

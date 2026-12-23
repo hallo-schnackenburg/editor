@@ -220,44 +220,6 @@
         "additionalProperties": false
       }
     },
-    "external_entry": {
-      "description": "One place outside of our store where the content can be found. Everything is optional, but an entry says at least something.",
-      "type": "object",
-      "minProperties": 1,
-      "properties": {
-        "type": {
-          "enum": [
-            "archive",
-            "platform",
-            "website"
-          ]
-        },
-        "site": {
-          "type": "string",
-          "minLength": 1,
-          "description": "Name of the archive or platform, e.g. Arcinsys, YouTube. Text, not an entity."
-        },
-        "uri": {
-          "type": "string",
-          "pattern": "^https?://\\S+$"
-        },
-        "reference": {
-          "type": "string",
-          "minLength": 1,
-          "description": "Call number or id at that place."
-        },
-        "note": {
-          "type": "string",
-          "minLength": 1
-        },
-        "retrieved": {
-          "type": "string",
-          "format": "date",
-          "description": "The day somebody last saw the content there."
-        }
-      },
-      "additionalProperties": false
-    },
     "when": {
       "description": "A date (2026-04-04) or a date with the time (2026-04-04T19:00), local time.",
       "type": "string",
@@ -987,7 +949,7 @@
         "description": {
           "type": "string"
         },
-        "note": {
+        "notes": {
           "type": "string"
         },
         "ai_context": {
@@ -1071,7 +1033,7 @@
         "description": {
           "type": "string"
         },
-        "note": {
+        "notes": {
           "type": "string"
         },
         "ai_context": {
@@ -1250,7 +1212,7 @@
         "description": {
           "type": "string"
         },
-        "note": {
+        "notes": {
           "type": "string"
         },
         "ai_context": {
@@ -1365,7 +1327,7 @@
         "description": {
           "type": "string"
         },
-        "note": {
+        "notes": {
           "type": "string"
         },
         "ai_context": {
@@ -1473,7 +1435,7 @@
         "description": {
           "type": "string"
         },
-        "note": {
+        "notes": {
           "type": "string"
         },
         "ai_context": {
@@ -1580,7 +1542,7 @@
         "upload_links": {
           "$ref": "#/$defs/upload_links"
         },
-        "note": {
+        "notes": {
           "type": "string"
         },
         "ai_context": {
@@ -1812,9 +1774,13 @@
             ],
             "properties": {
               "value": {
-                "description": "Id of: person, organization.",
+                "description": "Id of: person, organization, or other with a label.",
                 "type": "string",
-                "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
+                "pattern": "^(?:other|[0-7][0-9a-hjkmnp-tv-z]{25})$"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1
               },
               "sources": {
                 "$ref": "#/$defs/source_keys"
@@ -1868,7 +1834,7 @@
           },
           "additionalProperties": false
         },
-        "depicted": {
+        "about": {
           "type": "array",
           "minItems": 1,
           "items": {
@@ -1878,7 +1844,7 @@
             ],
             "properties": {
               "value": {
-                "description": "Id of: person, place, thing, or other with a label, or unknown.",
+                "description": "Id of: person, organization, place, event, thing, or other with a label, or unknown.",
                 "type": "string",
                 "pattern": "^(?:other|unknown|[0-7][0-9a-hjkmnp-tv-z]{25})$"
               },
@@ -1929,39 +1895,46 @@
             "additionalProperties": false
           }
         },
-        "about": {
-          "description": "Ids of: person, organization, place, event, thing.",
+        "found_at": {
           "type": "array",
           "minItems": 1,
-          "uniqueItems": true,
           "items": {
-            "type": "string",
-            "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
+            "type": "object",
+            "required": [
+              "value"
+            ],
+            "properties": {
+              "value": {
+                "description": "Id of: person, organization, or other with a label.",
+                "type": "string",
+                "pattern": "^(?:other|[0-7][0-9a-hjkmnp-tv-z]{25})$"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "original": {
+                "const": true
+              },
+              "reference": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uri": {
+                "type": "string",
+                "pattern": "^https?://\\S+$"
+              },
+              "note": {
+                "type": "string",
+                "minLength": 1
+              },
+              "retrieved": {
+                "type": "string",
+                "format": "date"
+              }
+            },
+            "additionalProperties": false
           }
-        },
-        "original": {
-          "type": "object",
-          "minProperties": 1,
-          "properties": {
-            "holder": {
-              "description": "Id of: person, organization.",
-              "type": "string",
-              "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
-            },
-            "reference": {
-              "type": "string",
-              "minLength": 1
-            },
-            "uri": {
-              "type": "string",
-              "format": "uri"
-            },
-            "note": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          "additionalProperties": false
         },
         "owner": {
           "description": "Id of: person, organization, account.",
@@ -1982,9 +1955,6 @@
           "type": "string",
           "pattern": "^[a-z]{2,3}$"
         },
-        "credit": {
-          "type": "string"
-        },
         "license": {
           "enum": [
             "all_rights",
@@ -1997,19 +1967,6 @@
         },
         "notes": {
           "type": "string"
-        },
-        "storage": {
-          "enum": [
-            "local",
-            "external"
-          ]
-        },
-        "external": {
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "$ref": "#/$defs/external_entry"
-          }
         },
         "tags": {
           "$ref": "#/$defs/tags"

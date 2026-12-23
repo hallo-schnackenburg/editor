@@ -9,8 +9,8 @@ const C = '01kb4z8m3q7xv2n5r6t9c0d1cc'
 
 describe('replaceRefs', () => {
   it('works on entries with a subtype of their type (photos, news) as on all others', () => {
-    const photo = `id: ${C}\ntype: object:image:photo\ntitle: Vortrag\nabout:\n  - ${A}\n`
-    expect(parse(replaceRefs(photo, A, B)).about).toEqual([B])
+    const photo = `id: ${C}\ntype: object:image:photo\ntitle: Vortrag\nabout:\n  - value: ${A}\n`
+    expect(parse(replaceRefs(photo, A, B)).about).toEqual([{ value: B }])
     const news = `id: ${C}\ntype: content:news\ntitle: Neu\nauthor:\n  - value: ${A}\n`
     expect(parse(replaceRefs(news, A, B)).author).toEqual([{ value: B }])
   })
@@ -38,11 +38,11 @@ describe('replaceRefs', () => {
     expect(parse(replaceRefs(text, A, B)).relations[0].with).toBe(B)
   })
 
-  it('leads the references in a group of fields too (original.holder)', () => {
-    const text = `id: ${C}\ntype: object\nkind: image\nsubtype: photo\ntitle: Bild\nmade_by: [{ value: ${A} }, { value: ${B} }]\nmade_in: [{ value: ${A} }]\noriginal:\n  holder: ${A}\n`
+  it('leads the references where something is to be found too', () => {
+    const text = `id: ${C}\ntype: object\nkind: image\nsubtype: photo\ntitle: Bild\nmade_by: [{ value: ${A} }, { value: ${B} }]\nmade_in: [{ value: ${A} }]\nfound_at:\n  - value: ${A}\n    original: true\n`
     const data = parse(replaceRefs(text, A, B))
     expect([data.made_by, data.made_in]).toEqual([[{ value: B }], [{ value: B }]])
-    expect(data.original).toEqual({ holder: B })
+    expect(data.found_at).toEqual([{ value: B, original: true }])
   })
 
   it('leaves a text alone that does not refer to it', () => {

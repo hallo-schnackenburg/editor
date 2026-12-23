@@ -40,7 +40,7 @@ describe('lookups of the Worker', () => {
         if (request.trail.length === 0) {
           return [
             { tool: 'lookup', id: 'toolu_1', name: 'find_coordinates', input: { query: 'Am Markt Schnackenburg' }, text: '- Am Markt: lat 53.0, lon 11.56' },
-            { tool: 'patch', id: 'toolu_2', field: 'note', value: 'Der Platz.' },
+            { tool: 'patch', id: 'toolu_2', field: 'notes', value: 'Der Platz.' },
           ] as ToolCall[]
         }
         return [{ tool: 'say', text: 'Fertig.' }] as ToolCall[]
@@ -54,7 +54,7 @@ describe('lookups of the Worker', () => {
       {
         calls: [
           { id: 'toolu_1', tool: 'find_coordinates', input: { query: 'Am Markt Schnackenburg' } },
-          { id: 'toolu_2', tool: 'patch', input: { field: 'note', value: 'Der Platz.' } },
+          { id: 'toolu_2', tool: 'patch', input: { field: 'notes', value: 'Der Platz.' } },
         ],
         results: [{ id: 'toolu_1', text: '- Am Markt: lat 53.0, lon 11.56' }, { id: 'toolu_2', text: expect.any(String) }],
       },
@@ -120,16 +120,16 @@ describe('what the assistant is told', () => {
 
 describe('changing a field', () => {
   it('sets it on the open entry and saves it at once, without opening a form', async () => {
-    const ws = await started(new Scripted([{ tool: 'patch', field: 'note', value: 'Die Chronistin.' }]))
+    const ws = await started(new Scripted([{ tool: 'patch', field: 'notes', value: 'Die Chronistin.' }]))
     await ws.select(ERIKA)
     await ws.send('Beschreibe sie')
-    expect(ws.selected!.text).toContain('note: Die Chronistin.')
+    expect(ws.selected!.text).toContain('notes: Die Chronistin.')
     await vi.waitFor(() => expect(ws.dirty).toEqual([]))
     expect(ws.changes.map((c) => c.kind)).toEqual(['changed'])
     expect(ws.openForm).toBeUndefined()
     expect(ws.selectedPath).toBe(ERIKA)
     expect(texts(ws)).toEqual(['user: Beschreibe sie', 'status: Erledigt.'])
-    expect(ws.log.map((l) => l.text)).toEqual(['Anmerkungen geändert.'])
+    expect(ws.log.map((l) => l.text)).toEqual(['Notizen geändert.'])
   })
 
   it('sets the dates and the rule of an event, and refuses ones that make no sense', async () => {
@@ -162,12 +162,12 @@ describe('changing a field', () => {
     let ws!: Workspace
     const agent = new Scripted(async () => {
       await ws.select(FESTPLATZ)
-      return [{ tool: 'patch', field: 'note', value: 'Anmerkung.' }]
+      return [{ tool: 'patch', field: 'notes', value: 'Anmerkung.' }]
     })
     ws = await started(agent)
     await ws.select(ERIKA)
     await ws.send('x')
-    expect(ws.entries.find((e) => e.path === ERIKA)!.text).toContain('note: Anmerkung.')
+    expect(ws.entries.find((e) => e.path === ERIKA)!.text).toContain('notes: Anmerkung.')
     expect(ws.entries.find((e) => e.path === FESTPLATZ)!.text).not.toContain('Anmerkung.')
   })
 
@@ -379,7 +379,7 @@ describe('the stand-in for the demo', () => {
     expect(texts(ws)[1]).toContain('Öffne zuerst einen Eintrag')
     await ws.select(ERIKA)
     await ws.send('Anmerkung: Chronistin des Ortes.')
-    expect(ws.selected!.text).toContain('note: Chronistin des Ortes.')
+    expect(ws.selected!.text).toContain('notes: Chronistin des Ortes.')
     await ws.send('Was kannst du?')
     expect(texts(ws).at(-1)).toContain('Demo-KI')
   })
@@ -582,7 +582,7 @@ describe('objects made from files dropped into the chat', () => {
     await vi.waitFor(() => expect(ws.dirty).toEqual([]))
     const object = ws.entries.find((e) => e.data?.title === 'Winterbild')!
     const place = ws.entries.find((e) => nameOf(e.data) === 'Gartenstraße')!
-    expect(object.data?.about).toEqual([idOf(ws.entries.find((e) => e.path === ERIKA)!), idOf(place)])
+    expect(object.data?.about).toEqual([idOf(ws.entries.find((e) => e.path === ERIKA)!), idOf(place)].map((value) => ({ value })))
   })
 
   it('tells the assistant in the conversation what was done, once "Erledigt." for a whole answer', async () => {

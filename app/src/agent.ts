@@ -166,7 +166,7 @@ export interface Recognizable {
 }
 export interface LabelAnswer {
   /** The ids of the places and things the picture shows, in addition to those it names. */
-  depicted?: string[]
+  about?: string[]
   teaser?: string
   summary?: string
   description?: string
@@ -205,7 +205,7 @@ export const ASSIST_VERSION_NEEDED = 5
 const say = (text: string): ToolCall => ({ tool: 'say', text })
 
 /**
- * The stand-in: understands a few things and says what it cannot do. "Anmerkung: ..." sets the note of the open entry,
+ * The stand-in: understands a few things and says what it cannot do. "Anmerkung: ..." sets the notes of the open entry,
  * "öffne X" opens the entry with that name, "speichern", "einreichen", "löschen" prepare those actions. `delay` is how long it
  * "thinks", in milliseconds.
  */
@@ -225,8 +225,8 @@ export class FakeAgent implements Agent {
     if (request.content) return request.content.summary || !request.content.body ? {} : { summary: request.content.body.split(/(?<=[.!?])\s/)[0].slice(0, 300) }
     const first = request.contexts[0]?.title
     // A thing or a building is taken for shown when the title names it.
-    const depicted = (request.candidates ?? []).filter((c) => request.title.includes(c.name) && !(request.object?.depicted as string[] | undefined)?.includes(c.id)).map((c) => c.id)
-    return { ...(first && /^[\d\s-]*$/.test(request.title) ? { title: `${first}, Bild` } : {}), ...(depicted.length > 0 ? { depicted } : {}) }
+    const about = (request.candidates ?? []).filter((c) => request.title.includes(c.name) && !(request.object?.about as string[] | undefined)?.includes(c.id)).map((c) => c.id)
+    return { ...(first && /^[\d\s-]*$/.test(request.title) ? { title: `${first}, Bild` } : {}), ...(about.length > 0 ? { about } : {}) }
   }
 
   async assist(request: AssistRequest): Promise<AssistAnswer> {
@@ -255,7 +255,7 @@ export class FakeAgent implements Agent {
 
     if (!request.entry) return [say('Öffne zuerst einen Eintrag („öffne Gummern“), dann helfe ich dir damit.')]
     const note = /^anmerkung:\s*(.+)$/is.exec(message)
-    if (note) return [{ tool: 'patch', field: 'note', value: note[1].trim(), old: readValue(request.entry.text, 'note') }]
+    if (note) return [{ tool: 'patch', field: 'notes', value: note[1].trim(), old: readValue(request.entry.text, 'notes') }]
     return [say('Ich bin die Demo-KI und kann nur „Anmerkung: …“ eintragen, „öffne …“, „speichern“, „einreichen“ und „löschen“. Die echte läuft über den Worker.')]
   }
 }

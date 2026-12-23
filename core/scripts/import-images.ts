@@ -2,7 +2,7 @@
 // every picture becomes an object (kind image, in the folder "Bilder der alten Website"), the content refers to it as `![text](object:<id>)`
 // and lists it in `objects`.
 //
-//   npm run import-images -- <data repository> --fix        (the objects of an earlier run get the rules for titles and credits)
+//   npm run import-images -- <data repository> --fix        (the objects of an earlier run get the rules for titles and makers)
 //   npm run import-images -- <data repository> <folder for the files> [--write] [--bucket=dev] [--site=https://schnackenburg.de]
 //
 // Without `--write` nothing is changed or downloaded: the run says which pictures it would take. The files are put in the layout of the
@@ -85,18 +85,18 @@ export function titleFromFile(nameOrUrl: string): string {
   return title || 'Bild'
 }
 
-/** What the text under a picture on the old site is: a caption, a mere credit (©VSB, Foto: B. Vogt), or just the name of the file. */
-export function classifyCaption(text: string): { caption?: string; credit?: string } {
+/** What the text under a picture on the old site is: a caption, only who made it (©VSB, Foto: B. Vogt), or just the name of the file. */
+export function classifyCaption(text: string): { caption?: string; maker?: string } {
   const t = text.trim()
   if (!t || /\.(jpe?g|png|gif|webp|svg)$/i.test(t)) return {}
-  if (/^(©|\(c\)|copyright\b|foto:|bild:|quelle:)/i.test(t) && t.length < 60) return { credit: t }
+  if (/^(©|\(c\)|copyright\b|foto:|bild:|quelle:)/i.test(t) && t.length < 60) return { maker: t.replace(/^(?:©|\(c\)|copyright\b|foto:|bild:|quelle:|\s)+/i, '') }
   return { caption: t }
 }
 
 /** The fields of an object for a picture: the title from the file, the text as caption and alternative text if it is one. */
-export function describePicture(url: string, text: string): Record<string, string> {
-  const { caption, credit } = classifyCaption(text)
-  return { title: titleFromFile(url), ...(caption ? { alt: caption, caption } : {}), ...(credit ? { credit } : {}) }
+export function describePicture(url: string, text: string): Record<string, unknown> {
+  const { caption, maker } = classifyCaption(text)
+  return { title: titleFromFile(url), ...(caption ? { alt: caption, caption } : {}), ...(maker ? { made_by: [{ value: 'other', label: maker }] } : {}) }
 }
 
 export async function importImages(repo: string, out: string, options: { write: boolean; site: string; fetch: Fetcher; upload?: Uploader; log?: (line: string) => void }): Promise<{ pictures: number; fetched: number; objects: number; contents: number; failed: string[] }> {
@@ -213,7 +213,7 @@ export async function importImages(repo: string, out: string, options: { write: 
   return { pictures: urls.length, fetched, objects: created, contents: changed, failed }
 }
 
-/** Brings the objects of an earlier run to the rules above (title from the file, the credit line as `credit`): only what still has the value the import gave. */
+/** Brings the objects of an earlier run to the rules above (title from the file, who made it as `made_by`): only what still has the value the import gave. */
 export function fixObjects(repo: string, log: (line: string) => void = () => {}): number {
   let changed = 0
   for (const file of walk(join(repo, 'objects'))) {
@@ -223,7 +223,7 @@ export function fixObjects(repo: string, log: (line: string) => void = () => {})
     const title = doc.get('title')
     if (title !== doc.get('caption') && title !== doc.get('alt')) continue // it was edited since: left alone
     const wanted = describePicture(url, String(doc.get('caption') ?? doc.get('alt') ?? ''))
-    for (const field of ['title', 'alt', 'caption', 'credit']) {
+    for (const field of ['title', 'alt', 'caption', 'made_by']) {
       if (wanted[field] === undefined) doc.delete(field)
       else doc.set(field, wanted[field])
     }

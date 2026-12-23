@@ -307,10 +307,10 @@ describe('objects in the form', () => {
 
   it('sets a group field from its parts, and takes empty parts and the whole field out', () => {
     const entry = photo()
-    const text = setValue(entry, 'original', 'group', { holder: ['erika-mustermann'], number: '' })
-    expect(text).toContain('original:\n  holder:\n    - erika-mustermann\n')
-    expect(text).not.toContain('number')
-    expect(setValue(withText(entry, text), 'original', 'group', { holder: [], number: '' })).not.toContain('original')
+    const text = setValue(entry, 'import', 'group', { from: ['erika-mustermann'], id: '' })
+    expect(text).toContain('import:\n  from:\n    - erika-mustermann\n')
+    expect(text).not.toContain('id: \'\'')
+    expect(setValue(withText(entry, text), 'import', 'group', { from: [], id: '' })).not.toContain('import')
   })
 
   it('offers as parent only folders that do not lie in the entry itself, and only of what it is filed as', () => {

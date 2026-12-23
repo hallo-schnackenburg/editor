@@ -197,6 +197,7 @@ interface FieldDef {
   period?: boolean
   function?: boolean
   at?: boolean
+  find?: boolean
   options?: Record<string, string>
   ref?: readonly string[]
   single?: boolean
@@ -218,7 +219,7 @@ function describeField(name: string, field: FieldDef): string {
       : field.kind === 'ref'
         ? `${field.single ? 'one id' : 'a list of ids'} of ${(field.ref ?? []).join(' or ')}`
         : field.kind === 'values'
-          ? `${field.of === 'edtf' ? 'a date as EDTF' : field.of === 'text' ? 'a short text' : field.of === 'choice' ? `one of ${Object.entries(field.options ?? {}).map(([key, label]) => `${key} (${label})`).join(', ')}, or any other German word` : `an id of ${(field.ref ?? []).join(' or ')}${field.at ? ', a name as a text for somebody who has no entry, or unknown; only who the person tells you or a text says, never from the looks of a face; keep the `at` of the values there are' : field.free ? ', or an address as a text (street and number, postal code, town) when it is no place of the database' : ''}`}; ${field.many ? 'a list, several can hold at the same time' : 'one value'}. Give the plain value when nothing more is known, else a list of {value${field.period ? ', period?' : ''}, sources?, note?} with everything there is, ${field.period ? 'also what held earlier (with the period, or "/" for "früher")' : 'also what other sources say'}`
+          ? `${field.of === 'edtf' ? 'a date as EDTF' : field.of === 'text' ? 'a short text' : field.of === 'choice' ? `one of ${Object.entries(field.options ?? {}).map(([key, label]) => `${key} (${label})`).join(', ')}, or any other German word` : `an id of ${(field.ref ?? []).join(' or ')}${field.at ? ', a name as a text for somebody who has no entry, or unknown; only who the person tells you or a text says, never from the looks of a face; in a document or a recording only what it mentions; keep the `at` of the values there are' : field.free ? (field.ref?.includes('place') ? ', or an address as a text (street and number, postal code, town) when it is no place of the database' : ', or a name as a text when there is no entry') : ''}`}; ${field.many ? 'a list, several can hold at the same time' : 'one value'}. Give the plain value when nothing more is known, else a list of {value${field.period ? ', period?' : ''}, ${field.find ? 'original? (true: the original is there), reference? (its call number there), uri?, note?, retrieved? (the day it was last seen there)' : 'sources?, note?'}} with everything there is, ${field.period ? 'also what held earlier (with the period, or "/" for "früher")' : 'also what other sources say'}`
         : field.kind === 'relations'
           ? 'a list of {kind, name?, with, period?, sources?, note?}; sources are keys of the sources of the entry; add one with add_relation'
         : field.kind === 'tags'

@@ -63,8 +63,8 @@ LISTS = {
 
 # What a field with values holds, in words.
 def values_form(spec)
-  what = spec["text"] ? "Text" : spec["edtf"] ? "Datum, auch ungenau" : spec["ref"] ? "Verweis auf #{ref_names(spec['ref'])}#{spec['at'] ? ', Name als Text oder unbekannt' : spec['free'] ? ' oder Adresse als Text' : ''}" : spec["options"].values.join(" · ")
-  with = [("Zeitraum" if spec["period"]), ("Quellen" if spec["sources"]), ("Funktion" if spec["function"]), ("Stelle im Bild" if spec["at"])].compact.join(" und ")
+  what = spec["text"] ? "Text" : spec["edtf"] ? "Datum, auch ungenau" : spec["ref"] ? "Verweis auf #{ref_names(spec['ref'])}#{spec['at'] ? ', Name als Text oder unbekannt' : spec['free'] ? (spec['ref'].include?('place') ? ' oder Adresse als Text' : ' oder Name als Text') : ''}" : spec["options"].values.join(" · ")
+  with = [("Zeitraum" if spec["period"]), ("Quellen" if spec["sources"]), ("Funktion" if spec["function"]), ("Stelle im Bild" if spec["at"]), ("Signatur, Link, Notiz" if spec["find"])].compact.join(" und ")
   "#{what}. #{spec['many'] ? 'Mehrere Werte zugleich' : 'Ein Wert zurzeit'}#{", mit #{with}" unless with.empty?}"
 end
 
@@ -162,7 +162,7 @@ def example(type)
   fields = TYPES[type]["fields"]
   heading = title(entry["id"])
   parts = entry["type"].split(":")
-  rows = fields.reject { |key, f| f["hidden"] || %w[name title ai_context note notes kind].include?(key) || entry[key].nil? }
+  rows = fields.reject { |key, f| f["hidden"] || %w[name title ai_context notes kind].include?(key) || entry[key].nil? }
                .map { |key, f| "<div><dt>#{h f['label']}</dt><dd>#{h value(key, f, entry[key], entry)}</dd></div>" }
   more = entry["name"].is_a?(Array) && entry["name"].size > 1 ? "<div><dt>Name</dt><dd>#{h value('names', {}, entry['name'], entry)}</dd></div>" : ""
   sub = TYPES[type].dig("fields", "kind", "options", parts[1])

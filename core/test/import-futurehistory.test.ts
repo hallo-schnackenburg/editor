@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import YAML from 'yaml'
-import { creditLine, germanMarkdown, importFutureHistory, nearestLocality, originalUrl, type Sight } from '../scripts/import-futurehistory.js'
+import { creditFields, germanMarkdown, importFutureHistory, nearestLocality, originalUrl, type Sight } from '../scripts/import-futurehistory.js'
 import type { Fetcher } from '../scripts/import-images.js'
 
 const FILES = 'https://www.future-history.eu/sites/default/files'
@@ -75,10 +75,10 @@ describe('import-futurehistory', () => {
     expect(originalUrl(`${FILES}/styles/mc-1000x595/public/ansicht-pictures-overlay/ao-1.jpg?itok=y`)).toBe(`${FILES}/ansicht-pictures-overlay/ao-1.jpg`)
   })
 
-  it('credits a picture in one line', () => {
-    expect(creditLine(credit({ licence: [15], copyright: 'Wendland-Archiv', author: 'Otto Kiehn' }))).toBe('© Wendland-Archiv, Foto: Otto Kiehn (Alle Rechte vorbehalten)')
-    expect(creditLine(credit({ licence: [15], author: 'Unbekannt', copyright: 'Wendland-Archiv' }))).toBe('© Wendland-Archiv (Alle Rechte vorbehalten)')
-    expect(creditLine(credit())).toBeUndefined()
+  it('says who made a picture, where it is from and what others may do with it', () => {
+    expect(creditFields(credit({ licence: [15], copyright: 'Wendland-Archiv', author: 'Otto Kiehn' }))).toEqual({ made_by: [{ value: 'other', label: 'Otto Kiehn' }], found_at: [{ value: 'other', label: 'Wendland-Archiv', original: true }], license: 'all_rights' })
+    expect(creditFields(credit({ licence: [15], author: 'Unbekannt', copyright: 'Wendland-Archiv' }))).toEqual({ found_at: [{ value: 'other', label: 'Wendland-Archiv', original: true }], license: 'all_rights' })
+    expect(creditFields(credit())).toEqual({})
   })
 
   it('files a place in the nearest locality', () => {
@@ -125,7 +125,7 @@ describe('import-futurehistory', () => {
 
     const objects = entries(dir, 'objects')
     const main = objects.find((o) => o.id === markt.objects[0])
-    expect(main).toMatchObject({ kind: 'image', title: 'Marktplatz', date: [{ value: '1920' }], caption: 'Marktplatz, 1920', credit: '© Wendland-Archiv (Alle Rechte vorbehalten)', original: { uri: 'https://www.wendland-archiv.de/details/Marktplatz/41048' } })
+    expect(main).toMatchObject({ kind: 'image', title: 'Marktplatz', date: [{ value: '1920' }], caption: 'Marktplatz, 1920', license: 'all_rights', found_at: [{ value: 'other', label: 'Wendland-Archiv', original: true, uri: 'https://www.wendland-archiv.de/details/Marktplatz/41048' }] })
     expect(main.files[0]).toMatchObject({ role: 'main', original_name: 'ap-1.jpeg', mime: 'image/jpeg' })
     expect(main.files[0].path).toMatch(/^files\/[0-9a-f]{2}\/[0-9a-f]{2}\/[0-9a-f]{64}\/original\.jpg$/)
     expect(readFileSync(join(dir, 'out', main.files[0].path), 'utf8')).toBe(`bytes of ${FILES}/ansicht-pictures/ap-1.jpeg`)

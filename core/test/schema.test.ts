@@ -64,12 +64,14 @@ describe('objects', () => {
     const { sha256, ...rest } = object().files[0]
     expect(messages({ ...object(), files: [rest] })[0]).toMatch(/missing field "sha256"/)
   })
-  it('take a date as EDTF, and references as values and in original', () => {
+  it('take a date as EDTF, and references as values, also where it is to be found', () => {
     for (const date of ['1963', '1963-07-14', '196X', '1960/1969', '1963?']) expect(messages({ ...object(), date: [{ value: date }] }), date).toEqual([])
     expect(messages({ ...object(), date: [{ value: '14.07.1963' }] })[0]).toMatch(/^\/date\/0\/value:/)
     expect(messages({ ...object(), made_by: 'erika-mustermann' })[0]).toMatch(/^\/made_by: must be array/)
     expect(messages({ ...object(), made_in: [{ value: 'Nicht Gültig' }] })[0]).toMatch(/^\/made_in\/0\/value: not a valid id/)
-    expect(messages({ ...object(), original: { holder: 'elbdeich-festplatz', shelf: 3 } })[0]).toMatch(/unknown field "shelf"/)
+    expect(messages({ ...object(), found_at: [{ value: 'other', label: 'Stadtarchiv', original: true, reference: '12/3', uri: 'https://example.org/a', note: 'Karton 4', retrieved: '2026-12-24' }] })).toEqual([])
+    expect(messages({ ...object(), found_at: [{ value: 'other', label: 'Stadtarchiv', shelf: 3 }] })[0]).toMatch(/unknown field "shelf"/)
+    expect(messages({ ...object(), found_at: [{ value: 'other', label: 'Stadtarchiv', uri: 'stadtarchiv' }] })[0]).toMatch(/^\/found_at\/0\/uri/)
   })
 })
 

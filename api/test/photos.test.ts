@@ -446,7 +446,7 @@ describe('the pictures of a person', () => {
     withAlbum()
     const mine = await addAs(SUB, 'anna')
     const theirs = await addAs(OTHER, 'berta')
-    main_().set(entryPath('object', ABOUT), `id: "${ABOUT}"\ntype: "object:image"\ntitle: "Über Anna"\nparent: "${ALBUM}"\nabout:\n  - "${SUB}"\n`)
+    main_().set(entryPath('object', ABOUT), `id: "${ABOUT}"\ntype: "object:image"\ntitle: "Über Anna"\nparent: "${ALBUM}"\nabout:\n  - value: "${SUB}"\n`)
     const answer = await call('GET', '/photos/mine')
     expect(answer.status).toBe(200)
     expect(answer.body.handle).toBe('anna')

@@ -6,7 +6,7 @@
   import { fieldChanges } from './diff.js'
   import { untrack } from 'svelte'
   import { MODEL, TEXT_ROLES, berlinLocal, leadsTo, functionText, nameLabel, namesIn, rolesOf, periodText, sourcesIn, statementsIn, transcriptOf, valuesIn, type ValuesSpec, relationLabel, type EntryType, type FunctionRef } from '@editor/core'
-  import { asSeen, isSomebody, fieldLabel, freeTextsIn, incomingRelations, isPhotoAlbum, onlyRelates, idOf, isFolder, newLinkVersion, renewedLinks, setValue, nextDates, programmeOf, occurrenceText, parentIdOf, refsIn, shownTitle, sortedTags, sourceText, dayOfWhen, timeOfWhen, titleOf, typeOf, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
+  import { asSeen, isSomebody, fieldLabel, foundParts, freeTextsIn, incomingRelations, isPhotoAlbum, onlyRelates, idOf, isFolder, newLinkVersion, renewedLinks, setValue, nextDates, programmeOf, occurrenceText, parentIdOf, refsIn, shownTitle, sortedTags, sourceText, dayOfWhen, timeOfWhen, titleOf, typeOf, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
   import { ruleText } from './ruletext.js'
   import { renderMarkdown } from './markdown.js'
   import Linked from './Linked.svelte'
@@ -601,15 +601,15 @@
                 {:else if field.kind === 'values'}
                   {@const spec = field as unknown as ValuesSpec}
                   {@const values = spec.at ? asSeen(valuesIn(selected.data, name), ws.entries) : valuesIn(selected.data, name)}
-                  {@const plain = values.every((v) => !v.period && !v.note && !v.sources?.length)}
+                  {@const plain = values.every((v) => !v.period && !v.note && !v.sources?.length && foundParts(v).length === 0)}
                   <!-- Entries that say nothing more stand side by side; what has a period, a source or a note has a line of its own. -->
                   <div class={spec.of === 'ref' && plain ? 'refs' : undefined}>
                     {#each values as v}
                       {@const target = spec.of === 'ref' ? index.byId.get(v.value) : undefined}
                       {@const free = !leadsTo(spec, v.value)}
-                      {@const about = [periodText(v.period), v.note, ...(v.sources ?? []).map(sourceName)].filter(Boolean).join(' · ')}
+                      {@const about = [periodText(v.period), ...foundParts(v).filter((part) => target || part !== v.uri), v.note, ...(v.sources ?? []).map(sourceName)].filter(Boolean).join(' · ')}
                       <div class={spec.of === 'ref' ? 'rel' : undefined}>
-                        {#if target}<button class="ref" onclick={() => open(v.value)}>{titleOf(target)}{#if v.as}, {functionText(v.as, target.data).label}{/if}</button>{:else if spec.of === 'ref' && !free}<span class="ref broken" title="Diesen Eintrag gibt es nicht">{v.value}</span>{:else if spec.of === 'edtf'}{periodText(v.value)}{:else if spec.at}<span class="who" class:muted={v.value === 'unknown'}>{v.label ?? 'Unbekannt'}</span>{:else}<Linked text={v.label ?? spec.options?.[v.value] ?? v.value} />{/if}
+                        {#if target}<button class="ref" onclick={() => open(v.value)}>{titleOf(target)}{#if v.as}, {functionText(v.as, target.data).label}{/if}</button>{:else if spec.of === 'ref' && !free}<span class="ref broken" title="Diesen Eintrag gibt es nicht">{v.value}</span>{:else if spec.of === 'edtf'}{periodText(v.value)}{:else if v.uri}<a href={v.uri} title={v.uri} target="_blank" rel="noreferrer">{v.label}</a>{:else if spec.at}<span class="who" class:muted={v.value === 'unknown'}>{v.label ?? 'Unbekannt'}</span>{:else}<Linked text={v.label ?? spec.options?.[v.value] ?? v.value} />{/if}
                         {#if about}{' '}<span class="muted small"><Linked text={about} /></span>{/if}
                       </div>
                     {/each}
@@ -651,7 +651,7 @@
                     {@const picture = ws.user?.files ? bucketPreview(f, ws.user.files) : undefined}
                     {@const tiles = tilesOf(selected, ws.user?.files)}
                     <div class="file">
-                      {#if picture}<button type="button" class="thumb" onclick={() => showPictures(tiles, tiles.findIndex((t) => t.sha256 === f.sha256), ws.user?.files, valuesIn(selected?.data, 'depicted').filter(isSomebody(ws.entries)))} aria-label="Vergrößern"><img src={picture} alt={String(value.length > 1 ? f.original_name ?? '' : shownTitle(selected))} loading="lazy" /></button>{/if}
+                      {#if picture}<button type="button" class="thumb" onclick={() => showPictures(tiles, tiles.findIndex((t) => t.sha256 === f.sha256), ws.user?.files, valuesIn(selected?.data, 'about').filter(isSomebody(ws.entries)))} aria-label="Vergrößern"><img src={picture} alt={String(value.length > 1 ? f.original_name ?? '' : shownTitle(selected))} loading="lazy" /></button>{/if}
                       <span class="mono small path">{f.sha256}</span>
                       <span class="muted small">{f.mime} · {fmtBytes(f.bytes)}{#if f.width}{' · '}{f.width}×{f.height}{/if}{#if f.variants?.length}{' · '}{f.variants.length} Variante{f.variants.length > 1 ? 'n' : ''}{/if}</span>
                       {#if transcriptOf(f)}<TranscriptText transcript={transcriptOf(f)!} />{/if}

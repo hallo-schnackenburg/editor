@@ -43,12 +43,15 @@ export function checkObject(entry: unknown): Issue[] {
 }
 
 /**
- * What is merely incomplete in an object (a page without its number, an external storage without the place):
+ * What is merely incomplete in an object (a page without its number):
  * to be completed later, so it never refuses a save or fails the check of a repository. Shown as warnings.
  */
 export function adviseObject(entry: unknown): Issue[] {
   return objectIssues(entry).filter((i) => i.warning)
 }
+
+/** The roles of a file that only accompanies what is to be found elsewhere. */
+const ACCOMPANYING = ['thumbnail', 'screenshot']
 
 function objectIssues(entry: unknown): Issue[] {
   if (!isObj(entry) || entry.type !== 'object' || typeof entry.kind !== 'string') return []
@@ -61,19 +64,19 @@ function objectIssues(entry: unknown): Issue[] {
   for (const [name, spec] of Object.entries(model.fields as Record<string, { applies?: readonly string[] }>)) {
     if (spec.applies && !spec.applies.includes(entry.kind) && entry[name] !== undefined) issues.push({ path: `/${name}`, message: `does not apply to ${kind.label}` })
   }
-  const depicted = new Set(valuesIn(entry, 'depicted').map((v) => v.value))
-  if (Array.isArray(entry.about)) entry.about.forEach((id, i) => typeof id === 'string' && depicted.has(id) && issues.push({ path: `/about/${i}`, message: 'is in depicted already', warning: true }))
+  // A place in the picture, and somebody nobody knows, are only in a picture.
+  if (entry.kind !== 'image') valuesIn(entry, 'about').forEach((v, i) => (v.at || v.value === 'unknown') && issues.push({ path: `/about/${i}`, message: 'only in a picture' }))
   const files = Array.isArray(entry.files) ? entry.files.filter(isObj) : []
-  const external = entry.storage === 'external'
-  if (external && !Array.isArray(entry.external)) issues.push({ path: '/external', message: 'storage is external: say where (external)', warning: true })
-  if (!external && entry.external !== undefined) issues.push({ path: '/external', message: 'external only goes with storage: external' })
   const rule = kind.files
+  // What is to be found elsewhere can have a file that only accompanies it.
+  const elsewhere = valuesIn(entry, 'found_at').length > 0
+  const accompanies = (f: Obj) => elsewhere && ACCOMPANYING.includes(String(f.role))
   files.forEach((f, i) => {
-    const roles = external ? ['thumbnail', 'screenshot'] : rule.roles
-    if (roles && typeof f.role === 'string' && !roles.includes(f.role)) issues.push({ path: `/files/${i}/role`, message: `a file of ${kind.label}${external ? ' kept elsewhere' : ''} has the role ${roles.join(' or ')}` })
-    if (rule.numbered && !external && typeof f.num !== 'number') issues.push({ path: `/files/${i}/num`, message: 'the pages are numbered (num)', warning: true })
+    if (accompanies(f)) return
+    if (rule.roles && typeof f.role === 'string' && !rule.roles.includes(f.role)) issues.push({ path: `/files/${i}/role`, message: `a file of ${kind.label} has the role ${rule.roles.join(' or ')}` })
+    if (rule.numbered && typeof f.num !== 'number') issues.push({ path: `/files/${i}/num`, message: 'the pages are numbered (num)', warning: true })
   })
-  if (rule.max !== undefined && !external && files.length > rule.max) issues.push({ path: '/files', message: rule.max === 0 ? `${kind.label} has no files of its own` : `${kind.label} has at most ${rule.max} file${rule.max === 1 ? '' : 's'}` })
+  if (rule.max !== undefined && files.filter((f) => !accompanies(f)).length > rule.max) issues.push({ path: '/files', message: rule.max === 0 ? `${kind.label} has no files of its own` : `${kind.label} has at most ${rule.max} file${rule.max === 1 ? '' : 's'}` })
   return issues
 }
 

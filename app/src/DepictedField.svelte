@@ -6,8 +6,8 @@
   import type { Tile } from './pictures.svelte.js'
   import ValuesField from './ValuesField.svelte'
 
-  // Who and what is to be seen in a picture: the picture with the marked faces, which opens to mark them (if there are any, `faces`), and the
-  // people in the order of the rows, then the places and things.
+  // Who and what a picture shows: the picture with the marked faces, which opens to mark them (if there are any, `faces`), and the
+  // people in the order of the rows, then everything else.
   let { faces = false, tile, base, width, value, id, spec, sources, entries, make, onchange }: { faces?: boolean; tile?: Tile; base?: string; width: number; value: Value[]; id: string; spec: ValuesSpec; sources: Sources; entries: Entry[]; make: (source: Source) => string; onchange: (values: Value[]) => void } = $props()
 
   const somebody = $derived(isSomebody(entries))

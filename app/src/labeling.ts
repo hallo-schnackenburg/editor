@@ -157,7 +157,7 @@ export function candidatesOf(targets: readonly Entry[], all: readonly Entry[], s
  */
 export function referencesOf(candidates: readonly Entry[], pictures: readonly Entry[], good: (picture: Entry) => boolean, max = 6): { id: string; picture: Entry }[] {
   const ids = new Set(candidates.map(idOf))
-  const shownIn = (e: Entry) => valuesIn(e.data, 'depicted').map((v) => v.value).filter((id) => ids.has(id))
+  const shownIn = (e: Entry) => valuesIn(e.data, 'about').map((v) => v.value).filter((id) => ids.has(id))
   const usable = pictures.filter((e) => typeOf(e) === 'object' && e.data?.kind === 'image' && shownIn(e).length > 0 && good(e))
   const each = [...ids].map((id) => usable.filter((e) => shownIn(e).includes(id)).sort((a, b) => shownIn(a).length - shownIn(b).length).map((picture) => ({ id, picture })))
   const out: { id: string; picture: Entry }[] = []
@@ -213,7 +213,7 @@ function turned(canvas: HTMLCanvasElement, turn: number): HTMLCanvasElement {
 }
 
 /** The fields a proposal may change, with their labels in the form. */
-export const LABEL_FIELDS = ['type', 'title', 'date', 'caption', 'description', 'alt', 'teaser', 'summary', 'recognizable', 'depicted', 'tags'] as const
+export const LABEL_FIELDS = ['type', 'title', 'date', 'caption', 'description', 'alt', 'teaser', 'summary', 'recognizable', 'about', 'tags'] as const
 export type LabelField = (typeof LABEL_FIELDS)[number]
 export const labelOfField = (field: LabelField): string => {
   if (field === 'title') return 'Titel'

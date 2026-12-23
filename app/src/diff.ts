@@ -1,7 +1,7 @@
 // What a change does to an entry, in a form to read: field by field (what an editor wants to see), or line by line (the YAML).
 
 import { MODEL, functionText, leadsTo, valueFields, valuesIn, nameLabel, namesIn, periodText, readObject, relationLabel, sourcesIn, statementsIn, transcriptsIn, withoutTranscripts, type RelationData, type EntryType, type EventDate } from '@editor/core'
-import { objectTypes, fieldLabel, occurrenceText, sourceText } from './logic.js'
+import { objectTypes, fieldLabel, foundParts, occurrenceText, sourceText } from './logic.js'
 
 export interface FieldChange {
   /** The field as it is written in the entry ("text.teaser" for a role of the text). */
@@ -129,7 +129,7 @@ export function fieldChanges(before: string | undefined, after: string | undefin
       if (!Array.isArray(object[field])) continue
       const values = valuesIn(object, field).map((v) => {
         const said = spec.of === 'ref' && leadsTo(spec, v.value) ? (title(v.value) ?? v.value) : spec.of === 'edtf' ? periodText(v.value) : (v.label ?? spec.options?.[v.value] ?? (spec.at && v.value === 'unknown' ? 'Unbekannt' : v.value))
-        return [said, v.as && functionText(v.as, undefined).label, periodText(v.period), ...known(v.sources), v.note].filter(Boolean).join(' · ')
+        return [said, v.as && functionText(v.as, undefined).label, periodText(v.period), ...known(v.sources), ...foundParts(v), v.note].filter(Boolean).join(' · ')
       })
       object[field] = values.length === 1 && !spec.many ? values[0] : values
     }

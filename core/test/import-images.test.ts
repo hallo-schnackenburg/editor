@@ -131,10 +131,10 @@ describe('titles of pictures', () => {
     expect(titleFromFile(`${SITE}/wp-content/uploads/DRK_004-300x200.jpg`)).toBe('DRK 004')
     expect(titleFromFile(`${SITE}/wp-content/uploads/Gr%C3%BCnes%20Band.jpg`)).toBe('Grünes Band')
   })
-  it('tells a caption from a credit and from a file name', () => {
+  it('tells a caption from who made it and from a file name', () => {
     expect(classifyCaption('Der Hafen von Schnackenburg')).toEqual({ caption: 'Der Hafen von Schnackenburg' })
-    expect(classifyCaption('©VSB')).toEqual({ credit: '©VSB' })
-    expect(classifyCaption('Foto: B. Vogt')).toEqual({ credit: 'Foto: B. Vogt' })
+    expect(classifyCaption('©VSB')).toEqual({ maker: 'VSB' })
+    expect(classifyCaption('Foto: B. Vogt')).toEqual({ maker: 'B. Vogt' })
     expect(classifyCaption('Snackautomat.jpg')).toEqual({})
     expect(describePicture(`${SITE}/a/Hafen.jpg`, 'Der Hafen')).toEqual({ title: 'Hafen', alt: 'Der Hafen', caption: 'Der Hafen' })
   })
@@ -152,7 +152,7 @@ describe('titles of pictures', () => {
     expect(fixObjects(dir)).toBe(1)
     const all = objects(dir).filter((o) => o.kind === 'image')
     const a = all.find((o) => o.import.url.endsWith('a.png'))
-    expect(a).toMatchObject({ title: 'A', credit: '©Kayser' })
+    expect(a).toMatchObject({ title: 'A', made_by: [{ value: 'other', label: 'Kayser' }] })
     expect(a.alt).toBeUndefined()
     expect(all.find((o) => o.import.url.endsWith('b.jpg')).title).toBe('Von Hand')
   })

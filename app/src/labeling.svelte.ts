@@ -16,7 +16,7 @@ export interface Proposal {
   type?: 'object' | 'content'
   /** The preview of the picture, to show beside the proposal. */
   picture?: string
-  current: { title: string; type: string; recognizable?: Recognizable; date: string; description: string; caption: string; alt: string; teaser?: string; summary?: string; depicted?: Value[]; tags: string[]; checked?: Checked }
+  current: { title: string; type: string; recognizable?: Recognizable; date: string; description: string; caption: string; alt: string; teaser?: string; summary?: string; about?: Value[]; tags: string[]; checked?: Checked }
   /** What the object could be (`document:postcard`, with the words for it). */
   types: Record<string, string>
   answer: LabelAnswer
@@ -65,7 +65,7 @@ const tagsOf = (entry: Entry | undefined): string[] => (Array.isArray(entry?.dat
 export function otherFields(entry: Entry): Record<string, unknown> {
   const out: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(entry.data ?? {})) {
-    if (['id', 'type', 'parent', 'title', 'caption', 'alt', 'notes', 'tags', 'depicted', 'import', 'checked', 'uploaded'].includes(key)) continue
+    if (['id', 'type', 'parent', 'title', 'caption', 'alt', 'notes', 'tags', 'about', 'import', 'checked', 'uploaded'].includes(key)) continue
     if (key === 'files' && Array.isArray(value)) out.files = value.map((f) => Object.fromEntries(Object.entries(f as Record<string, unknown>).filter(([k]) => ['role', 'original_name', 'mime', 'num'].includes(k))))
     else out[key] = value
   }
@@ -436,13 +436,13 @@ export class Labeling {
       description: text('description'),
       caption: text('caption'),
       alt: text('alt'),
-      depicted: valuesIn(entry.data, 'depicted'),
+      about: valuesIn(entry.data, 'about'),
       tags: tagsOf(entry),
       checked: checkedOf(entry),
     }
-    // A picture may turn out to be a document (a scanned letter), but not one that says who or what is to be seen: a document has no place for it.
+    // A picture may turn out to be a document (a scanned letter), but not one somebody named people in.
     const kind = current.type.split(':')[0]!
-    const types = objectTypes(kind === 'image' && valuesIn(entry.data, 'depicted').length === 0 ? ['image', 'document'] : [kind])
+    const types = objectTypes(kind === 'image' && !valuesIn(entry.data, 'about').some(isSomebody(this.ws.entries)) ? ['image', 'document'] : [kind])
     const targets = showable(this.ws.entries)
     await this.ws.ensure(targets.map((e) => e.path))
     const candidates = candidatesOf(showable(this.ws.entries), this.ws.entries, spotOf(entry))
@@ -454,15 +454,15 @@ export class Labeling {
     const transcript = written.length > 0 ? { text: written.map((said) => said.text).join('\n\n'), checked: written.every((said) => !said.model || !!said.checked) } : undefined
     // The places and things that are named already; who is in the picture is not told.
     const somebody = isSomebody(this.ws.entries)
-    const seen = (current.depicted ?? []).filter((v) => !somebody(v)).map((v) => v.value)
-    const { depicted: _named, ...texts } = current
+    const seen = (current.about ?? []).filter((v) => !somebody(v)).map((v) => v.value)
+    const { about: _named, ...texts } = current
     const asked = performance.now()
-    const answer = await agent.label!({ ...texts, transcript, series, hint: [...new Set([...groupFacts, ...this.hints, ...extra])].join('\n') || undefined, notes: text('notes'), description: current.description || undefined, date: current.date || undefined, type: current.type, types, object: { ...otherFields(entry), depicted: seen.length > 0 ? seen : undefined }, contexts, known, image, candidates, references }, signal)
+    const answer = await agent.label!({ ...texts, transcript, series, hint: [...new Set([...groupFacts, ...this.hints, ...extra])].join('\n') || undefined, notes: text('notes'), description: current.description || undefined, date: current.date || undefined, type: current.type, types, object: { ...otherFields(entry), about: seen.length > 0 ? seen : undefined }, contexts, known, image, candidates, references }, signal)
     this.#timing.model.push(performance.now() - asked)
     // What is known already is not asked again.
     if (current.recognizable) delete answer.recognizable
     if (!LABEL_FIELDS.some((f) => answer[f] !== undefined)) return undefined
-    return { path, picture: preview, current, types, answer, pick: { title: true, type: true, recognizable: true, date: true, description: true, caption: true, alt: true, teaser: true, summary: true, depicted: true, tags: true }, tagsText: (answer.tags ?? []).join(', '), remarks: [...extra] }
+    return { path, picture: preview, current, types, answer, pick: { title: true, type: true, recognizable: true, date: true, description: true, caption: true, alt: true, teaser: true, summary: true, about: true, tags: true }, tagsText: (answer.tags ?? []).join(', '), remarks: [...extra] }
   }
 
   /** The small copies of the pictures to compare with, by their address: made once. */
@@ -517,7 +517,7 @@ export class Labeling {
     if (!content.body) return undefined
     const answer = await agent.label!({ title: current.title, caption: '', alt: '', notes: '', tags: current.tags, contexts: [], known, hint: [...this.hints, ...extra].join('\n') || undefined, content }, signal)
     if (!LABEL_FIELDS.some((f) => answer[f] !== undefined)) return undefined
-    return { path: entry.path, type: 'content', current, types: {}, answer, pick: { title: true, type: true, recognizable: true, date: true, description: true, caption: true, alt: true, teaser: true, summary: true, depicted: true, tags: true }, tagsText: (answer.tags ?? []).join(', '), remarks: [...extra] }
+    return { path: entry.path, type: 'content', current, types: {}, answer, pick: { title: true, type: true, recognizable: true, date: true, description: true, caption: true, alt: true, teaser: true, summary: true, about: true, tags: true }, tagsText: (answer.tags ?? []).join(', '), remarks: [...extra] }
   }
 
   /**
@@ -625,12 +625,12 @@ export class Labeling {
         }
         written[field] = want
       }
-      if (entry?.data?.kind === 'image' && (item.answer.depicted || written.depicted)) {
-        const want = !undo && item.pick.depicted && (item.answer.depicted?.length ?? 0) > 0
-        const have = item.current.depicted ?? []
-        const target = [...have, ...(want ? item.answer.depicted! : []).filter((id) => !have.some((v) => v.value === id)).map((value) => ({ value }))]
-        if (JSON.stringify(valuesIn(entry.data, 'depicted')) !== JSON.stringify(target)) set('depicted', 'values', target)
-        written.depicted = want
+      if (entry?.data?.kind === 'image' && (item.answer.about || written.about)) {
+        const want = !undo && item.pick.about && (item.answer.about?.length ?? 0) > 0
+        const have = item.current.about ?? []
+        const target = [...have, ...(want ? item.answer.about! : []).filter((id) => !have.some((v) => v.value === id)).map((value) => ({ value }))]
+        if (JSON.stringify(valuesIn(entry.data, 'about')) !== JSON.stringify(target)) set('about', 'values', target)
+        written.about = want
       }
       const tagged = !undo && item.pick.tags && (item.answer.tags?.length ?? 0) > 0
       if (tagged || written.tags) written.tags = tagged

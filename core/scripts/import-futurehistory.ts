@@ -1,5 +1,5 @@
 // Takes the Future History entries ("sights") of Schnackenburg into the contents database. They are our own: written by Stephan Prieß
-// for Hallo Schnackenburg, with pictures used by permission of the archives they come from (credited on every object).
+// for Hallo Schnackenburg, with pictures used by permission of the archives they come from (named on every object).
 //
 //   npm run import-futurehistory -- <data repository> <folder for the files> [--write] [--bucket=dev]
 //
@@ -7,7 +7,7 @@
 //   - a content in the folder "Stadtrundgang": title, teaser, the German text as Markdown (the English half is left out), the main
 //     picture and the picture of today together at the top, the tags of Future History, `about` the place it shows;
 //   - objects for the main picture, the picture of today, the audio guide and the video (in the object folder "Stadtrundgang"),
-//     with year, credit, licence and the address of the original;
+//     with year, who made it, licence and where the original is;
 //   - the places it shows, as entities with the coordinates of the sight (where the photo was taken), filed in the nearest locality.
 // Places that exist already (by name) are used, not made again. The files are put in the layout of the bucket
 // (`<folder>/files/ab/cd/<sha256>/original.<ext>`); with `--bucket=dev` (a file in `api/.secrets`) they also go into that bucket.
@@ -31,6 +31,9 @@ const AUTHOR = 'Stephan Prieß'
 /** What every entry of the import carries: where it comes from. */
 const IMPORT = { from: 'futurehistory' }
 const MIME: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', mp3: 'audio/mpeg', mp4: 'video/mp4' }
+
+/** Those of them that are a choice of our own. */
+const LICENSE_KEYS: Record<number, string> = { 14: 'cc0', 15: 'all_rights', 16: 'cc_by_sa', 17: 'cc_by' }
 
 /** The licences of Future History (its taxonomy, vocabulary 5). */
 const LICENCES: Record<number, string> = {
@@ -228,13 +231,18 @@ export function germanMarkdown(html: string | null): string {
 /** The address of the file as uploaded (Future History links scaled copies: `styles/<style>/public/…?itok=…`). */
 export const originalUrl = (url: string): string => url.replace(/\/styles\/[^/]+\/public\//, '/').replace(/\?.*$/, '')
 
-/** Credit and licence of a picture in one line: "© Wendland-Archiv, Foto: Otto Kiehn (Alle Rechte vorbehalten)". */
-export function creditLine(credit: Credit): string | undefined {
-  const who = [credit.copyright && credit.copyright !== 'null' ? `© ${credit.copyright}` : null, credit.author && credit.author !== 'Unbekannt' ? `Foto: ${credit.author}` : null].filter(Boolean)
-  if (who.length === 0 && credit.author === 'Unbekannt') who.push('Foto: unbekannt')
-  const licence = (credit.licence ?? []).map((l) => LICENCES[l]).filter(Boolean).join(', ')
-  const line = who.join(', ') + (licence ? ` (${licence})` : '')
-  return line.trim() || undefined
+/** Who made a picture, where it is from and its licence, as fields of the object: the holder of the rights is where the original is. */
+export function creditFields(credit: Credit): Record<string, unknown> {
+  const holder = credit.copyright && credit.copyright !== 'null' ? credit.copyright : undefined
+  const uri = credit.imageSourceURL || undefined
+  const licences = credit.licence ?? []
+  const license = licences.map((l) => LICENSE_KEYS[l]).find(Boolean)
+  const note = license ? undefined : licences.map((l) => LICENCES[l]).filter(Boolean).join(', ') || undefined
+  return {
+    ...(credit.author && credit.author !== 'Unbekannt' ? { made_by: [{ value: 'other', label: credit.author }] } : {}),
+    ...(holder || uri ? { found_at: [{ value: 'other', label: holder ?? new URL(uri!).hostname.replace(/^www\./, ''), original: true, ...(uri ? { uri } : {}), ...(note ? { note } : {}) }] } : {}),
+    ...(license ? { license } : {}),
+  }
 }
 
 const distance = (a: [number, number], b: [number, number]) => Math.hypot(a[0] - b[0], (a[1] - b[1]) * Math.cos((a[0] * Math.PI) / 180))
@@ -349,12 +357,10 @@ export async function importFutureHistory(
   }
   const picture = (s: Sight, credit: Credit) => {
     const year = s.showYear && credit.year ? credit.year : undefined
-    const line = creditLine(credit)
     return {
       title: s.title.de,
       ...(year ? { date: [{ value: String(year).padStart(4, '0') }], caption: `${s.title.de}, ${year}` } : {}),
-      ...(line ? { credit: line } : {}),
-      ...(credit.imageSourceURL ? { original: { uri: credit.imageSourceURL } } : {}),
+      ...creditFields(credit),
     }
   }
 
@@ -366,8 +372,8 @@ export async function importFutureHistory(
     let today: string | undefined
     if (s.imageMain.url) ids.push((main = await object('image', originalUrl(s.imageMain.url), picture(s, s.imageMain))))
     if (s.imageOverlay.url) ids.push((today = await object('image', originalUrl(s.imageOverlay.url), picture(s, s.imageOverlay))))
-    if (s.audioURL.de) ids.push(await object('audio', s.audioURL.de, { title: `${s.title.de} (Audioguide)`, credit: `© ${AUTHOR}` }))
-    if (s.videoURL.de) ids.push(await object('video', s.videoURL.de, { title: `${s.title.de} (Video)`, credit: `© ${AUTHOR}` }))
+    if (s.audioURL.de) ids.push(await object('audio', s.audioURL.de, { title: `${s.title.de} (Audioguide)`, made_by: [{ value: author }] }))
+    if (s.videoURL.de) ids.push(await object('video', s.videoURL.de, { title: `${s.title.de} (Video)`, made_by: [{ value: author }] }))
 
     const spec = PLACES[s.id]
     const about = [...new Set([spec ? places.get(spec.name)! : places.get(nearestLocality(s.lat, s.lng))!, ...(ALSO_ABOUT[s.id] ?? []).map((n) => places.get(n)!)])]

@@ -27,8 +27,7 @@
     "import-images": "tsx scripts/import-images.ts",
     "import-futurehistory": "tsx scripts/import-futurehistory.ts",
     "migrate-layout": "tsx scripts/migrate-layout.ts",
-    "migrate-type-path": "tsx scripts/migrate-type-path.ts",
-    "migrate-license-credit": "tsx scripts/migrate-license-credit.ts"
+    "migrate-type-path": "tsx scripts/migrate-type-path.ts"
   },
   "dependencies": {
     "@noble/hashes": "^2.4.0",
