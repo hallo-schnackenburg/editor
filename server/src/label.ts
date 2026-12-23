@@ -151,7 +151,7 @@ Rules (answer in German):
 - fresh pictures: when the title the object has is only a working title ("Luftaufnahme", "Foto", either with a date and a time such as "Luftaufnahme 05.01.2026, 14:03:22", a number, a file name), the picture is new in the archive and has no old texts to keep. Then the title names only the motif, what is seen, in a few words: no date and no names of people (date and people are fields of the object, not part of its title); a place only when the person told it (facts_from_the_person), then by its name ("Hamburg"), never by a generic word like "Dorf" or "Stadt". In a series each title names its own motif ("Fachwerkhaus im Sonnenlicht", "Kirche von oben"); never the same title twice.
 - title: a short name that says what the picture shows, for a list of many pictures (up to about 50 characters). Only the motif: not the name of the group the picture lies in, not the occasion, the year or a place that holds for a whole series (they are in the caption, the description and the tags; the caption must be understandable alone, with occasion, place and date, because a picture is also shown without its title). Never where the motif stands in relation to its surroundings ("zwischen den Ständen", "vor dem Zaun", "neben dem Haus", "im Hintergrund"): that is no part of a title unless the surroundings are the motif itself; it belongs into the caption or the description. No file names, no numbers alone, no "Bild" or "Foto". A picture with old texts keeps the occasion and the time that they tell in its caption, and in the title only when they are what makes it distinct. Write decades out ("1980er Jahre"), not "80er".
 - date: the date of the picture as EDTF (1950, 1950-06, 1950-06-14, 195X for a decade, 1950? when it is not sure), only when the object has no date (see date) and the old title, caption, texts or file name tell it clearly: a year in the caption, a date in a file name such as 20230812_154131. Never guess it from how the picture looks.
-- description: two to four plain sentences for the archive: what the picture shows, and what the old texts and the contents tell about the occasion, the time and the place, so that somebody who knows nothing about it understands it. Only when the object has no description (see description); never make up facts, say less. Not the same as the caption or the alternative text.
+- description: two to four plain sentences for the archive: what the picture shows, and what the old texts and the contents tell about the occasion, the time and the place, so that somebody who knows nothing about it understands it. Only when the object has no description (see description); never make up facts, say less. Not the same as the caption or the alternative text. It is about this one picture alone and never about what it is kept with: no sentence that it belongs to a collection, a group, a folder, a series, the archive or a kind of papers ("gehört zu einer Sammlung", "gehört zu den Ephemera des Archivs", "Teil einer Gruppe"), and no list of what else is there. That is only so for now and the text stays. It holds also when facts_from_the_person say it: a fact that lists what a group holds ("drei Postkarten und eine Quittung") is only there to tell you which of them this picture is.
 - subtype: only when the object has subtypes to offer (see the request) and the picture clearly is one of them, for example photo for a photograph; otherwise leave it out. Never change a subtype the object has already.
 - caption: one short sentence for the readers of the website. Keep the old one when it is already good.
 - alt: what can be seen, for people who cannot see the picture: one or two plain sentences, without "Bild von" and without guessing. Name people, places or dates only when the texts or the picture itself (a sign, a caption in the picture) say so.
@@ -159,6 +159,7 @@ Rules (answer in German):
 - shows: the buildings and things of the town that this picture shows, by their "key" in known_buildings_and_things. A wrong one is worse than none, because others will rely on it: name one only when you can see it in the picture and one of these holds: the title, caption, texts, file name or facts_from_the_person name it; its name can be read in the picture; it is clearly the same one as in a comparison picture (the same shape, roof, windows, colours, structure, not only the same kind of thing); its description or how_to_recognize fits it alone. A building or a boat that only could be it is not named, nor one that only the text around the picture is about. For the inside of a building the building is named when the texts or a comparison picture say which one it is. metres_from_the_camera is only a hint: close by does not mean that it is in the picture. Leave shows out when nothing holds.
 - comparison pictures: they come after the picture, each with the key of what it shows. They serve only to recognize; never describe them, and take nothing of them into any field.
 - When you name one in shows, use its name in the texts instead of a general word ("Fähre Ilka", not "eine Fähre").
+- Before you answer, take out of every field each sentence that says what the picture belongs to or what it is kept with.
 - Never make up facts, and never copy wording from these rules. When the texts and the picture do not tell, say less. Leaving a field out is right when what the object has is already good.
 - Answer by calling suggest.`
 
@@ -340,6 +341,13 @@ function newTags(raw: unknown, request: LabelRequest): string[] {
   return tags.slice(0, 5)
 }
 
+/**
+ * A description without the sentences that say what the picture is kept with ("Die Karte gehört zu einer Sammlung von Ephemera aus …"): that is only
+ * so for now. The prompt forbids them, but a small model still writes one now and then (2 of 20, tried 2026-12-23).
+ */
+const KEPT_WITH = /(^|[.!?“"]\s+)(?:Die|Das|Der|Sie|Es|Er)(?: \p{L}+)? gehört zu (?:einer|einem|den|der|dem) [^.!?]*?(?:Sammlung|Gruppe|Konvolut|Ephemera|Archivs?)(?!\p{L})[^.!?]*[.!?]/gu
+const alone = (s: string): string => s.replace(KEPT_WITH, '$1').replace(/ {2,}/g, ' ').trim()
+
 export function sanitizeLabel(raw: unknown, request: LabelRequest, model = ''): LabelAnswer {
   const answer: LabelAnswer = {}
   if (!isRecord(raw)) return answer
@@ -361,7 +369,7 @@ export function sanitizeLabel(raw: unknown, request: LabelRequest, model = ''): 
   if (subtype && !request.subtype && request.subtypes && Object.hasOwn(request.subtypes, subtype)) answer.subtype = subtype
   const date = text(raw.date, 40)
   if (date && !request.date && isDate(date)) answer.date = date
-  const description = clean(text(raw.description, 1500)).slice(0, 800)
+  const description = alone(clean(text(raw.description, 1500))).slice(0, 800)
   if (description && !request.description) answer.description = description
   if (caption && !same(caption, request.caption)) answer.caption = caption
   if (alt && !same(alt, request.alt)) answer.alt = alt

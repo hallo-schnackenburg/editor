@@ -37,6 +37,13 @@ describe('what of the answer is taken', () => {
     const answer = sanitizeLabel({ tags: ['chor', '_stub', 'Faehre', 'Neu', '_import', 'a', 'b', 'c', 'd'] }, request())
     expect(answer.tags).toEqual(['Chor', 'Fähre', 'Neu', 'a', 'b'])
   })
+  it('does not say in the description what the picture is kept with', () => {
+    const of = (description: string) => sanitizeLabel({ description }, request()).description
+    expect(of('Rechts ein Kreuz mit dem Spruch „Für uns!“. Die Karte gehört zu einer Sammlung von Ephemera aus drei Postkarten, einer Quittung und einer Trauerkarte.')).toBe('Rechts ein Kreuz mit dem Spruch „Für uns!“.')
+    expect(of('Eine Postkarte. Sie gehört zu den Ephemera des Archivs. Der Stempel nennt Lauban.')).toBe('Eine Postkarte. Der Stempel nennt Lauban.')
+    const kept = 'Der Hof gehört zu den ältesten der Stadt. Die Karte stammt aus der Sammlung Meyer.'
+    expect(of(kept)).toBe(kept)
+  })
   it('is empty for nonsense', () => {
     expect(sanitizeLabel('x', request())).toEqual({})
     expect(sanitizeLabel({ tags: 3 }, request())).toEqual({})
