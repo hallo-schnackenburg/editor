@@ -5,9 +5,12 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { Activities } from '../src/activity.svelte.js'
 import TranscriptView from '../src/TranscriptView.svelte'
 import { fieldChanges } from '../src/diff.js'
+import { FakeApi } from '../src/fake.js'
 import { makeEntry, makeStub, withText, withTranscript, writtenOn, type Entry } from '../src/logic.js'
+import { MemoryTextStore } from '../src/texts.js'
 import { Transcriber } from '../src/transcriber.svelte.js'
 import { combined, type Reading } from '../src/transcript.js'
+import { Workspace } from '../src/workspace.svelte.js'
 
 const reading = (text: string, turn: Reading['turn'] = 0, ...sideways: string[]): Reading => ({ text, turn, sideways })
 const both = (a: string, b: string) => combined(reading(a), reading(b))
@@ -120,7 +123,7 @@ describe('the reading of a file', () => {
 describe('the search and the comparison', () => {
   it('finds the text of an entry that was read and of one that was not', () => {
     expect(writtenOn(makeEntry('a', text('    transcript:\n      text: "Gruß [?Grüße] Anna [?]"\n')))).toBe('Gruß Anna')
-    expect(writtenOn(makeStub({ path: 'a', sha: '1', id: 'karte', type: 'object', title: 'Karte', written: 'Gruß Anna' }))).toBe('Gruß Anna')
+    expect(writtenOn(makeStub({ path: 'a', sha: '1', id: 'karte', type: 'object', title: 'Karte', written: true }), new Map([['1', 'Gruß Anna']]))).toBe('Gruß Anna')
   })
   it('shows a changed text as "Abschrift", not as a change of the files', () => {
     const changes = fieldChanges(text(), text('    transcript:\n      text: Gruß\n      model: m\n'))
@@ -279,5 +282,43 @@ describe('the picture beside its text', () => {
     v.click('Drehen')
     expect(picture.style.transform).toContain('rotate(90deg)')
     expect(document.querySelector<HTMLElement>('.frame')!.style.width).toBe(picture.style.height)
+  })
+})
+
+describe('the search for what is written', () => {
+  const PATH = 'objects/z/z/01m9zzzzzzzzzzzzzzzzzzzzzz.yaml'
+  const card = (said: string) => `id: 01m9zzzzzzzzzzzzzzzzzzzzzz\ntype: object:document\ntitle: Karte\nfiles:\n  - role: page\n    path: x\n    sha256: ${'a'.repeat(64)}\n    transcript:\n      text: ${said}\n`
+  class Counting extends FakeApi {
+    reads: string[][] = []
+    async read(paths: string[], branch?: string) {
+      this.reads.push(paths)
+      return super.read(paths, branch)
+    }
+  }
+  async function started(texts = new MemoryTextStore()) {
+    const api = new Counting({ [PATH]: card('Gruß an Anna') })
+    const ws = new Workspace(api, undefined, undefined, texts)
+    ws.mirror = false
+    await ws.start()
+    ws.stopLive()
+    return { api, ws, found: () => writtenOn(ws.entries.find((e) => e.path === PATH)!, ws.written) }
+  }
+  it('reads the texts when they are asked for, once, and leaves the entries unread', async () => {
+    const { api, ws, found } = await started()
+    expect(found()).toBe('')
+    await ws.readWritten()
+    expect(found()).toBe('Gruß an Anna')
+    expect(api.reads).toEqual([[PATH]])
+    await ws.readWritten()
+    expect(api.reads).toHaveLength(1)
+    expect(ws.entries.find((e) => e.path === PATH)!.unloaded).toBe(true)
+  })
+  it('takes them from the copy on this computer, if they are there', async () => {
+    const texts = new MemoryTextStore()
+    await (await started(texts)).ws.readWritten()
+    const again = await started(texts)
+    await again.ws.readWritten()
+    expect(again.found()).toBe('Gruß an Anna')
+    expect(again.api.reads).toEqual([])
   })
 })

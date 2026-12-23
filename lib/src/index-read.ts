@@ -3,7 +3,7 @@
 // branch changes. Without an index (CI has not run yet) or with too many changes, everything is read and indexed once.
 
 import { buildIndex, indexEntry, isStoredPath, type IndexEntry, type RepoIndex } from '@editor/core'
-import { Refused, readBlobs, readEntries, readOids } from './common.js'
+import { Refused, readBlobs, readEntries, readOids, readWhole } from './common.js'
 import { GitHubError, call, raw } from './github.js'
 import { Repo, type ChangedFile } from './repository.js'
 
@@ -164,13 +164,13 @@ export async function entriesAt(token: string, repo: string, base: string, main:
   return entries
 }
 
-/** Many entries at once (a few requests of 100): from the submission's branch where it has the file, else from the base branch. What is not there is left out. */
-export async function readMany(token: string, repo: string, base: string, branch: string | undefined, paths: string[], fetchFn: typeof fetch): Promise<{ path: string; sha: string; text: string }[]> {
+/** Many entries at once (a few requests of 100): from the submission's branch where it has the file, else from the base branch. What is not there is left out. `whole`: with what is written on their files. */
+export async function readMany(token: string, repo: string, base: string, branch: string | undefined, paths: string[], fetchFn: typeof fetch, whole = false): Promise<{ path: string; sha: string; text: string }[]> {
   const found = new Map<string, { path: string; sha: string; text: string }>()
   for (const ref of branch ? [branch, base] : [base]) {
     const missing = paths.filter((p) => !found.has(p))
     if (missing.length === 0) break
-    const blobs = await readBlobs(token, repo, missing.map((p) => `${ref}:${p}`), fetchFn)
+    const blobs = await (whole ? readWhole : readBlobs)(token, repo, missing.map((p) => `${ref}:${p}`), fetchFn)
     missing.forEach((path, i) => {
       const blob = blobs[i]
       if (blob) found.set(path, { path, sha: blob.oid, text: blob.text })

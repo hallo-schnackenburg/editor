@@ -7,8 +7,8 @@
 //     -> {state: 'conflicts', conflicts: [...]}               a decision is needed, nothing was changed
 //     -> {state: 'updated', head, merged, cleaned}            the branch is at the new commit
 
-import { ENTRY_PATH, mergeTrees, type Choice, type TreeConflict } from '@editor/core'
-import { Refused, readBlobs } from '@editor/lib/common'
+import { ENTRY_PATH, TEXT_PATH, mergeTrees, splitEntry, type Choice, type TreeConflict } from '@editor/core'
+import { Refused, readWhole } from '@editor/lib/common'
 import { GitHubError, call } from '@editor/lib/github'
 import { Repo, diffTrees, type ChangedFile } from '@editor/lib/repository'
 
@@ -49,7 +49,7 @@ export async function updateSubmission(token: string, repo: string, branch: stri
 
   const paths = (files: ChangedFile[]) => files.flatMap((f) => [f.filename, ...(f.previous_filename ? [f.previous_filename] : [])])
   const entries = [...new Set([...paths(theirsFiles), ...paths(mineSide.files)])].filter((p) => ENTRY_PATH.test(p)).sort()
-  const blobs = await readBlobs(token, repo, [...entries.map((p) => `${common}:${p}`), ...entries.map((p) => `${head}:${p}`), ...entries.map((p) => `${main}:${p}`)], fetchFn)
+  const blobs = await readWhole(token, repo, [...entries.map((p) => `${common}:${p}`), ...entries.map((p) => `${head}:${p}`), ...entries.map((p) => `${main}:${p}`)], fetchFn)
   const texts = (offset: number): Record<string, string | undefined> => Object.fromEntries(entries.map((p, i) => [p, blobs[offset * entries.length + i]?.text]))
   const [base, mine, theirs] = [texts(0), texts(1), texts(2)]
 
@@ -59,18 +59,26 @@ export async function updateSubmission(token: string, repo: string, branch: stri
   // The tree of the base branch, with what the branch has on top where that differs: the entries as merged, and the other files the branch changed.
   const writes = new Map(merged.writes.map((w) => [w.path, w.text]))
   const removed = new Set(merged.removals)
+  /** Texts of the branch that the merged entries do not have any more. */
+  const dropped = new Set<string>()
   const tree: Record<string, unknown>[] = []
   for (const path of entries) {
     const text = writes.has(path) ? writes.get(path) : removed.has(path) ? undefined : mine[path]
+    // What is written on its files is in files of its own: the ones it no longer has go with it.
+    const now = text === undefined ? undefined : await splitEntry(path, text)
+    for (const file of mine[path] === undefined ? [] : (await splitEntry(path, mine[path]!)).files) if (!now?.files.some((f) => f.path === file.path)) dropped.add(file.path)
     if (text === theirs[path]) continue
-    tree.push(text === undefined ? { path, mode: '100644', type: 'blob', sha: null } : { path, mode: '100644', type: 'blob', content: text })
+    const was = theirs[path] === undefined ? [] : (await splitEntry(path, theirs[path]!)).files
+    tree.push(now === undefined ? { path, mode: '100644', type: 'blob', sha: null } : { path, mode: '100644', type: 'blob', content: now.text })
+    for (const file of now?.files ?? []) tree.push({ path: file.path, mode: '100644', type: 'blob', content: file.text })
+    for (const file of was) if (!now?.files.some((f) => f.path === file.path)) tree.push({ path: file.path, mode: '100644', type: 'blob', sha: null })
   }
   const theirNames = new Set(paths(theirsFiles))
   for (const f of mineSide.files) {
-    if (ENTRY_PATH.test(f.filename) || theirNames.has(f.filename)) continue
+    if (ENTRY_PATH.test(f.filename) || TEXT_PATH.test(f.filename) || theirNames.has(f.filename)) continue
     tree.push({ path: f.filename, mode: '100644', type: 'blob', sha: f.status === 'removed' ? null : f.sha })
   }
-  const lost = lostFiles({ head: headTree, common: commonTree, main: mainTree, tree: tree as { path: string; sha?: null }[], removed })
+  const lost = lostFiles({ head: headTree, common: commonTree, main: mainTree, tree: tree as { path: string; sha?: null }[], removed: new Set([...removed, ...dropped]) })
   if (lost.length > 0) throw new Refused(`Der Abgleich würde ${lost.length} Dateien der Fassung verlieren (zum Beispiel ${lost[0]}). Es wurde nichts geändert.`, 409)
   const commitOfMain = await call<{ tree: { sha: string } }>(fetchFn, token, 'GET', `/repos/${repo}/git/commits/${main}`)
   const made = await call<{ sha: string }>(fetchFn, token, 'POST', `/repos/${repo}/git/trees`, { base_tree: commitOfMain.tree.sha, tree })

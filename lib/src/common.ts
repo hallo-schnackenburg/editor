@@ -1,6 +1,6 @@
 // What the routes of the data repository share: the answers, the refusals, reading a branch.
 
-import { ENTRY_PATH, isStoredPath, type Issue } from '@editor/core'
+import { ENTRY_PATH, isStoredPath, joinEntry, textsOf, type Issue } from '@editor/core'
 import { GitHubError, call } from './github.js'
 
 export { ENTRY_PATH }
@@ -33,9 +33,9 @@ export function failure(error: unknown): Response {
   return json({ error: 'The repository could not be reached.' }, 502)
 }
 
-export async function readBody(request: Request): Promise<Record<string, unknown>> {
+export async function readBody(request: Request, most = MAX_BODY): Promise<Record<string, unknown>> {
   const raw = await request.text()
-  if (raw.length > MAX_BODY) throw new Refused('Request too large.', 413)
+  if (raw.length > most) throw new Refused('Request too large.', 413)
   try {
     const data = JSON.parse(raw)
     if (typeof data === 'object' && data !== null && !Array.isArray(data)) return data
@@ -93,6 +93,17 @@ export async function readBlobs(token: string, repo: string, expressions: string
   return result
 }
 
+/** Entries as they are worked with: like `readBlobs`, with what is written on their files in them (one more request for up to 100 texts, only when there are any). The oid stays that of the stored entry. */
+export async function readWhole(token: string, repo: string, expressions: string[], fetchFn: typeof fetch): Promise<(Blob | null)[]> {
+  const blobs = await readBlobs(token, repo, expressions, fetchFn)
+  const at = expressions.map((expression) => expression.indexOf(':'))
+  const wanted = [...new Set(blobs.flatMap((blob, i) => (blob ? textsOf(expressions[i].slice(at[i] + 1), blob.text).map(({ path }) => `${expressions[i].slice(0, at[i])}:${path}`) : [])))]
+  if (wanted.length === 0) return blobs
+  const read = await readBlobs(token, repo, wanted, fetchFn)
+  const texts = new Map(wanted.map((expression, i) => [expression, read[i]?.text]))
+  return blobs.map((blob, i) => blob && { ...blob, text: joinEntry(expressions[i].slice(at[i] + 1), blob.text, (path) => texts.get(`${expressions[i].slice(0, at[i])}:${path}`)) })
+}
+
 /** The oids of objects named by expressions (`<ref>:<path>`), null where there is none: a few requests of 100, whatever the files hold. */
 export async function readOids(token: string, repo: string, expressions: string[], fetchFn: typeof fetch): Promise<(string | null)[]> {
   const [owner, name] = repo.split('/')
@@ -107,12 +118,6 @@ export async function readOids(token: string, repo: string, expressions: string[
     part.forEach((_, j) => result.push(data.data!.repository![`f${j}`]?.oid ?? null))
   }
   return result
-}
-
-/** Which of the paths are there in the tree of the commit. */
-export async function existing(token: string, repo: string, commit: string, paths: string[], fetchFn: typeof fetch): Promise<Set<string>> {
-  const oids = await readOids(token, repo, paths.map((path) => `${commit}:${path}`), fetchFn)
-  return new Set(paths.filter((_, i) => oids[i]))
 }
 
 export interface Entry {

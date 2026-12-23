@@ -22,7 +22,7 @@ describe('what is written on a file', () => {
 
   it('is in the index of the editor and not in the published database', () => {
     const files = [{ path, text: card(file('a', 1, said('Geheime Worte'))) }]
-    expect(buildIndex(files, 'c', () => '1').entries[0].written).toBe('Geheime Worte')
+    expect(buildIndex(files, 'c', () => '1').entries[0].written).toBe(true)
     const rows = sqliteRows(files)
     expect(rows.files).toHaveLength(1)
     expect(JSON.stringify(rows)).not.toContain('Geheime')

@@ -9,6 +9,7 @@
 
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { blobSha } from '../src/blob-sha.js'
 import { validateRepo, type RepoFile } from '../src/repo.js'
 
 const args = process.argv.slice(2)
@@ -32,7 +33,7 @@ const files: RepoFile[] = ['entities', 'contents', 'objects', 'folders', 'accoun
   }
 })
 
-const problems = validateRepo(files)
+const problems = validateRepo(files, blobSha)
 const all = problems.flatMap(({ path, issues }) => issues.map((issue) => ({ path, issue })))
 const fails = ({ path, issue }: { path: string; issue: { warning?: true } }) => !issue.warning && (!changed || changed.has(path))
 for (const x of all) console.log(`::${fails(x) ? 'error' : 'warning'} file=${x.path},title=Contents::${x.issue.path === '/' ? '' : `${x.issue.path}: `}${x.issue.message}`)

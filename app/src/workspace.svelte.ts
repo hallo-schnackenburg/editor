@@ -12,7 +12,7 @@ import { bucketPreview } from './viewer.js'
 // saved. The screens only show all this and call these methods.
 
 import { SvelteSet } from 'svelte/reactivity'
-import { MODEL, MODEL_ID, absorb, valuesOf, duplicateGroups, replaceRefs, eventChanges, eventStanding, keepsText, plainNews, mergeObject, newsOf, nameOf, readObject, setField, setText, submissionBranch, validateEntryYaml, type Choice, type EntryType, type EventChange, type NewsDraft, type IndexEntry as Line, type Issue } from '@editor/core'
+import { writtenIn, MODEL, MODEL_ID, absorb, storedSha, valuesOf, duplicateGroups, replaceRefs, eventChanges, eventStanding, keepsText, plainNews, mergeObject, newsOf, nameOf, readObject, setField, setText, submissionBranch, validateEntryYaml, type Choice, type EntryType, type EventChange, type NewsDraft, type IndexEntry as Line, type Issue } from '@editor/core'
 import type { TreeConflict } from '@editor/core'
 import { ASSIST_VERSION_NEEDED, type Agent, type AppState, type IndexEntry, type TrailStep } from './agent.js'
 import { Assistant } from './assistant.svelte.js'
@@ -22,7 +22,6 @@ const MAX_STEPS = 8
 import { carryOut, type ChatMessage } from './chat.js'
 import { ApiError, PENDING, SignedOut, type Api, type StagedChange, type RemoteEntry, type Submission, type SubmissionItem, type SubmissionRef, type Comment, type Listener, type News, type User } from './api.js'
 import { hostOf, accountMatches, autoAddress, calledOf, withTitle, withValues, planAddresses, idOf, migrated, setValue, shownValue, withFile, describeIssue, isMarker, issuesOf, makeEntry, makeStub, marker, nameFieldOf, newEntry, parentIdOf, planRemoval, planRemovalOf, refsIn, shownTitle, titleOf, typeOf, withText, type Entry, type ParentMove } from './logic.js'
-import { blobSha } from './blob-sha.js'
 import { prepareFile, type FileEntry } from './prepare.js'
 import { MemoryTextStore, type TextStore } from './texts.js'
 import { Known, MemoryStore, type Listed, type Store, type View } from './known.js'
@@ -1129,6 +1128,42 @@ export class Workspace implements Host {
     return got
   }
 
+  /** What is written on the pictures of entries that are not open, by the version of the entry: for the search. */
+  written = $state.raw<ReadonlyMap<string, string>>(new Map())
+  #readingWritten = false
+
+  /** Reads the texts the search has not got yet: from the copy on this computer, what is not in it from the server. */
+  async readWritten(): Promise<void> {
+    if (this.#readingWritten) return
+    this.#readingWritten = true
+    try {
+      // The list may change while this runs: until there is nothing left. A version that cannot be read is not asked for twice.
+      const tried = new Set<string>()
+      for (;;) {
+        const user = this.user
+        const branch = this.branch
+        const todo = this.entries.filter((e) => e.unloaded && e.data?.written && e.sha && !this.written.has(e.sha) && !tried.has(e.sha)).slice(0, READ_BATCH)
+        if (todo.length === 0) return
+        for (const e of todo) tried.add(e.sha!)
+        const texts = await this.#texts.get(todo.map((e) => e.sha!)).catch(() => new Map<string, string>())
+        const missing = todo.filter((e) => !texts.has(e.sha!) && this.#known.text(e.sha!) === undefined).map((e) => e.path)
+        if (missing.length > 0) await this.#reading(() => this.#fetchTexts(missing, branch))
+        if (this.user !== user) return
+        const next = new Map(this.written)
+        for (const { sha } of todo) {
+          const text = texts.get(sha!) ?? this.#known.text(sha!)
+          if (text !== undefined) next.set(sha!, writtenIn(readObject(text)))
+        }
+        this.written = next
+        await new Promise((resolve) => setTimeout(resolve)) // the typing goes first
+      }
+    } catch (error) {
+      this.#fail(error)
+    } finally {
+      this.#readingWritten = false
+    }
+  }
+
   /** Brings the texts of these versions from the store on this computer into memory (what it does not have stays missing). */
   async #recallTexts(shas: string[]): Promise<void> {
     const wanted = [...new Set(shas)].filter((sha) => this.#known.text(sha) === undefined)
@@ -1533,7 +1568,7 @@ export class Workspace implements Host {
     const saw: Record<string, string | null> = {}
     for (const path of [...job.writes.map((w) => w.path), ...job.removals]) {
       const text = job.before?.get(path)
-      saw[path] = text === undefined ? null : isMarker(text) ? text.slice(1) : await blobSha(text)
+      saw[path] = text === undefined ? null : isMarker(text) ? text.slice(1) : await storedSha(path, text)
     }
     try {
       return await this.#api.direct(job.writes, job.removals, saw, job.message)
@@ -1607,7 +1642,7 @@ export class Workspace implements Host {
       }
       const at = Date.now()
       for (const w of job.writes) {
-        const sha = await blobSha(w.text).catch(() => undefined)
+        const sha = await storedSha(w.path, w.text).catch(() => undefined)
         if (sha) this.#known.keepText(sha, w.text) // the next list names it by this version: it need not be read
         const now = this.#committed.get(w.path)
         if (now?.text === w.text) this.#committed.set(w.path, { sha, text: w.text, at, branch: job.direct ? undefined : job.ref.branch })
@@ -2520,6 +2555,7 @@ export class Workspace implements Host {
     }
     void this.#store.clear().catch(() => undefined)
     this.user = null
+    this.written = new Map()
     this.entries = []
     this.#saved = new Map()
     this.#base = new Map()

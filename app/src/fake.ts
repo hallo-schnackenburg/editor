@@ -3,12 +3,11 @@
 // a pull request, saving checks what it saves, a draft is submitted, accepted (squashed into main) or closed.
 // Somebody else (bernd) has a submission waiting, so there is something to look at in the list of submissions.
 
-import { authorOf, indexEntry, checkPath, isSubmissionBranch, readObject, validateEntryYaml } from '@editor/core'
+import { storedSha, authorOf, indexEntry, checkPath, isSubmissionBranch, readObject, validateEntryYaml } from '@editor/core'
 import type { FileEntry } from './prepare.js'
 import type { ActivityEvent, Doing, TeamMessage } from './team.js'
 import { FakeStore, type UploadResult, type Variants } from './uploader.js'
 import { ApiError, type Api, type StagedChange, type StagedItem, type Submission, type SubmissionDetail, type SubmissionItem, type SubmissionRef, type Comment, type IndexResult, type RemoteEntry, type Listener, type News, type UpdateResult, type User } from './api.js'
-import { blobSha } from './blob-sha.js'
 
 const SEED = import.meta.glob('../../core/test/fixtures/examples/**/*.yaml', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 
@@ -179,7 +178,7 @@ export class FakeApi implements Api {
     for (const path of [...texts.keys(), ...removals]) {
       const now = this.main.get(path)
       const seen = saw[path]
-      if (now !== texts.get(path) && seen !== (now === undefined ? null : sha(now)) && seen !== (now === undefined ? null : await blobSha(now))) throw new ApiError('Der Eintrag wurde inzwischen geändert.', 412)
+      if (now !== texts.get(path) && seen !== (now === undefined ? null : sha(now)) && seen !== (now === undefined ? null : await storedSha(path, now))) throw new ApiError('Der Eintrag wurde inzwischen geändert.', 412)
     }
     this.main = new Map(this.main)
     for (const path of removals) this.main.delete(path)

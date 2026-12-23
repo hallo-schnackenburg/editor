@@ -2,7 +2,7 @@
 // what an acceptance checks is checked here: the entries are valid, and nothing that is removed is still referred to. The editor says which version
 // of each entry it saw (`saw`): if somebody changed one since, nothing is written (412), and the editor makes a submission of it instead.
 
-import { validateRepo } from '@editor/core'
+import { splitEntry, validateRepo } from '@editor/core'
 import { Refused, headOf } from '@editor/lib/common'
 import { GitHubError } from '@editor/lib/github'
 import { readIndex, readMany } from '@editor/lib/index-read'
@@ -38,7 +38,8 @@ export async function saveDirect(token: string, repo: string, base: string, { fi
   const broken = validateRepo(files).flatMap((r) => r.issues.filter((i) => !i.warning).map((issue) => ({ path: r.path, issue })))
   if (broken.length > 0) throw new Refused(`Der Eintrag ist nicht vollständig: ${broken[0]!.path}: ${broken[0]!.issue.message}`, 422, broken.map((b) => b.issue))
 
-  const texts = new Map(files.map((f) => [f.path, f.text]))
+  // As they are stored: compared with what is there.
+  const texts = new Map(await Promise.all(files.map(async (f) => [f.path, (await splitEntry(f.path, f.text)).text] as const)))
   for (let attempt = 1; ; attempt++) {
     const head = await headOf(token, repo, base, fetchFn)
     if (!head) throw new Refused(`The base branch "${base}" does not exist.`, 409)

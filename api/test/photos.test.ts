@@ -529,6 +529,21 @@ describe('the pictures of a person', () => {
     expect((await call('DELETE', `/photos/pictures/${id}`)).status).toBe(200)
     expect(main_().has(entryPath('object', id))).toBe(false)
   })
+
+  it('leaves what the team has transcribed from a picture when that is changed, and removes it with the picture', async () => {
+    withAlbum()
+    const id = await addAs(SUB, 'anna')
+    const path = entryPath('object', id)
+    const digest = 'a1'.repeat(20)
+    main_().set(path, main_().get(path)!.replace(/( +)(sha256: "?([0-9a-f]{12})[^\n]*)/, (_, pad, line) => `${pad}${line}\n${pad}transcript:\n${pad}  digest: "${digest}"`))
+    const text = path.replace('.yaml', `.${/sha256: "?([0-9a-f]{12})/.exec(main_().get(path)!)![1]}.txt`)
+    main_().set(text, 'Gruß\n')
+    expect((await call('PATCH', `/photos/pictures/${id}`, { title: 'Neu' })).status).toBe(200)
+    expect(main_().get(path)).toContain(digest)
+    expect(main_().get(text)).toBe('Gruß\n')
+    expect((await call('DELETE', `/photos/pictures/${id}`)).status).toBe(200)
+    expect([main_().has(path), main_().has(text)]).toEqual([false, false])
+  })
 })
 
 describe('the own stream: POST /photos/files and /photos/pictures', () => {

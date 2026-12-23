@@ -1048,7 +1048,7 @@ defs:
         description: >-
           Internal: what is written on it (a letter, a card, a stamp), exactly as it stands there: the old spelling and the line breaks. Each area starts with a line `## Nachricht`.
           `[?]` after a word that is not certain (`[?Haus]`: another reading has "Haus"), `[...]` for what cannot be read. `model`: the model that read it (none when a person wrote it). `checked`: when and by whom it was compared with the picture;
-          without it the text is not certain. Not in the published database.
+          without it the text is not certain. In the repository the text is a file of its own next to the entry, `<id>.<first 12 of the sha256 of the file>.txt`, and the entry has its `digest` (core/src/transcript-files.ts). Not in the published database.
         type: object
         required: [text]
         properties:

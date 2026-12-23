@@ -2,8 +2,8 @@
 // of several files at once, comments, checks, and what changed on the base branch. Everything runs with the person's own
 // token (see github.ts).
 
-import { isStoredPath, isSubmissionBranch } from '@editor/core'
-import { existing } from './common.js'
+import { ENTRY_PATH, TEXT_PATH, isStoredPath, isSubmissionBranch, splitEntry, textsOf } from '@editor/core'
+import { readBlobs } from './common.js'
 import { GitHubError, call } from './github.js'
 
 export interface RepoFile {
@@ -133,6 +133,11 @@ export class Repo {
    */
   /** `message` may be made from the paths that were really removed (those that were not there are left out). */
   async save(branch: string, files: RepoFile[], removals: string[], message: string | ((removed: string[]) => string), expected?: string, known?: { head: string | undefined }, options: { orphan?: boolean; from?: string } = {}): Promise<string | null> {
+    // What is written on the files of an object goes into files of its own (core/src/transcript-files.ts).
+    const writes = (await Promise.all(files.map(async (file) => {
+      const split = await splitEntry(file.path, file.content)
+      return [{ path: file.path, content: split.text }, ...split.files.map(({ path, text }) => ({ path, content: text }))]
+    }))).flat()
     for (let attempt = 0; ; attempt++) {
       // What the caller read of the branch a moment ago is not asked for again (only on a second try, after somebody else was faster).
       const head = known && attempt === 0 ? known.head ?? null : await this.head(branch)
@@ -146,17 +151,20 @@ export class Repo {
         from = options.from ?? (await this.head(this.base))
         if (!from) throw new GitHubError(`The branch ${this.base} does not exist.`, 404)
       }
-      // Which of them are there: one request for up to 100 paths, not one each.
-      const present = from && removals.length > 0 ? await existing(this.token, this.repo, from, removals, this.fetchFn) : new Set<string>()
-      const gone = removals.filter((path) => present.has(path))
+      // Which of them are there, and which texts belong to the objects that are changed or removed: one request for up to 100 paths, not one each.
+      const asked = [...removals, ...files.filter((file) => ENTRY_PATH.test(file.path) && file.path.startsWith('objects/')).map((file) => file.path)]
+      const stored = from && asked.length > 0 ? await readBlobs(this.token, this.repo, asked.map((path) => `${from}:${path}`), this.fetchFn) : []
+      const gone = removals.filter((_, i) => stored[i])
       if (files.length === 0 && gone.length === 0) return null
+      const kept = new Set([...writes.map((file) => file.path), ...writes.flatMap((file) => textsOf(file.path, file.content).map(({ path }) => path))])
+      const left = [...new Set(asked.flatMap((path, i) => (stored[i] ? textsOf(path, stored[i]!.text).map((text) => text.path) : [])))].filter((path) => !kept.has(path))
 
       const parent = from ? await this.call<{ tree: { sha: string } }>('GET', `/git/commits/${from}`) : undefined
       const tree = await this.call<{ sha: string }>('POST', '/git/trees', {
         ...(parent ? { base_tree: parent.tree.sha } : {}),
         tree: [
-          ...files.map((file) => ({ path: file.path, mode: '100644', type: 'blob', content: file.content })),
-          ...gone.map((path) => ({ path, mode: '100644', type: 'blob', sha: null })),
+          ...writes.map((file) => ({ path: file.path, mode: '100644', type: 'blob', content: file.content })),
+          ...[...gone, ...left].map((path) => ({ path, mode: '100644', type: 'blob', sha: null })),
         ],
       })
       // Nothing differs from what is there: no commit (and no branch that would only point at the base).
@@ -287,7 +295,7 @@ export class Repo {
     await this.waiting(number)
     // A submission changes entries and nothing else. A branch that was pushed to by hand may carry more (a workflow, say): that is not accepted here.
     const { files } = await this.pullFiles(number)
-    if (files.some((file) => !isStoredPath(file.filename))) {
+    if (files.some((file) => !isStoredPath(file.filename) && !TEXT_PATH.test(file.filename))) {
       throw new GitHubError(`Diese ${SUBMISSION} ändert auch Dateien, die keine ${ENTRIES} sind. Sie wird hier nicht übernommen, bitte auf GitHub prüfen.`, 409)
     }
     try {

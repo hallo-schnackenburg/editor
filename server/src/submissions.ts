@@ -15,7 +15,7 @@
 // There are no roles of our own: GitHub decides who may do what (collaborators, branch protection, required checks).
 
 import { authorOf, isSubmissionBranch, validateRepo } from '@editor/core'
-import { ENTRY_PATH, Refused, failure, json, readBlobs, readBody, refPath } from '@editor/lib/common'
+import { ENTRY_PATH, Refused, failure, json, readBody, readWhole, refPath } from '@editor/lib/common'
 import { GitHubError, call } from '@editor/lib/github'
 import { readIndex } from '@editor/lib/index-read'
 import { Repo } from '@editor/lib/repository'
@@ -119,7 +119,7 @@ async function itemsRead(token: string, repo: string, p: RawPull, fetchFn: typeo
   items.sort((a, b) => a.path.localeCompare(b.path))
   const shown = items.slice(0, MAX_ITEMS)
   // One request for both sides: every round trip to GitHub counts.
-  const both = await readBlobs(token, repo, [...shown.map((i) => `${compare.mergeBase}:${i.path}`), ...shown.map((i) => `${p.head.sha}:${i.path}`)], fetchFn)
+  const both = await readWhole(token, repo, [...shown.map((i) => `${compare.mergeBase}:${i.path}`), ...shown.map((i) => `${p.head.sha}:${i.path}`)], fetchFn)
   const before = both.slice(0, shown.length)
   const after = both.slice(shown.length)
   return {

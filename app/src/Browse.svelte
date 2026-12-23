@@ -44,6 +44,10 @@
 
   const types = Object.keys(MODEL.types) as EntryType[]
   let filter = $state('')
+  // The search also looks into what is written on the pictures: those texts are read when it is used.
+  $effect(() => {
+    if (filter.trim().length > 2 && !filter.trim().startsWith('#')) void ws.readWritten()
+  })
   /** A submission is open: its details are shown in the middle instead of an entry. */
   const reviewing = $derived(ws.review.detailOpen && ws.review.selected !== undefined)
   /** Where a new entry is being made (the "+" at a folder): the form for it is shown instead of an entry. */
@@ -486,7 +490,7 @@
       <div class="tree-wait" role="status" aria-label="Lädt">{#each [62, 48, 55, 70, 40, 58, 66, 44, 52] as width, i (i)}<span class="skeleton" style:width="{width}%" style:margin-left={i % 3 ? '18px' : '0'}></span>{/each}</div>
     {:else}
     <!-- The new entry that is being made is not in the tree yet: until "Speichern" it only has its form. -->
-    <Tree entries={ws.entries.filter((e) => !(ws.isNew(e.path) && e.path === ws.selectedPath && !ws.wasMadeHere(e.path)))} selected={ws.selectedPath} {filter} {hint} {pills} repeating={(e) => typeOf(e) === 'event' && e.data?.recurring === true} made={(e) => !!ws.assistant.made[e.path]} canMove={ws.editable} onselect={pick} onclose={() => pick(undefined)} oncreate={create} onmove={moveEntries} onfiles={attachFiles} onpicked={(paths) => (ws.marked = paths)} />
+    <Tree entries={ws.entries.filter((e) => !(ws.isNew(e.path) && e.path === ws.selectedPath && !ws.wasMadeHere(e.path)))} selected={ws.selectedPath} {filter} written={ws.written} {hint} {pills} repeating={(e) => typeOf(e) === 'event' && e.data?.recurring === true} made={(e) => !!ws.assistant.made[e.path]} canMove={ws.editable} onselect={pick} onclose={() => pick(undefined)} oncreate={create} onmove={moveEntries} onfiles={attachFiles} onpicked={(paths) => (ws.marked = paths)} />
     {/if}
   </aside>
 

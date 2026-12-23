@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { splitEntry } from '@editor/core'
 import { lostFiles, updateSubmission } from '../src/update.js'
 
 const id = (c: string) => `01${c.repeat(24)}`
@@ -112,5 +113,53 @@ describe('updateSubmission', () => {
     // the base branch deleted c since the common ancestor
     main.delete('c')
     expect(lostFiles({ head, common, main, tree: [], removed: new Set() })).toEqual([])
+  })
+})
+
+describe('texts of the files of an object', () => {
+  const path = `objects/z/z/01${'z'.repeat(24)}.yaml`
+  const page = (sha: string, said?: string) => `  - role: page\n    path: x\n    sha256: ${sha.repeat(64)}\n${said ? `    transcript:\n      text: "${said}"\n` : ''}`
+  const card = (a?: string, b?: string, title = 'Karte') => `id: 01${'z'.repeat(24)}\ntype: object:document\ntitle: ${title}\nfiles:\n${page('a', a)}${page('b', b)}`
+  const [TA, TB] = ['a', 'b'].map((c) => path.replace('.yaml', `.${c.repeat(12)}.txt`))
+  /** What the three sides have, and the tree the update makes of it. */
+  async function run(base: string, mine: string, theirs: string, answers: Record<string, 'mine' | 'theirs'> = {}) {
+    const stored = async (whole: string) => { const { text, files } = await splitEntry(path, whole); return { [path]: text, ...Object.fromEntries(files.map((f) => [f.path, f.text])) } as Record<string, string> }
+    const [B, H, M] = await Promise.all([base, mine, theirs].map(stored))
+    const changed = (to: Record<string, string>) => [...new Set([...Object.keys(B), ...Object.keys(to)])].filter((p) => B[p] !== to[p]).map((p): [string, string] => [p, !(p in B) ? 'added' : !(p in to) ? 'removed' : 'modified'])
+    const gh = github({ B, H, M }, { common: [], branch: changed(H), main: changed(M) })
+    const result = await updateSubmission('t', 'o/r', 'submission/a/b', 'H', 'main', answers, gh.fn)
+    const made = gh.calls.find((c) => c.path === '/git/trees')?.body.tree as { path: string; content?: string; sha?: null }[] | undefined
+    const after = { ...M }
+    for (const node of made ?? []) if (node.sha === null) delete after[node.path]; else after[node.path] = node.content!
+    return { result, after, stored }
+  }
+
+  it('are merged page by page', async () => {
+    const { result, after, stored } = await run(card('Eins', 'Zwei'), card('Eins!', 'Zwei'), card('Eins', 'Zwei!'))
+    expect(result.state).toBe('updated')
+    expect(after).toEqual(await stored(card('Eins!', 'Zwei!')))
+    expect([after[TA], after[TB]]).toEqual(['Eins!\n', 'Zwei!\n'])
+  })
+  it('are a conflict when both changed the same page, and nothing is lost with either answer', async () => {
+    const sides = [card('Eins'), card('Meins', 'Neu'), card('Deins')] as const
+    expect((await run(...sides)).result).toMatchObject({ state: 'conflicts', conflicts: [{ field: 'files' }] })
+    const theirs = await run(...sides, { [`${path}#files`]: 'theirs' })
+    expect(theirs.result.state).toBe('updated')
+    expect(theirs.after[TA]).toBe('Deins\n')
+    expect((await run(...sides, { [`${path}#files`]: 'mine' })).after[TA]).toBe('Meins\n')
+  })
+  it('go with the whole entry when that is decided', async () => {
+    const other = card('Eins').replace('Karte', 'Andere')
+    const sides = [card('Eins'), card('Eins', 'Neu'), other.slice(0, other.lastIndexOf('  - role'))] as const
+    const answers = Object.fromEntries(['', 'files'].map((field) => [`${path}#${field}`, 'theirs' as const]))
+    const { result, after } = await run(...sides, answers)
+    expect(result.state).toBe('updated')
+    expect(Object.keys(after)).not.toContain(TB)
+    expect(after[TA]).toBe('Eins\n')
+  })
+  it('go when the branch took them away', async () => {
+    const { result, after } = await run(card('Eins', 'Zwei'), card('Eins'), card('Eins', 'Zwei', 'Postkarte'))
+    expect(result.state).toBe('updated')
+    expect(Object.keys(after).sort()).toEqual([TA, path].sort())
   })
 })

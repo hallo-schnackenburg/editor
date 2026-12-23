@@ -16,6 +16,9 @@ export function transcriptOf(file: unknown): Transcript | undefined {
   return isObj(found) && typeof found.text === 'string' && found.text.trim() ? (found as unknown as Transcript) : undefined
 }
 
+/** Whether something is written on a file of an entry; also told by the entry as it is stored, without the text (transcript-files.ts). */
+export const isWritten = (data: Record<string, unknown> | undefined): boolean => (Array.isArray(data?.files) ? data.files : []).some((file) => !!transcriptOf(file) || (isObj(file) && isObj(file.transcript) && typeof file.transcript.digest === 'string'))
+
 /** The transcripts of the files of an entry, in the order of the pages. */
 export const transcriptsIn = (data: Record<string, unknown> | undefined): Transcript[] => (Array.isArray(data?.files) ? data.files : []).flatMap((file) => transcriptOf(file) ?? [])
 

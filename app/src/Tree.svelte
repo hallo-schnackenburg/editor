@@ -4,7 +4,7 @@
   import { SvelteSet } from 'svelte/reactivity'
   import { FOLDER_KINDS, FOLDER_TITLES, filedAs, folderIndex, holds, hostOf, idOf, isDirty, isFolder, newContextBelow, newContextFor, newContextIn, namesOf, moveOf, parentIdOf, shortName, siblingTarget, titleOf, typeOf, writtenOn, type DropTarget, type Entry, type FolderKind, type GroupIndex, type NewContext, type ParentMove } from './logic.js'
 
-  let { entries, selected, filter = '', hint, repeating, made, canMove = false, onselect, onclose, oncreate, onmove, onfiles, onpicked, pills }: { entries: Entry[]; selected?: string; filter?: string; hint?: (entry: Entry) => string; repeating?: (entry: Entry) => boolean; made?: (entry: Entry) => boolean; canMove?: boolean; onselect: (path: string) => void; onclose?: () => void; oncreate?: (context: NewContext) => void; onmove?: (moves: { path: string; move: ParentMove }[]) => void; onfiles?: (path: string, ids: number[]) => void; onpicked?: (paths: string[]) => void; pills?: (entry: Entry) => { text: string; type?: boolean }[] } = $props()
+  let { entries, selected, filter = '', written, hint, repeating, made, canMove = false, onselect, onclose, oncreate, onmove, onfiles, onpicked, pills }: { entries: Entry[]; selected?: string; filter?: string; written?: ReadonlyMap<string, string>; hint?: (entry: Entry) => string; repeating?: (entry: Entry) => boolean; made?: (entry: Entry) => boolean; canMove?: boolean; onselect: (path: string) => void; onclose?: () => void; oncreate?: (context: NewContext) => void; onmove?: (moves: { path: string; move: ParentMove }[]) => void; onfiles?: (path: string, ids: number[]) => void; onpicked?: (paths: string[]) => void; pills?: (entry: Entry) => { text: string; type?: boolean }[] } = $props()
 
   /** A node of the tree of places: a place that holds others (named after it, opens on its click), or "Orte" itself. */
   interface Node { name: string; path: string; count: number; folders: Node[]; entries: Entry[]; entry?: Entry }
@@ -38,7 +38,7 @@
   const matches = (e: Entry) => {
     if (!needle) return true
     if (wantedTag !== undefined) return tagsOf(e).some((t) => t.toLowerCase() === wantedTag)
-    return namesOf(e).some((n) => n.toLowerCase().includes(needle)) || idOf(e).includes(needle) || tagsOf(e).some((t) => t.toLowerCase().includes(needle)) || (needle.length > 2 && writtenOn(e).toLowerCase().includes(needle))
+    return namesOf(e).some((n) => n.toLowerCase().includes(needle)) || idOf(e).includes(needle) || tagsOf(e).some((t) => t.toLowerCase().includes(needle)) || (needle.length > 2 && writtenOn(e, written).toLowerCase().includes(needle))
   }
   /** Files that cannot be read (no data): listed by their file name, so that they do not vanish. */
   const brokenEntries = $derived(entries.filter((e) => !e.data && (!needle || e.path.toLowerCase().includes(needle))))

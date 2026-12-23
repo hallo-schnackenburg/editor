@@ -31,6 +31,8 @@ const MAX_READ = 300
 
 /** The most entries one commit holds (a renaming with everything below it and every reference to it). */
 const MAX_COMMIT = 300
+/** The entries come with what is written on their files: a book of minutes has some hundred pages. */
+const MAX_COMMIT_BODY = 2_000_000
 
 const message = (given: unknown, fallback: string) => (typeof given === 'string' && given.trim() ? given.trim().slice(0, 200) : fallback)
 
@@ -105,11 +107,11 @@ export async function handleRepo(request: Request, route: string, session: Auth,
       if (paths.length === 0) throw new Refused('There is nothing to read.')
       if (paths.length > MAX_READ) throw new Refused(`At most ${MAX_READ} entries can be read at once.`, 413)
       const branch = data.branch === undefined || data.branch === null ? undefined : branchOf(data.branch)
-      return json({ entries: await readMany(session.access, repo, base, branch, paths, fetchFn) })
+      return json({ entries: await readMany(session.access, repo, base, branch, paths, fetchFn, true) })
     }
 
     if (route === '/repo/commit' && request.method === 'POST') {
-      const data = await readBody(request)
+      const data = await readBody(request, MAX_COMMIT_BODY)
       const writes = Array.isArray(data.writes) ? data.writes : []
       const removals = Array.isArray(data.removals) ? data.removals : []
       if (writes.length + removals.length === 0) throw new Refused('There is nothing to commit.')

@@ -40,8 +40,8 @@ export function makeStub(line: Line): Entry {
   return { path: line.path, sha: line.sha, saved: text, text, data, unloaded: true }
 }
 
-/** What is written on the pictures of an entry: from its files, or (an entry that is not read) from the index. */
-export const writtenOn = (entry: Entry): string => (entry.unloaded ? String(entry.data?.written ?? '') : writtenIn(entry.data))
+/** What is written on the pictures of an entry: from its files, or (an entry that is not read) from what the search has read, by version. */
+export const writtenOn = (entry: Entry, read?: ReadonlyMap<string, string>): string => (entry.unloaded ? (read?.get(entry.sha ?? '') ?? '') : writtenIn(entry.data))
 
 /** The ids an entry refers to: from its fields, or (an entry that is not read) from the index. */
 /** Tags as they are shown: alphabetical. */
