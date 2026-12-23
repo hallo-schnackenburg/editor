@@ -15,10 +15,9 @@ env:
   EDITOR_REPO: hallo-schnackenburg/editor
   # The data of dev are checked and built with the state of dev, so that a change of the schema can be tried there before it goes live.
   # So are those of test, which runs the code of dev.
-  EDITOR_REF: ${{ (endsWith(github.repository, '-dev') || endsWith(github.repository, '-test')) && 'dev' || 'main' }}
-  # The code of the clients that builds the sites: until they go live, dev and test need the branch that reads this version of the database.
-  # When they are live: `main` for all.
-  CLIENT_REF: ${{ (endsWith(github.repository, '-dev') || endsWith(github.repository, '-test')) && 'names-and-sources' || 'main' }}
+  EDITOR_REF: ${{ (endsWith(github.repository, '-dev') || endsWith(github.repository, '-test')) && 'dev' || endsWith(github.repository, '-staging') && 'staging' || 'main' }}
+  # The code of the clients that builds the sites: the branch of the environment, like the code of the editor.
+  CLIENT_REF: ${{ (endsWith(github.repository, '-dev') || endsWith(github.repository, '-test')) && 'dev' || endsWith(github.repository, '-staging') && 'staging' || 'main' }}
 
 jobs:
   validate:

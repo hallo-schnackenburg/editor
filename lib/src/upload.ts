@@ -10,6 +10,8 @@ import { listStore } from './store.js'
 export interface UploadEnv {
   S3_ENDPOINT?: string
   S3_BUCKET?: string
+  /** `on` (only local): the bucket is the one of dev, nothing in it is deleted. */
+  KEEP_FILES?: string
   S3_ACCESS_KEY_ID?: string
   S3_SECRET_ACCESS_KEY?: string
   /** Only if it differs from the first label of S3_ENDPOINT. */
@@ -57,6 +59,7 @@ export function s3Config(env: UploadEnv): S3Config | null {
   return {
     endpoint: S3_ENDPOINT,
     bucket: S3_BUCKET,
+    keep: env.KEEP_FILES === 'on',
     accessKeyId: S3_ACCESS_KEY_ID,
     secretAccessKey: S3_SECRET_ACCESS_KEY,
     region: S3_REGION || undefined,

@@ -48,6 +48,28 @@ S3_BUCKET = "schnackenburg-database-dev"
 APP_URL = "https://editor.dev.schnackenburg.de"
 PHOTOS_ORIGINS = "https://fotos.dev.schnackenburg.de"
 
+# What others look at while dev goes on (reviews, demos): the branch `staging`, data of its own.
+[env.staging]
+workers_dev = false
+
+[[env.staging.durable_objects.bindings]]
+name = "HUB"
+class_name = "Hub"
+
+[[env.staging.migrations]]
+tag = "v1"
+new_sqlite_classes = ["Hub"]
+
+[env.staging.vars]
+ALLOWED_ORIGIN = "https://editor.staging.schnackenburg.de"
+GITHUB_CLIENT_ID = ""
+DATA_REPO = "hallo-schnackenburg/database-staging"
+BASE_BRANCH = "main"
+S3_ENDPOINT = "https://nbg1.your-objectstorage.com"
+S3_BUCKET = "schnackenburg-database-staging"
+APP_URL = "https://editor.staging.schnackenburg.de"
+PHOTOS_ORIGINS = "https://fotos.staging.schnackenburg.de"
+
 # The environment of the end-to-end tests (infra/e2e): the same code as dev, made-up data.
 [env.test]
 workers_dev = false

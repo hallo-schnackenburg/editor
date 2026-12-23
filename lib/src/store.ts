@@ -103,6 +103,7 @@ export async function listStore(config: S3Config, prefix: string, fetchFn: typeo
 }
 
 async function remove(config: S3Config, keys: string[], fetchFn: typeof fetch): Promise<void> {
+  if (config.keep) return
   for (const key of keys) {
     const response = await fetchFn(await presign(config, { method: 'DELETE', key, expires: 300 }), { method: 'DELETE' })
     await response.body?.cancel()
