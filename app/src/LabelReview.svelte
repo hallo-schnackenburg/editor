@@ -134,7 +134,7 @@
                 </select>
               {:else if item.current.subtype}<span>· {item.subtypes[item.current.subtype] ?? item.current.subtype}</span>{/if}
               <span class="each">
-                <button onclick={() => drop(item)} disabled={applying}>Rückgängig</button>
+                <button onclick={() => drop(item)} disabled={applying}>Verwerfen</button>
                 <button class="primary" onclick={() => take(item)} disabled={applying}>Ok</button>
               </span>
             </div>
