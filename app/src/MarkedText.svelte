@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { LINE_END } from '@editor/core'
   import { tick } from 'svelte'
+  import LineEnds from './LineEnds.svelte'
   import { confirmed, edited, parseMarked, piecesOf, replaced, stopsOf, writeMarked, type Marked, type Stop } from './marked.js'
 
   // A transcript to correct: the words that are not certain are coloured, one after the other is looked at. Return says that the selected ones are
-  // right, typing replaces them, Tab goes to the next. The colours lie under a transparent text field that has the very same text.
+  // right, typing replaces them, Tab goes to the next, Shift+Return puts in the end of an original line. The colours lie under a transparent text field that has the very same text.
   let { text, readonly = false, onchange, ondone }: { text: string; readonly?: boolean; onchange: (text: string) => void; ondone?: () => void } = $props()
 
   // svelte-ignore state_referenced_locally
@@ -94,6 +96,19 @@
     next(to)
   }
 
+  /** The end of a line of the original, where the cursor is: between two words, or within one. */
+  function endLine() {
+    typing = 0
+    const { text } = marked
+    let [from, to] = [field.selectionStart, field.selectionEnd]
+    while (/[ \t]/.test(text[from - 1] ?? '')) from--
+    while (/[ \t]/.test(text[to] ?? '')) to++
+    const sign = from === to && /\p{L}/u.test(text[from - 1] ?? '') && /\p{L}/u.test(text[to] ?? '') ? LINE_END : ` ${LINE_END} `
+    take(edited(marked, text.slice(0, from) + sign + text.slice(to)))
+    chosen = undefined
+    select(from + sign.length, from + sign.length)
+  }
+
   function step(back: boolean) {
     const [from, to] = back ? [future, past] : [past, future]
     const last = from.pop()
@@ -148,7 +163,8 @@
     if ((event.metaKey || event.ctrlKey) && key.toLowerCase() === 'y') return act(() => step(true))
     if (!plain) return
     const [from, to] = [field.selectionStart, field.selectionEnd]
-    if (key === 'Enter' && !event.shiftKey) {
+    if (key === 'Enter' && event.shiftKey) act(endLine)
+    else if (key === 'Enter') {
       if (from !== to && stops.some((s) => s.from < to && s.to > from)) act(accept)
       else if (fixing) act(() => next(to))
     } else if (key === 'Tab') {
@@ -178,12 +194,12 @@
 
 <div class="sheet">
   <div class="page">
-    <div class="under" aria-hidden="true" bind:this={under}>{#each pieces as piece (piece.at)}{#if piece.kind}<span class={piece.kind} class:chosen={piece.at === chosen} data-at={piece.at}>{piece.text}</span>{:else}{piece.text}{/if}{/each}{'\n'}</div>
+    <div class="under" aria-hidden="true" bind:this={under}>{#each pieces as piece (piece.at)}{#if piece.kind}<span class={piece.kind} class:chosen={piece.at === chosen} data-at={piece.at}><LineEnds text={piece.text} /></span>{:else}<LineEnds text={piece.text} />{/if}{/each}{'\n'}</div>
     <textarea bind:this={field} aria-label="Abschrift" spellcheck="false" {readonly} value={marked.text} {oninput} {onclick} {onkeydown} {onkeyup} onblur={() => (fixing = false)}></textarea>
     {#if stop?.other && !readonly}
       <ul role="listbox" aria-label="Lesarten" style:left="{spot.left}px" style:top="{spot.top}px">
         {#each [marked.text.slice(stop.from, stop.to), stop.other] as word, n (n)}
-          <li role="option" aria-selected={row === n} class:active={row === n} onmousedown={(event) => { event.preventDefault(); row = n; accept() }} onmousemove={() => (row = n)}>{word}</li>
+          <li role="option" aria-selected={row === n} class:active={row === n} onmousedown={(event) => { event.preventDefault(); row = n; accept() }} onmousemove={() => (row = n)}><LineEnds text={word} /></li>
         {/each}
       </ul>
     {/if}
@@ -195,9 +211,11 @@
   .sheet:focus-within { outline: 2px solid #a9c0ff; outline-offset: -1px; }
   .page { position: relative; display: grid; min-height: 100%; }
   .under, textarea { grid-area: 1 / 1; box-sizing: border-box; width: 100%; min-width: 0; margin: 0; padding: 12px 12px 5rem; border: 0; font: inherit; line-height: 1.6; letter-spacing: normal; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
+  .page { --line-end: #5c5c5c; }
   .under { color: #eee; }
   textarea { display: block; height: 100%; resize: none; overflow: hidden; background: transparent; color: transparent; caret-color: #fff; outline: none; }
   textarea::selection { background: rgba(169, 192, 255, 0.35); color: transparent; }
+  .doubt, li { --line-end: #999; }
   .doubt, .gap { border-radius: 3px; background: rgba(255, 200, 60, 0.3); box-shadow: 0 0 0 1px rgba(255, 200, 60, 0.3); }
   .gap { background: none; }
   .area { color: #a9c0ff; }

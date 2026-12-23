@@ -3,7 +3,7 @@
 // small copy of the picture; the answer holds only what differs from what the object has. The model never changes anything itself: what
 // it says is cut to length and the tags are matched to the ones that exist, then the person looks at it before anything is entered.
 
-import { isDate } from '@editor/core'
+import { flowing, isDate } from '@editor/core'
 import { MAX_BODY, json } from '@editor/lib/common'
 import { costOf, modelOf, toolChoice, sumCosts, type Cost } from './usage.js'
 import type { ChatEnv } from './chat.js'
@@ -244,7 +244,7 @@ function shown(raw: unknown, request: LabelRequest, model: string): string[] {
 }
 
 /** A transcript without the words that are not certain: told only to leave them out, the models put a doubtful name into the title all the same. */
-const certain = (text: string): string => text.replace(/[^\s\[\]]+\s*\[\?[^\]\n]*\]/g, '[...]').replace(/\[\.\.\.\](?:[ \t]+\[\.\.\.\])+/g, '[...]')
+const certain = (text: string): string => flowing(text).replace(/[^\s\[\]]+\s*\[\?[^\]\n]*\]/g, '[...]').replace(/\[\.\.\.\](?:[ \t]+\[\.\.\.\])+/g, '[...]')
 
 export function buildLabelModelRequest(request: LabelRequest, model: string) {
   if (request.content) {

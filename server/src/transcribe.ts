@@ -13,7 +13,9 @@ const MAX_CALLS = 6
 const WINDOW_MS = 10_000
 const lastCalls = new Map<string, number[]>()
 
-export const TRANSCRIBE_PROMPT = `You transcribe what is written on scans of old German papers (print, typewriter, handwriting also in Kurrent and Sütterlin, stamps). Write exactly what stands there: the old spelling, the abbreviations and the line breaks, nothing corrected, nothing completed. Work area by area (heading each with "## " and a short German name such as "Nachricht", "Adresse", "Stempel", "Aufdruck"). A word you are not sure of is written with [?] right after it, a word you cannot read as [...]. Never invent a likely sentence: an honest gap is worth more than a guess.
+export const TRANSCRIBE_PROMPT = `You transcribe what is written on scans of old German papers (print, typewriter, handwriting also in Kurrent and Sütterlin, stamps). Write exactly what stands there: the old spelling and the abbreviations, nothing corrected, nothing completed, no punctuation added. Work area by area (heading each with "## " and a short German name such as "Nachricht", "Adresse", "Stempel", "Aufdruck"). A word you are not sure of is written with [?] right after it, a word you cannot read as [...]. Never invent a likely sentence: an honest gap is worth more than a guess.
+
+Running text (the message of a letter, a report, an article) goes on in one line, however short the lines of the original are: where a line of it ends, write ↵ with a space on each side ("wir kamen ↵ am Abend an"). A word that is divided there is one word, without the hyphen, with ↵ at the place ("Sonn↵tag"). Begin a new line of your own only where a line means something: an empty line and a new paragraph where the writer begins one (an indent, a gap, a line clearly set apart), and a line each for place and date, the salutation, the closing words, the signature, and for each line of an address, a stamp, a printed heading, a list, a table or a poem. These lines have no ↵.
 
 The first line of your answer says how the scan has to be turned: "TURN 0" when all writing stands upright. When some of it runs sideways or upside down, "TURN 90", "TURN 180" or "TURN 270": the degrees the scan has to be turned clockwise so that this writing stands upright (writing that runs from the bottom to the top needs 90, from the top to the bottom 270), then the names of these areas as in your headings, separated by commas: "TURN 90 Nachricht, Grüße". Only one turn: when writing runs in several directions, the one with the most of it. The transcription follows from the second line on. When nothing at all is written on the picture, answer only "NONE".`
 
@@ -38,7 +40,11 @@ export function readingOf(answer: string): Reading {
   // It sometimes writes Markdown and shields a character that means something there.
   const lines = answer.trim().replace(/\\([*_#[\]])/g, '$1').split('\n')
   const found = lines[0].match(/^\W*TURN\W+(0|90|180|270)\b\W*(.*)$/i)
-  const text = (found ? lines.slice(1) : lines).map((line) => line.trimEnd()).join('\n').trim()
+  const text = (found ? lines.slice(1) : lines)
+    // A line that ends anyway needs no sign for it, and a divided word no hyphen beside the sign.
+    .map((line) => line.replace(/[⏎↲↩][\uFE0E\uFE0F]?/g, '↵').replace(/^[ \t]*↵[ \t]*|[ \t]*↵[ \t]*$/g, '').replace(/(\p{L})[-=⸗¬]↵(?=\p{Ll})/gu, '$1↵').trimEnd())
+    .join('\n')
+    .trim()
   if (/^NONE\W*$/i.test(text) || !text) return { text: '', turn: 0, sideways: [] }
   const turn = Number(found?.[1] ?? 0) as Reading['turn']
   return { text, turn, sideways: turn === 0 ? [] : found![2].split(/TURN/i)[0].split(',').map((name) => name.replace(/["#]/g, '').trim()).filter(Boolean) }

@@ -56,6 +56,12 @@ describe('two readings put together', () => {
     expect(both('## Stempel\nLAUBAN eins', '## Stempel\nLAUBAN eins\n\n## Rand\nviele liebe Grüße\nvon uns')).toBe('## Stempel\nLAUBAN eins\n\n## Rand\nviele liebe Grüße [?]\nvon uns [?]')
     expect(both('', '')).toBe('')
   })
+  it('keeps the ends of the lines in running text, and compares without them', () => {
+    expect(both('das ↵ ich das Pa↵cket erhalten ↵ habe', 'das ich ↵ das Packet erhalten\nhabe')).toBe('das ↵ ich das Pa↵cket erhalten ↵ habe')
+    expect(both('Gruß an ↵ Anna ↵ heim', 'Gruß an ↵ Anne ↵ heim')).toBe('Gruß an ↵ Anna [?Anne] ↵ heim')
+    expect(both('Eins ↵ [?], zwei', 'Eins ↵ zwei')).toBe('Eins [?] ↵ , zwei')
+    expect(both('A', 'A\n\n## Rand\nviele Grüße ↵ von uns')).toBe('A\n\n## Rand\nviele Grüße [?] ↵ von uns [?]')
+  })
   it('keeps the lines, also the empty ones', () => {
     expect(both('Eins\n\nzwei drei\nvier', 'Eins zwei drei vier')).toBe('Eins\n\nzwei drei\nvier')
   })
@@ -124,6 +130,9 @@ describe('the search and the comparison', () => {
   it('finds the text of an entry that was read and of one that was not', () => {
     expect(writtenOn(makeEntry('a', text('    transcript:\n      text: "Gruß [?Grüße] Anna [?]"\n')))).toBe('Gruß Anna')
     expect(writtenOn(makeStub({ path: 'a', sha: '1', id: 'karte', type: 'object', title: 'Karte', written: true }), new Map([['1', 'Gruß Anna']]))).toBe('Gruß Anna')
+  })
+  it('finds a word that is divided at the end of a line', () => {
+    expect(writtenOn(makeEntry('a', text('    transcript:\n      text: "das ↵ Pa↵cket [?] ↵ kam"\n')))).toBe('das Packet kam')
   })
   it('shows a changed text as "Abschrift", not as a change of the files', () => {
     const changes = fieldChanges(text(), text('    transcript:\n      text: Gruß\n      model: m\n'))
@@ -224,6 +233,21 @@ describe('the picture beside its text', () => {
     v.area().setSelectionRange(7, 7)
     expect(await press(v, 'Enter')).toBe(false)
     expect(stored(v)).toBe('Eins [?] zwei drei [?]')
+  })
+  it('puts in the end of a line with Shift and Return, within a word without spaces, and takes it back', async () => {
+    const v = open({ text: 'Das Packet kam [?] an', model: 'm' })
+    await settle()
+    v.area().setSelectionRange(6, 6)
+    expect(await press(v, 'Enter', { shiftKey: true })).toBe(true)
+    expect(stored(v)).toBe('Das Pa↵cket kam [?] an')
+    expect(v.area().selectionStart).toBe(7)
+    v.area().setSelectionRange(11, 11)
+    await press(v, 'Enter', { shiftKey: true })
+    expect(stored(v)).toBe('Das Pa↵cket ↵ kam [?] an')
+    expect([...document.querySelectorAll('.under .end')].map((e) => e.textContent)).toEqual(['↵', ' ↵'])
+    expect(document.querySelector('.under')!.textContent).toBe(`${v.area().value}\n`)
+    await press(v, 'z', { metaKey: true })
+    expect(stored(v)).toBe('Das Pa↵cket kam [?] an')
   })
   it('confirms all that is selected, or everything, and takes it back', async () => {
     const v = open({ text: 'Eins [?] zwei [?] drei [?]', model: 'm' })

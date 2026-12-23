@@ -21,6 +21,9 @@ describe('the answer of a reading', () => {
     expect(readingOf('TURN 270 Nachricht, TURN 180 Grüße\nA')).toEqual({ text: 'A', turn: 270, sideways: ['Nachricht'] })
     expect(readingOf('## Stempel\nLAUBAN')).toEqual({ text: '## Stempel\nLAUBAN', turn: 0, sideways: [] })
   })
+  it('has one sign for the end of a line, none where the line ends anyway, and no hyphen beside it', () => {
+    expect(readingOf('TURN 0\ndas ⏎ Pa-↵cket ↩︎ kam ↵\n↵ Bahn- ↵ und Bus').text).toBe('das ↵ Pa↵cket ↵ kam\nBahn- ↵ und Bus')
+  })
   it('is empty when nothing is written there, and has no Markdown shields', () => {
     expect(readingOf('NONE').text).toBe('')
     expect(readingOf('TURN 0\nNONE').text).toBe('')
@@ -67,6 +70,8 @@ describe('naming a picture that has a transcript', () => {
     expect(content.map((c) => c.text ?? '').join('')).toContain('"transcript":{"text":"Lauban, den 16. 6. 1915","checked_by_a_person":true}')
     const doubtful = buildLabelModelRequest(parseLabelRequest({ title: '1', transcript: { text: 'Gertrud Naumann [?]\n17. [?] 6. [?] Lauban' } }), 'm').messages[0].content as { text?: string }[]
     expect(doubtful.map((c) => c.text ?? '').join('')).toContain('"text":"Gertrud [...]\\n[...] Lauban"')
+    const lines = buildLabelModelRequest(parseLabelRequest({ title: '1', transcript: { text: 'das Pa↵cket ↵ kam' } }), 'm').messages[0].content as { text?: string }[]
+    expect(lines.map((c) => c.text ?? '').join('')).toContain('"text":"das Packet kam"')
     expect(parseLabelRequest({ title: '1', transcript: { text: '' } }).transcript).toBeUndefined()
   })
 })

@@ -2,6 +2,7 @@
 // wrong in the same way: where they differ the word gets a mark, `[?]`, or `[?Haus]` with what the other reading has instead. What was written sideways is taken from the reading of the turned
 // picture, everything else from the first one.
 
+import { LINE_END } from '@editor/core'
 import { otherOf } from './marked.js'
 
 export interface Reading {
@@ -12,7 +13,7 @@ export interface Reading {
 }
 
 interface Word {
-  /** The white space before it (a line break tells where a line ends). */
+  /** What stands before it: a space, line breaks, or the end of a line of the original (` ↵ `). */
   space: string
   text: string
   /** What is compared: without case and punctuation. Empty for a mere dash. */
@@ -33,6 +34,7 @@ const keyOf = (text: string): string => text.normalize('NFC').toLowerCase().repl
 function wordsOf(text: string): Word[] {
   const words: Word[] = []
   let marked = false
+  let ended = false
   // The marks may stand right at the word ("Lauban[?],"): they are taken off it first.
   for (const [, space, word] of text.replace(/\[…\]/g, '[...]').replace(/(\[(?:\?|\.\.\.)\])/g, ' $1 ').matchAll(/(\s*)(\S+)/g)) {
     const last = words.at(-1)
@@ -41,13 +43,18 @@ function wordsOf(text: string): Word[] {
       marked = true
       continue
     }
+    if (word === LINE_END) {
+      ended = true
+      continue
+    }
     // The comma that stood behind the mark belongs to the word before it.
-    if (last && marked && !last.gap && !space.includes('\n') && /^[.,;:!?]+$/.test(word)) last.text += word
+    if (last && marked && !ended && !last.gap && !space.includes('\n') && /^[.,;:!?]+$/.test(word)) last.text += word
     else {
       const gap = word === '[...]'
-      words.push({ space: words.length === 0 ? '' : space.includes('\n') ? space.replace(/[^\n]/g, '') : ' ', text: word, key: gap ? '' : keyOf(word), doubt: false, gap })
+      words.push({ space: words.length === 0 ? '' : space.includes('\n') ? space.replace(/[^\n]/g, '') : ended ? ` ${LINE_END} ` : ' ', text: word, key: gap ? '' : keyOf(word), doubt: false, gap })
     }
     marked = false
+    ended = false
   }
   return words
 }
@@ -140,7 +147,7 @@ function compared(base: Word[], other: Word[], edges: boolean): Word[] {
 }
 
 /** Only one of the readings has it at all: one doubt at the end of each line says enough. */
-const lone = (words: Word[]): Word[] => words.map((word, at) => ({ ...word, doubt: word.doubt || (!!word.key && (at === words.length - 1 || words[at + 1].space.includes('\n'))) }))
+const lone = (words: Word[]): Word[] => words.map((word, at) => ({ ...word, doubt: word.doubt || (!!word.key && (at === words.length - 1 || /[\n↵]/.test(words[at + 1].space))) }))
 
 const write = ({ name, words }: Area): string => `${name ? `## ${name}\n` : ''}${words.map((word) => `${word.space}${word.text}${word.doubt && !word.gap ? ` [?${word.other ?? ''}]` : ''}`).join('')}`
 
