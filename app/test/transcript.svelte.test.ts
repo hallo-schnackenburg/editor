@@ -244,7 +244,7 @@ describe('the picture beside its text', () => {
     v.area().setSelectionRange(11, 11)
     await press(v, 'Enter', { shiftKey: true })
     expect(stored(v)).toBe('Das Pa↵cket ↵ kam [?] an')
-    expect([...document.querySelectorAll('.under .end')].map((e) => e.textContent)).toEqual(['↵', ' ↵'])
+    expect([...document.querySelectorAll('.under .end')].map((e) => e.textContent)).toEqual(['↵', '↵'])
     expect(document.querySelector('.under')!.textContent).toBe(`${v.area().value}\n`)
     await press(v, 'z', { metaKey: true })
     expect(stored(v)).toBe('Das Pa↵cket kam [?] an')

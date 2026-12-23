@@ -194,7 +194,7 @@
 
 <div class="sheet">
   <div class="page">
-    <div class="under" aria-hidden="true" bind:this={under}>{#each pieces as piece (piece.at)}{#if piece.kind}<span class={piece.kind} class:chosen={piece.at === chosen} data-at={piece.at}><LineEnds text={piece.text} /></span>{:else}<LineEnds text={piece.text} />{/if}{/each}{'\n'}</div>
+    <div class="under" aria-hidden="true" bind:this={under}>{#each pieces as piece (piece.at)}{#if piece.kind}<span class={piece.kind} class:chosen={piece.at === chosen} data-at={piece.at}><LineEnds text={piece.text} roomy /></span>{:else}<LineEnds text={piece.text} roomy />{/if}{/each}{'\n'}</div>
     <textarea bind:this={field} aria-label="Abschrift" spellcheck="false" {readonly} value={marked.text} {oninput} {onclick} {onkeydown} {onkeyup} onblur={() => (fixing = false)}></textarea>
     {#if stop?.other && !readonly}
       <ul role="listbox" aria-label="Lesarten" style:left="{spot.left}px" style:top="{spot.top}px">
