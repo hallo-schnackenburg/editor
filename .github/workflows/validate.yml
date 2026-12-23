@@ -16,6 +16,9 @@ env:
   # The data of dev are checked and built with the state of dev, so that a change of the schema can be tried there before it goes live.
   # So are those of test, which runs the code of dev.
   EDITOR_REF: ${{ (endsWith(github.repository, '-dev') || endsWith(github.repository, '-test')) && 'dev' || 'main' }}
+  # The code of the clients that builds the sites: until they go live, dev and test need the branch that reads this version of the database.
+  # When they are live: `main` for all.
+  CLIENT_REF: ${{ (endsWith(github.repository, '-dev') || endsWith(github.repository, '-test')) && 'names-and-sources' || 'main' }}
 
 jobs:
   validate:
@@ -130,7 +133,7 @@ jobs:
           SOURCE: ${{ github.repository }}
         run: |
           while read -r repo workflow; do
-            gh workflow run "$workflow" --repo "$repo" --ref main -f source="$SOURCE" -f ref=main < /dev/null
+            gh workflow run "$workflow" --repo "$repo" --ref "$CLIENT_REF" -f source="$SOURCE" -f ref=main < /dev/null
             echo "started $workflow of $repo"
           done < "$RUNNER_TEMP/changed.txt"
 
@@ -218,7 +221,7 @@ jobs:
           SOURCE: ${{ github.repository }}
         run: |
           while read -r repo workflow; do
-            gh workflow run "$workflow" --repo "$repo" --ref main -f source="$SOURCE" -f ref="pr/$NUMBER" < /dev/null
+            gh workflow run "$workflow" --repo "$repo" --ref "$CLIENT_REF" -f source="$SOURCE" -f ref="pr/$NUMBER" < /dev/null
             echo "started $workflow of $repo"
           done < "$RUNNER_TEMP/changed.txt"
 
