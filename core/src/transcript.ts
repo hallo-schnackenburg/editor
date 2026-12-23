@@ -1,5 +1,5 @@
 // What is written on a scan (`transcript` at a file, see contents.yaml): exactly what stands there, with a line `## Nachricht` before each
-// area, `[?]` after a word that is not certain and `[...]` for what cannot be read.
+// area, `[?]` after a word that is not certain (`[?Haus]`: another reading has "Haus") and `[...]` for what cannot be read.
 
 export interface Transcript {
   text: string
@@ -29,7 +29,7 @@ export const writtenIn = (data: Record<string, unknown> | undefined): string =>
     .map(({ text }) =>
       text
         .replace(/^##.*$/gm, ' ')
-        .replace(/\s*\[(?:\?|\.\.\.)\]/g, ' ')
+        .replace(/\s*\[(?:\?[^\]\n]*|\.\.\.)\]/g, ' ')
         .replace(/(\p{L})[-=⸗]\s*\n\s*(?=\p{Ll})/gu, '$1')
         .replace(/\s+/g, ' ')
         .trim(),

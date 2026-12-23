@@ -235,7 +235,7 @@
   .main { flex: 1; min-height: 0; display: flex; }
   .window { position: relative; flex: 1; min-width: 0; display: flex; }
   aside { flex: none; box-sizing: border-box; width: 260px; overflow: auto; padding: 8px 16px 16px; font-size: 0.9333rem; touch-action: auto; }
-  aside.wide { width: clamp(300px, 38%, 620px); }
+  aside.wide { width: clamp(370px, 38%, 620px); }
   @media (max-width: 700px) {
     .main { flex-direction: column; }
     aside, aside.wide { width: auto; height: 34%; border-top: 1px solid rgba(255, 255, 255, 0.15); }

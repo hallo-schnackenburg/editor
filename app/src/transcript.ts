@@ -1,6 +1,8 @@
 // Two readings of the same scan are put together to one transcription. A model does not know when it is wrong, but two readings are seldom
-// wrong in the same way: where they differ the word gets a `[?]`. What was written sideways is taken from the reading of the turned
+// wrong in the same way: where they differ the word gets a mark, `[?]`, or `[?Haus]` with what the other reading has instead. What was written sideways is taken from the reading of the turned
 // picture, everything else from the first one.
+
+import { otherOf } from './marked.js'
 
 export interface Reading {
   text: string
@@ -16,6 +18,8 @@ interface Word {
   /** What is compared: without case and punctuation. Empty for a mere dash. */
   key: string
   doubt: boolean
+  /** What the other reading has instead. */
+  other?: string
   /** `[...]`: something stands there that could not be read. */
   gap: boolean
 }
@@ -80,6 +84,40 @@ function partnersOf(area: Area, others: Area[]): Area[] {
   return found.sort((a, b) => a.pairs[0][0] - b.pairs[0][0]).map(({ other }) => other)
 }
 
+/** How little two words have in common (0: the same, 1: nothing). */
+function distance(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, j) => j)
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i]
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+    row = next
+  }
+  return row[b.length] / Math.max(a.length, b.length, 1)
+}
+
+/** The words of a stretch in which the readings differ: each doubted, with the word of the other reading that is most like it (one that is like none goes with the word before it). */
+function differing(mine: Word[], theirs: Word[]): Word[] {
+  const ours = mine.filter((word) => word.key)
+  const SKIP = 0.55
+  const cost = Array.from({ length: ours.length + 1 }, () => new Array<number>(theirs.length + 1).fill(0))
+  for (let i = ours.length; i >= 0; i--) {
+    for (let j = theirs.length; j >= 0; j--) {
+      if (i === ours.length || j === theirs.length) cost[i][j] = (ours.length - i + theirs.length - j) * SKIP
+      else cost[i][j] = Math.min(distance(ours[i].key, theirs[j].key) + cost[i + 1][j + 1], SKIP + cost[i + 1][j], SKIP + cost[i][j + 1])
+    }
+  }
+  const others = ours.map((): string[] => [])
+  for (let i = 0, j = 0; j < theirs.length && ours.length > 0; ) {
+    if (i < ours.length && cost[i][j] === distance(ours[i].key, theirs[j].key) + cost[i + 1][j + 1]) others[i++].push(theirs[j++].text)
+    else if (i < ours.length && cost[i][j] === SKIP + cost[i + 1][j]) i++
+    else others[Math.max(0, i - 1)].push(theirs[j++].text)
+  }
+  return mine.map((word) => {
+    const other = otherOf(others[ours.indexOf(word)]?.join(' ') ?? '')
+    return { ...word, doubt: word.doubt || !!word.key, ...(other ? { other } : {}) }
+  })
+}
+
 /** The words of `base`, with a doubt at each one that the other reading does not have, and with what only the other one has. `edges`: also before its first and after its last word. */
 function compared(base: Word[], other: Word[], edges: boolean): Word[] {
   const out: Word[] = []
@@ -93,7 +131,7 @@ function compared(base: Word[], other: Word[], edges: boolean): Word[] {
       // Only the other reading has something here: it fills a gap, or it was left out.
       const space = mine[0]?.space ?? (out.length === 0 ? '' : ' ')
       out.push(...theirs.map((word, at) => ({ ...word, doubt: true, space: at === 0 ? space : word.space })), ...mine.filter((word) => !word.gap))
-    } else out.push(...mine.map((word) => ({ ...word, doubt: word.doubt || !!word.key })))
+    } else out.push(...differing(mine, theirs))
     if (p < base.length) out.push({ ...base[p], doubt: base[p].doubt || other[q].doubt })
     i = p + 1
     j = q + 1
@@ -104,7 +142,7 @@ function compared(base: Word[], other: Word[], edges: boolean): Word[] {
 /** Only one of the readings has it at all: one doubt at the end of each line says enough. */
 const lone = (words: Word[]): Word[] => words.map((word, at) => ({ ...word, doubt: word.doubt || (!!word.key && (at === words.length - 1 || words[at + 1].space.includes('\n'))) }))
 
-const write = ({ name, words }: Area): string => `${name ? `## ${name}\n` : ''}${words.map((word) => `${word.space}${word.text}${word.doubt && !word.gap ? ' [?]' : ''}`).join('')}`
+const write = ({ name, words }: Area): string => `${name ? `## ${name}\n` : ''}${words.map((word) => `${word.space}${word.text}${word.doubt && !word.gap ? ` [?${word.other ?? ''}]` : ''}`).join('')}`
 
 const join = (areas: Area[]): Word[] => areas.flatMap(({ words }) => words.map((word, at) => (at === 0 ? { ...word, space: '\n' } : word)))
 

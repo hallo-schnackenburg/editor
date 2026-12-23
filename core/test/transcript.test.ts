@@ -16,7 +16,7 @@ describe('what is written on a file', () => {
   })
 
   it('is one line for the search: without marks and areas, a divided word put together', () => {
-    const data = readObject(card(file('a', 1, said('## Nachricht\nmöchte doch wis-\nsen [?] ob Frau [...] kommt')) + file('b', 2, said('Seite zwei'))))
+    const data = readObject(card(file('a', 1, said('## Nachricht\nmöchte doch wis-\nsen [?sein] ob Frau [...] kommt')) + file('b', 2, said('Seite zwei'))))
     expect(writtenIn(data)).toBe('möchte doch wissen ob Frau kommt Seite zwei')
   })
 

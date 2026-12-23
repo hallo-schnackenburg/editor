@@ -17,8 +17,13 @@ describe('two readings put together', () => {
     expect(both('## Nachricht\nLiebe Anna,\ndas Haus iſt groß.', '## Text\nLiebe anna\ndas Haus ist groß')).toBe('## Nachricht\nLiebe Anna,\ndas Haus iſt groß.')
   })
   it('doubts each word that the other reading does not have', () => {
-    expect(both('Die Cottbuser sind hier', 'Die Cottbusser sind hier')).toBe('Die Cottbuser [?] sind hier')
+    expect(both('Die Cottbuser sind hier', 'Die Cottbusser sind hier')).toBe('Die Cottbuser [?Cottbusser] sind hier')
     expect(both('Wir fahren morgen nach Hause', 'Wir fahren nach Hause')).toBe('Wir fahren morgen [?] nach Hause')
+  })
+  it('keeps with each word the one of the other reading that is most like it', () => {
+    expect(both('mit herzlichen Grüßen an alle', 'mit herzlichsten Küssen, an alle')).toBe('mit herzlichen [?herzlichsten] Grüßen [?Küssen] an alle')
+    expect(both('kommt am Montag an', 'kommt im nächsten Monat an')).toBe('kommt am [?im nächsten] Montag [?Monat] an')
+    expect(both('das ganz neue Haus hier', 'das neu Haus hier')).toBe('das ganz [?] neue [?neu] Haus hier')
   })
   it('keeps the doubt of either reading, and one mark only', () => {
     expect(both('Frau Naumann kommt', 'Frau Naumann [?] kommt')).toBe('Frau Naumann [?] kommt')
@@ -35,7 +40,7 @@ describe('two readings put together', () => {
   it('takes what stands sideways from the turned picture, and the rest from the upright one', () => {
     const first = reading('## Nachricht\nnutzen Sie die Zert recht aus\n\n## Adresse\nFrau Stadtrat Floegel', 270, 'Nachricht')
     const second = reading('## Adresse\nFrau Stadtrat Flögel\n\n## Text\nnutzen Sie die Zeit\nrecht aus')
-    expect(combined(first, second)).toBe('## Text\nnutzen Sie die Zeit [?]\nrecht aus\n\n## Adresse\nFrau Stadtrat Floegel [?]')
+    expect(combined(first, second)).toBe('## Text\nnutzen Sie die Zeit [?Zert]\nrecht aus\n\n## Adresse\nFrau Stadtrat Floegel [?Flögel]')
   })
   it('does not double an area that the other reading divides', () => {
     const one = '## Nachricht\nHeute schönes Wetter gehabt\nEs grüßt herzlich Lina Wagner'
@@ -83,7 +88,7 @@ describe('the reading of a file', () => {
     const t = setup()
     await t.read()
     expect(t.turns).toEqual([0, 90])
-    expect((t.entry().data!.files as { transcript: Transcript }[])[0].transcript).toEqual({ text: 'Gruß Anna [?]', model: 'm' })
+    expect((t.entry().data!.files as { transcript: Transcript }[])[0].transcript).toEqual({ text: 'Gruß Anna [?Anne]', model: 'm' })
     expect(t.synced).toHaveLength(1)
     expect(t.transcriber.running).toEqual([])
   })
@@ -114,7 +119,7 @@ describe('the reading of a file', () => {
 
 describe('the search and the comparison', () => {
   it('finds the text of an entry that was read and of one that was not', () => {
-    expect(writtenOn(makeEntry('a', text('    transcript:\n      text: "Gruß [?] Anna"\n')))).toBe('Gruß Anna')
+    expect(writtenOn(makeEntry('a', text('    transcript:\n      text: "Gruß [?Grüße] Anna [?]"\n')))).toBe('Gruß Anna')
     expect(writtenOn(makeStub({ path: 'a', sha: '1', id: 'karte', type: 'object', title: 'Karte', written: 'Gruß Anna' }))).toBe('Gruß Anna')
   })
   it('shows a changed text as "Abschrift", not as a change of the files', () => {
@@ -147,7 +152,7 @@ describe('the picture beside its text', () => {
     flushSync()
     const button = (label: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === label || b.getAttribute('aria-label') === label)
     const area = () => document.querySelector('textarea')!
-    const type = (value: string) => { area().value = value; area().dispatchEvent(new Event('input', { bubbles: true })); flushSync() }
+    const type = (value: string) => { area().focus(); area().value = value; area().dispatchEvent(new Event('input', { bubbles: true })); flushSync() }
     const click = (label: string) => { button(label)!.click(); flushSync() }
     return { props, reads, button, click, area, type, state: () => document.querySelector('.state')?.textContent }
   }
@@ -161,6 +166,92 @@ describe('the picture beside its text', () => {
     expect(v.state()).toBe('geprüft')
     expect(v.props.files[0].transcript).toEqual({ text: 'Gruß Anna', model: 'm', checked: { at: '2026-12-23', by: 'anna' } })
     expect(v.button('Geprüft')).toBeUndefined()
+  })
+  const settle = async () => { await new Promise((resolve) => setTimeout(resolve)); flushSync() }
+  const picked = (v: ReturnType<typeof open>) => v.area().value.slice(v.area().selectionStart, v.area().selectionEnd)
+  const press = async (v: ReturnType<typeof open>, key: string, more: KeyboardEventInit = {}) => {
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more })
+    ;(document.activeElement ?? v.area()).dispatchEvent(event)
+    flushSync()
+    await settle()
+    return event.defaultPrevented
+  }
+  /** Typing over what is selected, as the browser does it. */
+  const over = (v: ReturnType<typeof open>, word: string) => {
+    for (const char of word) {
+      const { value, selectionStart: from, selectionEnd: to } = v.area()
+      v.area().value = value.slice(0, from) + char + value.slice(to)
+      v.area().setSelectionRange(from + 1, from + 1)
+      v.area().dispatchEvent(new Event('input', { bubbles: true }))
+      flushSync()
+    }
+  }
+  const stored = (v: ReturnType<typeof open>) => (v.props.files[0].transcript as Transcript).text
+
+  it('goes from doubt to doubt: Return is right, typing replaces, the other reading can be taken', async () => {
+    const v = open({ text: '## Nachricht\nLiebe [?] Anna, [?Anne] wir [...] morgn [?] heim [?hin]', model: 'm' })
+    await settle()
+    expect(v.area().value).toBe('Nachricht\nLiebe Anna, wir [...] morgn heim')
+    expect(picked(v)).toBe('Liebe')
+    expect(document.querySelector('[role=listbox]')).toBeNull()
+    await press(v, 'Enter')
+    expect(picked(v)).toBe('Anna')
+    expect([...document.querySelectorAll('[role=option]')].map((o) => o.textContent)).toEqual(['Anna', 'Anne'])
+    await press(v, 'ArrowDown')
+    await press(v, 'Enter')
+    expect(picked(v)).toBe('[...]')
+    await press(v, 'Enter')
+    expect(picked(v)).toBe('morgn')
+    over(v, 'morgen')
+    await press(v, 'Enter')
+    expect(picked(v)).toBe('heim')
+    expect(stored(v)).toBe('## Nachricht\nLiebe Anne, wir [...] morgen heim [?hin]')
+    await press(v, 'Enter')
+    expect(stored(v)).toBe('## Nachricht\nLiebe Anne, wir [...] morgen heim')
+    expect(document.activeElement).toBe(v.button('Geprüft'))
+  })
+  it('leaves Return alone where no doubt is selected, and Tab goes over the doubts', async () => {
+    const v = open({ text: 'Eins [?] zwei drei [?]', model: 'm' })
+    await settle()
+    expect(await press(v, 'Tab')).toBe(true)
+    expect(picked(v)).toBe('drei')
+    expect(await press(v, 'Tab')).toBe(false)
+    await press(v, 'Tab', { shiftKey: true })
+    expect(picked(v)).toBe('Eins')
+    v.area().setSelectionRange(7, 7)
+    expect(await press(v, 'Enter')).toBe(false)
+    expect(stored(v)).toBe('Eins [?] zwei drei [?]')
+  })
+  it('confirms all that is selected, or everything, and takes it back', async () => {
+    const v = open({ text: 'Eins [?] zwei [?] drei [?]', model: 'm' })
+    await settle()
+    v.area().setSelectionRange(0, 9)
+    await press(v, 'Enter')
+    expect(stored(v)).toBe('Eins zwei drei [?]')
+    v.click('Alle stimmen')
+    expect(stored(v)).toBe('Eins zwei drei')
+    expect(v.button('Alle stimmen')).toBeUndefined()
+    v.area().focus()
+    await press(v, 'z', { metaKey: true })
+    await press(v, 'z', { metaKey: true })
+    expect(stored(v)).toBe('Eins [?] zwei [?] drei [?]')
+    await press(v, 'z', { metaKey: true, shiftKey: true })
+    expect(stored(v)).toBe('Eins zwei drei [?]')
+  })
+  it('undoes a word that was typed over in one go', async () => {
+    const v = open({ text: 'Eins [?eine] zwei', model: 'm' })
+    await settle()
+    over(v, 'Einst')
+    expect(stored(v)).toBe('Einst zwei')
+    await press(v, 'z', { metaKey: true })
+    expect(stored(v)).toBe('Eins [?eine] zwei')
+    expect(picked(v)).toBe('Eins')
+  })
+  it('keeps the doubts that are left when the text is checked', async () => {
+    const v = open({ text: 'Eins [?] zwei', model: 'm' })
+    v.click('Geprüft')
+    expect(stored(v)).toBe('Eins [?] zwei')
+    expect(document.querySelectorAll('.under .doubt')).toHaveLength(1)
   })
   it('has the file read that is shown, and each page has its own text', () => {
     const v = open({ text: 'Gruß', model: 'm' })

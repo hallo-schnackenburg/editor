@@ -237,7 +237,7 @@ function shown(raw: unknown, request: LabelRequest, model: string): string[] {
 }
 
 /** A transcript without the words that are not certain: told only to leave them out, the models put a doubtful name into the title all the same. */
-const certain = (text: string): string => text.replace(/[^\s\[\]]+\s*\[\?\]/g, '[...]').replace(/\[\.\.\.\](?:[ \t]+\[\.\.\.\])+/g, '[...]')
+const certain = (text: string): string => text.replace(/[^\s\[\]]+\s*\[\?[^\]\n]*\]/g, '[...]').replace(/\[\.\.\.\](?:[ \t]+\[\.\.\.\])+/g, '[...]')
 
 export function buildLabelModelRequest(request: LabelRequest, model: string) {
   if (request.content) {
