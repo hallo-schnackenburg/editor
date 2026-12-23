@@ -186,12 +186,24 @@ describe('the draft', () => {
     const ws = await started()
     await ws.rename('  Fest   am Elbufer ')
     expect(ws.draft).toBeUndefined() // nothing to name yet
+    expect(ws.planned).toBe('Fest am Elbufer')
     ws.create('place', 'Alte Fähre')
     await ws.finish()
     expect(ws.draft?.name).toBe('Fest am Elbufer')
+    expect(ws.planned).toBeUndefined()
     await ws.rename('Elbfest')
     expect(ws.draft?.name).toBe('Elbfest')
     expect(ws.submissions.find((c) => c.author === 'anna')?.name).toBe('Elbfest')
+  })
+
+  it('is forgotten when it was begun with nothing in it and another one is begun or looked at', async () => {
+    const ws = await started()
+    await ws.rename('Fest')
+    ws.unplan()
+    expect(ws.planned).toBeUndefined()
+    ws.create('place', 'Alte Fähre')
+    await ws.finish()
+    expect(ws.draft?.name).not.toBe('Fest')
   })
 
   it('is not written while its YAML is broken, and the entry is opened', async () => {

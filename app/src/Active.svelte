@@ -10,11 +10,15 @@
   const active = $derived(ws.active)
 </script>
 
-<span class="chip" class:main={!active && !ws.straight} class:straight={ws.straight} class:done={active?.state === 'merged' || active?.state === 'closed'}>
+<span class="chip" class:main={!active && !ws.straight && !ws.planned} class:straight={ws.straight} class:done={active?.state === 'merged' || active?.state === 'closed'}>
   {#if active}
     <strong>{active.name}</strong>
     <span class="state">{STATE[active.state]}</span>
     <span class="owner">{authorLabel(active.author)}</span>
+  {:else if ws.planned && ws.user}
+    <strong>{ws.planned}</strong>
+    <span class="state">{STATE.draft}</span>
+    <span class="owner">{authorLabel(ws.user.login)}</span>
   {:else}
     <strong>Hauptfassung</strong>
     {#if ws.straight}<span class="state">direkt</span>{/if}

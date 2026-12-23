@@ -214,6 +214,14 @@ export class Workspace implements Host {
   /** Where the person wants an entry to go (its folder, by path), until they are done with it. */
   /** The name the draft is to get when it is made (the person changed it before the first save). */
   #wanted = $state('')
+  /** The name of the new submission that is begun and has nothing in it yet: it is on GitHub with the first save. */
+  get planned(): string | undefined {
+    return this.branch === undefined && this.#wanted ? this.#wanted : undefined
+  }
+  /** The submission that was begun is dropped (there is nothing in it). */
+  unplan(): void {
+    this.#wanted = ''
+  }
   /** The name of the new draft whose branch is made, until the pull request exists. */
   #named = ''
   /** The person chose a branch (or a new draft) themselves: the draft they worked on last is not chosen again for them. */
