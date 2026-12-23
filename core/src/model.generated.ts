@@ -1246,9 +1246,10 @@ export const MODEL = {
         "photo": "Foto",
         "drawing": "Zeichnung",
         "print": "Druckgrafik",
-        "plan": "Karte / Plan",
+        "plan": "Landkarte / Plan",
         "letter": "Brief",
         "postcard": "Postkarte",
+        "card": "Karte",
         "note": "Notiz",
         "protocol": "Protokoll",
         "brochure": "Broschüre"
@@ -1537,7 +1538,7 @@ export const MODEL = {
             "photo": "Foto",
             "drawing": "Zeichnung",
             "print": "Druckgrafik",
-            "plan": "Karte / Plan"
+            "plan": "Landkarte / Plan"
           },
           "files": {
             "roles": [
@@ -1551,6 +1552,7 @@ export const MODEL = {
           "subtypes": {
             "letter": "Brief",
             "postcard": "Postkarte",
+            "card": "Karte",
             "note": "Notiz",
             "protocol": "Protokoll",
             "brochure": "Broschüre"

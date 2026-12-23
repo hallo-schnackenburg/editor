@@ -1745,6 +1745,7 @@
             "plan",
             "letter",
             "postcard",
+            "card",
             "note",
             "protocol",
             "brochure"
