@@ -3,11 +3,11 @@
 // marks them as checked or takes them back.
 
 import type { Agent, LabelAnswer } from './agent.js'
-import { imageContexts, topicNameOf, knownTags, roleText, shrink, textForModel, LABEL_FIELDS, type LabelField } from './labeling.js'
+import { candidatesOf, imageContexts, topicNameOf, knownTags, referencesOf, roleText, showable, shrink, spotOf, textForModel, LABEL_FIELDS, type LabelField } from './labeling.js'
 import { idOf, isFolder, parentIdOf, refsIn, setRole, setValue, titleOf, typeOf, nameFieldOf, type Entry } from './logic.js'
 import { MODEL, valueOf } from '@editor/core'
 import { untrack } from 'svelte'
-import { bucketPreview } from './viewer.js'
+import { bucketPreview, sourceOf } from './viewer.js'
 import type { Workspace } from './workspace.svelte.js'
 
 export interface Proposal {
@@ -16,7 +16,7 @@ export interface Proposal {
   type?: 'object' | 'content'
   /** The preview of the picture, to show beside the proposal. */
   picture?: string
-  current: { title: string; subtype: string; date: string; description: string; caption: string; alt: string; teaser?: string; summary?: string; tags: string[]; checked?: Checked }
+  current: { title: string; subtype: string; date: string; description: string; caption: string; alt: string; teaser?: string; summary?: string; about?: string[]; tags: string[]; checked?: Checked }
   /** What the object is ("Bild", "Foto") and the subtypes it could be given (key to name). */
   kind: string
   subtypes: Record<string, string>
@@ -59,6 +59,7 @@ export const isChecked = (entry: Entry | undefined): boolean => checkedOf(entry)
 const KEEP_MS = 7 * 24 * 3600 * 1000
 
 const today = (): string => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date())
+const aboutOf = (entry: Entry | undefined): string[] => (Array.isArray(entry?.data?.about) ? (entry!.data!.about as unknown[]).filter((t): t is string => typeof t === 'string') : [])
 const tagsOf = (entry: Entry | undefined): string[] => (Array.isArray(entry?.data?.tags) ? (entry!.data!.tags as unknown[]).filter((t): t is string => typeof t === 'string') : [])
 
 /** Everything the object says besides what is asked for: the fields, and of its files the names and the type (not where they are kept). */
@@ -420,7 +421,9 @@ export class Labeling {
     const preview = base && files[0] ? bucketPreview(files[0] as never, base) : undefined
     let image: { mime: string; data: string } | undefined
     const started = performance.now()
-    if (preview) image = await this.image(preview, 1024, agent.picture?.bind(agent)).catch(() => undefined)
+    // The larger copy: writing in the picture (the name of a ship) cannot be read in the small one.
+    const large = preview ? sourceOf({ name: '', entry: files[0] as never }, base).large : undefined
+    if (preview) image = await this.image(typeof large === 'string' ? large : preview, 1024, agent.picture?.bind(agent)).catch(() => undefined)
     this.#timing.image.push(performance.now() - started)
     // Without the picture the helper only guesses from the texts around it, which gives plausible nonsense.
     if (preview && !image) throw new Error('Das Bild konnte nicht geladen werden.')
@@ -435,17 +438,48 @@ export class Labeling {
       description: text('description'),
       caption: text('caption'),
       alt: text('alt'),
+      about: aboutOf(entry),
       tags: tagsOf(entry),
       checked: checkedOf(entry),
     }
+    const targets = showable(this.ws.entries)
+    await this.ws.ensure(targets.map((e) => e.path))
+    const candidates = candidatesOf(showable(this.ws.entries), this.ws.entries, spotOf(entry))
+    const references = await this.#references(agent, path)
     const series = this.total > 1 ? { total: this.total, titles: seriesTitles([...this.#titles].filter(([p]) => p !== path).map(([, t]) => t)) } : undefined
     // The KI-Kontext of the folders of the picture and of what it refers to holds for it.
     const groupFacts = await this.#aiContext(entry)
     const asked = performance.now()
-    const answer = await agent.label!({ ...current, series, hint: [...new Set([...groupFacts, ...this.hints, ...extra])].join('\n') || undefined, notes: text('notes'), description: current.description || undefined, date: current.date || undefined, subtype: current.subtype || undefined, subtypes: Object.keys(subtypes).length > 0 ? subtypes : undefined, object: otherFields(entry), contexts, known, image }, signal)
+    const answer = await agent.label!({ ...current, series, hint: [...new Set([...groupFacts, ...this.hints, ...extra])].join('\n') || undefined, notes: text('notes'), description: current.description || undefined, date: current.date || undefined, subtype: current.subtype || undefined, subtypes: Object.keys(subtypes).length > 0 ? subtypes : undefined, object: { ...otherFields(entry), about: current.about?.length ? current.about : undefined }, contexts, known, image, candidates, references }, signal)
     this.#timing.model.push(performance.now() - asked)
     if (!LABEL_FIELDS.some((f) => answer[f] !== undefined)) return undefined
-    return { path, picture: preview, current, kind, subtypes, answer, pick: { title: true, subtype: true, date: true, description: true, caption: true, alt: true, teaser: true, summary: true, tags: true }, tagsText: (answer.tags ?? []).join(', '), remarks: [...extra] }
+    return { path, picture: preview, current, kind, subtypes, answer, pick: { title: true, subtype: true, date: true, description: true, caption: true, alt: true, teaser: true, summary: true, about: true, tags: true }, tagsText: (answer.tags ?? []).join(', '), remarks: [...extra] }
+  }
+
+  /** The small copies of the pictures to compare with, by their address: made once. */
+  #small = new Map<string, Promise<{ mime: string; data: string } | undefined>>()
+
+  /** Pictures that show a building or a thing for certain: a person has looked at them (a proposal that still waits here does not count). */
+  async #references(agent: Agent, path: string): Promise<{ id: string; mime: string; data: string }[]> {
+    const base = this.ws.user?.files
+    if (!base) return []
+    const targets = showable(this.ws.entries)
+    const ids = new Set(targets.map(idOf))
+    const linked = this.ws.entries.filter((e) => typeOf(e) === 'object' && refsIn(e).some((id) => ids.has(id)))
+    await this.ws.ensure(linked.map((e) => e.path))
+    const paths = new Set(linked.map((e) => e.path))
+    const found = referencesOf(targets, this.ws.entries.filter((e) => paths.has(e.path)), (e) => e.path !== path && !this.items.some((i) => i.path === e.path))
+    const copies = await Promise.all(
+      found.map(async ({ id, picture }) => {
+        const file = (Array.isArray(picture.data?.files) ? picture.data.files : [])[0] as Record<string, unknown> | undefined
+        const url = file && bucketPreview(file as never, base)
+        if (!url) return undefined
+        if (!this.#small.has(url)) this.#small.set(url, this.image(url, 400, agent.picture?.bind(agent), 75_000).catch(() => undefined))
+        const copy = await this.#small.get(url)
+        return copy && { id, ...copy }
+      }),
+    )
+    return copies.filter((c): c is { id: string; mime: string; data: string } => !!c)
   }
 
   /** The KI-Kontext the entries around a picture hold: its folders (the outermost first) and the entries it refers to. */
@@ -474,7 +508,7 @@ export class Labeling {
     if (!content.body) return undefined
     const answer = await agent.label!({ title: current.title, caption: '', alt: '', notes: '', tags: current.tags, contexts: [], known, hint: [...this.hints, ...extra].join('\n') || undefined, content }, signal)
     if (!LABEL_FIELDS.some((f) => answer[f] !== undefined)) return undefined
-    return { path: entry.path, type: 'content', current, kind: '', subtypes: {}, answer, pick: { title: true, subtype: true, date: true, description: true, caption: true, alt: true, teaser: true, summary: true, tags: true }, tagsText: (answer.tags ?? []).join(', '), remarks: [...extra] }
+    return { path: entry.path, type: 'content', current, kind: '', subtypes: {}, answer, pick: { title: true, subtype: true, date: true, description: true, caption: true, alt: true, teaser: true, summary: true, about: true, tags: true }, tagsText: (answer.tags ?? []).join(', '), remarks: [...extra] }
   }
 
   /**
@@ -545,7 +579,7 @@ export class Labeling {
     if (!entry) return
     const written = (item.written ??= {})
     try {
-      const set = (field: string, kind: 'string' | 'tags' | 'group', value: unknown) => {
+      const set = (field: string, kind: 'string' | 'tags' | 'ref' | 'group', value: unknown) => {
         this.ws.setTextOf(item.path, setValue(entry!, field, kind, value))
         entry = this.ws.entries.find((e) => e.path === item.path)
       }
@@ -565,6 +599,12 @@ export class Labeling {
           if (have !== target) set(name, 'string', target)
         }
         written[field] = want
+      }
+      const linked = !undo && item.pick.about && (item.answer.about?.length ?? 0) > 0
+      if (linked || written.about) {
+        written.about = linked
+        const refs = linked ? [...new Set([...(item.current.about ?? []), ...(item.answer.about ?? [])])] : [...(item.current.about ?? [])]
+        if (refs.join() !== aboutOf(entry).join()) set('about', 'ref', refs)
       }
       const tagged = !undo && item.pick.tags && (item.answer.tags?.length ?? 0) > 0
       if (tagged || written.tags) written.tags = tagged

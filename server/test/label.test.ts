@@ -57,6 +57,54 @@ describe('the request to the model', () => {
   })
 })
 
+describe('the buildings and things a picture shows', () => {
+  const candidates = [
+    { id: 'ilka', name: 'Fähre Ilka', kind: 'Ding', context: 'Der Name steht am Bug.' },
+    { id: 'kirche', name: 'St.-Nicolai-Kirche', kind: 'Gebäude', metres: 40 },
+  ]
+  const image = { mime: 'image/jpeg', data: 'AAAA' }
+
+  it('tells the model the candidates by short keys, and shows it the pictures to compare with after the picture itself', () => {
+    const built = buildLabelModelRequest(request({ image, candidates, references: [{ id: 'kirche', mime: 'image/jpeg', data: 'BBBB' }] }), 'm')
+    const content = built.messages[0].content as { type: string; text?: string; source?: { data: string } }[]
+    expect(content.map((c) => c.type)).toEqual(['image', 'text', 'text', 'image'])
+    expect(content[0].source?.data).toBe('AAAA')
+    const known = JSON.parse(content[1].text!).known_buildings_and_things
+    expect(known).toEqual([
+      { key: 'k1', name: 'Fähre Ilka', what: 'Ding', how_to_recognize: 'Der Name steht am Bug.' },
+      { key: 'k2', name: 'St.-Nicolai-Kirche', what: 'Gebäude', metres_from_the_camera: 40 },
+    ])
+    expect(content[1].text).not.toContain('"id"')
+    expect(content[2].text).toContain('k2 (St.-Nicolai-Kirche)')
+    expect(content[3].source?.data).toBe('BBBB')
+  })
+  it('takes only keys that were given, as ids, and none the object refers to already', () => {
+    const caption = 'Die Fähre Ilka vor der St.-Nicolai-Kirche'
+    expect(sanitizeLabel({ shows: ['k2', 'k9', 'kirche', 3, 'k1', 'k1'] }, request({ caption, candidates })).about).toEqual(['ilka', 'kirche'])
+    expect(sanitizeLabel({ shows: ['k1'] }, request({ caption, candidates, object: { about: ['ilka'] } }))).toEqual({})
+    expect(sanitizeLabel({ shows: 'k1' }, request({ caption, candidates }))).toEqual({})
+    expect(sanitizeLabel({ shows: ['k1'] }, request({ caption }))).toEqual({})
+  })
+  it('takes what the texts do not name only when there was a picture of it to compare with, and never from Haiku', () => {
+    const references = [{ id: 'kirche', mime: 'image/jpeg', data: 'BBBB' }]
+    const of = (over: Partial<LabelRequest>, model = 'claude-sonnet-5-5') => sanitizeLabel({ shows: ['k2'] }, request({ candidates, ...over }), model).about
+    expect(of({})).toBeUndefined()
+    expect(of({ caption: 'Dorfkirche Kapern' })).toBeUndefined()
+    expect(of({ references })).toEqual(['kirche'])
+    expect(of({ references }, 'claude-haiku-5-5')).toBeUndefined()
+    expect(of({ hint: 'Das ist die St. Nicolai Kirche.' }, 'claude-haiku-5-5')).toEqual(['kirche'])
+    expect(of({ object: { files: [{ original_name: 'St.-Nicolai-Kirche_001.jpg' }] } }, 'claude-haiku-5-5')).toEqual(['kirche'])
+    const museum = [{ id: 'museum', name: 'Grenzlandmuseum', kind: 'Gebäude' }]
+    expect(sanitizeLabel({ shows: ['k1'] }, request({ candidates: museum, caption: 'Garten des Grenzlandmuseums' }), 'claude-haiku-5-5').about).toEqual(['museum'])
+  })
+  it('takes no picture to compare with that is too large, of no candidate, or one too many', () => {
+    const one = { id: 'ilka', mime: 'image/jpeg', data: 'AAAA' }
+    const parsed = parseLabelRequest({ candidates, references: [{ ...one, data: 'A'.repeat(90_000) }, { ...one, id: 'x' }, ...Array(9).fill(one)] })
+    expect(parsed.references).toHaveLength(6)
+    expect(parseLabelRequest({ references: [one] }).references).toBeUndefined()
+  })
+})
+
 describe('a series of pictures', () => {
   it('passes how many there are and the titles before, and is silent about it for a single picture', () => {
     const parsed = parseLabelRequest({ title: 'x', series: { total: 4, titles: ['Winter an der Elbe, Luftbild', 3, ''] } })

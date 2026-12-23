@@ -5,12 +5,13 @@
   import { MODEL } from '@editor/core'
   import type { Workspace } from './workspace.svelte.js'
   import { untrack } from 'svelte'
+  import RefField from './RefField.svelte'
   import { arrowList } from './keys.js'
   import { look, tilesOf } from './pictures.svelte.js'
 
   let { ws, onopen }: { ws: Workspace; onopen: (path: string) => void } = $props()
   const l = $derived(ws.labeling)
-  const was = (item: Proposal, field: LabelField) => (field === 'tags' ? item.current.tags.join(', ') : field === 'subtype' ? (item.subtypes[item.current.subtype] ?? item.current.subtype) : item.current[field])
+  const was = (item: Proposal, field: LabelField) => (field === 'about' ? '' : field === 'tags' ? item.current.tags.join(', ') : field === 'subtype' ? (item.subtypes[item.current.subtype] ?? item.current.subtype) : item.current[field])
   const kindOf = (item: Proposal) => item.type === 'content' ? 'Inhalt' : ((MODEL.types.object as unknown as { kinds: Record<string, { label: string }> }).kinds[item.kind]?.label ?? 'Objekt')
   let applying = $state(false)
   async function apply(only?: Proposal[]) {
@@ -89,7 +90,7 @@
     e.preventDefault()
     if (!applying) void take(item)
   }
-  const text = (item: Proposal, field: Exclude<LabelField, 'tags'>, value: string) => {
+  const text = (item: Proposal, field: Exclude<LabelField, 'tags' | 'about'>, value: string) => {
     item.answer[field] = value
     item.pick[field] = true
     l.touch(item)
@@ -98,6 +99,12 @@
     item.tagsText = value
     item.answer.tags = value.split(',').map((t) => t.trim()).filter(Boolean)
     item.pick.tags = true
+    l.touch(item)
+  }
+  /** What the picture shows: entries are taken out or added like in the form. */
+  const refs = (item: Proposal, ids: string[]) => {
+    item.answer.about = ids
+    item.pick.about = true
     l.touch(item)
   }
 </script>
@@ -146,7 +153,9 @@
           {#if item.answer[field] !== undefined}
             <div class="field">
               <label class="name"><input type="checkbox" bind:checked={item.pick[field]} onchange={() => l.touch(item)} />{labelOfField(field)}</label>
-              {#if field === 'tags'}
+              {#if field === 'about'}
+                <RefField value={item.answer.about ?? []} targets={MODEL.types.object.fields.about.ref} entries={ws.entries} exclude={item.current.about ?? []} onchange={(ids) => refs(item, ids)} />
+              {:else if field === 'tags'}
                 <textarea class="wrap" rows="1" autocomplete="off" data-1p-ignore data-lpignore="true" value={item.tagsText} onkeydown={(e) => enter(e, item)} oninput={(e) => tags(item, e.currentTarget.value)}></textarea>
               {:else if field === 'date'}
                 <input type="text" autocomplete="off" data-1p-ignore data-lpignore="true" value={item.answer.date ?? ''} oninput={(e) => text(item, 'date', e.currentTarget.value)} />
@@ -175,7 +184,7 @@
   .model { flex: none; width: auto; min-width: 0; margin: 0; padding: 2px 4px; font: inherit; font-size: 0.78rem; color: #666; border: 0; border-radius: 4px; background: transparent; box-shadow: none; appearance: none; cursor: pointer; }
   .model:hover { background: var(--wash); }
   aside { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; min-height: 0; flex: 1; }
-  header { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
   .bar { flex: 1; min-width: 40px; height: 6px; border-radius: 999px; background: var(--wash); overflow: hidden; }
   .fill { height: 100%; border-radius: 999px; background: var(--accent); transition: width 0.3s; }
   h2 { margin: 0; font-size: 1rem; }
@@ -197,6 +206,8 @@
   .was:hover { text-decoration: underline; }
   .tiny { font-size: 0.7333rem; overflow-wrap: anywhere; }
   .field { display: grid; gap: 3px; }
+  /* The list of proposals scrolls and would cut off a menu that lies over it: here the menu takes its own room. */
+  .field :global(.combo ul) { position: static; box-shadow: none; }
   .name { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 0.8667rem; }
   /* The proposals read as plain text; they only look like fields when the pointer or the cursor is in them. */
   .field input[type='text'], textarea { width: 100%; box-sizing: border-box; font: inherit; border-color: transparent; background: transparent; box-shadow: none; padding: 3px 6px; margin-left: -6px; width: calc(100% + 12px); }

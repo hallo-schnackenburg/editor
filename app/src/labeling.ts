@@ -1,8 +1,9 @@
 // Pure helpers for naming pictures: what the contents say about a picture, and a small copy of it for the model.
 
 import { scaleDown } from './scale.js'
-import { MODEL } from '@editor/core'
-import { folderIndex, idOf, isFolder, parentIdOf, titleOf, typeOf, type Entry } from './logic.js'
+import { MODEL, currentValues } from '@editor/core'
+import { folderIndex, idOf, isFolder, namesOf, parentIdOf, titleOf, typeOf, type Entry } from './logic.js'
+import type { Candidate } from './agent.js'
 
 export interface Context {
   title: string
@@ -99,8 +100,66 @@ export function imagePathsOf(entry: Entry, entries: Entry[]): string[] {
   return entry.data?.kind === 'image' ? [entry.path] : []
 }
 
+/** The kinds of places a picture can show as one thing (a street or a town is where it is, not what it shows). */
+const SHOWN_PLACES = ['building', 'crossing']
+
+/** What a picture could show: the buildings, bridges and ferries, and the things. */
+export const showable = (entries: readonly Entry[]): Entry[] => entries.filter((e) => typeOf(e) === 'thing' || (typeOf(e) === 'place' && SHOWN_PLACES.includes(String(e.data?.kind))))
+
+type Spot = { lat: number; lon: number }
+const isSpot = (x: unknown): x is Spot => typeof x === 'object' && x !== null && typeof (x as Spot).lat === 'number' && typeof (x as Spot).lon === 'number'
+
+/** The distance of two spots in metres (exact enough within a town). */
+export function metresBetween(a: Spot, b: Spot): number {
+  const rad = Math.PI / 180
+  const x = (b.lon - a.lon) * rad * Math.cos(((a.lat + b.lat) / 2) * rad)
+  const y = (b.lat - a.lat) * rad
+  return Math.round(Math.hypot(x, y) * 6_371_000)
+}
+
+/** Where the picture was taken, as its file tells. */
+export const spotOf = (picture: Entry): Spot | undefined => {
+  const files = Array.isArray(picture.data?.files) ? (picture.data.files as { exif?: { gps?: unknown } }[]) : []
+  return files.map((f) => f?.exif?.gps).find(isSpot)
+}
+
+/** What the helper is told of the entries a picture could show (`showable`, loaded), with their distance when the picture says where it was taken. */
+export function candidatesOf(targets: readonly Entry[], all: readonly Entry[], spot?: Spot): Candidate[] {
+  const byId = new Map(all.map((e) => [idOf(e), e]))
+  return targets.map((e) => {
+    const text = (field: string) => (typeof e.data?.[field] === 'string' ? (e.data[field] as string).trim() : '')
+    const where = [...currentValues(e.data, 'parent'), ...currentValues(e.data, 'place')].flatMap((v) => byId.get(v.value) ?? [])
+    const names = namesOf(e).filter((n) => n !== titleOf(e))
+    const kinds = (MODEL.types.place.fields.kind as unknown as { options: Record<string, string> }).options
+    return {
+      id: idOf(e),
+      name: titleOf(e),
+      ...(names.length > 0 ? { names } : {}),
+      kind: typeOf(e) === 'place' ? (kinds[String(e.data?.kind)] ?? '') : MODEL.types.thing.label,
+      place: text('address') || where.map(titleOf).join(', ') || undefined,
+      description: text('description').slice(0, 300) || undefined,
+      context: text('ai_context').slice(0, 600) || undefined,
+      metres: spot && isSpot(e.data?.location) ? metresBetween(spot, e.data.location) : undefined,
+    }
+  })
+}
+
+/**
+ * The pictures to compare with: ones that a person has looked at (`good`) and that refer to one of the candidates. Each candidate gets one before
+ * any gets a second; a picture that shows only this one comes first. At most `max`.
+ */
+export function referencesOf(candidates: readonly Entry[], pictures: readonly Entry[], good: (picture: Entry) => boolean, max = 6): { id: string; picture: Entry }[] {
+  const ids = new Set(candidates.map(idOf))
+  const aboutOf = (e: Entry) => (Array.isArray(e.data?.about) ? (e.data.about as unknown[]).filter((id): id is string => typeof id === 'string' && ids.has(id)) : [])
+  const usable = pictures.filter((e) => typeOf(e) === 'object' && e.data?.kind === 'image' && aboutOf(e).length > 0 && good(e))
+  const each = [...ids].map((id) => usable.filter((e) => aboutOf(e).includes(id)).sort((a, b) => aboutOf(a).length - aboutOf(b).length).map((picture) => ({ id, picture })))
+  const out: { id: string; picture: Entry }[] = []
+  for (let round = 0; out.length < max && each.some((list) => list.length > round); round++) for (const list of each) if (list[round] && out.length < max) out.push(list[round])
+  return out
+}
+
 /** A small copy of a picture for the model (at most `max` pixels on the long side, JPEG); the browser does the shrinking. */
-export async function shrink(url: string, max = 1024, load?: (url: string) => Promise<Blob | undefined>): Promise<{ mime: string; data: string } | undefined> {
+export async function shrink(url: string, max = 1024, load?: (url: string) => Promise<Blob | undefined>, room = 300_000): Promise<{ mime: string; data: string } | undefined> {
   let blob: Blob | undefined
   if (load) blob = await load(url)
   else {
@@ -115,7 +174,7 @@ export async function shrink(url: string, max = 1024, load?: (url: string) => Pr
     const element = (width: number, height: number) => Object.assign(document.createElement('canvas'), { width, height })
     const canvas = scaleDown(bitmap, Math.max(1, Math.round(bitmap.width * scale)), Math.max(1, Math.round(bitmap.height * scale)), element) as HTMLCanvasElement
     const small = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality))
-    if (!small || small.size * (4 / 3) > 300_000) continue
+    if (!small || small.size * (4 / 3) > room) continue
     const bytes = new Uint8Array(await small.arrayBuffer())
     let binary = ''
     for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
@@ -125,7 +184,7 @@ export async function shrink(url: string, max = 1024, load?: (url: string) => Pr
 }
 
 /** The fields a proposal may change, with their labels in the form. */
-export const LABEL_FIELDS = ['subtype', 'title', 'date', 'caption', 'description', 'alt', 'teaser', 'summary', 'tags'] as const
+export const LABEL_FIELDS = ['subtype', 'title', 'date', 'caption', 'description', 'alt', 'teaser', 'summary', 'about', 'tags'] as const
 export type LabelField = (typeof LABEL_FIELDS)[number]
 export const labelOfField = (field: LabelField): string => {
   if (field === 'title') return 'Titel'

@@ -41,11 +41,33 @@ export interface LabelRequest {
   known: string[]
   /** A small copy of the picture, base64. */
   image?: { mime: string; data: string }
+  /** The buildings and things of the town that the picture could show. */
+  candidates?: Candidate[]
+  /** Pictures that are known to show one of the candidates (`id`), small copies: to compare with. */
+  references?: { id: string; mime: string; data: string }[]
   /** Set for a content (an article) instead of a picture: the model writes its teaser and summary and proposes tags. */
   content?: { body: string; teaser: string; summary: string; topic: string; objects: { title: string; description?: string }[] }
 }
 
+export interface Candidate {
+  id: string
+  /** Its name, and the other names it has or had. */
+  name: string
+  names?: string[]
+  /** What it is, in words ("Gebäude", "Ding"). */
+  kind: string
+  /** What it lies in, or where it is. */
+  place?: string
+  description?: string
+  /** What people told about it (its KI-Kontext): what it is, how to recognize it. */
+  context?: string
+  /** How far from it the camera was, in metres, when both are known. */
+  metres?: number
+}
+
 export interface LabelAnswer {
+  /** The ids of the candidates the picture shows (only ones the object does not refer to yet). */
+  about?: string[]
   teaser?: string
   summary?: string
   description?: string
@@ -63,12 +85,27 @@ const text = (x: unknown, max: number): string => (typeof x === 'string' ? x.tri
 const MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
 const MAX_IMAGE = 330_000
 const MAX_TEXT = 6500
+const MAX_CANDIDATES = 200
+const MAX_REFERENCES = 6
+const MAX_REFERENCE = 80_000
+/** The picture, the pictures to compare with and the texts. */
+const MAX_LABEL_BODY = MAX_BODY + MAX_REFERENCES * MAX_REFERENCE
 
 export function parseLabelRequest(data: unknown): LabelRequest {
   if (!isRecord(data)) throw new BadLabel('Body must be an object.')
   const list = (x: unknown, max: number, each: number) => (Array.isArray(x) ? x.flatMap((t) => (typeof t === 'string' && t.trim() ? [t.trim().slice(0, each)] : [])).slice(0, max) : [])
   const image = isRecord(data.image) && typeof data.image.data === 'string' && MIMES.includes(String(data.image.mime)) ? { mime: String(data.image.mime), data: data.image.data } : undefined
   if (image && image.data.length > MAX_IMAGE) throw new BadLabel('Image too large.')
+  const candidates = (Array.isArray(data.candidates) ? data.candidates : [])
+    .flatMap((c): Candidate[] => {
+      if (!isRecord(c) || !text(c.id, 40) || !text(c.name, 120)) return []
+      const names = list(c.names, 6, 120)
+      return [{ id: text(c.id, 40), name: text(c.name, 120), ...(names.length > 0 ? { names } : {}), kind: text(c.kind, 40), place: text(c.place, 120) || undefined, description: text(c.description, 300) || undefined, context: text(c.context, 600) || undefined, metres: typeof c.metres === 'number' && c.metres >= 0 ? Math.round(c.metres) : undefined }]
+    })
+    .slice(0, MAX_CANDIDATES)
+  const references = (Array.isArray(data.references) ? data.references : [])
+    .flatMap((r) => (isRecord(r) && candidates.some((c) => c.id === r.id) && MIMES.includes(String(r.mime)) && typeof r.data === 'string' && r.data.length <= MAX_REFERENCE ? [{ id: String(r.id), mime: String(r.mime), data: r.data }] : []))
+    .slice(0, MAX_REFERENCES)
   return {
     model: typeof data.model === 'string' ? data.model : undefined,
     title: text(data.title, 300),
@@ -86,6 +123,8 @@ export function parseLabelRequest(data: unknown): LabelRequest {
     subtypes: isRecord(data.subtypes) ? Object.fromEntries(Object.entries(data.subtypes).flatMap(([k, v]) => (typeof v === 'string' ? [[text(k, 40), text(v, 60)]] : [])).slice(0, 12)) : undefined,
     object: isRecord(data.object) && JSON.stringify(data.object).length <= 4000 ? data.object : undefined,
     image,
+    candidates: candidates.length > 0 ? candidates : undefined,
+    references: references.length > 0 ? references : undefined,
     content: isRecord(data.content)
       ? {
           body: text(data.content.body, MAX_TEXT),
@@ -117,6 +156,9 @@ Rules (answer in German):
 - caption: one short sentence for the readers of the website. Keep the old one when it is already good.
 - alt: what can be seen, for people who cannot see the picture: one or two plain sentences, without "Bild von" and without guessing. Name people, places or dates only when the texts or the picture itself (a sign, a caption in the picture) say so.
 - tags: up to five keywords. Use the tags that exist whenever one fits; make a new tag only when none fits. Never a tag that starts with an underscore.
+- shows: the buildings and things of the town that this picture shows, by their "key" in known_buildings_and_things. A wrong one is worse than none, because others will rely on it: name one only when you can see it in the picture and one of these holds: the title, caption, texts, file name or facts_from_the_person name it; its name can be read in the picture; it is clearly the same one as in a comparison picture (the same shape, roof, windows, colours, structure, not only the same kind of thing); its description or how_to_recognize fits it alone. A building or a boat that only could be it is not named, nor one that only the text around the picture is about. For the inside of a building the building is named when the texts or a comparison picture say which one it is. metres_from_the_camera is only a hint: close by does not mean that it is in the picture. Leave shows out when nothing holds.
+- comparison pictures: they come after the picture, each with the key of what it shows. They serve only to recognize; never describe them, and take nothing of them into any field.
+- When you name one in shows, use its name in the texts instead of a general word ("Fähre Ilka", not "eine Fähre").
 - Never make up facts, and never copy wording from these rules. When the texts and the picture do not tell, say less. Leaving a field out is right when what the object has is already good.
 - Answer by calling suggest.`
 
@@ -152,6 +194,7 @@ const TOOL = {
     properties: {
       title: { type: 'string' },
       subtype: { type: 'string' },
+      shows: { type: 'array', items: { type: 'string' }, description: 'Keys of known_buildings_and_things that the picture shows.' },
       date: { type: 'string' },
       description: { type: 'string' },
       caption: { type: 'string' },
@@ -159,6 +202,33 @@ const TOOL = {
       tags: { type: 'array', items: { type: 'string' } },
     },
   },
+}
+
+/** What the model calls a candidate: a short key, which it copies without a mistake (an id it may not). */
+const keyOf = (index: number): string => `k${index + 1}`
+
+const wordsOf = (s: string): string[] => fold(s).split(/[^a-z0-9]+/).filter((w) => w.length > 2)
+
+/** Whether the texts around the picture name the candidate: every word of one of its names is there, also with an ending ("des Grenzlandmuseums") or in a file name. */
+function named(c: Candidate, request: LabelRequest): boolean {
+  const said = wordsOf([request.title, request.caption, request.alt, request.notes, request.description, request.hint, ...request.contexts.flatMap((x) => [x.title, x.summary, x.text]), JSON.stringify(request.object?.files ?? '')].filter(Boolean).join(' '))
+  return [c.name, ...(c.names ?? [])].some((name) => {
+    const words = wordsOf(name)
+    return words.length > 0 && words.every((w) => said.some((x) => x.startsWith(w)))
+  })
+}
+
+/**
+ * The candidates the model named, by their ids; not the ones the object refers to already, at most five. From the picture alone a model takes one
+ * brick church for another: what the texts do not name counts only when there was a picture of it to compare with, and never from Haiku, which
+ * names wrong ones even then (tried with pictures of the archive, 2026-12-23).
+ */
+function shown(raw: unknown, request: LabelRequest, model: string): string[] {
+  if (!Array.isArray(raw)) return []
+  const have = Array.isArray(request.object?.about) ? request.object.about : []
+  const compared = (c: Candidate) => !model.includes('haiku') && !!request.references?.some((x) => x.id === c.id)
+  const ids = (request.candidates ?? []).filter((c, i) => raw.includes(keyOf(i)) && !have.includes(c.id) && (named(c, request) || compared(c))).map((c) => c.id)
+  return ids.slice(0, 5)
 }
 
 export function buildLabelModelRequest(request: LabelRequest, model: string) {
@@ -198,10 +268,25 @@ export function buildLabelModelRequest(request: LabelRequest, model: string) {
     other_fields_of_the_object: request.object,
     shown_in_contents: request.contexts,
     existing_tags: request.known,
+    known_buildings_and_things: request.candidates?.map((c, i) => ({
+      key: keyOf(i),
+      name: c.name,
+      other_names: c.names,
+      what: c.kind,
+      where: c.place,
+      description: c.description,
+      how_to_recognize: c.context,
+      metres_from_the_camera: c.metres,
+    })),
   }
   const content: unknown[] = []
   if (request.image) content.push({ type: 'image', source: { type: 'base64', media_type: request.image.mime, data: request.image.data } })
   content.push({ type: 'text', text: JSON.stringify(state) })
+  for (const r of request.image ? (request.references ?? []) : []) {
+    const at = (request.candidates ?? []).findIndex((c) => c.id === r.id)
+    if (at < 0) continue
+    content.push({ type: 'text', text: `Comparison picture, shows ${keyOf(at)} (${request.candidates![at].name}):` }, { type: 'image', source: { type: 'base64', media_type: r.mime, data: r.data } })
+  }
   return {
     model,
     max_tokens: 2000,
@@ -255,7 +340,7 @@ function newTags(raw: unknown, request: LabelRequest): string[] {
   return tags.slice(0, 5)
 }
 
-export function sanitizeLabel(raw: unknown, request: LabelRequest): LabelAnswer {
+export function sanitizeLabel(raw: unknown, request: LabelRequest, model = ''): LabelAnswer {
   const answer: LabelAnswer = {}
   if (!isRecord(raw)) return answer
   const same = (a: string, b: string) => a.trim() === b.trim()
@@ -280,6 +365,8 @@ export function sanitizeLabel(raw: unknown, request: LabelRequest): LabelAnswer 
   if (description && !request.description) answer.description = description
   if (caption && !same(caption, request.caption)) answer.caption = caption
   if (alt && !same(alt, request.alt)) answer.alt = alt
+  const about = shown(raw.shows, request, model)
+  if (about.length > 0) answer.about = about
   const tags = newTags(raw.tags, request)
   if (tags.length > 0) answer.tags = tags
   return answer
@@ -456,7 +543,7 @@ export async function handleLabel(request: Request, route: string, session: Auth
   let label: LabelRequest
   try {
     const raw = await request.text()
-    if (raw.length > MAX_BODY) throw new BadLabel('Request too large.')
+    if (raw.length > MAX_LABEL_BODY) throw new BadLabel('Request too large.')
     label = parseLabelRequest(JSON.parse(raw))
   } catch (error) {
     return json({ error: error instanceof BadLabel ? error.message : 'Body must be valid JSON.' }, 400)
@@ -490,7 +577,7 @@ export async function handleLabel(request: Request, route: string, session: Auth
     const raw = labelOf(reply)
     if (raw === undefined) continue
     const cost = sumCosts(costs)
-    return json({ ...sanitizeLabel(raw, label), ...(cost ? { cost } : {}) })
+    return json({ ...sanitizeLabel(raw, label, model), ...(cost ? { cost } : {}) })
   }
   return json({ error: 'Das Modell hat keinen Vorschlag geliefert.' }, 502)
 }

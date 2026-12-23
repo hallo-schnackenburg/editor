@@ -138,10 +138,26 @@ export interface LabelRequest {
   /** All the other fields of the object, with the original file names. */
   object?: Record<string, unknown>
   image?: { mime: string; data: string }
+  /** The buildings and things the picture could show, and small pictures that are known to show one of them. */
+  candidates?: Candidate[]
+  references?: { id: string; mime: string; data: string }[]
   /** Set for a content instead of a picture: the model writes its teaser and summary and proposes tags. */
   content?: { body: string; teaser: string; summary: string; topic: string; objects: { title: string; description?: string }[] }
 }
+/** A building or a thing that a picture could show: what the helper is told of it to recognize it. */
+export interface Candidate {
+  id: string
+  name: string
+  names?: string[]
+  kind: string
+  place?: string
+  description?: string
+  context?: string
+  metres?: number
+}
 export interface LabelAnswer {
+  /** The ids of the entries the picture shows, in addition to those it refers to. */
+  about?: string[]
   teaser?: string
   summary?: string
   description?: string
@@ -189,7 +205,9 @@ export class FakeAgent implements Agent {
   async label(request: LabelRequest): Promise<LabelAnswer> {
     if (request.content) return request.content.summary || !request.content.body ? {} : { summary: request.content.body.split(/(?<=[.!?])\s/)[0].slice(0, 300) }
     const first = request.contexts[0]?.title
-    return first && /^[\d\s-]*$/.test(request.title) ? { title: `${first}, Bild` } : {}
+    // A thing or a building is taken for shown when the title names it.
+    const about = (request.candidates ?? []).filter((c) => request.title.includes(c.name) && !(request.object?.about as string[] | undefined)?.includes(c.id)).map((c) => c.id)
+    return { ...(first && /^[\d\s-]*$/.test(request.title) ? { title: `${first}, Bild` } : {}), ...(about.length > 0 ? { about } : {}) }
   }
 
   async assist(request: AssistRequest): Promise<AssistAnswer> {

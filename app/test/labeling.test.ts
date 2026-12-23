@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Agent, LabelRequest } from '../src/agent.js'
 import { FakeApi } from '../src/fake.js'
-import { imageContexts, imagesBelow, knownTags } from '../src/labeling.js'
+import { candidatesOf, imageContexts, imagesBelow, knownTags, metresBetween, referencesOf, showable } from '../src/labeling.js'
 import { BATCH, seriesTitles, Labeling, otherFields } from '../src/labeling.svelte.js'
 import { folderIndex, makeEntry, titleOf } from '../src/logic.js'
 import { Workspace } from '../src/workspace.svelte.js'
@@ -42,6 +42,37 @@ it('finds the pictures below a folder and the folders under it, each once', () =
   expect(imagesBelow(all, g1, folderIndex(all, 'object').members).map((e) => e.path)).toEqual(['objects/a/i1.yaml'])
 })
 
+describe('what a picture could show', () => {
+  const town = makeEntry('entities/a/town.yaml', 'id: town\ntype: place:locality\nname:\n  - value: Schnackenburg\n')
+  const street = makeEntry('entities/a/street.yaml', 'id: street\ntype: place:street\nname:\n  - value: Elbstraße\n')
+  const church = makeEntry('entities/a/church.yaml', 'id: church\ntype: place:building\nname:\n  - value: Kirche\n  - value: St. Nicolai\nparent:\n  - value: town\nlocation:\n  lat: 53.03732\n  lon: 11.56547\nai_context: Backstein mit Turm.\n')
+  const ferry = makeEntry('entities/a/ferry.yaml', 'id: ferry\ntype: thing\nname:\n  - value: Fähre Ilka\nplace:\n  - value: town\n')
+  const all = [town, street, church, ferry]
+  const picture = (id: string, about: string[]) => makeEntry(`objects/a/${id}.yaml`, `id: ${id}\ntype: object:image\ntitle: ${id}\nabout:\n${about.map((a) => `  - ${a}\n`).join('')}`)
+
+  it('is the buildings and the things, not the streets and towns', () => {
+    expect(showable(all).map((e) => e.data?.id)).toEqual(['church', 'ferry'])
+  })
+  it('is told with its names, where it is, how to recognize it and how far away the camera was', () => {
+    const [a, b] = candidatesOf([church, ferry], all, { lat: 53.03732, lon: 11.56696 })
+    expect(a).toMatchObject({ id: 'church', name: 'Kirche', names: ['St. Nicolai'], kind: 'Gebäude', place: 'Schnackenburg', context: 'Backstein mit Turm.' })
+    expect(a.metres).toBeGreaterThan(95)
+    expect(a.metres).toBeLessThan(105)
+    expect(b).toMatchObject({ name: 'Fähre Ilka', kind: 'Ding', place: 'Schnackenburg', metres: undefined })
+    expect(metresBetween({ lat: 53, lon: 11 }, { lat: 53, lon: 11 })).toBe(0)
+  })
+  it('is compared with pictures of it: one for each before a second, those that show only it first, none that is not good', () => {
+    const both = picture('both', ['church', 'ferry'])
+    const alone = picture('alone', ['church'])
+    const waiting = picture('waiting', ['ferry'])
+    const person = picture('person', ['somebody'])
+    const pictures = [both, alone, waiting, person]
+    const of = (max?: number) => referencesOf([church, ferry], pictures, (e) => e !== waiting, max).map((r) => `${r.id}:${r.picture.data?.id}`)
+    expect(of()).toEqual(['church:alone', 'ferry:both', 'church:both'])
+    expect(of(2)).toEqual(['church:alone', 'ferry:both'])
+  })
+})
+
 describe('the run', () => {
   async function make(label: Agent['label']) {
     const ws = new Workspace(new FakeApi())
@@ -72,6 +103,29 @@ describe('the run', () => {
     expect(saved.data?.tags).toEqual(['Alt'])
     expect(saved.data?.checked).toEqual({ at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), by: 'anna' })
     expect(labeling.open).toBe(false)
+  })
+
+  it('gives the helper the buildings and things, and enters what the picture shows beside what the entry refers to', async () => {
+    const ferry = makeEntry('entities/a/ferry.yaml', 'id: ferry\ntype: thing\nname:\n  - value: Fähre Ilka\n')
+    const shot = makeEntry('objects/a/shot.yaml', 'id: shot\ntype: object:image\ntitle: Am Ufer\nabout:\n  - someone\n')
+    const seen: LabelRequest[] = []
+    const { ws, labeling } = await make(async (request) => {
+      seen.push(request)
+      return { about: ['ferry'] }
+    })
+    ws.entries = [...ws.entries, ferry, shot]
+    const about = () => ws.entries.find((e) => e.path === shot.path)!.data?.about
+    await labeling.run([shot.path])
+    expect(seen[0].candidates).toContainEqual(expect.objectContaining({ id: 'ferry', name: 'Fähre Ilka' }))
+    expect(about()).toEqual(['someone', 'ferry'])
+    const item = labeling.items[0]
+    item.pick.about = false
+    labeling.touch(item)
+    expect(about()).toEqual(['someone'])
+    item.pick.about = true
+    labeling.touch(item)
+    labeling.discard(item)
+    await vi.waitFor(() => expect(about()).toEqual(['someone']))
   })
 
   describe('entering at once', () => {
