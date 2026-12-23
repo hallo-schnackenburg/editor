@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clampView, fit, HOME, MAX_ZOOM, zoomAt } from '../src/zoom.js'
+import { BELOW, clampView, fit, HOME, MAX_ZOOM, zoomAt } from '../src/zoom.js'
 
 const stage = { w: 1000, h: 800 }
 
@@ -46,6 +46,12 @@ describe('moving', () => {
     expect(wide.y).toBe(0) // 750 < 800
   })
 
+  it('goes up until the end of the picture stands above the buttons, also when it just fits', () => {
+    const end = (view: { z: number; y: number }, h: number) => stage.h / 2 + view.y + (h * view.z) / 2
+    expect(end(clampView({ z: 4, x: 0, y: -9999 }, stage, shown), 500)).toBe(stage.h - BELOW)
+    expect(end(clampView({ z: 1, x: 0, y: -9999 }, stage, { w: 300, h: 752 }), 752)).toBe(stage.h - BELOW)
+    expect(zoomAt({ z: 1, x: 0, y: -40 }, 0.5, { x: 0, y: 0 }, stage, { w: 300, h: 752 })).toEqual(HOME)
+  })
   it('stops at the edge of the picture', () => {
     expect(clampView({ z: 4, x: -9999, y: 9999 }, stage, shown)).toEqual({ z: 4, x: -1500, y: 600 })
   })
