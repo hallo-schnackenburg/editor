@@ -5,7 +5,7 @@
 // Everything but `handleAssist` is free of the network, so it can be tested on its own.
 
 import { costOf, modelOf, toolChoice } from './usage.js'
-import { MODEL, MODEL_ID, nameOf, valueOf, type EntryType } from '@editor/core'
+import { MODEL, fitsRank, MODEL_ID, nameOf, valueOf, type EntryType } from '@editor/core'
 import { CHAT_TYPES, describeTypes, isPlaceholder, type ChatEnv, type IndexEntry } from './chat.js'
 import { MAX_BODY, json } from '@editor/lib/common'
 import { cachedGet, LEVEL, wikidataChain } from './geo.js'
@@ -501,6 +501,9 @@ async function placeFromTheWeb(assist: AssistRequest, fetchFn: typeof fetch): Pr
     if (chain[0]?.id) Object.assign(fields, { parent: chain[0].id }), (source.parent = via)
     else if (chain.length > 0) above = chain
   }
+  // What a place of this rank cannot have (the coordinates of a Landkreis) is not told.
+  const rank = fields.subtype ?? assist.data.subtype
+  for (const field of Object.keys(fields)) if (!fitsRank(field, rank)) delete fields[field], delete source[field]
   return { fields, ...(Object.keys(source).length > 0 ? { source } : {}), ...(above ? { above } : {}), notes }
 }
 
@@ -509,8 +512,9 @@ async function fromTheWeb(assist: AssistRequest, fetchFn: typeof fetch): Promise
   const defs = assist.type ? fieldsOf(assist.type) : {}
   const has = (name: string) => assist.open.includes(name) && name in defs
   const kinds = (defs as Record<string, { applies?: readonly string[] }>).postal_code?.applies
-  const wantsLocation = has('location')
-  const wantsCode = has('postal_code') && !!kinds?.includes(String(assist.data.kind))
+  const fits = (name: string) => assist.type !== 'place' || fitsRank(name, assist.data.subtype)
+  const wantsLocation = has('location') && fits('location')
+  const wantsCode = has('postal_code') && fits('postal_code') && !!kinds?.includes(String(assist.data.kind))
   const wantsAddress = has('address') && assist.type === 'place' && assist.data.kind === 'building'
   const wantsLink = has('links') && (assist.type === 'place' || assist.type === 'organization')
   const name = (nameOf(assist.data) ?? '').trim()

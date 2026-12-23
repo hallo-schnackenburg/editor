@@ -131,6 +131,15 @@ describe('handleAssist', () => {
     ])
     expect(await ask([hit('place', 'hamlet', { village: 'Aulosen' })], ['kind'])).toMatchObject({ fields: { kind: 'locality' } })
   })
+  it('tells no point and no postal code of a Landkreis or a Bundesland', async () => {
+    const hit = { display_name: 'Niedersachsen', lat: '53.0', lon: '11.6', category: 'place', type: 'village', address: { postcode: '29451' } }
+    const ask = async (stage: string, subtype: string) =>
+      (await handleAssist(post({ stage, type: 'place', data: { name: [{ value: 'Niedersachsen' }], kind: 'locality', subtype }, open: ['location', 'postal_code'], index: [] }), '/assist', some(), env, (async () => new Response(JSON.stringify([hit]))) as never, clock))!.json()
+    for (const stage of ['kind', 'location']) {
+      expect((await ask(stage, 'state')).fields, stage).toEqual({})
+      expect(Object.keys((await ask(stage, 'village')).fields).sort(), stage).toEqual(['location', 'postal_code'])
+    }
+  })
   it('takes the hit next to the place that led to the entry, however many there are, and none when all are far', async () => {
     const at = (name: string, lat: string, lon: string) => ({ display_name: name, lat, lon, category: 'place', type: 'village', address: {} })
     const ask = async (near: { lat: number; lon: number }) =>

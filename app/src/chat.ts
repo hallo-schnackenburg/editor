@@ -4,10 +4,10 @@
 // prepared: the chat shows a question with a button, and the action is done when the person presses it, not by the assistant.
 // The rights and rules are those of the screens: what a button there does not allow, the assistant cannot do.
 
-import { MODEL, isDate, isMoment, revalued, valuesIn, cleanStatement, type Statement, type Value, isWhen, sourcesIn, placeSubtypes, kindSpec, nameSpec, readPeriod, periodText, readValue, relationLabel, ruleProblem, setField, setText, slugify, rolesOf, TEXT_ROLES } from '@editor/core'
+import { MODEL, fitsRank, isDate, isMoment, revalued, valuesIn, cleanStatement, type Statement, type Value, isWhen, sourcesIn, placeSubtypes, kindSpec, nameSpec, readPeriod, periodText, readValue, relationLabel, ruleProblem, setField, setText, slugify, rolesOf, TEXT_ROLES } from '@editor/core'
 import type { ToolCall } from './agent.js'
 import { SignedOut } from './api.js'
-import { FOLDER_KINDS, autoAddress, cleanRelation, filedAs, holderOf, holds, idOf, isFolder, nameFieldOf, namesOf, parentIdOf, relationsOf, setValue, titleOf, typeOf, withFile, withRelation, withText, withTitle, type Entry, type FolderKind, type Relation } from './logic.js'
+import { FOLDER_KINDS, withSubtype, autoAddress, cleanRelation, filedAs, holderOf, holds, idOf, isFolder, nameFieldOf, namesOf, parentIdOf, relationsOf, setValue, titleOf, typeOf, withFile, withRelation, withText, withTitle, type Entry, type FolderKind, type Relation } from './logic.js'
 import { imagePathsOf } from './labeling.js'
 import type { FileEntry } from './prepare.js'
 import type { Workspace } from './workspace.svelte.js'
@@ -360,7 +360,7 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
       const options = type === 'place' ? Object.keys(placeSubtypes(entry.data.kind)) : Object.keys(kind?.subtypes ?? {})
       if (value !== undefined && value !== '' && !options.includes(String(value))) return note(`Untertyp: „${String(value)}“ passt nicht (${options.length > 0 ? options.join(', ') : 'dieser Typ hat keine'}).`)
       try {
-        const result = setField(entry.text, 'subtype', value === '' ? undefined : value, old)
+        const result = withSubtype(entry.text, value === undefined ? undefined : String(value), old)
         if (!result.ok) return note('Untertyp: Das hast du inzwischen geändert; ich lasse es, wie es ist.')
         if (result.text === entry.text) return
         ws.setTextOf(path, result.text)
@@ -380,6 +380,10 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
     // A placeholder is no value.
     if (typeof value === 'string' && /^(<[^>]*>|unbekannt|unknown|n\/a|\?)$/i.test(value.trim())) {
       const reason = `${def.label}: „${value.trim()}“ ist kein Wert.`
+      return making ? logged(reason) : note(reason)
+    }
+    if (type === 'place' && value !== undefined && value !== '' && !fitsRank(field, entry.data.subtype)) {
+      const reason = `${def.label}: gibt es bei ${MODEL.types.place.subtypes[entry.data.subtype as keyof typeof MODEL.types.place.subtypes]} nicht.`
       return making ? logged(reason) : note(reason)
     }
     const fit = fitted(def, value, ids(), type, new Set(Object.keys(sourcesIn(entry.data))))

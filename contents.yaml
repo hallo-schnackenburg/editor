@@ -238,6 +238,8 @@ types:
           sources: true
       location:
         label: Koordinaten
+        description: "Where it is. An area that has no single spot (Samtgemeinde, Landkreis, Bundesland) has none."
+        not_for: [joint_municipality, county, state]
         schema:
           type: object
           required: [lat, lon]
@@ -247,9 +249,10 @@ types:
           additionalProperties: false
       postal_code:
         label: PLZ
-        description: "Holds for the place and for everything below it (the nearest place above that has one counts): the address of a building is made of its name, this code and the name of the place that has it."
+        description: "Holds for the place and for everything below it (the nearest place above that has one counts): the address of a building is made of its name, this code and the name of the place that has it. An area with several (Samtgemeinde, Landkreis, Bundesland) has none."
         schema: { type: string, pattern: '^\d{5}$' }
         applies: [locality]
+        not_for: [joint_municipality, county, state]
       relations:
         label: Relationen
         schema: { $ref: '#/$defs/relations' }
@@ -738,8 +741,10 @@ relation_kinds:
     with: { label: Organisation, ref: [organization] }
     names:
       mayor: { label: "Bürgermeister:in", forms: { female: Bürgermeisterin, male: Bürgermeister } }
+      deputy_mayor: { label: "Stellvertretende:r Bürgermeister:in", forms: { female: Stellvertretende Bürgermeisterin, male: Stellvertretender Bürgermeister } }
       council_member: { label: "Stadträt:in", forms: { female: Stadträtin, male: Stadtrat } }
       chair: { label: "Vorsitzende:r", forms: { female: Vorsitzende, male: Vorsitzender } }
+      second_chair: { label: "2. Vorsitzende:r", forms: { female: 2. Vorsitzende, male: 2. Vorsitzender } }
       marksmen_champion: { label: "Schützenkönig:in", forms: { female: Schützenkönigin, male: Schützenkönig } }
       teacher: { label: "Lehrer:in", forms: { female: Lehrerin, male: Lehrer } }
       employee: { label: "Mitarbeiter:in", forms: { female: Mitarbeiterin, male: Mitarbeiter } }

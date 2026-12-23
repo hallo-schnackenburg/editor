@@ -2,8 +2,8 @@
   import { onMount, setContext, untrack } from 'svelte'
   import { REF_CREATE } from './refcreate.js'
   import { ENTER_DONE, noNewline } from './text.js'
-  import { formOf, MODEL, berlinLocal, valuesIn, fromBerlinLocal, nameOf, placeSubtypes, setField, slugify, sourceKey, sourcesIn, withoutSources, type EntryType, type FunctionRef, type NameValue, type Source, type Sources, type TextRole, type ValuesSpec } from '@editor/core'
-  import { incomingRelations, isPhotoAlbum, FOLDER_TITLES, autoAddress, similarEntries, fullName, holderOf, idOf, calledOf, excludedTargets, fieldOfIssue, issueText, nameFieldOf, setRole, setValue, fieldLabel, titleOf, titleOfId, typeOf, usedTexts, withTitle, withValues, type FieldKind, type FolderKind } from './logic.js'
+  import { formOf, fitsRank, MODEL, berlinLocal, valuesIn, fromBerlinLocal, nameOf, placeSubtypes, setField, slugify, sourceKey, sourcesIn, withoutSources, type EntryType, type FunctionRef, type NameValue, type Source, type Sources, type TextRole, type ValuesSpec } from '@editor/core'
+  import { incomingRelations, isPhotoAlbum, FOLDER_TITLES, autoAddress, similarEntries, fullName, holderOf, idOf, calledOf, excludedTargets, fieldOfIssue, issueText, nameFieldOf, setRole, setValue, fieldLabel, titleOf, titleOfId, withSubtype, typeOf, usedTexts, withTitle, withValues, type FieldKind, type FolderKind } from './logic.js'
   import type { Workspace } from './workspace.svelte.js'
   import RefField from './RefField.svelte'
   import LinksField from './LinksField.svelte'
@@ -52,7 +52,9 @@
   // What a kind of object decides: the fields that apply (`applies`), and the subtypes it has.
   type Part = { label: string; kind: string; ref?: readonly string[]; single?: boolean }
   const partsOf = (field: unknown) => Object.entries((field as { parts?: Record<string, Part> }).parts ?? {})
-  const applies = (field: unknown) => {
+  const applies = (name: string, field: unknown) => {
+    // What a place of this rank cannot have is shown only while it is there, to be taken out.
+    if (type === 'place' && !fitsRank(name, data('subtype'))) return data(name) !== undefined
     const kinds = (field as { applies?: readonly string[] }).applies
     return !kinds || kinds.includes(String(data('kind')))
   }
@@ -103,7 +105,7 @@
     else setKind(word ? 'other' : '', word || undefined)
   }
   function setSubtype(value: string) {
-    const result = setField(entry.text, 'subtype', value || undefined, entry.data?.subtype)
+    const result = withSubtype(entry.text, value, entry.data?.subtype)
     if (result.ok) ws.edit(result.text)
   }
   /** The width of the form: the rows of its lists take one line where it is wide enough. */
@@ -318,7 +320,7 @@
     <fieldset class="fields" disabled={!editable} use:finishing bind:clientWidth={width}>
       {#each fieldsInOrder as [name, field] (name)}
         {@const kind = field.kind as FieldKind}
-        {#if !(field as { hidden?: boolean }).hidden && !((field as { readonly?: boolean }).readonly && !data(name)) && !(type === 'folder' && name === 'of') && !(type === 'place' && name === 'label') && !(type === 'event' && (name === 'schedule' || name === 'rule') && data('recurring') !== true) && !(type === 'event' && name === 'schedule' && data('rule') && !data(name)) && !(name === 'parent' && !data(name) && type !== 'folder') && applies(field) && !(name === 'files' && noFiles) && !(type === 'folder' && name === 'upload' && !isPhotoAlbum(entry.data)) && !(type === 'folder' && name === 'upload_until' && (data('upload') !== true || !isPhotoAlbum(entry.data))) && !(type === 'folder' && name === 'upload_links')}
+        {#if !(field as { hidden?: boolean }).hidden && !((field as { readonly?: boolean }).readonly && !data(name)) && !(type === 'folder' && name === 'of') && !(type === 'place' && name === 'label') && !(type === 'event' && (name === 'schedule' || name === 'rule') && data('recurring') !== true) && !(type === 'event' && name === 'schedule' && data('rule') && !data(name)) && !(name === 'parent' && !data(name) && type !== 'folder') && applies(name, field) && !(name === 'files' && noFiles) && !(type === 'folder' && name === 'upload' && !isPhotoAlbum(entry.data)) && !(type === 'folder' && name === 'upload_until' && (data('upload') !== true || !isPhotoAlbum(entry.data))) && !(type === 'folder' && name === 'upload_links')}
         {#if name === 'kind'}
           <div class="pair">{@render box(name, field, kind)}{#if Object.keys(subtypes).length > 0}{@render subtype()}{/if}</div>
         {:else if placeOf[name]}

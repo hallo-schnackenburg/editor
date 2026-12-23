@@ -76,6 +76,12 @@ export function placeSubtypes(kind: unknown): Record<string, string> {
   return Object.fromEntries((keys ?? []).map((k) => [k, place.subtypes[k] ?? k]))
 }
 
+/** Whether a place of this rank can have the field: a Landkreis has no coordinates and no postal code (`not_for`). */
+export function fitsRank(field: string, subtype: unknown): boolean {
+  const spec = (MODEL.types.place.fields as unknown as Record<string, { notFor?: readonly string[] }>)[field]
+  return !(typeof subtype === 'string' && spec?.notFor?.includes(subtype))
+}
+
 /** The subtype of a place goes with a kind that has it, and is one of that kind's; the use goes with a building, the label with another kind, which needs it. */
 export function checkSubtype(entry: unknown): Issue[] {
   if (typeof entry !== 'object' || entry === null) return []
@@ -85,6 +91,9 @@ export function checkSubtype(entry: unknown): Issue[] {
   if (place.kind === 'other' && !place.label) issues.push({ path: '/label', message: 'another kind of place needs a label' })
   if (place.kind !== 'other' && place.label !== undefined) issues.push({ path: '/label', message: 'a label only goes with the kind other' })
   if (place.kind !== 'building' && place.use !== undefined) issues.push({ path: '/use', message: 'only a building has a use' })
+  for (const field of Object.keys(MODEL.types.place.fields)) {
+    if ((entry as Record<string, unknown>)[field] !== undefined && !fitsRank(field, place.subtype)) issues.push({ path: `/${field}`, message: `does not apply to ${MODEL.types.place.subtypes[place.subtype as keyof typeof MODEL.types.place.subtypes]}` })
+  }
   if (place.subtype === undefined) return issues
   const own = placeSubtypes(place.kind)
   if (typeof place.subtype === 'string' && place.subtype in own) return issues

@@ -75,6 +75,7 @@ export function read(yamlText) {
       if (spec.hidden !== undefined && spec.hidden !== true) fail(`types.${type}.fields.${field}: hidden can only be true.`)
       if (spec.single !== undefined && !(spec.ref && spec.single === true && spec.max === undefined)) fail(`types.${type}.fields.${field}: single (true) belongs to a ref and excludes max.`)
       for (const target of spec.ref ?? []) if (!(target in data.types)) fail(`types.${type}.fields.${field}.ref: "${target}" is not a type.`)
+      for (const subtype of spec.not_for ?? []) if (!(subtype in subtypesOf(t))) fail(`types.${type}.fields.${field}.not_for: "${subtype}" is not a subtype.`)
       for (const kind of spec.applies ?? []) if (!(kind in (t.kinds ?? {})) && !(t.fields?.kind?.schema?.enum ?? []).includes(kind)) fail(`types.${type}.fields.${field}.applies: "${kind}" is not a kind.`)
       for (const [part, prop] of Object.entries(spec.schema?.properties ?? {})) {
         if (prop?.ref === undefined) continue
@@ -272,7 +273,7 @@ export function modelOf(model) {
         subtypes: subtypesOf(t),
         ...(t.subtype_kinds ? { subtypeKinds: t.subtype_kinds } : {}),
         ...(t.kind_roles ? { kindRoles: t.kind_roles } : {}),
-        fields: Object.fromEntries(Object.entries(t.fields ?? {}).map(([name, f]) => [name, { label: f.label, ...(f.forms ? { forms: f.forms } : {}), kind: kindOf(f), required: Boolean(f.required), ...(f.values ? valuesOf(f.values) : {}), ...(f.ref ? { ref: f.ref } : {}), ...(f.max ? { max: f.max } : {}), ...(f.single ? { single: true } : {}), ...(f.options ? { options: f.options } : {}), ...(f.urls ? { urls: f.urls } : {}), ...(f.description ? { description: f.description } : {}), ...(f.multiline ? { multiline: true } : {}), ...(f.hidden ? { hidden: true } : {}), ...(f.readonly ? { readonly: true } : {}), ...(f.applies ? { applies: f.applies } : {}), ...(['group', 'relations', 'sources'].includes(kindOf(f)) ? { parts: partsOf(f, model) } : {}) }])),
+        fields: Object.fromEntries(Object.entries(t.fields ?? {}).map(([name, f]) => [name, { label: f.label, ...(f.forms ? { forms: f.forms } : {}), kind: kindOf(f), required: Boolean(f.required), ...(f.values ? valuesOf(f.values) : {}), ...(f.ref ? { ref: f.ref } : {}), ...(f.max ? { max: f.max } : {}), ...(f.single ? { single: true } : {}), ...(f.options ? { options: f.options } : {}), ...(f.urls ? { urls: f.urls } : {}), ...(f.description ? { description: f.description } : {}), ...(f.multiline ? { multiline: true } : {}), ...(f.hidden ? { hidden: true } : {}), ...(f.readonly ? { readonly: true } : {}), ...(f.applies ? { applies: f.applies } : {}), ...(f.not_for ? { notFor: f.not_for } : {}), ...(['group', 'relations', 'sources'].includes(kindOf(f)) ? { parts: partsOf(f, model) } : {}) }])),
         ...(t.kinds ? { kinds: Object.fromEntries(Object.entries(t.kinds).map(([kind, k]) => [kind, { label: k.label, subtypes: k.subtypes, files: k.files, ...(k.parents ? { parents: k.parents } : {}) }])) } : {}),
       },
     ]),

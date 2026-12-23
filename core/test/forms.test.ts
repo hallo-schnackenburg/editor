@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MODEL, entryPath, formOf, indexEntry, relationLabel, seenRelations, wordedFor } from '../src/index.js'
+import { MODEL, checkSubtype, entryPath, fitsRank, formOf, indexEntry, relationLabel, relationName, seenRelations, wordedFor } from '../src/index.js'
 import { uid } from './fixtures.js'
 
 const org = (name: string) => ({ type: 'organization', name: [{ value: name }] })
@@ -32,5 +32,22 @@ describe('the form of a word for the entry it is about', () => {
   it('of a person is known without reading the file', () => {
     const id = uid('anna')
     expect(indexEntry({ path: entryPath('person', id), text: `id: ${id}\ntype: person\nname:\n  - value: Anna\ngender: female\n` }, 'x')?.gender).toBe('female')
+  })
+})
+
+describe('the deputies', () => {
+  it('are functions of their own, in every form', () => {
+    for (const text of ['Stellvertretende Bürgermeisterin', 'Stellvertretender Bürgermeister', 'Stellvertretende:r Bürgermeister:in']) expect(relationName('function', text), text).toBe('deputy_mayor')
+    for (const text of ['2. Vorsitzender', '2. Vorsitzende']) expect(relationName('function', text), text).toBe('second_chair')
+    expect(relationLabel({ kind: 'function', name: 'second_chair' }, { type: 'person', gender: 'male' })).toBe('2. Vorsitzender')
+  })
+})
+
+describe('what a place of a rank cannot have', () => {
+  const place = (subtype?: string) => ({ type: 'place', kind: 'locality', ...(subtype ? { subtype } : {}), location: { lat: 53, lon: 11 }, postal_code: '29493' })
+  it('is the point and the postal code of a Samtgemeinde, a Landkreis and a Bundesland', () => {
+    for (const rank of ['joint_municipality', 'county', 'state']) expect(checkSubtype(place(rank)).map((i) => i.path), rank).toEqual(['/location', '/postal_code'])
+    for (const rank of ['city', 'municipality', 'village', undefined]) expect(checkSubtype(place(rank)), String(rank)).toEqual([])
+    expect(fitsRank('links', 'county')).toBe(true)
   })
 })

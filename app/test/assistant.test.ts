@@ -113,6 +113,9 @@ describe('the helper and the postal code', () => {
     const { assistant } = stand(place('locality'), () => ({ fields: {} }))
     expect(assistant.openFields(place('locality'), 'location')).toEqual(['location', 'postal_code', 'links'])
     expect(assistant.openFields(place('street'), 'location')).toEqual(['location', 'links'])
+    const county = place('locality')
+    county.data = { ...county.data, subtype: 'county' }
+    expect(assistant.openFields(county, 'location')).toEqual(['links'])
     expect(assistant.openFields(place('locality'), 'fields')).not.toContain('postal_code')
   })
 })

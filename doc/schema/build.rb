@@ -212,8 +212,9 @@ def fields(type)
   own = TYPES[type]["fields"].reject { |key, _| COMMON.key?(key) }
   rows = own.map do |key, f|
     only = f["applies"] && " Nur bei #{f['applies'].map { |k| (TYPES[type].dig('fields', 'kind', 'options', k) || k) }.join(', ')}."
+    never = f["not_for"] && " Nicht bei #{f['not_for'].map { |k| TYPES[type]['subtypes'][k] }.join(', ')}."
     %(<li><div class="what"><b>#{h f['label']}</b>#{' <span class="must">Pflicht</span>' if f['required']}<code>#{key}</code></div>) +
-      %(<div class="says"><p>#{h words[key]}.#{h only}</p><p class="form">#{h form(f)}</p></div><div class="use">#{meter(used(all, type, key), all.size)}</div></li>)
+      %(<div class="says"><p>#{h words[key]}.#{h only}#{h never}</p><p class="form">#{h form(f)}</p></div><div class="use">#{meter(used(all, type, key), all.size)}</div></li>)
   end
   common = TYPES[type]["fields"].keys & COMMON.keys
   also = common.empty? ? "" : %(<p class="also">Dazu wie überall: #{common.map { |k| h TYPES[type]['fields'][k]['label'] }.join(', ')}.</p>)

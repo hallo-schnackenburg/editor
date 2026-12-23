@@ -2,7 +2,7 @@
 // making a new one. The texts stay YAML texts all along, so that comments and the author's formatting survive.
 
 import type { FileEntry } from './prepare.js'
-import { MODEL, KINDS, wordedFor, type Words, cleanStatement, statementsIn, type Statement, berlinMoment, parentOf, revalued, valueFields, valuesIn, canLieIn, nameOf, namesIn, renamed, sourcesIn, withoutSources, parseAddress, streetKey, relationLabel, relationName, relationNamesIn, relationProblems, seenAt, seenRelations, type SeenRelation, checkEvent, checkParents, feastDay, occurrences, scheduleOf, spanFor, checkParent, checkSubtype, checkPath, checkRefs, isPersonAlbum, isWhen, periodStart, periodText, refsOf, refFieldsOf, SEEN_FIELDS, entryPath, newId, readObject, slugify, foldText, setField, setText, validateEntryYaml, type EntryType, type IndexEntry as Line, type Issue, type Lookup, type NameValue, type Occurrence, type Source } from '@editor/core'
+import { MODEL, KINDS, fitsRank, wordedFor, type Words, cleanStatement, statementsIn, type Statement, berlinMoment, parentOf, revalued, valueFields, valuesIn, canLieIn, nameOf, namesIn, renamed, sourcesIn, withoutSources, parseAddress, streetKey, relationLabel, relationName, relationNamesIn, relationProblems, seenAt, seenRelations, type SeenRelation, checkEvent, checkParents, feastDay, occurrences, scheduleOf, spanFor, checkParent, checkSubtype, checkPath, checkRefs, isPersonAlbum, isWhen, periodStart, periodText, refsOf, refFieldsOf, SEEN_FIELDS, entryPath, newId, readObject, slugify, foldText, setField, setText, validateEntryYaml, type EntryType, type IndexEntry as Line, type Issue, type Lookup, type NameValue, type Occurrence, type Source } from '@editor/core'
 
 export type Data = Record<string, unknown>
 
@@ -380,6 +380,18 @@ export function fieldLabel(data: Data | undefined, name: string, find: (id: stri
   const field = (MODEL.types as unknown as Record<string, { fields: Record<string, Words> }>)[String(data?.type)]?.fields[name]
   if (!field) return name
   return field.forms ? wordedFor(field, valuesIn(data, name).map((v) => find(v.value))) : field.label
+}
+
+/** A text with another subtype; what a place of that rank cannot have (the coordinates of a Landkreis) goes. */
+export function withSubtype(text: string, subtype: string | undefined, before: unknown): ReturnType<typeof setField> {
+  let done = setField(text, 'subtype', subtype || undefined, before)
+  const data = done.ok ? readObject(done.text) : undefined
+  if (data?.type !== 'place') return done
+  for (const field of Object.keys(data)) {
+    if (!done.ok || fitsRank(field, subtype)) continue
+    done = setField(done.text, field, undefined, data[field])
+  }
+  return done
 }
 
 /** Whether a field of an entry is a list of values (what holds now and what did, with sources). */

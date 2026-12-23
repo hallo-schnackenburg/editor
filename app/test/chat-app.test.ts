@@ -421,6 +421,14 @@ describe('relations', () => {
     expect(other()).toEqual(both)
   })
 
+  it('gives a Landkreis no postal code', async () => {
+    const ws = await started(new Rounds((request) => (request.trail.length > 0 ? [] : [{ tool: 'create_entry', type: 'place', name: 'Landkreis Musterland', kind: 'locality', subtype: 'county', fields: { postal_code: '29493', description: 'Ein Landkreis.' } }])))
+    await ws.send('a')
+    const made = ws.entries.find((e) => titleOf(e) === 'Landkreis Musterland')
+    expect(made?.data).toMatchObject({ subtype: 'county', description: 'Ein Landkreis.' })
+    expect(made?.data?.postal_code).toBeUndefined()
+  })
+
   it('writes an occupation as the text it is', async () => {
     const ws = await started(new Rounds((request) => (request.trail.length > 0 ? [] : [{ tool: 'patch', entry: ID.erika, field: 'occupation', value: ['Fischerin', { value: 'Magd', period: 'bis 1910' }] }])))
     await ws.send('a')

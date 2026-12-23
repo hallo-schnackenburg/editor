@@ -496,15 +496,26 @@ export const MODEL = {
         "location": {
           "label": "Koordinaten",
           "kind": "location",
-          "required": false
+          "required": false,
+          "description": "Where it is. An area that has no single spot (Samtgemeinde, Landkreis, Bundesland) has none.",
+          "notFor": [
+            "joint_municipality",
+            "county",
+            "state"
+          ]
         },
         "postal_code": {
           "label": "PLZ",
           "kind": "string",
           "required": false,
-          "description": "Holds for the place and for everything below it (the nearest place above that has one counts): the address of a building is made of its name, this code and the name of the place that has it.",
+          "description": "Holds for the place and for everything below it (the nearest place above that has one counts): the address of a building is made of its name, this code and the name of the place that has it. An area with several (Samtgemeinde, Landkreis, Bundesland) has none.",
           "applies": [
             "locality"
+          ],
+          "notFor": [
+            "joint_municipality",
+            "county",
+            "state"
           ]
         },
         "relations": {
@@ -1606,6 +1617,13 @@ export const MODEL = {
             "male": "Bürgermeister"
           }
         },
+        "deputy_mayor": {
+          "label": "Stellvertretende:r Bürgermeister:in",
+          "forms": {
+            "female": "Stellvertretende Bürgermeisterin",
+            "male": "Stellvertretender Bürgermeister"
+          }
+        },
         "council_member": {
           "label": "Stadträt:in",
           "forms": {
@@ -1618,6 +1636,13 @@ export const MODEL = {
           "forms": {
             "female": "Vorsitzende",
             "male": "Vorsitzender"
+          }
+        },
+        "second_chair": {
+          "label": "2. Vorsitzende:r",
+          "forms": {
+            "female": "2. Vorsitzende",
+            "male": "2. Vorsitzender"
           }
         },
         "marksmen_champion": {

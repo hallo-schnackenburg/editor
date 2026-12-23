@@ -35,8 +35,8 @@ datei: |
       value: evangelisch
       sources: [kirchenbuch]
   sources:
-    kirchenbuch: { entry: <Objekt>, note: S. 12 }
-    heiratsurkunde: { entry: <Objekt> }
+    kirchenbuch: { entry: (...), note: S. 12 }
+    heiratsurkunde: { entry: (...) }
     enkelin: { text: "Gespräch mit der Enkelin, 2024" }
 
 # name, text
