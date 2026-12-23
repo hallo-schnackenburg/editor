@@ -1,6 +1,6 @@
 // What a change does to an entry, in a form to read: field by field (what an editor wants to see), or line by line (the YAML).
 
-import { MODEL, functionText, leadsTo, valueFields, valuesIn, nameLabel, namesIn, periodText, readObject, relationLabel, sourcesIn, statementsIn, type RelationData, type EntryType, type EventDate } from '@editor/core'
+import { MODEL, functionText, leadsTo, valueFields, valuesIn, nameLabel, namesIn, periodText, readObject, relationLabel, sourcesIn, statementsIn, transcriptsIn, withoutTranscripts, type RelationData, type EntryType, type EventDate } from '@editor/core'
 import { fieldLabel, occurrenceText, sourceText } from './logic.js'
 
 export interface FieldChange {
@@ -101,7 +101,7 @@ function labelOf(type: string | undefined, field: string): string {
     const roles = MODEL.textRoles as Record<string, { label: string }>
     return `${fields.text?.label ?? 'Text'}: ${roles[role]?.label ?? role}`
   }
-  return fields[field]?.label ?? field
+  return fields[field]?.label ?? (field === 'transcript' ? 'Abschrift' : field)
 }
 
 const isPlainList = (value: unknown): value is unknown[] => Array.isArray(value) && value.every((v) => typeof v !== 'object' || v === null)
@@ -135,6 +135,9 @@ export function fieldChanges(before: string | undefined, after: string | undefin
     if (Array.isArray(object.other)) object.other = statementsIn(object).map((s) => [`${s.label}: ${s.value}`, periodText(s.period), ...known(s.sources), s.note].filter(Boolean).join(' · '))
     if (Array.isArray(object.relations)) object.relations = object.relations.map((r: RelationData) => (r && typeof r === 'object' ? [[relationLabel(r, object), r.with && (title(r.with) ?? r.with)].filter(Boolean).join(' '), periodText(r.period), ...known(r.sources), r.note].filter(Boolean).join(' · ') : r))
     if (Array.isArray(object.dates)) object.dates = object.dates.map((d: EventDate) => (typeof d?.start === 'string' ? [occurrenceText(d), d.note, ...known(d.sources), d.cancelled && 'ausgefallen'].filter(Boolean).join(' · ') : d))
+    // What is written on the files is a text of its own: the files around it are technical data.
+    const written = transcriptsIn(object).map((said) => `${said.text}${said.checked ? '\n(geprüft)' : ''}`).join('\n\n')
+    if (written) Object.assign(object, { files: withoutTranscripts(object.files), transcript: written })
     if (object.sources) object.sources = Object.values(sources).map((s) => sourceText(s, title))
     for (const [field, spec] of Object.entries((MODEL.types as unknown as Record<string, { fields: Record<string, { kind: string; options?: Record<string, string> }> }>)[String(type ?? object.type)]?.fields ?? {})) {
       if (spec.kind === 'choice' && typeof object[field] === 'string') object[field] = spec.options?.[object[field] as string] ?? object[field]

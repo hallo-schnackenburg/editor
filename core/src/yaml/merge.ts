@@ -5,6 +5,7 @@
 // is still referred to afterwards is kept.
 
 import { isMap, parseDocument } from 'yaml'
+import { transcriptsIn } from '../transcript.js'
 import { sourceKeysOf, sourcesIn, valueFields, type Sources } from '../values.js'
 
 export interface Conflict {
@@ -27,13 +28,21 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === 
 const shaOf = (entry: unknown): string | undefined => (typeof (entry as Entry | null)?.sha256 === 'string' ? ((entry as Entry).sha256 as string) : undefined)
 const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
 
-/** The files of both sides: mine in my order, then theirs that are new; what either side took out is gone; pages are numbered anew. */
-function mergeFiles(base: unknown, mine: unknown, theirs: unknown): unknown[] {
+/** A file without its number: that follows from the order. */
+const unnumbered = (file: unknown): Entry => Object.fromEntries(Object.entries((file ?? {}) as Entry).filter(([key]) => key !== 'num'))
+
+/**
+ * The files of both sides: mine in my order, then theirs that are new; what either side took out is gone; pages are numbered anew. A file that only
+ * the other side changed (its transcript) is theirs; `clash`: both changed the same one differently (it is mine then).
+ */
+function mergeFiles(base: unknown, mine: unknown, theirs: unknown): { files: unknown[]; clash: boolean } {
   const known = (list: unknown[]) => new Set(list.map(shaOf).filter((s): s is string => !!s))
   const was = known(listOf(base))
   const mineNow = known(listOf(mine))
   const theirsNow = known(listOf(theirs))
   const gone = (sha: string) => was.has(sha) && (!mineNow.has(sha) || !theirsNow.has(sha))
+  const find = (list: unknown, sha: string) => listOf(list).find((entry) => shaOf(entry) === sha)
+  let clash = false
   const result: unknown[] = []
   const seen = new Set<string>()
   for (const entry of [...listOf(mine), ...listOf(theirs)]) {
@@ -41,12 +50,20 @@ function mergeFiles(base: unknown, mine: unknown, theirs: unknown): unknown[] {
     if (sha) {
       if (seen.has(sha) || gone(sha)) continue
       seen.add(sha)
+      const [was, here, there] = [find(base, sha), find(mine, sha), find(theirs, sha)]
+      if (was && here && there && !same(unnumbered(there), unnumbered(was))) {
+        if (same(unnumbered(here), unnumbered(was))) {
+          result.push({ ...(there as Entry), ...('num' in (here as Entry) ? { num: (here as Entry).num } : {}) })
+          continue
+        }
+        if (!same(unnumbered(here), unnumbered(there))) clash = true
+      }
     }
     result.push(entry)
   }
   const pages = result.filter((e): e is Entry => typeof (e as Entry | null)?.num === 'number')
   pages.sort((a, b) => Number(a.num) - Number(b.num)).forEach((page, i) => (page.num = i + 1))
-  return result
+  return { files: result, clash }
 }
 
 /** The sources of both sides by key: what one side took out is gone, what either added or changed is in; `clash`: a key both changed differently (`first` has it its way). */
@@ -110,7 +127,11 @@ export function mergeObject(base: string, mine: string, theirs: string, options:
   for (const field of new Set([...Object.keys(b), ...Object.keys(m), ...Object.keys(t)])) {
     if (same(m[field], t[field]) || same(t[field], b[field])) continue
     if (field === 'files') {
-      const files = mergeFiles(b.files, m.files, t.files)
+      const first = options.theirsFields?.has(field) ? [t, m] : [m, t]
+      const { files, clash } = mergeFiles(b.files, first[0].files, first[1].files)
+      // What a person has to decide is the text, not the technical data of the file around it.
+      const texts = (data: Entry) => transcriptsIn(data).map((said) => said.text).join('\n\n')
+      if (clash && first[0] === m) conflicts.push({ field, mine: texts(m), theirs: texts(t) })
       if (!same(files, m.files)) {
         set('files', files)
         taken.push(field)

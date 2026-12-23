@@ -1,14 +1,17 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
   import { MODEL } from '@editor/core'
+  import { today } from './labeling.svelte.js'
   import type { Api } from './api.js'
   import { prepareFile, type FileEntry } from './prepare.js'
   import Lightbox from './Lightbox.svelte'
-  import { movedFile, renumbered, withFile } from './logic.js'
+  import { movedFile, renumbered, withFile, withTranscript } from './logic.js'
+  import TranscriptView from './TranscriptView.svelte'
+  import type { Transcriber } from './transcriber.svelte.js'
   import { bucketPreview, type Viewable } from './viewer.js'
 
   type Rule = { roles?: readonly string[]; numbered?: boolean; max?: number }
-  let { value, kind, external, base, upload, onchange }: { value: FileEntry[]; kind: string; external: boolean; base?: string; upload: Api['upload']; onchange: (files: FileEntry[]) => void } = $props()
+  let { value, kind, external, base, transcriber, path, by, upload, onchange }: { value: FileEntry[]; kind: string; external: boolean; base?: string; transcriber: Transcriber; path: string; by?: string; upload: Api['upload']; onchange: (files: FileEntry[]) => void } = $props()
 
   const rule = $derived(((MODEL.types.object as unknown as { kinds: Record<string, { files: Rule }> }).kinds[kind]?.files ?? {}) as Rule)
   // What is kept elsewhere has only a picture of it (a thumbnail); otherwise the kind says which role a file has.
@@ -29,6 +32,7 @@
   // The pictures are kept as addresses of the browser, and given back with the page.
   onDestroy(() => local.forEach(({ url }) => URL.revokeObjectURL(url)))
   let looking = $state<number>()
+  let writing = $state<number>()
 
   // A file that is being added must not be lost when another one is done meanwhile: the list is always the newest one.
   let current: FileEntry[] = []
@@ -83,8 +87,9 @@
       return preview ? [{ sha256: file.sha256 as string, name: String(file.original_name ?? file.path), entry: file, preview, web: mine?.web }] : []
     }),
   )
+  const placeOf = (file: FileEntry) => tiles.findIndex((t) => t.sha256 === file.sha256)
   const look = (file: FileEntry) => {
-    const at = tiles.findIndex((t) => t.sha256 === file.sha256)
+    const at = placeOf(file)
     if (at >= 0) looking = at
   }
   const sizeOf = (bytes: unknown) => (typeof bytes === 'number' ? (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} kB`) : '')
@@ -95,9 +100,10 @@
     <li>
       {#if pictureOf(file)}<button type="button" class="zoom" onclick={() => look(file)} aria-label="Vergrößern"><img src={pictureOf(file)} alt="" /></button>{:else}<span class="blank mono">{String(file.mime ?? '').split('/')[1] ?? ''}</span>{/if}
       <span class="what">
-        <span>{file.role}{#if file.num} {file.num}{/if}</span>
+        <span>{file.role}{#if file.num}{' '}{file.num}{/if}</span>
         <span class="muted">{file.original_name ?? ''} · {sizeOf(file.bytes)}</span>
       </span>
+      {#if placeOf(file) >= 0}<button type="button" aria-busy={transcriber.running.includes(String(file.sha256))} onclick={() => (writing = placeOf(file))}>Abschrift</button>{/if}
       {#if base && typeof file.path === 'string'}<a href={`${base.replace(/\/$/, '')}/${file.path}`} target="_blank" rel="noreferrer">Öffnen</a>{/if}
       {#if numbered && value.length > 1}
         <button type="button" onclick={() => move(file.sha256 as string, -1)} disabled={at === 0} aria-label="Nach oben">↑</button>
@@ -122,6 +128,10 @@
   <Lightbox files={tiles} start={Math.min(looking, tiles.length - 1)} {base} onclose={() => (looking = undefined)} />
 {/if}
 
+{#if writing !== undefined && tiles.length > 0}
+  <TranscriptView {tiles} start={Math.min(writing, tiles.length - 1)} {base} files={value} running={transcriber.running} said={transcriber.said} read={transcriber.available ? (file) => void transcriber.read(path, file) : undefined} today={today()} {by} onchange={(sha, transcript) => put(withTranscript(current, sha, transcript))} onclose={() => (writing = undefined)} />
+{/if}
+
 {#if !full}
   <label
     class="drop"
@@ -137,9 +147,9 @@
 
 <style>
   .files { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-  li { display: flex; align-items: center; gap: 10px; padding: 6px; border: 1px solid var(--line); border-radius: 8px; }
+  li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px; border: 1px solid var(--line); border-radius: 8px; }
   img, .blank { width: 48px; height: 48px; object-fit: cover; border-radius: 4px; background: var(--accent-wash); flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 0.8rem; }
-  .what { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .what { flex: 1 1 110px; min-width: 0; display: flex; flex-direction: column; }
   .what span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .zoom { padding: 0; border: 0; background: none; cursor: zoom-in; display: flex; flex-shrink: 0; }
   progress { width: 100%; }

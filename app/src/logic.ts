@@ -2,7 +2,7 @@
 // making a new one. The texts stay YAML texts all along, so that comments and the author's formatting survive.
 
 import type { FileEntry } from './prepare.js'
-import { MODEL, KINDS, fitsRank, wordedFor, type Words, cleanStatement, statementsIn, type Statement, berlinMoment, parentOf, revalued, valueFields, valuesIn, canLieIn, nameOf, namesIn, renamed, sourcesIn, withoutSources, parseAddress, streetKey, relationLabel, relationName, relationNamesIn, relationProblems, seenAt, seenRelations, type SeenRelation, checkEvent, checkParents, feastDay, occurrences, scheduleOf, spanFor, checkParent, checkSubtype, checkPath, checkRefs, isPersonAlbum, isWhen, periodStart, periodText, refsOf, refFieldsOf, SEEN_FIELDS, entryPath, newId, readObject, slugify, foldText, setField, setText, validateEntryYaml, type EntryType, type IndexEntry as Line, type Issue, type Lookup, type NameValue, type Occurrence, type Source } from '@editor/core'
+import { MODEL, KINDS, fitsRank, wordedFor, type Words, cleanStatement, statementsIn, type Statement, berlinMoment, parentOf, revalued, valueFields, valuesIn, canLieIn, nameOf, namesIn, renamed, sourcesIn, withoutSources, parseAddress, streetKey, relationLabel, relationName, relationNamesIn, relationProblems, seenAt, seenRelations, type SeenRelation, checkEvent, checkParents, feastDay, occurrences, scheduleOf, spanFor, checkParent, checkSubtype, checkPath, checkRefs, isPersonAlbum, isWhen, periodStart, periodText, refsOf, refFieldsOf, SEEN_FIELDS, entryPath, newId, readObject, slugify, foldText, setField, setText, validateEntryYaml, type EntryType, type IndexEntry as Line, type Issue, type Lookup, type NameValue, type Occurrence, type Source, type Transcript, writtenIn } from '@editor/core'
 
 export type Data = Record<string, unknown>
 
@@ -33,11 +33,15 @@ export function makeStub(line: Line): Entry {
   if (line.gender) data.gender = line.gender
   if (line.recurring) data.recurring = true
   for (const key of ['relation_names', 'name_labels', 'use_labels', 'kind_labels', 'other_labels', 'occupations'] as const) if (line[key]) data[key] = line[key]
+  if (line.written) data.written = line.written
   if (line.postal) data.postal_code = line.postal
   if (line.hint) data[line.type === 'content' ? 'published_at' : 'address'] = line.hint
   const text = marker(line.sha)
   return { path: line.path, sha: line.sha, saved: text, text, data, unloaded: true }
 }
+
+/** What is written on the pictures of an entry: from its files, or (an entry that is not read) from the index. */
+export const writtenOn = (entry: Entry): string => (entry.unloaded ? String(entry.data?.written ?? '') : writtenIn(entry.data))
 
 /** The ids an entry refers to: from its fields, or (an entry that is not read) from the index. */
 /** Tags as they are shown: alphabetical. */
@@ -451,6 +455,14 @@ export function withFile(existing: FileEntry[], file: FileEntry, kind: string, e
   if (rule.numbered && !external) entry.num = Math.max(0, ...existing.map((f) => (typeof f.num === 'number' ? f.num : 0))) + 1
   return { files: [...existing, entry] }
 }
+
+/** The files with what is written on one of them (nothing: it is taken out). */
+export const withTranscript = (files: FileEntry[], sha: string, transcript: Transcript | undefined): FileEntry[] =>
+  files.map((file) => {
+    if (file.sha256 !== sha) return file
+    const { transcript: _was, ...rest } = file
+    return transcript ? { ...rest, transcript } : rest
+  })
 
 /** The files with the numbers (of the pages) following the order of the list again: after a file moved or was removed. */
 export const renumbered = (files: FileEntry[]): FileEntry[] => files.map((file, i) => ({ ...file, num: i + 1 }))

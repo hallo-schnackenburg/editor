@@ -2,6 +2,7 @@
 // Anthropic key; the browser never sees it.
 
 import { SignedOut } from './api.js'
+import type { Reading } from './transcript.js'
 import { spend } from './spend.svelte.js'
 import type { Agent, AgentRequest, AssistAnswer, AssistRequest, LabelAnswer, LabelRequest, ToolCall } from './agent.js'
 
@@ -41,6 +42,16 @@ export class WorkerAgent implements Agent {
     spend.add(data.cost?.usd)
     if (!response.ok) throw new Error(data.error ?? `Der Server antwortete mit ${response.status}.`)
     return { teaser: data.teaser, summary: data.summary, description: data.description, date: data.date, subtype: data.subtype, title: data.title, caption: data.caption, alt: data.alt, tags: data.tags, about: data.about }
+  }
+
+  async transcribe(image: string, signal?: AbortSignal): Promise<Reading & { model: string }> {
+    // The picture alone is the body: the Worker passes it on without taking it apart.
+    const response = await fetch(`${this.base}/transcribe`, { method: 'POST', headers: { 'content-type': 'text/plain' }, body: image, signal })
+    if (response.status === 401) throw new SignedOut()
+    const data = (await response.json().catch(() => ({}))) as Partial<Reading> & { model?: string; error?: string; cost?: { usd?: number } }
+    spend.add(data.cost?.usd)
+    if (!response.ok || typeof data.text !== 'string') throw new Error(data.error ?? `Der Server antwortete mit ${response.status}.`)
+    return { text: data.text, turn: data.turn ?? 0, sideways: data.sideways ?? [], model: data.model ?? '' }
   }
 
   async unify(request: { batch: { id: string; title: string }[]; earlier: string[] }, signal?: AbortSignal): Promise<{ id: string; title: string }[]> {

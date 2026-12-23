@@ -10,6 +10,7 @@
 //   POST /label                  titles, captions, alternative texts and tags for pictures, one per call (label.ts).
 //   POST /label/unify            makes the titles of a series that name one motif in different words say it the same way (label.ts).
 //   POST /label/rewrite          changes texts (titles, captions, ...) of several entries as asked, without looking at the pictures (label.ts).
+//   POST /transcribe             reads what is written on a picture, once (transcribe.ts).
 //   POST /chat                   passes a chat message to the model and returns tool calls; the Anthropic key stays here (chat.ts).
 //   GET  /live                   a WebSocket on which the browser hears that something changed (hub.ts).
 //   /activity/*                  the activity lines of the hub (activity-api.ts).
@@ -24,6 +25,7 @@ import { handleHook, type HookEnv } from './webhook.js'
 import { handleAssist } from './assist.js'
 import { handlePhrase } from './phrase.js'
 import { handleLabel } from './label.js'
+import { handleTranscribe } from './transcribe.js'
 import { handleChat, type ChatEnv } from './chat.js'
 import { handleSubmissions } from './submissions.js'
 import { handleUpload, type UploadEnv } from '@editor/lib/upload'
@@ -120,7 +122,7 @@ async function signedRoute(request: Request, route: string, session: Auth, env: 
     return link ? json({ link }, 200, env) : json({ error: 'Der Server kann keinen Link bilden (UPLOAD_LINK_SECRET, PHOTOS_ORIGINS).' }, 503, env)
   }
   const response =
-    (await handleRepo(request, route, session, env, fetchFn)) ?? (await handleStaged(request, route, session, env, fetchFn)) ?? (await handleSubmissions(request, route, session, env, fetchFn)) ?? (await handleUpload(request, route, env, fetchFn)) ?? (await handleAssist(request, route, session, env, fetchFn)) ?? (await handlePhrase(request, route, session, env, fetchFn)) ?? (await handleLabel(request, route, session, env, fetchFn)) ?? (await handleChat(request, route, env, fetchFn))
+    (await handleRepo(request, route, session, env, fetchFn)) ?? (await handleStaged(request, route, session, env, fetchFn)) ?? (await handleSubmissions(request, route, session, env, fetchFn)) ?? (await handleUpload(request, route, env, fetchFn)) ?? (await handleAssist(request, route, session, env, fetchFn)) ?? (await handlePhrase(request, route, session, env, fetchFn)) ?? (await handleLabel(request, route, session, env, fetchFn)) ?? (await handleTranscribe(request, route, session, env, fetchFn)) ?? (await handleChat(request, route, env, fetchFn))
   return response ?? json({ error: 'Not found.' }, 404, env)
 }
 

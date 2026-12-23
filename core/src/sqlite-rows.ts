@@ -3,6 +3,7 @@
 // needs no SQLite; scripts/sqlite-write.ts puts the rows into the file. Internal fields (notes, the context for the AI, the facts of the work on
 // an entry) are not in it: the file is published.
 
+import { withoutTranscripts } from './transcript.js'
 import { buildCalendar } from './calendar.js'
 import { MODEL } from './model.generated.js'
 import { PEOPLE_FOLDER_ID } from './people.js'
@@ -60,7 +61,7 @@ export interface SqliteRows {
   search: { id: string; title: string; names: string; tags: string; body: string }[]
 }
 
-/** Fields that are for the people who work on the archive. Who is to be seen in a picture is not published yet (Sven, 2026-12-23). */
+/** Fields that are for the people who work on the archive. Who is to be seen in a picture is not published yet, nor what is written on a file (`transcript` at the files; Sven, 2026-12-23). */
 const INTERNAL = ['depicted', 'notes', 'ai_context', 'other_persons', 'import', 'checked', 'uploaded']
 
 const str = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : typeof value === 'number' ? String(value) : undefined)
@@ -101,7 +102,7 @@ export function sqliteRows(files: readonly RepoFile[], now: Date = new Date()): 
     const date = valueOf(data, 'date') ?? str(data.published_at)?.slice(0, 10)
     const years = yearsOf(date)
     const location = isObj(data.location) ? data.location : undefined
-    const open = Object.fromEntries(Object.entries(data).filter(([key]) => !INTERNAL.includes(key)))
+    const open = Object.fromEntries(Object.entries(data).flatMap(([key, value]) => (INTERNAL.includes(key) ? [] : [[key, key === 'files' ? withoutTranscripts(value) : value]])))
     const shown = asToday(open)
     const tags = (Array.isArray(data.tags) ? data.tags : []).filter((t): t is string => typeof t === 'string')
     rows.entries.push({

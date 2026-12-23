@@ -1483,7 +1483,7 @@ export const MODEL = {
           "label": "Dateien",
           "kind": "files",
           "required": false,
-          "description": "Zero or more, each with a role; derived files (previews, OCR text, transcripts) are variants of a file."
+          "description": "Zero or more, each with a role; derived files (previews, other sizes) are variants of a file."
         },
         "import": {
           "label": "Import",

@@ -1,6 +1,7 @@
 import { Activities, type Handle } from './activity.svelte.js'
 import type { Exif } from './exif.js'
 import { Labeling } from './labeling.svelte.js'
+import { Transcriber } from './transcriber.svelte.js'
 import { shrink } from './labeling.js'
 import { bucketPreview } from './viewer.js'
 // The state of the editor: who is signed in, the entries as loaded and as changed, which one is open, and the submissions (a branch
@@ -309,6 +310,8 @@ export class Workspace implements Host {
   /** Fills in the open form while the person types. */
   readonly assistant: Assistant
   readonly labeling: Labeling
+  /** Has the writing on pictures read. */
+  readonly transcriber: Transcriber
 
   constructor(api: Api, agent?: Agent, store: Store = new MemoryStore(), texts: TextStore = new MemoryTextStore()) {
     this.#api = api
@@ -316,6 +319,7 @@ export class Workspace implements Host {
     this.#agent = agent
     this.assistant = new Assistant(this, agent)
     this.labeling = new Labeling(this, agent)
+    this.transcriber = new Transcriber(this, agent)
     this.#store = store
     this.review = new Review(api, this)
   }

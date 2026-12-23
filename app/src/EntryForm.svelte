@@ -441,7 +441,7 @@
       <RelationsField {width} value={data(name) ?? []} entries={ws.entries} self={idOf(entry)} gender={formOf(entry.data)} type={type ?? ''} used={relationNames} sources={sourcesIn(entry.data)} make={makeSource} onchange={(list) => set(name, kind, list)} />
       {#if seen.length > 0}<div class="seen"><IncomingRelations {ws} rows={seen} /></div>{/if}
     {:else if kind === 'files'}
-      <FilesField value={data(name) ?? []} kind={String(data('kind'))} external={data('storage') === 'external'} base={ws.user?.files} upload={(...args) => ws.upload(...args)} onchange={(files) => set(name, 'files', files)} />
+      <FilesField value={data(name) ?? []} kind={String(data('kind'))} external={data('storage') === 'external'} base={ws.user?.files} transcriber={ws.transcriber} path={entry.path} by={ws.user?.login} upload={(...args) => ws.upload(...args)} onchange={(files) => set(name, 'files', files)} />
     {:else}
       <span class="muted">Dieses Feld lässt sich nur im YAML ändern.</span>
     {/if}

@@ -119,7 +119,7 @@ typen:
       notes: Notizen beim Erfassen, nicht veröffentlicht
       storage: Ob die Datei hier liegt oder anderswo
       external: Wo es anderswo zu finden ist
-      files: Die Dateien selbst, mit Größe, Aufnahmezeit und Vorschaubildern
+      files: Die Dateien selbst, mit Größe, Aufnahmezeit und Vorschaubildern. Was darauf geschrieben steht, kann als Abschrift dabei stehen, nicht veröffentlicht
       uploaded: Wann und über welchen Link ein Bild auf der Foto-Seite hochgeladen wurde, nicht veröffentlicht
   folder:
     mehrzahl: Ordner

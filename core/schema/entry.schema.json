@@ -695,8 +695,29 @@
           },
           "additionalProperties": false
         },
+        "transcript": {
+          "description": "Internal: what is written on it (a letter, a card, a stamp), exactly as it stands there: the old spelling and the line breaks. Each area starts with a line `## Nachricht`. `[?]` after a word that is not certain, `[...]` for what cannot be read. `model`: the model that read it (none when a person wrote it). `checked`: when and by whom it was compared with the picture; without it the text is not certain. Not in the published database.",
+          "type": "object",
+          "required": [
+            "text"
+          ],
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 1
+            },
+            "model": {
+              "type": "string",
+              "minLength": 1
+            },
+            "checked": {
+              "$ref": "#/$defs/checked"
+            }
+          },
+          "additionalProperties": false
+        },
         "variants": {
-          "description": "Derived files: previews, other sizes, OCR text, transcripts, key frames.",
+          "description": "Derived files: previews, other sizes, key frames.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/variant"
@@ -721,8 +742,6 @@
             "preview",
             "thumbnail",
             "web",
-            "ocr_text",
-            "transcript",
             "keyframe"
           ]
         },

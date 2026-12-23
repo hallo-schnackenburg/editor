@@ -158,8 +158,8 @@ export function referencesOf(candidates: readonly Entry[], pictures: readonly En
   return out
 }
 
-/** A small copy of a picture for the model (at most `max` pixels on the long side, JPEG); the browser does the shrinking. */
-export async function shrink(url: string, max = 1024, load?: (url: string) => Promise<Blob | undefined>, room = 300_000): Promise<{ mime: string; data: string } | undefined> {
+/** A picture to draw, by its address or by way of the Worker (`load`). */
+export async function bitmapOf(url: string, load?: (url: string) => Promise<Blob | undefined>): Promise<ImageBitmap | undefined> {
   let blob: Blob | undefined
   if (load) blob = await load(url)
   else {
@@ -167,20 +167,42 @@ export async function shrink(url: string, max = 1024, load?: (url: string) => Pr
     if (response.ok) blob = await response.blob()
   }
   if (!blob) return undefined
-  const bitmap = await createImageBitmap(blob)
+  return createImageBitmap(blob)
+}
+
+/** A small copy of a picture for the model (at most `max` pixels on the long side, JPEG); the browser does the shrinking. */
+export async function shrink(url: string, max = 1024, load?: (url: string) => Promise<Blob | undefined>, room = 300_000): Promise<{ mime: string; data: string } | undefined> {
+  const bitmap = await bitmapOf(url, load)
   // The server takes about 330 KB of base64: a picture full of fine print is made smaller until it fits.
-  for (const [side, quality] of [[max, 0.8], [max, 0.6], [Math.round(max * 0.75), 0.6], [Math.round(max * 0.5), 0.6]] as const) {
+  const data = bitmap && (await asJpeg(bitmap, [[max, 0.8], [max, 0.6], [Math.round(max * 0.75), 0.6], [Math.round(max * 0.5), 0.6]], room))
+  return data ? { mime: 'image/jpeg', data } : undefined
+}
+
+/** The picture as a JPEG in base64: the first of `sizes` (the long side, the quality) that fits into `room`, turned clockwise by `turn` degrees. */
+export async function asJpeg(bitmap: ImageBitmap, sizes: readonly (readonly [number, number])[], room: number, turn = 0): Promise<string | undefined> {
+  for (const [side, quality] of sizes) {
     const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height))
     const element = (width: number, height: number) => Object.assign(document.createElement('canvas'), { width, height })
     const canvas = scaleDown(bitmap, Math.max(1, Math.round(bitmap.width * scale)), Math.max(1, Math.round(bitmap.height * scale)), element) as HTMLCanvasElement
-    const small = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality))
+    const small = await new Promise<Blob | null>((resolve) => turned(canvas, turn).toBlob(resolve, 'image/jpeg', quality))
     if (!small || small.size * (4 / 3) > room) continue
     const bytes = new Uint8Array(await small.arrayBuffer())
     let binary = ''
     for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
-    return { mime: 'image/jpeg', data: btoa(binary) }
+    return btoa(binary)
   }
   return undefined
+}
+
+function turned(canvas: HTMLCanvasElement, turn: number): HTMLCanvasElement {
+  if (turn === 0) return canvas
+  const lying = turn % 180 !== 0
+  const out = Object.assign(document.createElement('canvas'), { width: lying ? canvas.height : canvas.width, height: lying ? canvas.width : canvas.height })
+  const context = out.getContext('2d')!
+  context.translate(out.width / 2, out.height / 2)
+  context.rotate((turn * Math.PI) / 180)
+  context.drawImage(canvas, -canvas.width / 2, -canvas.height / 2)
+  return out
 }
 
 /** The fields a proposal may change, with their labels in the form. */

@@ -714,7 +714,7 @@ types:
         schema: { $ref: '#/$defs/tags' }
       files:
         label: Dateien
-        description: "Zero or more, each with a role; derived files (previews, OCR text, transcripts) are variants of a file."
+        description: "Zero or more, each with a role; derived files (previews, other sizes) are variants of a file."
         schema:
           type: array
           items: { $ref: '#/$defs/file' }
@@ -1044,8 +1044,20 @@ defs:
           yaw: { type: number, description: 'Drones: where the camera looks, compass degrees (0 north).' }
           height: { type: number, description: 'Drones: height above the start in metres.' }
         additionalProperties: false
+      transcript:
+        description: >-
+          Internal: what is written on it (a letter, a card, a stamp), exactly as it stands there: the old spelling and the line breaks. Each area starts with a line `## Nachricht`.
+          `[?]` after a word that is not certain, `[...]` for what cannot be read. `model`: the model that read it (none when a person wrote it). `checked`: when and by whom it was compared with the picture;
+          without it the text is not certain. Not in the published database.
+        type: object
+        required: [text]
+        properties:
+          text: { type: string, minLength: 1 }
+          model: { type: string, minLength: 1 }
+          checked: { $ref: '#/$defs/checked' }
+        additionalProperties: false
       variants:
-        description: 'Derived files: previews, other sizes, OCR text, transcripts, key frames.'
+        description: 'Derived files: previews, other sizes, key frames.'
         type: array
         items: { $ref: '#/$defs/variant' }
     additionalProperties: false
@@ -1053,7 +1065,7 @@ defs:
     type: object
     required: [kind, path, sha256, mime, bytes, generator]
     properties:
-      kind: { enum: [preview, thumbnail, web, ocr_text, transcript, keyframe] }
+      kind: { enum: [preview, thumbnail, web, keyframe] }
       path:
         type: string
         description: 'In the directory of the original: <name>.<first 12 hex of the variant sha256>.<ext>.'

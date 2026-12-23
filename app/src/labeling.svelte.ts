@@ -5,7 +5,7 @@
 import type { Agent, LabelAnswer } from './agent.js'
 import { candidatesOf, imageContexts, topicNameOf, knownTags, referencesOf, roleText, showable, shrink, spotOf, textForModel, LABEL_FIELDS, type LabelField } from './labeling.js'
 import { idOf, isFolder, parentIdOf, refsIn, setRole, setValue, titleOf, typeOf, nameFieldOf, type Entry } from './logic.js'
-import { MODEL, valueOf } from '@editor/core'
+import { MODEL, transcriptsIn, valueOf } from '@editor/core'
 import { untrack } from 'svelte'
 import { bucketPreview, sourceOf } from './viewer.js'
 import type { Workspace } from './workspace.svelte.js'
@@ -58,7 +58,8 @@ export const isChecked = (entry: Entry | undefined): boolean => checkedOf(entry)
 /** How long an unfinished correction is kept in the browser. */
 const KEEP_MS = 7 * 24 * 3600 * 1000
 
-const today = (): string => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date())
+/** The day in Schnackenburg. */
+export const today = (): string => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date())
 const aboutOf = (entry: Entry | undefined): string[] => (Array.isArray(entry?.data?.about) ? (entry!.data!.about as unknown[]).filter((t): t is string => typeof t === 'string') : [])
 const tagsOf = (entry: Entry | undefined): string[] => (Array.isArray(entry?.data?.tags) ? (entry!.data!.tags as unknown[]).filter((t): t is string => typeof t === 'string') : [])
 
@@ -449,8 +450,10 @@ export class Labeling {
     const series = this.total > 1 ? { total: this.total, titles: seriesTitles([...this.#titles].filter(([p]) => p !== path).map(([, t]) => t)) } : undefined
     // The KI-Kontext of the folders of the picture and of what it refers to holds for it.
     const groupFacts = await this.#aiContext(entry)
+    const written = transcriptsIn(entry.data)
+    const transcript = written.length > 0 ? { text: written.map((said) => said.text).join('\n\n'), checked: written.every((said) => !said.model || !!said.checked) } : undefined
     const asked = performance.now()
-    const answer = await agent.label!({ ...current, series, hint: [...new Set([...groupFacts, ...this.hints, ...extra])].join('\n') || undefined, notes: text('notes'), description: current.description || undefined, date: current.date || undefined, subtype: current.subtype || undefined, subtypes: Object.keys(subtypes).length > 0 ? subtypes : undefined, object: { ...otherFields(entry), about: current.about?.length ? current.about : undefined }, contexts, known, image, candidates, references }, signal)
+    const answer = await agent.label!({ ...current, transcript, series, hint: [...new Set([...groupFacts, ...this.hints, ...extra])].join('\n') || undefined, notes: text('notes'), description: current.description || undefined, date: current.date || undefined, subtype: current.subtype || undefined, subtypes: Object.keys(subtypes).length > 0 ? subtypes : undefined, object: { ...otherFields(entry), about: current.about?.length ? current.about : undefined }, contexts, known, image, candidates, references }, signal)
     this.#timing.model.push(performance.now() - asked)
     if (!LABEL_FIELDS.some((f) => answer[f] !== undefined)) return undefined
     return { path, picture: preview, current, kind, subtypes, answer, pick: { title: true, subtype: true, date: true, description: true, caption: true, alt: true, teaser: true, summary: true, about: true, tags: true }, tagsText: (answer.tags ?? []).join(', '), remarks: [...extra] }

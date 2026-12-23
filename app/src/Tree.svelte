@@ -2,7 +2,7 @@
   import { arrowList } from './keys.js'
   import { tick, untrack } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
-  import { FOLDER_KINDS, FOLDER_TITLES, filedAs, folderIndex, holds, hostOf, idOf, isDirty, isFolder, newContextBelow, newContextFor, newContextIn, namesOf, moveOf, parentIdOf, shortName, siblingTarget, titleOf, typeOf, type DropTarget, type Entry, type FolderKind, type GroupIndex, type NewContext, type ParentMove } from './logic.js'
+  import { FOLDER_KINDS, FOLDER_TITLES, filedAs, folderIndex, holds, hostOf, idOf, isDirty, isFolder, newContextBelow, newContextFor, newContextIn, namesOf, moveOf, parentIdOf, shortName, siblingTarget, titleOf, typeOf, writtenOn, type DropTarget, type Entry, type FolderKind, type GroupIndex, type NewContext, type ParentMove } from './logic.js'
 
   let { entries, selected, filter = '', hint, repeating, made, canMove = false, onselect, onclose, oncreate, onmove, onfiles, onpicked, pills }: { entries: Entry[]; selected?: string; filter?: string; hint?: (entry: Entry) => string; repeating?: (entry: Entry) => boolean; made?: (entry: Entry) => boolean; canMove?: boolean; onselect: (path: string) => void; onclose?: () => void; oncreate?: (context: NewContext) => void; onmove?: (moves: { path: string; move: ParentMove }[]) => void; onfiles?: (path: string, ids: number[]) => void; onpicked?: (paths: string[]) => void; pills?: (entry: Entry) => { text: string; type?: boolean }[] } = $props()
 
@@ -31,14 +31,14 @@
   const labelOf = (node: Node) => (node.entry ? titleOf(node.entry) : node.name)
 
   const needle = $derived(filter.trim().toLowerCase())
-  /** What the search finds: the names, the id, and the tags (also the internal ones). */
+  /** What the search finds: the names, the id, the tags (also the internal ones), and what is written on a picture (from three letters on). */
   const tagsOf = (e: Entry): string[] => (Array.isArray(e.data?.tags) ? e.data.tags.filter((t): t is string => typeof t === 'string') : [])
   /** `#Tag` filters by exactly that tag (what a click on a tag sets); any other text searches names, id and tags. */
   const wantedTag = $derived(needle.startsWith('#') ? needle.slice(1).trim() : undefined)
   const matches = (e: Entry) => {
     if (!needle) return true
     if (wantedTag !== undefined) return tagsOf(e).some((t) => t.toLowerCase() === wantedTag)
-    return namesOf(e).some((n) => n.toLowerCase().includes(needle)) || idOf(e).includes(needle) || tagsOf(e).some((t) => t.toLowerCase().includes(needle))
+    return namesOf(e).some((n) => n.toLowerCase().includes(needle)) || idOf(e).includes(needle) || tagsOf(e).some((t) => t.toLowerCase().includes(needle)) || (needle.length > 2 && writtenOn(e).toLowerCase().includes(needle))
   }
   /** Files that cannot be read (no data): listed by their file name, so that they do not vanish. */
   const brokenEntries = $derived(entries.filter((e) => !e.data && (!needle || e.path.toLowerCase().includes(needle))))

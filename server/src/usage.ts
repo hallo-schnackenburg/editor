@@ -9,6 +9,10 @@ const MODELS: Record<ModelChoice, { id: string; input: number; output: number; l
   opus: { id: 'claude-opus-5-5', input: 4, output: 20 },
 }
 
+/** Old handwriting is read by this one only, whatever the person chose: smaller ones invent plausible sentences (tried on 2026-12-23). */
+export const READING_MODEL = 'claude-opus-5-6'
+const PRICES = [...Object.values(MODELS), { id: READING_MODEL, input: 4, output: 20 } as (typeof MODELS)[ModelChoice]]
+
 export const isModelChoice = (x: unknown): x is ModelChoice => typeof x === 'string' && Object.hasOwn(MODELS, x)
 
 /** The model of a call: the one the person chose, else the one the Worker is set to, else Haiku. */
@@ -35,7 +39,7 @@ const count = (x: unknown): number => (typeof x === 'number' && Number.isFinite(
 export function costOf(model: string, usage: unknown): Cost | undefined {
   if (typeof usage !== 'object' || usage === null) return undefined
   const u = usage as Reported
-  const entry = Object.values(MODELS).find((m) => m.id === model)
+  const entry = PRICES.find((m) => m.id === model)
   if (!entry) return undefined
   const fresh = count(u.input_tokens)
   const read = count(u.cache_read_input_tokens)

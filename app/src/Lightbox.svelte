@@ -13,9 +13,9 @@
   import { clampView, fit, HOME, zoomAt, type Size, type View } from './zoom.js'
 
   type Item = Viewable & { sha256: string }
-  // `over` lies on the picture and moves with it, `side` is a column beside it; `onpoint` gets a click on the picture (then a double click does not enlarge),
+  // `over` lies on the picture and moves with it, `side` is a column beside it (`wide`: for a text) that is told which file is shown; `turnable`: the picture can be turned; `onpoint` gets a click on the picture (then a double click does not enlarge),
   // `onbeside` a click beside it, and says whether that was all.
-  let { files, start, base, onclose, over, side, onpoint, onbeside }: { files: Item[]; start: number; base?: string; onclose: () => void; over?: Snippet<[Stage]>; side?: Snippet; onpoint?: (x: number, y: number, shown: Size) => void; onbeside?: () => boolean } = $props()
+  let { files, start, base, onclose, over, side, wide = false, turnable = false, onpoint, onbeside }: { files: Item[]; start: number; base?: string; onclose: () => void; over?: Snippet<[Stage]>; side?: Snippet<[Item]>; wide?: boolean; turnable?: boolean; onpoint?: (x: number, y: number, shown: Size) => void; onbeside?: () => boolean } = $props()
 
   // svelte-ignore state_referenced_locally
   let index = $state(start)
@@ -44,11 +44,15 @@
     loaded = false
     failed = false
     view = HOME
+    turn = 0
   })
 
   let stage = $state<Size>({ w: 800, h: 600 })
   let natural = $state<Size>() // the shape of the preview, if the entry does not tell
-  const shape = $derived<Size>(source.width && source.height ? { w: source.width, h: source.height } : (natural ?? { w: 4, h: 3 }))
+  const upright = $derived<Size>(source.width && source.height ? { w: source.width, h: source.height } : (natural ?? { w: 4, h: 3 }))
+  let turn = $state(0) // degrees, clockwise; goes on past 360 so that it always turns the same way
+  const lying = $derived(turn % 180 !== 0)
+  const shape = $derived<Size>(lying ? { w: upright.h, h: upright.w } : upright)
   const shown = $derived(fit(stage, shape))
 
   let view = $state<View>(HOME)
@@ -188,6 +192,7 @@
     onclick={click}
   >
     <div class="frame" bind:this={frame} class:zoomed={view.z > 1} class:working={!!largeUrl && !loaded && !failed} style:width="{shown.w}px" style:height="{shown.h}px" style:transform="translate({view.x}px, {view.y}px) scale({view.z})">
+      <div class="picture" style:width="{lying ? shown.h : shown.w}px" style:height="{lying ? shown.w : shown.h}px" style:transform="translate(-50%, -50%) rotate({turn}deg)">
       {#if previewUrl}
         <img src={previewUrl} alt="" draggable="false" onload={(event) => { const img = event.currentTarget as HTMLImageElement; if (!source.width) natural = { w: img.naturalWidth, h: img.naturalHeight } }} />
       {:else}
@@ -196,6 +201,7 @@
       {#if largeUrl && !failed}
         <img class="large" class:loaded src={largeUrl} alt={file.name} draggable="false" onload={() => (loaded = true)} onerror={() => (failed = true)} />
       {/if}
+      </div>
     </div>
     {#if failed}<span class="hint">Das große Bild ließ sich nicht laden.</span>{/if}
     {@render over?.(placed)}
@@ -208,9 +214,10 @@
     <button onclick={() => by(1 / 1.4)} aria-label="Verkleinern">−</button>
     <button class="level" onclick={() => (view = HOME)} aria-label="Einpassen">{Math.round(view.z * 100)} %</button>
     <button onclick={() => by(1.4)} aria-label="Vergrößern">+</button>
+    {#if turnable}<button class="turn" onclick={() => { turn += 90; view = HOME }} aria-label="Drehen">↻</button>{/if}
   </footer>
   </div>
-  {#if side}<aside>{@render side()}</aside>{/if}
+  {#if side}<aside class:wide>{@render side(file)}</aside>{/if}
   </div>
 </div>
 
@@ -228,14 +235,17 @@
   .main { flex: 1; min-height: 0; display: flex; }
   .window { position: relative; flex: 1; min-width: 0; display: flex; }
   aside { flex: none; box-sizing: border-box; width: 260px; overflow: auto; padding: 8px 16px 16px; font-size: 0.9333rem; touch-action: auto; }
+  aside.wide { width: clamp(300px, 38%, 620px); }
   @media (max-width: 700px) {
     .main { flex-direction: column; }
-    aside { width: auto; height: 34%; border-top: 1px solid rgba(255, 255, 255, 0.15); }
+    aside, aside.wide { width: auto; height: 34%; border-top: 1px solid rgba(255, 255, 255, 0.15); }
+    aside.wide { height: 48%; }
   }
   .area { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; cursor: grab; }
   .area.marking { cursor: crosshair; }
   .area:active { cursor: grabbing; }
   .frame { position: relative; flex: none; transform-origin: center; will-change: transform; background: #222; }
+  .picture { position: absolute; top: 50%; left: 50%; }
   .frame img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; user-select: none; }
   .large { opacity: 0; transition: opacity 0.15s; }
   .large.loaded { opacity: 1; }

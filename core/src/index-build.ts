@@ -2,6 +2,7 @@
 // references on the index and loads an entry only when it is opened. CI builds it on every push to the base branch
 // (core/scripts/build-index.ts, templates/validate.yml); the Worker completes it with what is newer than `commit`.
 
+import { writtenIn } from './transcript.js'
 import { refsOf } from './consistency.js'
 import { parentOf } from './groups.js'
 import { isStoredPath } from './paths.js'
@@ -62,6 +63,8 @@ export interface IndexEntry {
   broken?: true
   /** The sha256 of the files of an object (its `files`): whether a file in the store is still in use is found here. */
   files?: string[]
+  /** What is written on the files of an object (their transcripts), as one line: the search finds it. */
+  written?: string
 }
 
 export interface RepoIndex {
@@ -121,6 +124,8 @@ export function indexEntry(file: RepoFile, sha: string): IndexEntry | undefined 
   if (Array.isArray(data.files)) {
     const hashes = data.files.flatMap((f: unknown) => (typeof f === 'object' && f !== null && typeof (f as { sha256?: unknown }).sha256 === 'string' ? [(f as { sha256: string }).sha256] : []))
     if (hashes.length > 0) entry.files = hashes
+    const written = writtenIn(data)
+    if (written) entry.written = written
   }
   if (Array.isArray(data.tags)) {
     const tags = data.tags.filter((t): t is string => typeof t === 'string')

@@ -4,6 +4,7 @@
 // WorkerAgent asks the model behind the Worker; FakeAgent stands in for the demo and the tests and returns the same kind of
 // calls, so everything behind it is real.
 
+import type { Reading } from './transcript.js'
 import { nameOf, readValue, type EntryType } from '@editor/core'
 
 /** An entity as the assistant gets to know it, so that it can set references without looking anything up. */
@@ -135,6 +136,8 @@ export interface LabelRequest {
   date?: string
   subtype?: string
   subtypes?: Record<string, string>
+  /** What is written on the picture, and whether a person compared it. */
+  transcript?: { text: string; checked: boolean }
   /** All the other fields of the object, with the original file names. */
   object?: Record<string, unknown>
   image?: { mime: string; data: string }
@@ -170,6 +173,8 @@ export interface LabelAnswer {
 }
 
 export interface Agent {
+  /** Reads what is written on a picture (a JPEG in base64), once. */
+  transcribe?(image: string, signal?: AbortSignal): Promise<Reading & { model: string }>
   /** Suggests the title, caption, alternative text and tags of a picture; stops (rejects) when `signal` is aborted. */
   label?(request: LabelRequest, signal?: AbortSignal): Promise<LabelAnswer>
   /** Makes the titles of a series that name one motif in different words say it the same way; returns only the ones that change. */
@@ -199,6 +204,13 @@ const say = (text: string): ToolCall => ({ tool: 'say', text })
  */
 export class FakeAgent implements Agent {
   constructor(private delay = 400) {}
+
+  #readings = 0
+  async transcribe(): Promise<Reading & { model: string }> {
+    await new Promise((resolve) => setTimeout(resolve, this.delay * 4))
+    const word = this.#readings++ % 2 === 0 ? 'Cottbuser' : 'Cottbusser'
+    return { text: `## Nachricht\nMittwoch\nHier zu Lande ist Alles mobil.\nDie ${word} sind hier.\n\n## Adresse\nFrau Stadtrat Floegel\naus [...]`, turn: 0, sideways: [], model: 'claude-opus-5-6' }
+  }
 
   /** Knows only places named in the name: "Freiwillige Feuerwehr Schnackenburg" lies in Schnackenburg. */
   /** Takes the title of the first content that shows the picture, when its own is a number. */

@@ -6,11 +6,12 @@
   import { fieldChanges } from './diff.js'
   import { untrack } from 'svelte'
   import { inOrder } from './marks.js'
-  import { MODEL, TEXT_ROLES, berlinLocal, leadsTo, functionText, nameLabel, namesIn, rolesOf, periodText, sourcesIn, statementsIn, valuesIn, type ValuesSpec, relationLabel, type EntryType, type FunctionRef } from '@editor/core'
+  import { MODEL, TEXT_ROLES, berlinLocal, leadsTo, functionText, nameLabel, namesIn, rolesOf, periodText, sourcesIn, statementsIn, transcriptOf, valuesIn, type ValuesSpec, relationLabel, type EntryType, type FunctionRef } from '@editor/core'
   import { fieldLabel, freeTextsIn, incomingRelations, isPhotoAlbum, onlyRelates, idOf, isFolder, newLinkVersion, renewedLinks, setValue, nextDates, programmeOf, occurrenceText, parentIdOf, refsIn, shownTitle, sortedTags, sourceText, dayOfWhen, timeOfWhen, titleOf, typeOf, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
   import { ruleText } from './ruletext.js'
   import { renderMarkdown } from './markdown.js'
   import Linked from './Linked.svelte'
+  import TranscriptText from './TranscriptText.svelte'
   import { bucketPreview } from './viewer.js'
   import { look as showPictures, tilesOf } from './pictures.svelte.js'
   import Chat from './Chat.svelte'
@@ -648,6 +649,7 @@
                       {#if picture}<button type="button" class="thumb" onclick={() => showPictures(tiles, tiles.findIndex((t) => t.sha256 === f.sha256), ws.user?.files, valuesIn(selected?.data, 'depicted'))} aria-label="Vergrößern"><img src={picture} alt={String(value.length > 1 ? f.original_name ?? '' : shownTitle(selected))} loading="lazy" /></button>{/if}
                       <span class="mono small path">{f.sha256}</span>
                       <span class="muted small">{f.mime} · {fmtBytes(f.bytes)}{#if f.width}{' · '}{f.width}×{f.height}{/if}{#if f.variants?.length}{' · '}{f.variants.length} Variante{f.variants.length > 1 ? 'n' : ''}{/if}</span>
+                      {#if transcriptOf(f)}<TranscriptText transcript={transcriptOf(f)!} />{/if}
                     </div>
                   {/each}
                 {:else}

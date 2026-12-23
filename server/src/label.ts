@@ -28,6 +28,8 @@ export interface LabelRequest {
   object?: Record<string, unknown>
   /** The description the object has: the model writes one only when there is none. */
   description?: string
+  /** What is written on the picture (its transcript), and whether a person compared it with the picture. */
+  transcript?: { text: string; checked: boolean }
   /** The date the object has (EDTF); the model proposes one only when there is none. */
   date?: string
   /** What the person said about the picture (or the pictures of the run): facts to be used, e.g. the occasion. */
@@ -121,6 +123,7 @@ export function parseLabelRequest(data: unknown): LabelRequest {
     description: text(data.description, 1500) || undefined,
     subtype: text(data.subtype, 40) || undefined,
     subtypes: isRecord(data.subtypes) ? Object.fromEntries(Object.entries(data.subtypes).flatMap(([k, v]) => (typeof v === 'string' ? [[text(k, 40), text(v, 60)]] : [])).slice(0, 12)) : undefined,
+    transcript: isRecord(data.transcript) && text(data.transcript.text, 4000) ? { text: text(data.transcript.text, 4000), checked: data.transcript.checked === true } : undefined,
     object: isRecord(data.object) && JSON.stringify(data.object).length <= 4000 ? data.object : undefined,
     image,
     candidates: candidates.length > 0 ? candidates : undefined,
@@ -143,6 +146,7 @@ Rules (answer in German):
 - facts_from_the_person are told by the person who knows the occasion: take them as true and use them in title, caption, alternative text and tags where they fit what you see (for example the occasion or the year). They do not replace what the picture shows. But when they correct a word or a name ("Das ist eine Fähre, keine Brücke", "Das ist ein Sportplatz, kein Acker"), the correction wins over your impression of the picture: the wrong word appears in no field any more, the right one stands in its place ("Fähre" instead of "Brücke").
 - shown_in_contents has for each content its summary (when it has one, otherwise the beginning of its text) and the lines around the picture.
 - The picture comes first: look at it and say what it shows. The contents that show it only help to name the subject (the club, the place, the occasion) and only when they fit what you see. A picture is often used to illustrate a text about something else, so never take the topic of the article for the picture. When the picture and the texts disagree, trust the picture. Read what is legible in the picture (headings, signs, captions) and use it: a printed song, a letter, a poster, a newspaper clipping or a map is named as exactly that, with its own heading.
+- transcript: what is written on the picture, read word by word. It is better than your own reading of the writing: take names, places and dates from it, also the date of the picture (a letter or a postmark that is dated). [...] stands for what could not be read for certain. Do not read it yourself from the picture and do not guess it: a name or a date that is not whole in the transcript goes into no field ("an ein Fräulein in Musterstadt"), and neither does the mark. Do not copy the text into the description; say in a sentence who writes to whom and what it is about, as far as it is told.
 - facts_from_the_person win over the titles of a series: when a fact tells what something shown is, the earlier titles that say otherwise are wrong, and their wording is not followed. Where a fact tells who or what the people or things in a picture are, use that name and not a general description of them ("the choir", not "children", when the fact says they are the choir).
 - Keep what the object already tells: the occasion, the year, the place and the source in its old title, caption and alternative text must not get lost. Put them into the new title as far as it fits (a year belongs into it) and into the caption.
 - series: when it is given, the picture is one of "total" pictures of a series, and "titles" are the titles of the ones before it. Titles of a series are all of one cast: the same kind of wording and length, each saying what is special about its picture (the motif, a view, a direction, a detail). They do not share a common beginning, and they do not repeat what holds for the whole series (the occasion, the year, the place): that belongs into the caption. Without titles you make the first one, with a form that the others can follow (a subject that holds for all of them, not a detail of this one). With titles you keep their form and wording and change only what differs in this picture, and no two pictures of the series get the same title. When the picture shows the same motif as an earlier title (the same subject doing the same thing), it takes the words of that title for the subject and for the activity exactly, never other words for the same thing (not a synonym, not another verb form, not another word order). When several earlier titles name this motif in different words, it takes the one that stands first. It names the difference in an added detail (a view, a position, a part); only a picture with another motif gets a title with other main words. Caption and alternative text follow the same wording. A view, a direction, a position or a detail that is named in an earlier title or in facts_from_the_person only for another picture ("Blick Richtung Kirche") is not taken over: it stays out unless this picture shows it. A picture that shows something quite different from the titles gets a name of its own.
@@ -150,7 +154,7 @@ Rules (answer in German):
 - people: never describe a person: no gender, age, looks or clothing, in no field (not "eine Frau", "ein älterer Mann"). At most "Person", "Personen" or "Kinder", and only when it matters for what the picture shows.
 - fresh pictures: when the title the object has is only a working title ("Luftaufnahme", "Foto", either with a date and a time such as "Luftaufnahme 05.01.2026, 14:03:22", a number, a file name), the picture is new in the archive and has no old texts to keep. Then the title names only the motif, what is seen, in a few words: no date and no names of people (date and people are fields of the object, not part of its title); a place only when the person told it (facts_from_the_person), then by its name ("Hamburg"), never by a generic word like "Dorf" or "Stadt". In a series each title names its own motif ("Fachwerkhaus im Sonnenlicht", "Kirche von oben"); never the same title twice.
 - title: a short name that says what the picture shows, for a list of many pictures (up to about 50 characters). Only the motif: not the name of the group the picture lies in, not the occasion, the year or a place that holds for a whole series (they are in the caption, the description and the tags; the caption must be understandable alone, with occasion, place and date, because a picture is also shown without its title). Never where the motif stands in relation to its surroundings ("zwischen den Ständen", "vor dem Zaun", "neben dem Haus", "im Hintergrund"): that is no part of a title unless the surroundings are the motif itself; it belongs into the caption or the description. No file names, no numbers alone, no "Bild" or "Foto". A picture with old texts keeps the occasion and the time that they tell in its caption, and in the title only when they are what makes it distinct. Write decades out ("1980er Jahre"), not "80er".
-- date: the date of the picture as EDTF (1950, 1950-06, 1950-06-14, 195X for a decade, 1950? when it is not sure), only when the object has no date (see date) and the old title, caption, texts or file name tell it clearly: a year in the caption, a date in a file name such as 20230812_154131. Never guess it from how the picture looks.
+- date: the date of the picture as EDTF (1950, 1950-06, 1950-06-14, 195X for a decade, 1950? when it is not sure), only when the object has no date (see date) and the old title, caption, texts, transcript or file name tell it clearly: a year in the caption, a date in a file name such as 20230812_154131. Never guess it from how the picture looks.
 - description: two to four plain sentences for the archive: what the picture shows, and what the old texts and the contents tell about the occasion, the time and the place, so that somebody who knows nothing about it understands it. Only when the object has no description (see description); never make up facts, say less. Not the same as the caption or the alternative text. It is about this one picture alone and never about what it is kept with: no sentence that it belongs to a collection, a group, a folder, a series, the archive or a kind of papers ("gehört zu einer Sammlung", "gehört zu den Ephemera des Archivs", "Teil einer Gruppe"), and no list of what else is there. That is only so for now and the text stays. It holds also when facts_from_the_person say it: a fact that lists what a group holds ("drei Postkarten und eine Quittung") is only there to tell you which of them this picture is.
 - subtype: only when the object has subtypes to offer (see the request) and the picture clearly is one of them, for example photo for a photograph; otherwise leave it out. Never change a subtype the object has already.
 - caption: one short sentence for the readers of the website. Keep the old one when it is already good.
@@ -232,6 +236,9 @@ function shown(raw: unknown, request: LabelRequest, model: string): string[] {
   return ids.slice(0, 5)
 }
 
+/** A transcript without the words that are not certain: told only to leave them out, the models put a doubtful name into the title all the same. */
+const certain = (text: string): string => text.replace(/[^\s\[\]]+\s*\[\?\]/g, '[...]').replace(/\[\.\.\.\](?:[ \t]+\[\.\.\.\])+/g, '[...]')
+
 export function buildLabelModelRequest(request: LabelRequest, model: string) {
   if (request.content) {
     const state = {
@@ -266,6 +273,7 @@ export function buildLabelModelRequest(request: LabelRequest, model: string) {
     tags: request.tags,
     facts_from_the_person: request.hint,
     series: request.series,
+    transcript: request.transcript && { text: certain(request.transcript.text), checked_by_a_person: request.transcript.checked },
     other_fields_of_the_object: request.object,
     shown_in_contents: request.contexts,
     existing_tags: request.known,

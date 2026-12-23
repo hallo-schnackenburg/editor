@@ -76,6 +76,7 @@ Was sich ändern kann oder umstritten ist, ist wie der Name eine Liste von Werte
 - `occupation` (Beruf) ist freier Text in der Form der Person (Fischerin), mehrere zugleich sind möglich. Eine Stelle an einer Organisation ist eine Funktion.
 - Derselbe Wert zweimal mit demselben Zeitraum ist ein Fehler.
 - Wo eine Organisation sitzt, sagt nur das Feld „Sitz“. Die Nutzung als Kneipe oder Geschäft ist keine Relation mehr. Orte haben keine Eigentümer:in, nur Dinge und Objekte; kommt es einmal vor, ist es eine freie Relation.
+- `transcript` (Abschrift) steht an der einzelnen Datei eines Objekts: was darauf geschrieben ist, buchstabengetreu, je Bereich mit einer Zeile `## Nachricht`. `[?]` steht hinter einem unsicheren Wort, `[...]` für Unlesbares. `model` sagt, welches Modell gelesen hat (ohne: von Hand geschrieben), `checked`, wann und von wem der Text mit dem Bild verglichen wurde. Bis dahin heißt er „ungeprüft“. In `entries.sqlite` steht er vorerst nicht.
 - `depicted` (Abgebildet) sagt, wer auf einem Bild zu sehen ist: eine Person, ein Name als Text (`other` mit `label`) oder `unknown`. `at` ist die Stelle im Bild: Mitte (`x`, `y`) und Größe (`w`, `h`) als Anteil der Breite und Höhe. Reihe und Reihenfolge folgen daraus und werden nicht gespeichert. Markiert und benannt wird von Menschen, nie automatisch. Wer hier steht, steht nicht auch in `about`. In `entries.sqlite` steht das Feld vorerst nicht.
 - `parent` von Ereignissen und Ordnern, `owner` und `about` eines Objekts bleiben einfache Verweise.
 
