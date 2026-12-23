@@ -78,6 +78,8 @@ Im Demo (`npm run local:fake`) antwortet eine Attrappe, die „Beschreibung: …
 
 ## 5. Lokal
 
+Alle Apps zusammen startet `bin/infra local` (Repo `infra`), der Editor ist dann unter `http://editor.schnackenburg.localhost`. Die GitHub App `schnackenburg-editor-dev` braucht dafür die Callback URL `http://editor.schnackenburg.localhost/api/auth/callback`. Einzeln, ohne Namen und damit ohne Anmeldung:
+
 ```
 npm run local:server  # Terminal 1: Worker des Editors (editor/server) auf Port 8788
 npm run local:api     # Terminal 2: Worker api (editor/api) auf Port 8789

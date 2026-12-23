@@ -18,13 +18,13 @@ tag = "v1"
 new_sqlite_classes = ["Hub"]
 
 [vars]
-ALLOWED_ORIGIN = "http://localhost:5174"
+ALLOWED_ORIGIN = "http://editor.schnackenburg.localhost"
 GITHUB_CLIENT_ID = "Iv23lihikqQGyDW2EpVN"
 DATA_REPO = "hallo-schnackenburg/database-dev"
 BASE_BRANCH = "main"
-APP_URL = "http://localhost:5174"
+APP_URL = "http://editor.schnackenburg.localhost"
 # The address of the photo site: the upload link of an album that the editor shows (the api Worker checks it).
-PHOTOS_ORIGINS = "http://localhost:4001"
+PHOTOS_ORIGINS = "http://fotos.schnackenburg.localhost"
 
 # Deployed for the test sites: the editor itself is not served from here (no GitHub sign-in secrets).
 [env.dev]

@@ -21,15 +21,15 @@ class_name = "Hub"
 script_name = "schnackenburg-editor-worker"
 
 [vars]
-ALLOWED_ORIGIN = "http://localhost:5174"
+ALLOWED_ORIGIN = "http://editor.schnackenburg.localhost"
 GITHUB_CLIENT_ID = "Iv23lihikqQGyDW2EpVN"
 DATA_REPO = "hallo-schnackenburg/database-dev"
 BASE_BRANCH = "main"
 # The pictures API (photos.ts): the sign-in service (its address is the issuer of the tokens) and the pages that may call it.
-ID_ISSUER = "http://localhost:8790"
-PHOTOS_ORIGINS = "http://localhost:4001"
+ID_ISSUER = "http://id.schnackenburg.localhost"
+PHOTOS_ORIGINS = "http://fotos.schnackenburg.localhost"
 # The pages that may send suggestions (suggestions.ts): the calendar and the news.
-SUGGEST_ORIGINS = "http://localhost:4002,http://localhost:4003"
+SUGGEST_ORIGINS = "http://kalender.schnackenburg.localhost,http://news.schnackenburg.localhost"
 
 # Deployed for the test sites (Pages projects of the dev data): the pictures API and the suggestions are used through the service bindings of those projects.
 [env.dev]
