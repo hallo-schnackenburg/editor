@@ -5,7 +5,7 @@ const id = (c: string) => `01${c.repeat(24)}`
 const [EVENT, PAGE, OTHER] = [id('a'), id('b'), id('c')]
 const pathOf = (i: string, type: 'entities' | 'contents') => `${type}/${i[2]}/${i[3]}/${i}.yaml`
 
-const event = `id: ${EVENT}\ntype: event\nname: Aktion\n`
+const event = `id: ${EVENT}\ntype: event\nname:\n  - value: Aktion\n`
 const page = (about: string[], extra = '') => `id: ${PAGE}\ntype: content\ntitle: Seite\nabout:\n${about.map((a) => `  - ${a}`).join('\n')}\n${extra}`
 const E = pathOf(EVENT, 'entities')
 const P = pathOf(PAGE, 'contents')
@@ -21,9 +21,9 @@ describe('mergeTrees', () => {
   })
 
   it('does not take a file that only changed its layout', () => {
-    const base = `id: ${PAGE}\ntype: content\ntitle: Seite\nabout: [${OTHER}, ${EVENT}]\n`
+    const base = `id: ${PAGE}\ntype: content\ntitle: Seite\nabout: [{ value: ${OTHER} }, { value: ${EVENT} }]\n`
     const mine = page([OTHER])
-    const theirs = `id: ${PAGE}\ntype: content\ntitle: Seite\nabout:\n  [\n    ${OTHER},\n    ${EVENT}\n  ]\n`
+    const theirs = `id: ${PAGE}\ntype: content\ntitle: Seite\nabout:\n  [\n    { value: ${OTHER} },\n    { value: ${EVENT} }\n  ]\n`
     const merged = mergeTrees({ base: { [P]: base, [E]: event }, mine: { [P]: mine }, theirs: { [P]: theirs, [E]: event } })
     expect(merged.writes).toEqual([])
     expect(merged.conflicts).toEqual([])
@@ -100,7 +100,7 @@ describe('mergeTrees', () => {
 
 describe('dropRefs', () => {
   it('takes ids out of lists, single references and relations', () => {
-    const text = `id: ${PAGE}\ntype: content\ntitle: Seite\nabout: [${EVENT}, ${OTHER}]\n`
+    const text = `id: ${PAGE}\ntype: content\ntitle: Seite\nabout: [{ value: ${EVENT} }, { value: ${OTHER} }]\n`
     expect(dropRefs(text, new Set([EVENT]))).toContain(OTHER)
     expect(dropRefs(text, new Set([EVENT]))).not.toContain(EVENT)
     expect(dropRefs(text, new Set([id('z')]))).toBe(text)

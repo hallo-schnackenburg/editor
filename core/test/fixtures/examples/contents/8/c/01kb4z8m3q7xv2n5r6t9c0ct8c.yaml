@@ -1,8 +1,11 @@
 id: 01kb4z8m3q7xv2n5r6t9c0ct8c
 type: content
 title: Das Osterfeuer am Elbdeich
-authors: [01kb4z8m3q7xv2n5r6t9c0ep3k]
-about: [01kb4z8m3q7xv2n5r6t9c0ev5r, 01kb4z8m3q7xv2n5r6t9c0fw4m]
+author:
+  - value: 01kb4z8m3q7xv2n5r6t9c0ep3k
+about:
+  - value: 01kb4z8m3q7xv2n5r6t9c0ev5r
+  - value: 01kb4z8m3q7xv2n5r6t9c0fw4m
 parent: 01kb4z8m3q7xv2n5r6t9c0tp9a
 objects: [01kb4z8m3q7xv2n5r6t9c0d1ae]
 published_at: 2026-11-21T00:00:00+01:00

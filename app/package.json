@@ -7,6 +7,7 @@
     "local:fake": "vite --mode fake",
     "build": "vite build",
     "deploy:dev": "vite build --mode dev && cp wrangler.dev.toml wrangler.toml && wrangler pages deploy dist --project-name schnackenburg-editor-dev --branch main; rm -f wrangler.toml",
+    "deploy:staging": "vite build --mode staging && cp wrangler.staging.toml wrangler.toml && wrangler pages deploy dist --project-name schnackenburg-editor-staging --branch main; rm -f wrangler.toml",
     "deploy:test": "vite build --mode test && cp wrangler.test.toml wrangler.toml && wrangler pages deploy dist --project-name schnackenburg-editor-test --branch main; rm -f wrangler.toml",
     "deploy:production": "vite build --mode production && cp wrangler.production.toml wrangler.toml && wrangler pages deploy dist --project-name schnackenburg-editor-production; rm -f wrangler.toml",
     "typecheck": "svelte-check --tsconfig ./tsconfig.json",

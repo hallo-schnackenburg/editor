@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { authorLabel, linkify } from '@editor/core'
+  import { authorLabel } from '@editor/core'
+  import Linked from './Linked.svelte'
   import { fieldChanges, lineDiff } from './diff.js'
   import { idOf, makeEntry, titleOf } from './logic.js'
   import { tick } from 'svelte'
@@ -156,7 +157,7 @@
             <pre class="mono">{#each lineDiff(i.before, i.after) as line}<span class="line {line.kind}">{line.kind === 'add' ? '+ ' : line.kind === 'del' ? '- ' : '  '}{line.text}
 </span>{/each}</pre>
           {:else}
-            {#each fieldChanges(i.before, i.after, nameOfId) as field (field.field)}
+            {#each fieldChanges(i.before, i.after, nameOfId, (id) => ws.entries.find((e) => idOf(e) === id)?.data) as field (field.field)}
               <div class="field">
                 <div class="label">{field.label}</div>
                 {#if field.list}
@@ -198,7 +199,7 @@
                 <button type="button" onclick={() => (editing = undefined)}>Abbrechen</button>
               </form>
             {:else}
-              <div class="body">{#each linkify(changed[comment.id] ?? comment.body) as part}{#if part.href}<a href={part.href} target="_blank" rel="noopener noreferrer">{part.text}</a>{:else}{part.text}{/if}{/each}</div>
+              <div class="body"><Linked text={changed[comment.id] ?? comment.body} /></div>
             {/if}
           </li>
         {/each}

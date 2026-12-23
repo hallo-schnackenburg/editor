@@ -12,19 +12,25 @@ describe('eventChanges', () => {
     expect(eventChanges(event({ dates }), event({ dates: [{ start: '2027-01-29T19:00' }] }), TODAY)).toEqual([{ kind: 'moved', from: '2027-01-29T18:00', to: '2027-01-29T19:00' }])
   })
 
+  it('finds no news in an inexact date, and a new date when its day is known', () => {
+    expect(eventChanges(event({}), event({ dates: [{ start: '2027-07' }] }), TODAY)).toEqual([])
+    expect(eventChanges(event({ dates: [{ start: '2027-07' }] }), event({ dates: [{ start: '2027-07-17' }] }), TODAY)).toEqual([{ kind: 'added', start: '2027-07-17', places: [] }])
+    expect(eventChanges(event({ dates }), event({ dates: [{ start: '2027-07' }] }), TODAY)).toEqual([])
+  })
+
   it('finds a cancelled date', () => {
     expect(eventChanges(event({ dates }), event({ dates: [{ start: '2027-01-29T18:00', cancelled: true }] }), TODAY)).toEqual([{ kind: 'cancelled', start: '2027-01-29T18:00' }])
   })
 
   it('finds an exchanged place, but only for an event that still happens', () => {
-    expect(eventChanges(event({ dates, places: ['a'] }), event({ dates, places: ['b'] }), TODAY)).toEqual([{ kind: 'place', from: ['a'], to: ['b'] }])
-    expect(eventChanges(event({ dates: [{ start: '2020-01-01' }], places: ['a'] }), event({ dates: [{ start: '2020-01-01' }], places: ['b'] }), TODAY)).toEqual([])
+    expect(eventChanges(event({ dates, place: [{ value: 'a' }] }), event({ dates, place: [{ value: 'b' }] }), TODAY)).toEqual([{ kind: 'place', from: ['a'], to: ['b'] }])
+    expect(eventChanges(event({ dates: [{ start: '2020-01-01' }], place: [{ value: 'a' }] }), event({ dates: [{ start: '2020-01-01' }], place: [{ value: 'b' }] }), TODAY)).toEqual([])
   })
 
   it('finds a first date of an event that had none to come', () => {
     expect(eventChanges(event({}), event({ dates: [{ start: '2027-03-01' }] }), TODAY)).toEqual([{ kind: 'added', start: '2027-03-01', places: [] }])
     expect(eventChanges(event({ dates: [{ start: '2020-01-01' }] }), event({ dates: [{ start: '2020-01-01' }, { start: '2027-03-01' }] }), TODAY)).toEqual([{ kind: 'added', start: '2027-03-01', places: [] }])
-    expect(eventChanges(event({}), event({ dates: [{ start: '2027-03-01' }], places: ['a'] }), TODAY)).toEqual([{ kind: 'added', start: '2027-03-01', places: ['a'] }])
+    expect(eventChanges(event({}), event({ dates: [{ start: '2027-03-01' }], place: [{ value: 'a' }] }), TODAY)).toEqual([{ kind: 'added', start: '2027-03-01', places: ['a'] }])
   })
 
   it('finds nothing in the past, in other fields, or in other types', () => {
@@ -91,7 +97,7 @@ describe('keepsText', () => {
 describe('eventStanding', () => {
   it('lists the dates to come, cancelled or not, with the places', () => {
     const dates = [{ start: '2020-01-01' }, { start: '2027-03-01T10:00' }, { start: '2027-02-01', cancelled: true }]
-    expect(eventStanding(event({ dates, places: ['a'] }), TODAY)).toEqual([
+    expect(eventStanding(event({ dates, place: [{ value: 'a' }] }), TODAY)).toEqual([
       { kind: 'cancelled', start: '2027-02-01' },
       { kind: 'added', start: '2027-03-01T10:00', places: ['a'] },
     ])

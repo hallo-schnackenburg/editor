@@ -4,6 +4,7 @@ import { forgetIndexes, readIndex } from '../src/index-read.js'
 import { Repo } from '../src/repository.js'
 import { GRACE_MS, MAX_OPEN, MAX_SWEPT, STAGED_BRANCH, deletePicture, filesInUse, sweepStore } from '../src/store.js'
 import { fakeGitHub, fakeStore } from '../src/testing.js'
+import { s3Config } from '../src/upload.js'
 
 const config = { endpoint: 'https://nbg1.example.com', bucket: 'b', accessKeyId: 'k', secretAccessKey: 's' }
 const data = { token: 't', repo: 'o/r', base: 'main' }
@@ -42,6 +43,16 @@ describe('deletePicture', () => {
     for (const key of [original('a'), preview('a'), variantPath(sha('a'), 'web', sha('8'), 'jpg'), original('b')]) store.put(key)
     await deletePicture(config, sha('a'), fn)
     expect(keys()).toEqual([original('b')])
+  })
+
+  it('deletes nothing when the bucket is the one of dev', async () => {
+    const { fn } = world({})
+    store.put(original('a'))
+    await deletePicture({ ...config, keep: true }, sha('a'), fn)
+    expect(keys()).toEqual([original('a')])
+    const env = { S3_ENDPOINT: 'https://e', S3_BUCKET: 'b', S3_ACCESS_KEY_ID: 'k', S3_SECRET_ACCESS_KEY: 's' }
+    expect(s3Config({ ...env, KEEP_FILES: 'on' })?.keep).toBe(true)
+    expect(s3Config(env)?.keep).toBe(false)
   })
 })
 

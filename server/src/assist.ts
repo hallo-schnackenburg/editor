@@ -5,7 +5,7 @@
 // Everything but `handleAssist` is free of the network, so it can be tested on its own.
 
 import { costOf, modelOf, toolChoice } from './usage.js'
-import { MODEL, MODEL_ID, type EntryType } from '@editor/core'
+import { MODEL, fitsRank, MODEL_ID, nameOf, valueOf, type EntryType } from '@editor/core'
 import { CHAT_TYPES, describeTypes, isPlaceholder, type ChatEnv, type IndexEntry } from './chat.js'
 import { MAX_BODY, json } from '@editor/lib/common'
 import { cachedGet, LEVEL, wikidataChain } from './geo.js'
@@ -49,11 +49,11 @@ export interface AssistAnswer {
 const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
 const MAX_INDEX = 1500
 
-type FieldDef = { kind: string; options?: Record<string, string>; ref?: readonly string[]; single?: boolean; max?: number }
+type FieldDef = { kind: string; of?: string; many?: boolean; options?: Record<string, string>; ref?: readonly string[]; single?: boolean; max?: number }
 const fieldsOf = (type: EntryType): Record<string, FieldDef> => MODEL.types[type].fields as unknown as Record<string, FieldDef>
 
-/** What the model may fill: texts, choices, references, tags, other names. Never files, texts by role, dates, rules, links or coordinates (those have their own way). */
-const FILLABLE = new Set(['string', 'choice', 'ref', 'tags', 'names'])
+/** What the model may fill: texts, choices, references, tags, the values of a field that are references or choices (what holds now). Never files, texts by role, dates, rules, links or coordinates (those have their own way). */
+const FILLABLE = new Set(['string', 'choice', 'ref', 'tags', 'values'])
 
 export function parseAssistRequest(data: unknown): AssistRequest {
   if (!isRecord(data)) throw new BadAssist('Body must be an object.')
@@ -83,10 +83,10 @@ Rules:
 - Never make up facts: no coordinates, dates, phone numbers or street addresses that the person did not type.
 - description (if it is open): if "facts" is given (text of the German Wikipedia about this very thing), write it from those facts only; else one or two plain German sentences, at most 250 characters, of what the thing is and where it belongs ("Ortsteil der Gemeinde Lanz im Landkreis Prignitz, Brandenburg."). Only what you are sure of about this very thing, no opinions, no dates you are not sure of; leave it out when you do not know it.
 - References: use ids from the index only, never an id that is not in it. A place that lies in another place has that place as its parent.
-- Names of the town and places are German; "Freiwillige Feuerwehr Schnackenburg" is an organization in the place Schnackenburg.
+- Names of the town and places are German; "Freiwillige Feuerwehr Schnackenburg" is an organization.
 - The gender of a person: only from a first name that is clearly female or male; else leave it out.
-- other_names: well-known spelling variants or abbreviations of the very same name ("Elbstr." for "Elbstraße"); never another thing, and leave it out when in doubt.
-- A place has a kind: locality (town, village, Ortsteil: the rank goes in the subtype), street, square, building (its use goes in the subtype: dwelling, church, museum, town_hall, school, fire_station, inn, shop, farm, tower, mill, memorial, other_building), water (Gewässer), crossing (bridge or ferry), or other.
+- A place has a kind: locality (town, village, Ortsteil: the rank goes in the subtype), street, square, building (what it is used for goes in the field use), grounds (Gelände: a cemetery, a harbour, a sports ground, a dyke), water (Gewässer), crossing (bridge or ferry), or other (then label says in a word what it is: Aussichtspunkt).
+- A field that is a list of values takes the plain value here (parent: the id, use: ["museum"]).
 - Answer by calling fill. Put the fields in "fields", keyed by their names.
 
 The types and their fields:
@@ -132,19 +132,18 @@ export function sanitizeFill(raw: unknown, request: AssistRequest): AssistAnswer
   for (const [name, value] of Object.entries(raw.fields)) {
     const def = defs[name]
     if (!def || !FILLABLE.has(def.kind) || !open.has(name) || isPlaceholder(value)) continue
-    const ok = clean(def, value, byId, typeof request.data.name === 'string' ? request.data.name.trim() : undefined)
+    const ok = clean(def, value, byId)
     if (ok !== undefined) answer.fields[name] = ok
   }
   return answer
 }
 
-function clean(def: FieldDef, value: unknown, byId: Map<string, IndexEntry>, own?: string): unknown {
-  if (def.kind === 'names') {
-    const names = (Array.isArray(value) ? value : [])
-      .map((n) => (typeof n === 'string' ? n : isRecord(n) && typeof n.name === 'string' ? n.name : ''))
-      .map((n) => n.trim())
-      .filter((n, i, all) => n.length > 0 && n.length <= 80 && n !== own && all.indexOf(n) === i)
-    return names.length > 0 ? names.slice(0, 5).map((name) => ({ name })) : undefined
+function clean(def: FieldDef, value: unknown, byId: Map<string, IndexEntry>): unknown {
+  if (def.kind === 'values') {
+    if (def.of !== 'ref' && def.of !== 'choice') return undefined
+    const all = (Array.isArray(value) ? value : [value]).map((v: unknown) => (isRecord(v) ? v.value : v)).filter((v) => v !== 'other')
+    const good = all.flatMap((v) => clean({ ...def, kind: def.of!, single: true }, v, byId) ?? []) as string[]
+    return good.length === 0 ? undefined : def.many ? good.slice(0, 10) : good[0]
   }
   if (def.kind === 'string') return typeof value === 'string' && value.trim() && value.length <= 500 ? value.trim() : undefined
   if (def.kind === 'choice') return typeof value === 'string' && def.options && value in def.options ? value : undefined
@@ -262,10 +261,10 @@ export function plainName(name: string): string {
 
 export function locationQuery(request: AssistRequest): string | undefined {
   const d = request.data
-  const name = typeof d.name === 'string' ? d.name.trim() : typeof d.title === 'string' ? d.title.trim() : ''
+  const name = nameOf(d) !== undefined ? nameOf(d)!.trim() : typeof d.title === 'string' ? d.title.trim() : ''
   if (!name) return undefined
   if (typeof d.address === 'string' && d.address.trim()) return d.address.trim()
-  const parentId = typeof d.parent === 'string' ? d.parent : undefined
+  const parentId = valueOf(d, 'parent')
   const parent = parentId ? plainName(request.index.find((e) => e.id === parentId)?.name ?? '') : ''
   const own = plainName(name)
   return parent && !own.includes(parent) ? `${own}, ${parent}` : own
@@ -315,11 +314,11 @@ export function useFromName(name: string): string | undefined {
   return undefined
 }
 
-/** What kind of place the map says a hit is, and for a locality its rank, for a building its use; nothing if the hit says nothing clear. */
-export function placeKindOf(hit: { category?: string; type?: string; name?: string }): { kind: string; subtype?: string } | undefined {
+/** What kind of place the map says a hit is, and for a locality its rank, for a building its use, for another place what it is; nothing if the hit says nothing clear. */
+export function placeKindOf(hit: { category?: string; type?: string; name?: string }): { kind: string; subtype?: string; use?: string; label?: string } | undefined {
   const { category, type = '' } = hit
   const use = useOfBuilding(category, type)
-  if (use && category !== 'place' && category !== 'natural' && category !== 'waterway' && category !== 'highway' && !(category === 'man_made' && type === 'bridge')) return { kind: 'building', subtype: use }
+  if (use && category !== 'place' && category !== 'natural' && category !== 'waterway' && category !== 'highway' && !(category === 'man_made' && type === 'bridge')) return { kind: 'building', use }
   if (category === 'place') {
     if (type === 'square') return { kind: 'square' }
     if (type === 'hamlet') return { kind: 'locality', subtype: 'hamlet' }
@@ -333,10 +332,14 @@ export function placeKindOf(hit: { category?: string; type?: string; name?: stri
   if (category === 'man_made' && type === 'bridge') return { kind: 'crossing' }
   if ((category === 'amenity' && type === 'ferry_terminal') || (category === 'route' && type === 'ferry')) return { kind: 'crossing' }
   if (category === 'highway' && !['bus_stop', 'platform', 'street_lamp', 'crossing'].includes(type)) return { kind: 'street' }
-  if (category === 'building') return { kind: 'building', ...(hit.name && useFromName(hit.name) ? { subtype: useFromName(hit.name) } : {}) }
-  if (['tourism', 'historic', 'leisure'].includes(category ?? '')) return { kind: 'other' }
+  if (category === 'building') return { kind: 'building', ...(hit.name && useFromName(hit.name) ? { use: useFromName(hit.name) } : {}) }
+  if (category === 'leisure' || (category === 'landuse' && type === 'cemetery') || (category === 'amenity' && type === 'grave_yard') || (category === 'tourism' && ['camp_site', 'caravan_site', 'picnic_site'].includes(type))) return { kind: 'grounds' }
+  if (['tourism', 'historic', 'natural'].includes(category ?? '') && type in OTHER_PLACES) return { kind: 'other', label: OTHER_PLACES[type] }
   return undefined
 }
+
+/** What the map calls a place of no kind of its own. */
+const OTHER_PLACES: Record<string, string> = { viewpoint: 'Aussichtspunkt', artwork: 'Kunstwerk', information: 'Infotafel', boundary_stone: 'Grenzstein', ruins: 'Ruine', archaeological_site: 'Bodendenkmal', beach: 'Badestelle', peak: 'Berg' }
 
 /** The places above, as the map names them in the address of a hit, nearest first. */
 const ABOVE: Record<string, string> = { hamlet: 'hamlet', neighbourhood: 'district', suburb: 'district', quarter: 'district', city_district: 'district', village: 'village', town: 'city', city: 'city', municipality: 'municipality', county: 'county', state: 'state' }
@@ -412,7 +415,7 @@ function mergeChains(wd: NonNullable<AssistAnswer['above']>, osm: NonNullable<As
 async function placeFromTheWeb(assist: AssistRequest, fetchFn: typeof fetch): Promise<AssistAnswer> {
   const query = locationQuery(assist)
   if (assist.type !== 'place' || !query) return { fields: {} }
-  const name = typeof assist.data.name === 'string' ? plainName(assist.data.name) : ''
+  const name = plainName(nameOf(assist.data) ?? '')
   const params = new URLSearchParams({ q: query, format: 'jsonv2', limit: '8', addressdetails: '1', extratags: '1', 'accept-language': 'de', viewbox: viewboxOf(assist.near), bounded: '1' })
   type Hit = { display_name?: string; name?: string; osm_id?: number; lat?: string; lon?: string; category?: string; type?: string; address?: Record<string, string>; extratags?: Record<string, string> }
   let hits: Hit[]
@@ -445,9 +448,9 @@ async function placeFromTheWeb(assist: AssistRequest, fetchFn: typeof fetch): Pr
 
   // A hit that is an administrative boundary (a Gemeinde) or has a rank in Wikidata is a locality, whatever the map calls it.
   const found = placeKindOf(first) ?? (own?.ranks.length ? { kind: 'locality' } : undefined)
-  if (found && has('kind')) Object.assign(fields, { kind: found.kind }), (source.kind = from)
+  if (found && has('kind')) Object.assign(fields, { kind: found.kind, ...(found.label ? { label: found.label } : {}) }), (source.kind = from)
   const kind = found?.kind ?? (typeof assist.data.kind === 'string' ? assist.data.kind : '')
-  if (kind === 'building' && has('subtype') && found?.subtype) Object.assign(fields, { subtype: found.subtype }), (source.subtype = from)
+  if (kind === 'building' && has('use') && found?.use) Object.assign(fields, { use: [found.use] }), (source.use = from)
   if (kind === 'locality' && has('subtype')) {
     // The rank the administration gives (Gemeinde, Ortsteil) goes before what the map's tag says (village, hamlet).
     if (own?.ranks[0]) Object.assign(fields, { subtype: own.ranks[0] }), (source.subtype = wd)
@@ -498,6 +501,9 @@ async function placeFromTheWeb(assist: AssistRequest, fetchFn: typeof fetch): Pr
     if (chain[0]?.id) Object.assign(fields, { parent: chain[0].id }), (source.parent = via)
     else if (chain.length > 0) above = chain
   }
+  // What a place of this rank cannot have (the coordinates of a Landkreis) is not told.
+  const rank = fields.subtype ?? assist.data.subtype
+  for (const field of Object.keys(fields)) if (!fitsRank(field, rank)) delete fields[field], delete source[field]
   return { fields, ...(Object.keys(source).length > 0 ? { source } : {}), ...(above ? { above } : {}), notes }
 }
 
@@ -506,11 +512,12 @@ async function fromTheWeb(assist: AssistRequest, fetchFn: typeof fetch): Promise
   const defs = assist.type ? fieldsOf(assist.type) : {}
   const has = (name: string) => assist.open.includes(name) && name in defs
   const kinds = (defs as Record<string, { applies?: readonly string[] }>).postal_code?.applies
-  const wantsLocation = has('location')
-  const wantsCode = has('postal_code') && !!kinds?.includes(String(assist.data.kind))
+  const fits = (name: string) => assist.type !== 'place' || fitsRank(name, assist.data.subtype)
+  const wantsLocation = has('location') && fits('location')
+  const wantsCode = has('postal_code') && fits('postal_code') && !!kinds?.includes(String(assist.data.kind))
   const wantsAddress = has('address') && assist.type === 'place' && assist.data.kind === 'building'
   const wantsLink = has('links') && (assist.type === 'place' || assist.type === 'organization')
-  const name = typeof assist.data.name === 'string' ? assist.data.name.trim() : ''
+  const name = (nameOf(assist.data) ?? '').trim()
   const fields: Record<string, unknown> = {}
   const source: Record<string, string> = {}
 
@@ -542,7 +549,7 @@ const lastCall = new Map<string, number>()
 
 /** What the German Wikipedia says about the entry (its summary), as the facts a description may be written from; only when a description is asked for. */
 async function factsOf(assist: AssistRequest, fetchFn: typeof fetch): Promise<string | undefined> {
-  const name = typeof assist.data.name === 'string' ? assist.data.name.trim() : ''
+  const name = (nameOf(assist.data) ?? '').trim()
   if (!assist.open.includes('description') || !name || (assist.type !== 'place' && assist.type !== 'organization')) return undefined
   return (await wikipedia(name, assist.type, fetchFn))?.extract?.slice(0, 1200)
 }

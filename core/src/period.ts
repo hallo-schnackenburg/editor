@@ -33,7 +33,7 @@ function momentText(at: Moment): string {
   return `${at.mark === '~' || at.mark === '%' ? 'um ' : ''}${base}${at.mark === '?' || at.mark === '%' ? '?' : ''}`
 }
 
-/** The ends of a period: undefined for one that is not known or still to come (`ongoing`); undefined altogether when the text is not a period. */
+/** The ends of a period: undefined for one that is not known or still to come (`ongoing`), both for `/`, formerly; undefined altogether when the text is not a period. */
 export function parsePeriod(text: string): { from?: Moment; to?: Moment; interval: boolean; ongoing?: true } | undefined {
   const at = text.indexOf('/')
   if (at < 0) {
@@ -41,7 +41,7 @@ export function parsePeriod(text: string): { from?: Moment; to?: Moment; interva
     return only ? { from: only, to: only, interval: false } : undefined
   }
   const [a, b] = [text.slice(0, at), text.slice(at + 1)]
-  if (a === '' && b === '') return undefined
+  if (a === '' && b === '') return { interval: true }
   const from = a === '' ? undefined : moment(a)
   if (from && b === ONGOING) return { from, interval: true, ongoing: true }
   const to = b === '' ? undefined : moment(b)
@@ -55,7 +55,16 @@ export function isDate(text: string): boolean {
   return !!period?.from && !!period.to
 }
 
-/** "2005–2012", "seit 2022", "1923–?" (the end is not known), "bis 1970", "1923?", "1950er"; what is no period is shown as it is. */
+/** The days a date can mean, as numbers to compare (18880000 to 18889999 for 1888); undefined for what is no single date. */
+export function dateSpan(text: string): [number, number] | undefined {
+  const at = moment(text)
+  if (!at) return undefined
+  const n = (part: string | undefined, fill: string) => Number((part ?? 'XX').replaceAll('X', fill))
+  const key = (fill: string) => n(at.year, fill) * 10000 + n(at.month, fill) * 100 + n(at.day, fill)
+  return [key('0'), key('9')]
+}
+
+/** "2005–2012", "seit 2022", "1923–?" (the end is not known), "bis 1970", "früher" (nothing else is known), "1923?", "1950er"; what is no period is shown as it is. */
 export function periodText(text: string | undefined): string {
   if (!text) return ''
   const period = parsePeriod(text)
@@ -64,7 +73,7 @@ export function periodText(text: string | undefined): string {
   if (!interval) return momentText(from!)
   if (from && to) return momentText(from) === momentText(to) ? momentText(from) : `${momentText(from)}–${momentText(to)}`
   if (from) return ongoing ? `seit ${momentText(from)}` : `${momentText(from)}–?`
-  return `bis ${momentText(to!)}`
+  return to ? `bis ${momentText(to)}` : 'früher'
 }
 
 /** The years a period spans: 196X is 1960 to 1969, 1960/1969 the two ends. An end that is not known or still to come is left out. */
@@ -123,12 +132,18 @@ export function readPeriod(raw: string): string | undefined {
   const text = raw.trim()
   if (!text) return undefined
   if (parsePeriod(text)) return text
+  if (/^(?:früher|ehemals)$/i.test(text)) return '/'
   let m: RegExpExecArray | null
   if ((m = /^(?:seit|ab|von)\s+(.+)$/i.exec(text))) { const a = readMoment(m[1]); return a && `${a}/${ONGOING}` }
   // A beginning with a dash or dots after it ("2026-", "2026-...", "2026…") goes on.
   if ((m = /^(.*\d.*?)\s*(?:[-–—]\s*(?:\.{2,}|…)?|\.{2,}|…)$/.exec(text))) { const a = readMoment(m[1]); if (a) return `${a}/${ONGOING}` }
   if ((m = /^(?:bis|until)\s+(.+)$/i.exec(text))) { const b = readMoment(m[1]); return b && `/${b}` }
-  const parts = text.split(/\s*(?:–|—|\bbis\b)\s*|\s+-\s+|(?<=\d)\s*-\s*(?=\d{4}\b|heute|jetzt)/i).map((p) => p.trim())
+  // Days of one month or year: "17.–19.7.2026", "31.7.–2.8.2026".
+  if ((m = /^(\d{1,2})\.(?:\s*(\d{1,2})\.)?\s*(?:[-–—]|bis)\s*(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})$/.exec(text))) {
+    const out = `${readMoment(`${m[1]}.${m[2] ?? m[4]}.${m[5]}`)}/${readMoment(`${m[3]}.${m[4]}.${m[5]}`)}`
+    return parsePeriod(out) ? out : undefined
+  }
+  const parts = text.split(/\s*(?:–|—|\bbis\b)\s*|\s+-\s+|(?<=\d)\s*-\s*(?=\d{4}\b|\d{1,2}\.|heute|jetzt)/i).map((p) => p.trim())
   if (parts.length === 2) {
     const [x, y] = parts
     const a = x && !NOT_KNOWN.test(x) ? readMoment(x) : ''

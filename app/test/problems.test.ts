@@ -12,7 +12,7 @@ const PATH_NEWS = entryPath('content', NEWS)
 async function started(withGhost: boolean) {
   const api = new FakeApi()
   if (withGhost) {
-    const text = `id: ${NEWS}\ntype: content:news\ntitle: Mit fehlendem Autor\nauthors:\n  - ${GHOST}\n  - ${ID.erika}\npublished_at: 2026-12-18T15:00:00+01:00\ntext:\n  body: |\n    Text.\n`
+    const text = `id: ${NEWS}\ntype: content:news\ntitle: Mit fehlendem Autor\nauthor:\n  - value: ${GHOST}\n  - value: ${ID.erika}\npublished_at: 2026-12-18T15:00:00+01:00\ntext:\n  body: |\n    Text.\n`
     ;(api as unknown as { main: Map<string, string> }).main.set(PATH_NEWS, text)
   }
   const ws = new Workspace(api)

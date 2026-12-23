@@ -10,7 +10,7 @@ const EVENT = uid('jhv')
 const FOLDER = uid('neuigkeiten')
 const PATH = entryPath('event', EVENT)
 const seed = {
-  [PATH]: `id: ${EVENT}\ntype: event\nname: JHV\ndates:\n  - start: 2099-01-29T18:00\n`,
+  [PATH]: `id: ${EVENT}\ntype: event\nname:\n  - value: JHV\ndates:\n  - start: 2099-01-29T18:00\n`,
   [entryPath('folder', FOLDER)]: `id: ${FOLDER}\ntype: folder\nof: content\nname: Neuigkeiten\n`,
 }
 
@@ -41,7 +41,7 @@ describe('news for a change to an event', () => {
     expect(made.data).toMatchObject({ type: 'content', kind: 'news' })
     expect(made.text).toContain('type: content:news')
     expect(ws.entries.find((e) => e.path === entryPath('folder', FOLDER))?.text).toContain('type: folder:news')
-    expect(made.data?.about).toEqual([EVENT])
+    expect(made.data?.about).toEqual([{ value: EVENT }])
     expect(made.data?.published_at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00[+-]\d{2}:\d{2}$/)
     expect((made.data?.text as { body: string }).body).toContain('~~')
     expect(ws.selectedPath).toBe(made.path)
@@ -57,7 +57,7 @@ describe('news for a change to an event', () => {
     expect(await done).toBe(true)
     expect(news(ws)).toEqual([])
     await ws.select(PATH)
-    ws.edit(ws.selected!.text.replace('name: JHV', 'name: JHV 2'))
+    ws.edit(ws.selected!.text.replace('value: JHV', 'value: JHV 2'))
     expect(await ws.finish()).toBe(true)
     expect(ws.newsOffer).toBeUndefined()
   })
@@ -91,7 +91,7 @@ describe('news for a change to an event', () => {
     const ws = await started()
     const id = uid('fruehjahrsputz')
     const path = entryPath('event', id)
-    ws.entries = [...ws.entries, makeEntry(path, `id: ${id}\ntype: event\nname: Frühjahrsputz\ndates:\n  - start: 2099-04-03T10:00\n`)]
+    ws.entries = [...ws.entries, makeEntry(path, `id: ${id}\ntype: event\nname:\n  - value: Frühjahrsputz\ndates:\n  - start: 2099-04-03T10:00\n`)]
     await ws.select(path)
     const done = ws.finish()
     await vi.waitFor(() => expect(ws.newsOffer).toBeTruthy())
@@ -99,6 +99,31 @@ describe('news for a change to an event', () => {
     ws.newsOffer!.answer(true)
     await done
     expect(titleOf(news(ws)[0])).toBe('Neuer Termin: Frühjahrsputz')
+  })
+
+  it('does not ask for the date of a programme item, but when it moves', async () => {
+    const id = uid('tanz')
+    const path = entryPath('event', id)
+    const text = (start: string) => `id: ${id}\ntype: event\nname:\n  - value: Tanz\nparent: ${EVENT}\ndates:\n  - start: ${start}\n`
+    const ws = await started()
+    ws.entries = [...ws.entries, makeEntry(path, text('2099-01-29T20:00'))]
+    await ws.select(path)
+    await ws.finish()
+    expect(ws.newsOffer).toBeUndefined()
+    expect(news(ws)).toHaveLength(0)
+
+    const later = new Workspace(new FakeApi({ ...seed, [path]: text('2099-01-29T20:00') }))
+    later.mirror = false
+    later.bundleFrom = 0
+    await later.start()
+    later.stopLive()
+    await later.select(path)
+    later.edit(text('2099-01-29T21:00'))
+    const done = later.finish()
+    await vi.waitFor(() => expect(later.newsOffer).toBeTruthy())
+    expect(later.newsOffer!.lines[0]).toMatch(/^Tanz beginnt/)
+    later.newsOffer!.answer(false)
+    await done
   })
 
   it('puts in what a small model adds, and keeps the sentence when it changes anything else', async () => {
@@ -136,7 +161,7 @@ describe('news for a change to an event', () => {
 
   it('asks for a cancelled date, and not for a change that is no news', async () => {
     const quiet = await started()
-    quiet.edit(quiet.selected!.text.replace('name: JHV', 'name: JHV 2'))
+    quiet.edit(quiet.selected!.text.replace('value: JHV', 'value: JHV 2'))
     expect(await quiet.finish()).toBe(true)
     expect(quiet.newsOffer).toBeUndefined()
 

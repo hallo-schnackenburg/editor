@@ -6,11 +6,11 @@ const index = [
   { id: 'gummern', type: 'place', name: 'Gummern' },
   { id: 'erika-mustermann', type: 'person', name: 'Erika Mustermann' },
 ]
-const request = (over: Partial<AssistRequest> = {}): AssistRequest => ({ stage: 'fields', type: null, data: { name: 'Freiwillige Feuerwehr Schnackenburg' }, open: ['kind', 'places', 'tags', 'description'], index, ...over })
+const request = (over: Partial<AssistRequest> = {}): AssistRequest => ({ stage: 'fields', type: null, data: { name: [{ value: 'Freiwillige Feuerwehr Schnackenburg' }] }, open: ['kind', 'places', 'tags', 'description'], index, ...over })
 
 describe('parsing what the browser sends', () => {
   it('keeps the stage, the type, the open fields and a sane index', () => {
-    const parsed = parseAssistRequest({ stage: 'location', type: 'place', data: { name: 'x' }, open: ['location', 3], index: [...index, { id: 1 }] })
+    const parsed = parseAssistRequest({ stage: 'location', type: 'place', data: { name: [{ value: 'x' }] }, open: ['location', 3], index: [...index, { id: 1 }] })
     expect(parsed).toMatchObject({ stage: 'location', type: 'place', open: ['location'] })
     expect(parsed.index).toHaveLength(3)
   })
@@ -23,13 +23,17 @@ describe('parsing what the browser sends', () => {
 describe('what of the answer is entered', () => {
   const org = request({ type: 'organization' })
   it('takes the type when it was not known, and only known fields that are open', () => {
-    const answer = sanitizeFill({ type: 'organization', fields: { places: ['schnackenburg'], name: 'Hacked', nonsense: 1, tags: ['Feuerwehr', '_stub'] } }, request({ open: ['places', 'tags'] }))
-    expect(answer.type).toBe('organization')
-    expect(answer.fields).toEqual({ places: ['schnackenburg'], tags: ['Feuerwehr'] })
+    const answer = sanitizeFill({ type: 'event', fields: { place: ['schnackenburg'], name: 'Hacked', nonsense: 1, tags: ['Feuerwehr', '_stub'] } }, request({ open: ['place', 'tags'] }))
+    expect(answer.type).toBe('event')
+    expect(answer.fields).toEqual({ place: ['schnackenburg'], tags: ['Feuerwehr'] })
   })
   it('drops references that are not in the index or of the wrong type, and invalid choices', () => {
-    const answer = sanitizeFill({ fields: { places: ['nirgends', 'erika-mustermann', 'gummern'], kind: 'not-a-kind' } }, { ...org, open: ['places', 'kind'] })
-    expect(answer.fields).toEqual({ places: ['gummern'] })
+    const answer = sanitizeFill({ fields: { place: ['nirgends', 'erika-mustermann', { value: 'gummern' }], kind: 'not-a-kind' } }, { ...request({ type: 'event' }), open: ['place', 'kind'] })
+    expect(answer.fields).toEqual({ place: ['gummern'] })
+  })
+  it('takes what a building is used for and the one place it lies in, as plain values', () => {
+    const place = { ...request({ type: 'place' }), open: ['use', 'parent'] }
+    expect(sanitizeFill({ fields: { use: ['museum', 'palace', 'other'], parent: ['gummern', 'schnackenburg'] } }, place).fields).toEqual({ use: ['museum'], parent: 'gummern' })
   })
   it('never takes coordinates, files or texts, even when they are open', () => {
     const answer = sanitizeFill({ fields: { location: { lat: 1, lon: 2 }, files: [], links: [] } }, { ...org, open: ['location', 'files', 'links'] })
@@ -57,9 +61,9 @@ describe('the request to the model', () => {
 
 describe('the map search', () => {
   it('asks for the address, else the name with the place it lies in', () => {
-    expect(locationQuery(request({ type: 'place', data: { name: 'Gummern 3', address: 'Gummern 3, 29493 Schnackenburg' } }))).toBe('Gummern 3, 29493 Schnackenburg')
-    expect(locationQuery(request({ type: 'place', data: { name: 'Fähranleger', parent: 'gummern' } }))).toBe('Fähranleger, Gummern')
-    expect(locationQuery(request({ data: { name: 'Feuerwehr Schnackenburg', parent: 'schnackenburg' } }))).toBe('Feuerwehr Schnackenburg')
+    expect(locationQuery(request({ type: 'place', data: { name: [{ value: 'Gummern 3' }], address: 'Gummern 3, 29493 Schnackenburg' } }))).toBe('Gummern 3, 29493 Schnackenburg')
+    expect(locationQuery(request({ type: 'place', data: { name: [{ value: 'Fähranleger' }], parent: 'gummern' } }))).toBe('Fähranleger, Gummern')
+    expect(locationQuery(request({ data: { name: [{ value: 'Feuerwehr Schnackenburg' }], parent: 'schnackenburg' } }))).toBe('Feuerwehr Schnackenburg')
   })
 })
 
@@ -73,19 +77,19 @@ describe('handleAssist', () => {
   const clock = () => (t += 5000)
 
   it('answers with the checked fields', async () => {
-    const response = await handleAssist(post({ type: 'organization', data: { name: 'Feuerwehr' }, open: ['places'], index }), '/assist', some(), env, model({ fields: { places: ['schnackenburg', 'zzz'] } }), clock)
-    expect(await response!.json()).toEqual({ fields: { places: ['schnackenburg'] } })
+    const response = await handleAssist(post({ type: 'event', data: { name: [{ value: 'Feuerwehrfest' }] }, open: ['place'], index }), '/assist', some(), env, model({ fields: { place: ['schnackenburg', 'zzz'] } }), clock)
+    expect(await response!.json()).toEqual({ fields: { place: ['schnackenburg'] } })
   })
   it('finds coordinates by the map search, with the source, and never from the model', async () => {
     const map = (async () => new Response(JSON.stringify([{ display_name: 'Feuerwehr, Schnackenburg', lat: '52.9921', lon: '11.5551' }]))) as never
-    const response = await handleAssist(post({ stage: 'location', type: 'place', data: { name: 'Feuerwehr Schnackenburg' }, open: ['location'], index }), '/assist', some(), env, map, clock)
+    const response = await handleAssist(post({ stage: 'location', type: 'place', data: { name: [{ value: 'Feuerwehr Schnackenburg' }] }, open: ['location'], index }), '/assist', some(), env, map, clock)
     expect(await response!.json()).toEqual({ fields: { location: { lat: 52.9921, lon: 11.5551 } }, source: { location: 'OpenStreetMap: Feuerwehr, Schnackenburg' } })
   })
   it('takes street and number from the hit, and says when the map has none', async () => {
     const hit = (address: Record<string, string>) => ({ display_name: 'Grenzlandmuseum, Schnackenburg', name: 'Grenzlandmuseum', lat: '53.03', lon: '11.56', category: 'tourism', type: 'museum', address })
     const ask = async (hits: unknown[]) =>
-      (await handleAssist(post({ stage: 'kind', type: 'place', data: { name: 'Grenzlandmuseum' }, open: ['kind', 'subtype', 'address'], index: [] }), '/assist', some(), env, (async (url: string) => new Response(JSON.stringify(String(url).includes('/reverse') ? {} : hits))) as never, clock))!.json()
-    expect(await ask([hit({ road: 'Elbstraße', house_number: '9', postcode: '29493', village: 'Schnackenburg' })])).toMatchObject({ fields: { kind: 'building', subtype: 'museum', address: 'Elbstraße 9, 29493 Schnackenburg' } })
+      (await handleAssist(post({ stage: 'kind', type: 'place', data: { name: [{ value: 'Grenzlandmuseum' }] }, open: ['kind', 'use', 'address'], index: [] }), '/assist', some(), env, (async (url: string) => new Response(JSON.stringify(String(url).includes('/reverse') ? {} : hits))) as never, clock))!.json()
+    expect(await ask([hit({ road: 'Elbstraße', house_number: '9', postcode: '29493', village: 'Schnackenburg' })])).toMatchObject({ fields: { kind: 'building', use: ['museum'], address: 'Elbstraße 9, 29493 Schnackenburg' } })
     const none = await ask([hit({ village: 'Schnackenburg' })])
     expect(none.fields).not.toHaveProperty('address')
     expect(none.notes).toContain('Adresse: Straße und Hausnummer nicht bekannt.')
@@ -94,13 +98,13 @@ describe('handleAssist', () => {
   it('asks the map for a name without the addition in brackets', async () => {
     const { locationQuery, plainName } = await import('../src/assist.js')
     expect(plainName('Schnackenburg (Stadt)')).toBe('Schnackenburg')
-    expect(locationQuery({ stage: 'kind', type: 'place', data: { name: 'Schnackenburg', parent: 'stadt' }, open: [], index: [{ id: 'stadt', type: 'place', name: 'Schnackenburg (Stadt)' }] } as never)).toBe('Schnackenburg')
-    expect(locationQuery({ stage: 'kind', type: 'place', data: { name: 'Lanz (Ort)', parent: 'amt' }, open: [], index: [{ id: 'amt', type: 'place', name: 'Amt Lenzen-Elbtalaue' }] } as never)).toBe('Lanz, Amt Lenzen-Elbtalaue')
+    expect(locationQuery({ stage: 'kind', type: 'place', data: { name: [{ value: 'Schnackenburg' }], parent: 'stadt' }, open: [], index: [{ id: 'stadt', type: 'place', name: 'Schnackenburg (Stadt)' }] } as never)).toBe('Schnackenburg')
+    expect(locationQuery({ stage: 'kind', type: 'place', data: { name: [{ value: 'Lanz (Ort)' }], parent: 'amt' }, open: [], index: [{ id: 'amt', type: 'place', name: 'Amt Lenzen-Elbtalaue' }] } as never)).toBe('Lanz, Amt Lenzen-Elbtalaue')
   })
 
   it('sends no temperature to the model (Haiku 5.5 rejects it)', async () => {
     const { buildAssistModelRequest } = await import('../src/assist.js')
-    expect(buildAssistModelRequest({ stage: 'fields', type: 'place', data: { name: 'X' }, open: ['description'], index: [] } as never, 'claude-haiku-5-5')).not.toHaveProperty('temperature')
+    expect(buildAssistModelRequest({ stage: 'fields', type: 'place', data: { name: [{ value: 'X' }] }, open: ['description'], index: [] } as never, 'claude-haiku-5-5')).not.toHaveProperty('temperature')
   })
 
   it('says what a place is: kind, rank and the place above, only what the index knows', async () => {
@@ -127,23 +131,32 @@ describe('handleAssist', () => {
     ])
     expect(await ask([hit('place', 'hamlet', { village: 'Aulosen' })], ['kind'])).toMatchObject({ fields: { kind: 'locality' } })
   })
+  it('tells no point and no postal code of a Landkreis or a Bundesland', async () => {
+    const hit = { display_name: 'Niedersachsen', lat: '53.0', lon: '11.6', category: 'place', type: 'village', address: { postcode: '29451' } }
+    const ask = async (stage: string, subtype: string) =>
+      (await handleAssist(post({ stage, type: 'place', data: { name: [{ value: 'Niedersachsen' }], kind: 'locality', subtype }, open: ['location', 'postal_code'], index: [] }), '/assist', some(), env, (async () => new Response(JSON.stringify([hit]))) as never, clock))!.json()
+    for (const stage of ['kind', 'location']) {
+      expect((await ask(stage, 'state')).fields, stage).toEqual({})
+      expect(Object.keys((await ask(stage, 'village')).fields).sort(), stage).toEqual(['location', 'postal_code'])
+    }
+  })
   it('takes the hit next to the place that led to the entry, however many there are, and none when all are far', async () => {
     const at = (name: string, lat: string, lon: string) => ({ display_name: name, lat, lon, category: 'place', type: 'village', address: {} })
     const ask = async (near: { lat: number; lon: number }) =>
-      (await handleAssist(post({ stage: 'kind', type: 'place', data: { name: 'Lanz' }, open: ['kind', 'subtype'], index: [], near }), '/assist', some(), env, (async () => new Response(JSON.stringify([at('Lanz, weit', '53.6', '12.4'), at('Lanz, nah', '53.04', '11.6'), at('Lanz, auch weit', '52.5', '10.9')]))) as never, clock))!.json()
+      (await handleAssist(post({ stage: 'kind', type: 'place', data: { name: [{ value: 'Lanz' }] }, open: ['kind', 'subtype'], index: [], near }), '/assist', some(), env, (async () => new Response(JSON.stringify([at('Lanz, weit', '53.6', '12.4'), at('Lanz, nah', '53.04', '11.6'), at('Lanz, auch weit', '52.5', '10.9')]))) as never, clock))!.json()
     expect(await ask({ lat: 53.03, lon: 11.59 })).toMatchObject({ fields: { kind: 'locality', subtype: 'village' }, source: { kind: 'OpenStreetMap: Lanz, nah' } })
     expect(await ask({ lat: 52.0, lon: 9.0 })).toMatchObject({ fields: {}, notes: [expect.stringContaining('keiner eindeutig')] })
   })
   it('searches around the place that led to the entry, when it is given', async () => {
     let url = ''
     const spy = (async (u: string) => ((url = u), new Response('[]'))) as never
-    await handleAssist(post({ stage: 'kind', type: 'place', data: { name: 'Lanz' }, open: ['kind'], index: [], near: { lat: 53.0, lon: 11.6 } }), '/assist', some(), env, spy, clock)
+    await handleAssist(post({ stage: 'kind', type: 'place', data: { name: [{ value: 'Lanz' }] }, open: ['kind'], index: [], near: { lat: 53.0, lon: 11.6 } }), '/assist', some(), env, spy, clock)
     expect(decodeURIComponent(url)).toContain('viewbox=11.48,53.08,11.72,52.92')
   })
   it('finds the postal code of a locality by the map search, only when the hits agree on one', async () => {
     const hit = (code?: string) => ({ display_name: 'Gummern, Schnackenburg', lat: '52.99', lon: '11.55', ...(code ? { address: { postcode: code } } : {}) })
     const ask = async (hits: unknown[], kind = 'locality', open = ['postal_code']) =>
-      (await handleAssist(post({ stage: 'location', type: 'place', data: { name: 'Gummern', kind }, open, index }), '/assist', some(), env, (async () => new Response(JSON.stringify(hits))) as never, clock))!.json()
+      (await handleAssist(post({ stage: 'location', type: 'place', data: { name: [{ value: 'Gummern' }], kind }, open, index }), '/assist', some(), env, (async () => new Response(JSON.stringify(hits))) as never, clock))!.json()
     expect(await ask([hit('29493')])).toEqual({ fields: { postal_code: '29493' }, source: { postal_code: 'OpenStreetMap: Gummern, Schnackenburg' } })
     expect(await ask([hit('29493'), hit('29493')])).toMatchObject({ fields: { postal_code: '29493' } })
     expect(await ask([hit('29493'), hit('29471')])).toEqual({ fields: {} })
@@ -159,20 +172,20 @@ describe('handleAssist', () => {
       return new Response('{}', { status: 404 })
     }) as never
     const ask = async (type: string, data: Record<string, unknown>, open: string[]) => (await handleAssist(post({ stage: 'location', type, data, open, index }), '/assist', some(), env, web, clock))!.json()
-    expect(await ask('place', { name: 'Elbstraße 9', kind: 'building', location: { lat: 53.03, lon: 11.56 } }, ['address'])).toEqual({ fields: { address: 'Elbstraße 9, 29493 Schnackenburg' }, source: { address: 'OpenStreetMap' } })
-    expect(await ask('place', { name: 'Schnackenburg', kind: 'locality' }, ['links'])).toEqual({ fields: { links: [{ label: 'Wikipedia', url: 'https://de.wikipedia.org/wiki/Schnackenburg' }] }, source: { links: 'Wikipedia: Schnackenburg' } })
-    expect(await ask('organization', { name: 'Grenzlandmuseum' }, ['links'])).toMatchObject({ fields: { links: [{ label: 'Wikipedia' }] } })
-    expect(await ask('organization', { name: 'Unbekannt' }, ['links'])).toEqual({ fields: {} })
-    expect(await ask('person', { name: 'Schnackenburg' }, ['links'])).toEqual({ fields: {} })
-    expect(await ask('place', { name: 'Elbstraße 9', kind: 'street', location: { lat: 53.03, lon: 11.56 } }, ['address'])).toEqual({ fields: {} })
+    expect(await ask('place', { name: [{ value: 'Elbstraße 9' }], kind: 'building', location: { lat: 53.03, lon: 11.56 } }, ['address'])).toEqual({ fields: { address: 'Elbstraße 9, 29493 Schnackenburg' }, source: { address: 'OpenStreetMap' } })
+    expect(await ask('place', { name: [{ value: 'Schnackenburg' }], kind: 'locality' }, ['links'])).toEqual({ fields: { links: [{ label: 'Wikipedia', url: 'https://de.wikipedia.org/wiki/Schnackenburg' }] }, source: { links: 'Wikipedia: Schnackenburg' } })
+    expect(await ask('organization', { name: [{ value: 'Grenzlandmuseum' }] }, ['links'])).toMatchObject({ fields: { links: [{ label: 'Wikipedia' }] } })
+    expect(await ask('organization', { name: [{ value: 'Unbekannt' }] }, ['links'])).toEqual({ fields: {} })
+    expect(await ask('person', { name: [{ value: 'Schnackenburg' }] }, ['links'])).toEqual({ fields: {} })
+    expect(await ask('place', { name: [{ value: 'Elbstraße 9' }], kind: 'street', location: { lat: 53.03, lon: 11.56 } }, ['address'])).toEqual({ fields: {} })
   })
-  it('takes other names from the model as a list of names, never the name itself', () => {
-    const request = { stage: 'fields', type: 'place', data: { name: 'Elbstraße' }, open: ['other_names'], index } as never
-    expect(sanitizeFill({ fields: { other_names: ['Elbstr.', 'Elbstraße', ' Elbstr. ', 'Elbstr.', ''] } }, request).fields).toEqual({ other_names: [{ name: 'Elbstr.' }] })
+  it('never takes names from the model: they are the person\'s', () => {
+    const request = { stage: 'fields', type: 'place', data: { name: [{ value: 'Elbstraße' }] }, open: ['name'], index } as never
+    expect(sanitizeFill({ fields: { name: [{ value: 'Elbstr.' }] } }, request).fields).toEqual({})
   })
   it('finds nothing when the hits are not the same spot', async () => {
     const map = (async () => new Response(JSON.stringify([{ lat: '52.99', lon: '11.55' }, { lat: '52.95', lon: '11.60' }]))) as never
-    const response = await handleAssist(post({ stage: 'location', type: 'place', data: { name: 'Kirche' }, open: ['location'], index }), '/assist', some(), env, map, clock)
+    const response = await handleAssist(post({ stage: 'location', type: 'place', data: { name: [{ value: 'Kirche' }] }, open: ['location'], index }), '/assist', some(), env, map, clock)
     expect(await response!.json()).toEqual({ fields: {} })
   })
   it('holds back a person who asks again at once, and a body that is not valid', async () => {
@@ -190,11 +203,14 @@ describe('handleAssist', () => {
 describe('the use of a building', () => {
   it('comes from the tags of the hit, or from the name', async () => {
     const { placeKindOf, useOfBuilding } = await import('../src/assist.js')
-    expect(placeKindOf({ category: 'tourism', type: 'museum' })).toEqual({ kind: 'building', subtype: 'museum' })
-    expect(placeKindOf({ category: 'amenity', type: 'place_of_worship' })).toEqual({ kind: 'building', subtype: 'church' })
-    expect(placeKindOf({ category: 'building', type: 'yes', name: 'Feuerwehrhaus Schnackenburg' })).toEqual({ kind: 'building', subtype: 'fire_station' })
+    expect(placeKindOf({ category: 'tourism', type: 'museum' })).toEqual({ kind: 'building', use: 'museum' })
+    expect(placeKindOf({ category: 'amenity', type: 'place_of_worship' })).toEqual({ kind: 'building', use: 'church' })
+    expect(placeKindOf({ category: 'building', type: 'yes', name: 'Feuerwehrhaus Schnackenburg' })).toEqual({ kind: 'building', use: 'fire_station' })
     expect(placeKindOf({ category: 'building', type: 'yes' })).toEqual({ kind: 'building' })
     expect(placeKindOf({ category: 'highway', type: 'residential' })).toEqual({ kind: 'street' })
+    expect(placeKindOf({ category: 'landuse', type: 'cemetery' })).toEqual({ kind: 'grounds' })
+    expect(placeKindOf({ category: 'tourism', type: 'viewpoint' })).toEqual({ kind: 'other', label: 'Aussichtspunkt' })
+    expect(placeKindOf({ category: 'tourism', type: 'attraction' })).toBeUndefined()
     expect(useOfBuilding('building', 'yes', 'Alte Mühle')).toBe('mill')
   })
 })

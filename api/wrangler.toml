@@ -64,6 +64,33 @@ DEV_LOGIN = "on"
 PHOTOS_ORIGINS = "https://fotos.dev.schnackenburg.de"
 SUGGEST_ORIGINS = "https://kalender.dev.schnackenburg.de,https://news.dev.schnackenburg.de"
 
+# What others look at while dev goes on (reviews, demos): the branch `staging`, data of its own.
+[env.staging]
+workers_dev = false
+
+[[env.staging.durable_objects.bindings]]
+name = "HUB"
+class_name = "Hub"
+script_name = "schnackenburg-editor-worker-staging"
+
+[[env.staging.services]]
+binding = "ID"
+service = "schnackenburg-id-worker-staging"
+
+[env.staging.triggers]
+crons = ["40 2 * * *"]
+
+[env.staging.vars]
+ALLOWED_ORIGIN = "https://editor.staging.schnackenburg.de"
+GITHUB_CLIENT_ID = "Iv23linYmv615KvK53Uq"
+DATA_REPO = "hallo-schnackenburg/database-staging"
+BASE_BRANCH = "main"
+S3_ENDPOINT = "https://nbg1.your-objectstorage.com"
+S3_BUCKET = "schnackenburg-database-staging"
+ID_ISSUER = "https://id.staging.schnackenburg.de"
+PHOTOS_ORIGINS = "https://fotos.staging.schnackenburg.de"
+SUGGEST_ORIGINS = "https://kalender.staging.schnackenburg.de,https://news.staging.schnackenburg.de"
+
 # The environment of the end-to-end tests (infra/e2e): the same code as dev, made-up data.
 [env.test]
 workers_dev = false

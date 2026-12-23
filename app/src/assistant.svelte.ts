@@ -4,21 +4,21 @@
 // Wikipedia for coordinates, postal code, address and link). Whoever does not want a field filled switches it off. What the helper
 // entered is marked (`filled`) and can be taken back.
 
-import { MODEL } from '@editor/core'
+import { MODEL, fitsRank } from '@editor/core'
 import type { Agent, AssistAnswer, AssistRequest, IndexEntry } from './agent.js'
 import { setField } from '@editor/core'
-import { idOf, inheritedPostalCode, parentIdOf, kindFromName, rankFromName, nameFieldOf, setValue, titleOf, typeOf, type Entry, type FieldKind } from './logic.js'
+import { calledOf, withSubtype, idOf, inheritedPostalCode, parentIdOf, kindFromName, rankFromName, nameFieldOf, setValue, titleOf, typeOf, type Entry, type FieldKind } from './logic.js'
 import type { Log } from './log.svelte.js'
 import type { Workspace } from './workspace.svelte.js'
 
-type FieldDef = { kind: string; multiline?: boolean; single?: boolean; applies?: readonly string[] }
+type FieldDef = { kind: string; of?: string; multiline?: boolean; single?: boolean; applies?: readonly string[] }
 const defsOf = (entry: Entry): Record<string, FieldDef> | undefined => {
   const type = typeOf(entry)
   return type && MODEL.types[type].class === 'entity' ? (MODEL.types[type].fields as unknown as Record<string, FieldDef>) : undefined
 }
 
-/** What the model fills: texts, choices, references, tags and other names. */
-const FILLABLE = new Set(['string', 'choice', 'ref', 'tags', 'names'])
+/** What the model fills: texts, choices, references and tags. */
+const FILLABLE = new Set(['string', 'choice', 'ref', 'tags', 'values'])
 /** What the second question (map and Wikipedia) is about; the address and the link only for what they make sense for. */
 const FROM_THE_WEB = ['location', 'postal_code', 'address', 'links']
 /** Where the switch is kept (per browser). */
@@ -138,12 +138,18 @@ export class Assistant {
     ;(this.ws as unknown as { journal?: Log }).journal?.[level]('Auto', text)
   }
 
+  /** The title of the entry with this id, if it is one. */
+  #titleOf(id: string): string | undefined {
+    const entry = this.ws.entries.find((e) => idOf(e) === id)
+    return entry && titleOf(entry)
+  }
+
   /** A value as the log says it: the label of a choice, the name of an entry, the numbers of a location. */
   #shown(entry: Entry, field: string, value: unknown): string {
     const type = typeOf(entry)
     const def = type ? (MODEL.types[type].fields as unknown as Record<string, { options?: Record<string, string> }>)[field] : undefined
     const one = (v: unknown): string => {
-      if (typeof v === 'string') return def?.options?.[v] ?? this.ws.entries.find((e) => idOf(e) === v)?.data?.[nameFieldOf(typeOf(this.ws.entries.find((e) => idOf(e) === v)!) ?? 'place')]?.toString() ?? v
+      if (typeof v === 'string') return def?.options?.[v] ?? this.#titleOf(v) ?? v
       if (v && typeof v === 'object') {
         const o = v as Record<string, unknown>
         if (typeof o.lat === 'number') return `${o.lat}, ${o.lon}`
@@ -235,6 +241,7 @@ export class Assistant {
       .filter(([name, def]) => {
         // Texts are the person's, except the short description.
         if (name === own || (def.multiline && name !== 'description') || !empty(entry.data?.[name])) return false
+        if (type === 'place' && !fitsRank(name, entry.data?.subtype)) return false
         if (stage === 'location') {
           if (!FROM_THE_WEB.includes(name)) return false
           if (name === 'postal_code') return (def.applies ?? []).includes(kind)
@@ -245,7 +252,9 @@ export class Assistant {
         // The place above a place comes from the map, not from a guess.
         if (name === 'parent' && type === 'place') return false
         // Facts about a person are never guessed.
-        if (type === 'person' && ['born_in', 'died_in', 'description'].includes(name)) return false
+        if (type === 'person' && ['born_in', 'died_in', 'residence', 'description'].includes(name)) return false
+        if (def.kind === 'values' && (def.of === 'edtf' || def.of === 'text')) return false
+        if (def.applies && !def.applies.includes(kind)) return false
         return FILLABLE.has(def.kind) && !FROM_THE_WEB.includes(name)
       })
       .map(([name]) => name)
@@ -264,8 +273,8 @@ export class Assistant {
     if (typeOf(entry) === 'place' && entry.data?.kind === 'district') this.#apply(path, { fields: { kind: 'locality', subtype: 'district' }, source: { kind: 'bisher Ortsteil' } }, ['kind'], background)
     // A place made when "Amt" was a rank of its own: now one rank with the Samtgemeinde.
     if (typeOf(entry) === 'place' && entry.data?.subtype === 'office') this.#apply(path, { fields: { subtype: 'joint_municipality' }, source: { subtype: 'bisher Amt' } }, ['subtype'], background)
-    const name = entry.data?.[nameFieldOf(typeOf(entry)!)]
-    if (typeof name !== 'string' || name.trim().length < MIN_NAME) return
+    const name = calledOf(entry)
+    if (name === undefined || name.trim().length < MIN_NAME) return
     // A rule that needs no question: "Amt Lenzen-Elbtalaue" is a locality of that rank.
     const ranked = typeOf(entry) === 'place' ? rankFromName(name) : undefined
     const nowKind = this.#current(path, background)?.data?.kind
@@ -372,22 +381,23 @@ export class Assistant {
     if (!agent?.assist || !now) return
     const kind = now.data?.kind
     const preset = this.ws.isNew(path) && kind === 'locality' && empty(now.data?.subtype)
-    const open = [...(empty(kind) || preset ? ['kind'] : []), ...(empty(now.data?.subtype) && (empty(kind) || kind === 'locality' || kind === 'building') ? ['subtype'] : []), ...(empty(now.data?.parent) ? ['parent'] : []), ...(empty(now.data?.address) && (empty(kind) || kind === 'building') ? ['address'] : []), ...(empty(now.data?.location) ? ['location'] : []), ...(empty(now.data?.links) ? ['links'] : []), ...(empty(now.data?.postal_code) && (empty(kind) || kind === 'locality') && !inheritedPostalCode(now, this.ws.entries) ? ['postal_code'] : [])]
+    const open = [...(empty(kind) || preset ? ['kind'] : []), ...(empty(now.data?.subtype) && (empty(kind) || kind === 'locality') ? ['subtype'] : []), ...(empty(now.data?.use) && (empty(kind) || preset || kind === 'building') ? ['use'] : []), ...(empty(now.data?.parent) ? ['parent'] : []), ...(empty(now.data?.address) && (empty(kind) || kind === 'building') ? ['address'] : []), ...(empty(now.data?.location) ? ['location'] : []), ...(empty(now.data?.links) ? ['links'] : []), ...(empty(now.data?.postal_code) && (empty(kind) || kind === 'locality') && !inheritedPostalCode(now, this.ws.entries) ? ['postal_code'] : [])]
+    const fitting = open.filter((name) => fitsRank(name, now.data?.subtype))
     // The place it lies in may be incomplete (no rank, no place above it) even when this one is complete: it is looked at too.
     const parentId = parentIdOf(now)
     if (parentId) this.#later(parentId, path)
-    if (open.length === 0) {
+    if (fitting.length === 0) {
       this.#say('info', `„${titleOf(now)}“: bei Typ, Rang und „In“ ist nichts offen.`)
       return
     }
-    const signature = `kind|${JSON.stringify(now.data)}|${open.join(',')}`
+    const signature = `kind|${JSON.stringify(now.data)}|${fitting.join(',')}`
     if (this.#asked.get(path + 'kind') === signature) {
       this.#say('info', `„${titleOf(now)}“: die Karte wurde mit diesem Stand schon gefragt.`)
       return
     }
-    this.asking = { ...this.asking, [path]: open }
+    this.asking = { ...this.asking, [path]: fitting }
     this.#say('info', `„${titleOf(now)}“: Karte nach Typ, Rang und „In“ gefragt${this.#near(path) ? ' (im Umkreis des Ortes, von dem aus er gefunden wurde)' : ''}.`)
-    const answer = await this.#ask({ stage: 'kind', type: 'place', data: now.data ?? {}, open, index: this.#index(), near: this.#near(path) }, controller.signal)
+    const answer = await this.#ask({ stage: 'kind', type: 'place', data: now.data ?? {}, open: fitting, index: this.#index(), near: this.#near(path) }, controller.signal)
     this.#unask(path)
     if (controller.signal.aborted) return
     this.#asked.set(path + 'kind', signature)
@@ -504,21 +514,23 @@ export class Assistant {
 
   /** Enters what is still empty; whatever changed while the answer was on its way is left alone. */
   #apply(path: string, answer: AssistAnswer, replace: string[] = [], background = false): void {
-    // The kind goes first: the rank (subtype) goes with it.
-    const order = Object.entries(answer.fields).sort(([a], [b]) => Number(b === 'kind') - Number(a === 'kind'))
+    // The kind goes first, then the rank (subtype), which goes with it and says what else the place can have.
+    const first = (field: string) => ['kind', 'subtype'].indexOf(field) + 1 || 3
+    const order = Object.entries(answer.fields).sort(([a], [b]) => first(a) - first(b))
     for (const [field, value] of order) {
       // A value the model made up for something it does not know ("<UNKNOWN>") is no value.
       if (typeof value === 'string' && /^\s*(<[^>]*>|\[[^\]]*\]|unknown|unbekannt|n\/a|\?)\s*$/i.test(value)) continue
       const now = this.#current(path, background)
       const def = now && (field === 'subtype' ? ({ kind: 'choice' } as FieldDef) : defsOf(now)?.[field])
-      if (!now || !def || !(empty(now.data?.[field]) || replace.includes(field))) continue
+      if (!now || !def || (typeOf(now) === 'place' && !fitsRank(field, now.data?.subtype)) || !(empty(now.data?.[field]) || replace.includes(field))) continue
       if (field === 'parent' && typeof value === 'string' && this.#loops(path, value)) {
         this.#say('warn', `„${titleOf(now)}“: „In“ nicht gesetzt, der Ort läge sonst in sich selbst.`)
         continue
       }
       const kind = (def.kind === 'ref' && def.single ? 'string' : def.kind === 'choice' ? 'string' : def.kind) as FieldKind
       try {
-        this.ws.setTextOf(path, setValue(now, field, kind, value))
+        const ranked = field === 'subtype' ? withSubtype(now.text, String(value), now.data?.subtype) : undefined
+        this.ws.setTextOf(path, ranked?.ok ? ranked.text : setValue(now, field, kind, value))
       } catch {
         continue
       }
@@ -533,7 +545,7 @@ export class Assistant {
     const def = now && defsOf(now)?.[field]
     if (!now || now.path !== path || !def) return
     const kind = (def.kind === 'ref' && def.single ? 'string' : def.kind === 'choice' ? 'string' : def.kind) as FieldKind
-    const blank = kind === 'location' ? { lat: null, lon: null } : kind === 'tags' || (kind === 'ref' && !def.single) ? [] : ''
+    const blank = kind === 'location' ? { lat: null, lon: null } : kind === 'tags' || kind === 'values' || (kind === 'ref' && !def.single) ? [] : ''
     try {
       this.ws.edit(setValue(now, field, kind, blank))
     } catch {

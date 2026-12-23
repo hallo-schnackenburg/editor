@@ -5,11 +5,17 @@ const content = (text: string, extra = '') => `id: osterfeuer\ntype: content\nti
 
 describe('fieldChanges', () => {
   it('names the fields that differ, with the words of the model, and what was and is', () => {
-    const changes = fieldChanges(content('Alt.'), content('Neu.', 'authors:\n  - erika-mustermann\n'))
+    const changes = fieldChanges(content('Alt.'), content('Neu.', 'author:\n  - value: erika-mustermann\n'))
     expect(changes).toEqual([
-      { field: 'authors', label: 'Autoren', list: [{ kind: 'add', text: 'erika-mustermann' }] },
+      { field: 'author', label: 'Autor:in', list: [{ kind: 'add', text: 'erika-mustermann' }] },
       { field: 'text.body', label: 'Text: Text', before: 'Alt.', after: 'Neu.' },
     ])
+  })
+
+  it('shows the dates of an event as people read them', () => {
+    const event = (dates: string) => `id: a\ntype: event\nname:\n  - value: Brand\nsources:\n  chronik: { text: Chronik }\n${dates}`
+    const [change] = fieldChanges(event(''), event('dates:\n  - start: 1888~\n    sources: [chronik]\n  - start: 2026-07-18T20:00\n    end: 2026-07-18T23:00\n    cancelled: true\n'))
+    expect(change.list?.map((l) => l.text)).toEqual(['um 1888 · Chronik', 'Sa., 18.07.2026, 20:00–23:00 Uhr · ausgefallen'])
   })
 
   it('shows the roles of a text one by one', () => {
@@ -19,7 +25,7 @@ describe('fieldChanges', () => {
   })
 
   it('has everything on one side for an entry that is added or removed', () => {
-    const entry = 'id: erika\ntype: person\nname: Erika\nlinks:\n  - label: Home\n    url: https://a.example\n'
+    const entry = 'id: erika\ntype: person\nname:\n  - value: Erika\nlinks:\n  - label: Home\n    url: https://a.example\n'
     expect(fieldChanges(undefined, entry).map((c) => [c.field, c.before, c.after])).toEqual([
       ['id', undefined, 'erika'],
       ['type', undefined, 'person'],
@@ -31,7 +37,7 @@ describe('fieldChanges', () => {
 
   it('has nothing for two versions that read the same', () => {
     expect(fieldChanges(content('Gleich.'), content('Gleich.'))).toEqual([])
-    expect(fieldChanges('id: a\ntype: person\nname: A\n', 'name: A\ntype: person\nid: a\n# comment\n')).toEqual([])
+    expect(fieldChanges('id: a\ntype: person\nname:\n  - value: A\n', 'name: A\ntype: person\nid: a\n# comment\n')).toEqual([])
   })
 })
 
@@ -77,8 +83,8 @@ describe('wordDiff', () => {
   })
 
   it('is part of the changes of a field, not of a field that was added or taken out', () => {
-    const was = 'id: 01m8rsew55x6a8vkshp3cy8kg1\ntype: place\nname: Elbstraße\ndescription: Die Straße am Deich\n'
-    const is = 'id: 01m8rsew55x6a8vkshp3cy8kg1\ntype: place\nname: Elbstraße\ndescription: Die lange Straße am Deich\ncaption: neu\n'
+    const was = 'id: 01m8rsew55x6a8vkshp3cy8kg1\ntype: place\nname:\n  - value: Elbstraße\ndescription: Die Straße am Deich\n'
+    const is = 'id: 01m8rsew55x6a8vkshp3cy8kg1\ntype: place\nname:\n  - value: Elbstraße\ndescription: Die lange Straße am Deich\ncaption: neu\n'
     const changes = fieldChanges(was, is)
     expect(changes.find((c) => c.field === 'description')?.parts?.map((p) => p.kind)).toEqual(['same', 'add', 'same'])
     expect(changes.find((c) => c.field === 'caption')).toMatchObject({ after: 'neu' })

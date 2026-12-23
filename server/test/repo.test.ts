@@ -50,7 +50,7 @@ describe('reading a submission', () => {
     const before = await (await handle(request(cookie, `/api/repo/index?branch=${BRANCH}`), env, gh.fn)).json() as any
     expect(before).toMatchObject({ branch: BRANCH, exists: false })
     expect(before.entries).toHaveLength(1)
-    await handle(put(cookie, { path: 'entities/a/a/01m8yr78b83bqy7jxhfs8fgfaa.yaml', text: 'id: 01m8yr78b83bqy7jxhfs8fgfaa\ntype: place\nname: Feuerwehrhaus\n' }), env, gh.fn)
+    await handle(put(cookie, { path: 'entities/a/a/01m8yr78b83bqy7jxhfs8fgfaa.yaml', text: 'id: 01m8yr78b83bqy7jxhfs8fgfaa\ntype: place\nname:\n  - value: Feuerwehrhaus\n' }), env, gh.fn)
     const after = await (await handle(request(cookie, `/api/repo/index?branch=${BRANCH}`), env, gh.fn)).json() as any
     expect(after.exists).toBe(true)
     expect(after.entries.map((e: any) => e.path)).toEqual(['entities/3/k/01kb4z8m3q7xv2n5r6t9c0ep3k.yaml', 'entities/a/a/01m8yr78b83bqy7jxhfs8fgfaa.yaml'])
@@ -66,7 +66,7 @@ describe('reading a submission', () => {
 })
 
 describe('saving an entry', () => {
-  const NEW = 'id: 01m8yr78b83bqy7jxhfs8fgfaa\ntype: place\nname: Feuerwehrhaus\n'
+  const NEW = 'id: 01m8yr78b83bqy7jxhfs8fgfaa\ntype: place\nname:\n  - value: Feuerwehrhaus\n'
 
   it('makes the branch of the submission on the first save and commits there, never on the base branch', async () => {
     const { gh, cookie } = await setup()
@@ -198,7 +198,7 @@ describe('helpers', () => {
 })
 
 describe('committing several entries at once', () => {
-  const NEW = 'id: 01m8yr78b83bqy7jxhfs8fgfaa\ntype: place\nname: Feuerwehrhaus\n'
+  const NEW = 'id: 01m8yr78b83bqy7jxhfs8fgfaa\ntype: place\nname:\n  - value: Feuerwehrhaus\n'
   const commit = (cookie: string, data: Record<string, unknown>) => request(cookie, '/api/repo/commit', { method: 'POST', body: JSON.stringify({ branch: BRANCH, name: 'Umbenennung', ...data }) })
 
 const ANNA = 'id: 01m8yr78b83bqy7jxhfs8fgfbb\ntype: account\nname: Anna Müller\nhandle: anna-mueller\n'

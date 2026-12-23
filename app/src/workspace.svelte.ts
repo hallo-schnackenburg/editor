@@ -11,7 +11,7 @@ import { bucketPreview } from './viewer.js'
 // saved. The screens only show all this and call these methods.
 
 import { SvelteSet } from 'svelte/reactivity'
-import { MODEL, MODEL_ID, absorb, duplicateGroups, replaceRefs, eventChanges, eventStanding, keepsText, plainNews, mergeObject, newsOf, readValue, setField, setText, submissionBranch, validateEntryYaml, type Choice, type EntryType, type EventChange, type NewsDraft, type IndexEntry as Line, type Issue } from '@editor/core'
+import { MODEL, MODEL_ID, absorb, valuesOf, duplicateGroups, replaceRefs, eventChanges, eventStanding, keepsText, plainNews, mergeObject, newsOf, nameOf, readObject, setField, setText, submissionBranch, validateEntryYaml, type Choice, type EntryType, type EventChange, type NewsDraft, type IndexEntry as Line, type Issue } from '@editor/core'
 import type { TreeConflict } from '@editor/core'
 import { ASSIST_VERSION_NEEDED, type Agent, type AppState, type IndexEntry, type TrailStep } from './agent.js'
 import { Assistant } from './assistant.svelte.js'
@@ -20,7 +20,7 @@ import { Assistant } from './assistant.svelte.js'
 const MAX_STEPS = 8
 import { carryOut, type ChatMessage } from './chat.js'
 import { ApiError, PENDING, SignedOut, type Api, type StagedChange, type RemoteEntry, type Submission, type SubmissionItem, type SubmissionRef, type Comment, type Listener, type News, type User } from './api.js'
-import { accountMatches, autoAddress, planAddresses, idOf, migrated, setValue, withFile, describeIssue, isMarker, issuesOf, makeEntry, makeStub, marker, nameFieldOf, newEntry, parentIdOf, planRemoval, planRemovalOf, refsIn, shownTitle, titleOf, typeOf, withText, type Entry, type ParentMove } from './logic.js'
+import { hostOf, accountMatches, autoAddress, calledOf, withTitle, withValues, planAddresses, idOf, migrated, setValue, shownValue, withFile, describeIssue, isMarker, issuesOf, makeEntry, makeStub, marker, nameFieldOf, newEntry, parentIdOf, planRemoval, planRemovalOf, refsIn, shownTitle, titleOf, typeOf, withText, type Entry, type ParentMove } from './logic.js'
 import { blobSha } from './blob-sha.js'
 import { prepareFile, type FileEntry } from './prepare.js'
 import { MemoryTextStore, type TextStore } from './texts.js'
@@ -214,6 +214,14 @@ export class Workspace implements Host {
   /** Where the person wants an entry to go (its folder, by path), until they are done with it. */
   /** The name the draft is to get when it is made (the person changed it before the first save). */
   #wanted = $state('')
+  /** The name of the new submission that is begun and has nothing in it yet: it is on GitHub with the first save. */
+  get planned(): string | undefined {
+    return this.branch === undefined && this.#wanted ? this.#wanted : undefined
+  }
+  /** The submission that was begun is dropped (there is nothing in it). */
+  unplan(): void {
+    this.#wanted = ''
+  }
   /** The name of the new draft whose branch is made, until the pull request exists. */
   #named = ''
   /** The person chose a branch (or a new draft) themselves: the draft they worked on last is not chosen again for them. */
@@ -982,8 +990,7 @@ export class Workspace implements Host {
       const fields = (type ? MODEL.types[type].fields : {}) as Record<string, { label: string }>
       const name = titleOf(typed.get(e.path)!)
       for (const { field, theirs: other } of merged.conflicts) {
-        const shown = typeof other === 'string' ? other : JSON.stringify(other)
-        this.chat.push({ role: 'status', text: `„${name}“: Das Feld „${fields[field]?.label ?? field}“ wurde hier und in der Fassung verschieden geändert. Ich habe deinen Wert behalten. Dort stand: ${shown || '(leer)'}` })
+        this.chat.push({ role: 'status', text: `„${name}“: Das Feld „${fields[field]?.label ?? field}“ wurde hier und in der Fassung verschieden geändert. Ich habe deinen Wert behalten. Dort stand: ${shownValue(other) || '(leer)'}` })
       }
       if (merged.taken.length > 0 && merged.conflicts.length === 0) this.chat.push({ role: 'status', text: `„${name}“ wurde mit der Änderung aus der Fassung zusammengeführt.` })
     }
@@ -1325,8 +1332,7 @@ export class Workspace implements Host {
     let entry = newEntry(type, label, { parent: options.parent, kind: options.kind, of: options.of })
     // With a placeholder, the label only stands in for the name for now; the name field starts empty.
     if (options.placeholder) {
-      const blanked = setField(entry.text, nameFieldOf(type), '', entry.data?.[nameFieldOf(type)])
-      if (blanked.ok) entry = withText(entry, blanked.text)
+      entry = withText(entry, withValues(entry, { [nameFieldOf(type)]: undefined }))
     }
     this.entries = [...this.entries, entry]
     if (options.placeholder) this.#pristine.set(entry.path, entry.text)
@@ -1757,7 +1763,7 @@ export class Workspace implements Host {
   #newsMade(entry: Entry, draft: NewsDraft): Entry | undefined {
     const body = draft.paragraphs.join('\n\n')
     const eventId = idOf(entry)
-    return this.entries.find((e) => typeOf(e) === 'content' && Array.isArray(e.data?.about) && e.data.about.includes(eventId) && keepsText(body, (e.data.text as { body?: string } | undefined)?.body?.trim() ?? ''))
+    return this.entries.find((e) => typeOf(e) === 'content' && valuesOf(e.data, 'about').includes(eventId) && keepsText(body, (e.data!.text as { body?: string } | undefined)?.body?.trim() ?? ''))
   }
 
   /**
@@ -1784,7 +1790,7 @@ export class Workspace implements Host {
     const folder = await this.#newsFolder()
     const made = newEntry('content', draft.title, { parent: idOf(folder), kind: 'news' })
     let text = made.text
-    for (const [field, value] of [['about', [idOf(entry)]]] as const) {
+    for (const [field, value] of [['about', [{ value: idOf(entry) }]]] as const) {
       const result = setField(text, field, value, undefined)
       if (result.ok) text = result.text
     }
@@ -1822,7 +1828,9 @@ export class Workspace implements Host {
   async #offerNews(): Promise<string | 'abort' | undefined> {
     const entry = this.selected
     if (!entry || !this.editable || typeOf(entry) !== 'event' || !entry.data) return
-    const changes = this.#changesOf(entry)
+    // A programme item that gets its date is no news of its own (a feast has many); one that moves or is cancelled is.
+    const part = hostOf(entry, (id) => this.entries.find((e) => idOf(e) === id)) !== undefined
+    const changes = this.#changesOf(entry).filter((c) => !part || c.kind !== 'added')
     if (changes.length === 0) return
     const asked = `${entry.path}\0${JSON.stringify(changes)}`
     if (this.#newsAsked.has(asked)) return
@@ -1868,15 +1876,13 @@ export class Workspace implements Host {
     const entry = this.selected
     const type = entry && typeOf(entry)
     if (!entry || !type || !this.editable || !this.isNew(entry.path) || this.isUntouched(entry.path)) return
-    const field = nameFieldOf(type)
-    const now = entry.data?.[field]
-    if (typeof now === 'string' && now.trim() !== '') return
+    if (calledOf(entry)?.trim()) return
     const label = MODEL.types[type].label
     const taken = new Set(this.entries.filter((e) => typeOf(e) === type).map((e) => titleOf(e)))
     let n = 1
     while (taken.has(`Neu: ${label} ${n}`)) n++
-    const result = setField(entry.text, field, `Neu: ${label} ${n}`, now)
-    if (result.ok) this.entries = this.entries.map((e) => (e.path === entry.path ? withText(e, result.text) : e))
+    const named = withText(entry, withTitle(entry, `Neu: ${label} ${n}`))
+    this.entries = this.entries.map((e) => (e.path === entry.path ? named : e))
   }
 
   /** The entries that lie in an entry, however deep (by `parent`). */
@@ -1900,8 +1906,8 @@ export class Workspace implements Host {
   async #renameAddresses(entry: Entry): Promise<void> {
     if (typeOf(entry) !== 'place') return
     const saved = this.#saved.get(entry.path)
-    const oldName = saved === undefined ? undefined : readValue(saved, 'name')
-    if (typeof oldName !== 'string' || oldName === entry.data?.name) return
+    const oldName = saved === undefined ? undefined : nameOf(readObject(saved))
+    if (oldName === undefined || oldName === nameOf(entry.data)) return
     await this.ensure(this.#below(idOf(entry)).filter((e) => e.unloaded).map((e) => e.path))
     const changed = new Map(planAddresses(entry, oldName, this.entries).map((c) => [c.before.path, c.after]))
     if (changed.size > 0) this.entries = this.entries.map((e) => changed.get(e.path) ?? e)
@@ -1972,7 +1978,7 @@ export class Workspace implements Host {
     let key = ''
     for (const e of this.entries) {
       const d = e.data
-      key += d ? `${e.path}\u0000${d.id ?? ''}\u0000${d.type ?? ''}\u0000${d.name ?? ''}\u0000${d.parent ?? ''}\u0000${d.address ?? ''}\u0001` : `${e.path}\u0001`
+      key += d ? `${e.path}\u0000${d.id ?? ''}\u0000${d.type ?? ''}\u0000${nameOf(d) ?? ''}\u0000${d.parent ?? ''}\u0000${d.address ?? ''}\u0001` : `${e.path}\u0001`
     }
     if (this.#duplicates?.key === key) return this.#duplicates.groups
     const groups = this.#duplicateGroupsNow()
@@ -1986,7 +1992,7 @@ export class Workspace implements Host {
     for (const e of this.entries) for (const id of refsIn(e)) refs.set(id, (refs.get(id) ?? 0) + 1)
     const weight = (e: Entry) => refs.get(idOf(e)) ?? 0
     return duplicateGroups(withData)
-      .map((g) => [...g.members].sort((a, b) => weight(b) - weight(a) || Number(!!b.data?.parent) - Number(!!a.data?.parent) || idOf(a).localeCompare(idOf(b))) as Entry[])
+      .map((g) => [...g.members].sort((a, b) => weight(b) - weight(a) || Number(!!parentIdOf(b)) - Number(!!parentIdOf(a)) || idOf(a).localeCompare(idOf(b))) as Entry[])
       .sort((a, b) => titleOf(a[0]).localeCompare(titleOf(b[0]), 'de'))
   }
 
@@ -2058,7 +2064,7 @@ export class Workspace implements Host {
       return false
     }
     this.entries = next
-    for (const group of this.duplicateGroups.filter((g) => g.every((e) => e.data?.parent === keepId))) {
+    for (const group of this.duplicateGroups.filter((g) => g.every((e) => parentIdOf(e) === keepId))) {
       await this.#combine(group[0].path, group.slice(1).map((e) => e.path))
     }
     return true
@@ -2176,17 +2182,15 @@ export class Workspace implements Host {
   #movedTo(entry: Entry, move: ParentMove): Entry {
     const change = (e: Entry, field: string, value: unknown): Entry => withText(e, setValue(e, field, 'ref', value))
     let moved = change(entry, 'parent', move.parent)
-    // The time inside an event goes with the event: a part that is let go of it has none any more.
-    if (typeOf(entry) === 'event' && moved.data?.within !== undefined && this.entries.find((e) => idOf(e) === move.parent)?.data?.type !== 'event') moved = withText(moved, setValue(moved, 'within', 'within', { day: null, start: '' }))
     if (typeOf(entry) === 'place' && entry.data) {
       const before = this.entries.find((e) => idOf(e) === parentIdOf(entry))
       const holder = this.entries.find((e) => idOf(e) === move.parent)
       const addressBefore = autoAddress(entry, this.entries)
-      const name = typeof entry.data.name === 'string' ? entry.data.name : ''
-      const oldName = typeof before?.data?.name === 'string' ? before.data.name : undefined
-      const newName = typeof holder?.data?.name === 'string' ? holder.data.name : undefined
+      const name = nameOf(entry.data) ?? ''
+      const oldName = nameOf(before?.data)
+      const newName = nameOf(holder?.data)
       const text = (e: Entry, field: string, value: string): Entry => withText(e, setValue(e, field, 'string', value))
-      if (entry.data.kind === 'building' && oldName && newName && name.startsWith(`${oldName} `) && /^\d/.test(name.slice(oldName.length + 1))) moved = text(moved, 'name', `${newName} ${name.slice(oldName.length + 1)}`)
+      if (entry.data.kind === 'building' && oldName && newName && name.startsWith(`${oldName} `) && /^\d/.test(name.slice(oldName.length + 1))) moved = withText(moved, withTitle(moved, `${newName} ${name.slice(oldName.length + 1)}`))
       const made = autoAddress(moved, this.entries.map((e) => (e.path === entry.path ? moved : e)))
       const have = entry.data.address
       if (made !== undefined && (!have || have === addressBefore)) moved = text(moved, 'address', made)

@@ -53,21 +53,21 @@ describe('the files of an object', () => {
 describe('references', () => {
   it('lead to entries that exist', () => {
     for (const e of examples()) expect(checkRefs(e.data, lookup), e.path).toEqual([])
-    const content = { ...example('osterfeuer-tradition'), about: [EX['osterfeuer'], 'gibts-nicht'] }
-    expect(checkRefs(content, lookup)).toEqual([{ path: '/about/1', message: '"gibts-nicht" does not exist' }])
+    const content = { ...example('osterfeuer-tradition'), about: [{ value: EX['osterfeuer'] }, { value: 'gibts-nicht' }] }
+    expect(checkRefs(content, lookup)).toEqual([{ path: '/about/1/value', message: '"gibts-nicht" does not exist' }])
   })
 
   it('may lead from a content to another content', () => {
-    const content = { ...example('osterfeuer-tradition'), about: [EX['osterfeuer'], EX['osterfeuer-tradition']] }
+    const content = { ...example('osterfeuer-tradition'), about: [{ value: EX['osterfeuer'] }, { value: EX['osterfeuer-tradition'] }] }
     expect(checkRefs(content, lookup)).toEqual([])
   })
 
   it('lead to entries of an allowed type', () => {
-    const content = { ...example('osterfeuer-tradition'), authors: [EX['elbdeich-festplatz']], about: ['01kb4z8m3q7xv2n5r6t9c0d1ae'] }
+    const content = { ...example('osterfeuer-tradition'), author: [{ value: EX['elbdeich-festplatz'] }], about: [{ value: '01kb4z8m3q7xv2n5r6t9c0d1ae' }] }
     const messages = checkRefs(content, lookup).map((i) => `${i.path}: ${i.message}`)
     expect(messages).toEqual([
-      `/authors/0: "${EX['elbdeich-festplatz']}" is a place; allowed here: person, organization`,
-      '/about/0: "01kb4z8m3q7xv2n5r6t9c0d1ae" is a object; allowed here: person, organization, place, event, thing, content',
+      `/author/0/value: "${EX['elbdeich-festplatz']}" is a place; allowed here: person, organization`,
+      '/about/0/value: "01kb4z8m3q7xv2n5r6t9c0d1ae" is a object; allowed here: person, organization, place, event, thing, content',
     ])
   })
 })
@@ -113,11 +113,11 @@ describe('the kind of an object', () => {
 })
 
 describe('the references inside an object', () => {
-  it('are checked in origin and original too', () => {
-    const photo = { ...example('01kb4z8m3q7xv2n5r6t9c0d1ae'), origin: { by: [EX['erika-mustermann'], 'gibts-nicht'], place: EX['erika-mustermann'] }, original: { holder: EX['osterfeuer'] } }
+  it('are checked in values and in original too', () => {
+    const photo = { ...example('01kb4z8m3q7xv2n5r6t9c0d1ae'), made_by: [{ value: EX['erika-mustermann'] }, { value: 'gibts-nicht' }], made_in: [{ value: EX['erika-mustermann'] }], original: { holder: EX['osterfeuer'] } }
     expect(checkRefs(photo, lookup).map((i) => `${i.path}: ${i.message}`)).toEqual([
-      '/origin/by/1: "gibts-nicht" does not exist',
-      `/origin/place: "${EX['erika-mustermann']}" is a person; allowed here: place`,
+      '/made_by/1/value: "gibts-nicht" does not exist',
+      `/made_in/0/value: "${EX['erika-mustermann']}" is a person; allowed here: place`,
       `/original/holder: "${EX.osterfeuer}" is a event; allowed here: person, organization`,
     ])
   })
@@ -147,10 +147,26 @@ describe('folders', () => {
       termine: { type: 'folder', data: { id: 'termine', type: 'folder', of: 'event' } },
     }
     const look = (id: string) => events[id]
-    expect(checkParents({ id: 'x', type: 'event', parent: 'fest', within: { day: 1, start: '16:00' } }, look)).toEqual([])
+    expect(checkParents({ id: 'x', type: 'event', parent: 'fest' }, look)).toEqual([])
     expect(checkParents({ id: 'x', type: 'event', parent: 'termine' }, look)).toEqual([])
     expect(checkParents({ id: 'x', type: 'event', parent: 'teil' }, look)).toEqual([{ path: '/parent', message: 'a part of an event has no parts of its own' }])
-    expect(checkParents({ id: 'x', type: 'event', parent: 'termine', within: { day: 1, start: '16:00' } }, look).map((i) => i.path)).toEqual(['/within'])
+  })
+
+  it('warn about a date of a part outside of the event', () => {
+    const rule = { rrule: 'FREQ=YEARLY;BYMONTH=7;BYDAY=3FR', start: '2026-07-17', days: 3 }
+    const events: Record<string, { type: string; data: Record<string, unknown> }> = {
+      fest: { type: 'event', data: { id: 'fest', type: 'event', recurring: true, rule } },
+      lose: { type: 'event', data: { id: 'lose', type: 'event', recurring: true, schedule: 'im Sommer' } },
+    }
+    const paths = (parent: string, ...starts: string[]) => checkParents({ id: 'x', type: 'event', parent, dates: starts.map((start) => ({ start })) }, (id) => events[id]).map((i) => [i.path, i.warning])
+    expect(paths('fest', '2026-07-18T20:00', '2027-07-19T20:00', '2027-07-18')).toEqual([['/dates/1/start', true]])
+    expect(paths('fest', '2019-07-20T20:00')).toEqual([])
+    expect(checkParents({ id: 'x', type: 'event', parent: 'fest', dates: [{ start: '2027-08-01', cancelled: true }] }, (id) => events[id])).toEqual([])
+    // An inexact date says nothing about the day; an event that has only such dates has no days to be outside of.
+    expect(paths('fest', '2027', '2027-08', '2027-08-01?')).toEqual([])
+    events.alt = { type: 'event', data: { id: 'alt', type: 'event', dates: [{ start: '1950~' }] } }
+    expect(paths('alt', '1950-05-01')).toEqual([])
+    expect(paths('lose', '2026-01-01')).toEqual([])
   })
 
   it('lie in a folder of the same kind', () => {

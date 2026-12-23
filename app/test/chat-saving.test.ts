@@ -56,7 +56,7 @@ describe('what an answer saves', () => {
   it('does not rename or save the entry the person is typing in', async () => {
     const ws = await started(patchErika())
     await ws.select(FESTPLATZ)
-    ws.edit(ws.selected!.text.replace(/^name: .*$/m, 'name: Elbdeich Fest'))
+    ws.edit(ws.selected!.text.replace(/^  - value: .*$/m, '  - value: Elbdeich Fest'))
     await ws.send('Notiz an Erika')
     await vi.waitFor(() => expect(ws.saving).toBe(false))
     expect(noteOf(ws, ERIKA)).toBe('Die Chronistin.')
@@ -110,7 +110,7 @@ describe('"Rückgängig" for an answer', () => {
     const agent = new Once((round) => (round === 0 ? [{ tool: 'discard_unsaved' }] : []))
     const ws = await started(agent)
     await ws.select(ERIKA)
-    const typed = ws.selected!.text.replace(/^name: .*$/m, 'name: Erika Neu')
+    const typed = ws.selected!.text.replace(/^  - value: .*$/m, '  - value: Erika Neu')
     ws.edit(typed)
     await ws.send('Verwirf das')
     expect(ws.entries.find((e) => e.path === ERIKA)!.text).not.toBe(typed)
@@ -168,7 +168,7 @@ describe('an entry named by its title', () => {
 describe('the diff of a reference', () => {
   it('tells the name of the entry, not its id', async () => {
     const { fieldChanges } = await import('../src/diff.js')
-    const before = 'id: 01m8yr78b83bqy7jxhfs8fgfaa\ntype: place\nname: Marktplatz\n'
+    const before = 'id: 01m8yr78b83bqy7jxhfs8fgfaa\ntype: place\nname:\n  - value: Marktplatz\n'
     const after = before + 'parent: 01m8yr78b83bqy7jxhfs8fgfbb\n'
     expect(JSON.stringify(fieldChanges(before, after))).toContain('01m8yr78b83bqy7jxhfs8fgfbb')
     const named = JSON.stringify(fieldChanges(before, after, (id) => (id === '01m8yr78b83bqy7jxhfs8fgfbb' ? 'Schnackenburg' : undefined)))

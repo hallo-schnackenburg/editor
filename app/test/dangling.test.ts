@@ -33,7 +33,7 @@ describe('deleting an entry', () => {
     // somebody's submission was accepted: a new content refers to Erika. This editor was not told.
     const news = '01kb4z8m3q7xv2n5r6t9c0zz99'
     const path = entryPath('content', news)
-    const text = `id: ${news}\ntype: content:news\ntitle: Neu\nauthors:\n  - ${ID.erika}\npublished_at: 2026-12-18T15:00:00+01:00\ntext:\n  body: |\n    Text.\n`
+    const text = `id: ${news}\ntype: content:news\ntitle: Neu\nauthor:\n  - value: ${ID.erika}\npublished_at: 2026-12-18T15:00:00+01:00\ntext:\n  body: |\n    Text.\n`
     ;(api as unknown as { main: Map<string, string> }).main.set(path, text)
     expect(ws.entries.some((e) => e.path === path)).toBe(false)
     await ws.select(PATH.erika)

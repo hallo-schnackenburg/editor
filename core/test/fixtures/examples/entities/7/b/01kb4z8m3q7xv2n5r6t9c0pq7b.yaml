@@ -1,4 +1,5 @@
 id: 01kb4z8m3q7xv2n5r6t9c0pq7b
 type: place
-name: Feuerwehrhaus Schnackenburg
+name:
+  - value: Feuerwehrhaus Schnackenburg
 address: Am Markt 3, 29493 Schnackenburg

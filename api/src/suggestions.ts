@@ -11,7 +11,7 @@
 // name that exists already is used, else a new one is made in the same submission. The pull request is opened by the GitHub App (app-token.ts),
 // not as a draft; the validation of the data runs on it like on every other.
 
-import { entryPath, newId, readObject, splitType, submissionBranch } from '@editor/core'
+import { entryPath, nameOf, newId, readObject, splitType, submissionBranch } from '@editor/core'
 import { installationToken } from '@editor/lib/app-token'
 import { Refused, failure, json, readBody } from '@editor/lib/common'
 import { call } from '@editor/lib/github'
@@ -150,17 +150,17 @@ export async function handleSuggestions(request: Request, route: string, env: Su
       }
       const same = entries.find((e) => types.includes(typeOf(e)) && normal(e.title) === normal(pick.name))
       if (same) return same.id
-      const made = files.find((f) => normal(String(readObject(f.content)?.name)) === normal(pick.name) && types.includes(String(readObject(f.content)?.type)))
+      const made = files.find((f) => normal(String(nameOf(readObject(f.content)))) === normal(pick.name) && types.includes(String(readObject(f.content)?.type)))
       if (made) return String(readObject(made.content)!.id)
       const id = newId()
-      files.push({ path: entryPath(make as 'place' | 'organization', id), content: toYaml({ id, type: make, name: pick.name }) })
+      files.push({ path: entryPath(make as 'place' | 'organization', id), content: toYaml({ id, type: make, name: [{ value: pick.name }] }) })
       return id
     }
     const id = newId()
     if (kind === 'news') {
       // The author is the person the team connected the account with; without one the team decides (the submission names the account).
       const author = entries.find((e) => e.id === person.sub && typeOf(e) === 'account')?.person
-      files.push({ path: entryPath('content', id), content: toYaml({ id, type: 'content', kind: 'news', title, text: { body }, ...(author ? { authors: [author] } : {}) }) })
+      files.push({ path: entryPath('content', id), content: toYaml({ id, type: 'content', kind: 'news', title, text: { body }, ...(author ? { author: [{ value: author }] } : {}) }) })
     } else {
       const placeIds = [...new Set(places.map((p) => resolve(p, ['place'], 'place')))]
       const organizerIds = [...new Set(organizers.map((p) => resolve(p, ['person', 'organization'], 'organization')))]
@@ -169,10 +169,10 @@ export async function handleSuggestions(request: Request, route: string, env: Su
         content: toYaml({
           id,
           type: 'event',
-          name: title,
+          name: [{ value: title }],
           dates: [{ start, ...(end ? { end } : {}) }],
-          places: placeIds,
-          organizers: organizerIds,
+          place: placeIds.map((value) => ({ value })),
+          organizer: organizerIds.map((value) => ({ value })),
           description,
         }),
       })

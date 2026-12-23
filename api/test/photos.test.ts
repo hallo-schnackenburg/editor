@@ -1,10 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { forgetAppTokens } from '@editor/lib/app-token'
 import { forgetKeys } from '../src/id-token.js'
 import { forgetIndexes } from '@editor/lib/index-read'
 import { linkToken } from '@editor/lib/album-link'
 import { cleanUp, handle, type Env } from '../src/index.js'
-import { PEOPLE_FOLDER_ID, entryPath, personAlbumId, readObject } from '@editor/core'
+import { PEOPLE_FOLDER_ID, entryPath, personAlbumId, readObject, validateEntryYaml } from '@editor/core'
 import { fakeStore } from '@editor/lib/testing'
 import { MAX_OPEN, SUBREQUESTS } from '@editor/lib/store'
 import { MAX_PICTURES } from '../src/photos.js'
@@ -116,6 +116,11 @@ beforeEach(() => {
   forgetAppTokens()
   gh = fakeGitHub()
   store = fakeStore('your-objectstorage.com')
+})
+
+// Whatever the Worker wrote (its writer quotes every text, the entries made here by hand do not) is right by the schema.
+afterEach(() => {
+  for (const files of gh.branches.values()) for (const [path, text] of files) if (text.startsWith('id: "')) expect({ path, issues: validateEntryYaml(text) }).toEqual({ path, issues: [] })
 })
 
 describe('who may call', () => {

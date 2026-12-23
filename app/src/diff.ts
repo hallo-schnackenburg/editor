@@ -1,6 +1,7 @@
 // What a change does to an entry, in a form to read: field by field (what an editor wants to see), or line by line (the YAML).
 
-import { MODEL, readObject, type EntryType } from '@editor/core'
+import { MODEL, functionText, valueFields, valuesIn, nameLabel, namesIn, periodText, readObject, relationLabel, sourcesIn, statementsIn, type RelationData, type EntryType, type EventDate } from '@editor/core'
+import { fieldLabel, occurrenceText, sourceText } from './logic.js'
 
 export interface FieldChange {
   /** The field as it is written in the entry ("text.teaser" for a role of the text). */
@@ -113,10 +114,32 @@ function listDiff(before: unknown, after: unknown): Line[] | undefined {
 }
 
 /** The fields that differ between the two versions of an entry (either may be missing: added, removed), in the order of the entry. */
-export function fieldChanges(before: string | undefined, after: string | undefined, nameOf?: (id: string) => string | undefined): FieldChange[] {
+export function fieldChanges(before: string | undefined, after: string | undefined, nameOf?: (id: string) => string | undefined, dataOf?: (id: string) => Record<string, unknown> | undefined): FieldChange[] {
   const read = (text: string | undefined, type?: string): Record<string, unknown> | undefined => {
     const object = text === undefined ? undefined : readObject(text)
-    if (!object || !nameOf) return object
+    if (!object) return object
+    const title = nameOf ?? (() => undefined)
+    // The names, the values and the sources as people read them; one name or value that says nothing more is a plain text.
+    const sources = sourcesIn(object)
+    const known = (keys: string[] | undefined) => (keys ?? []).map((key) => (sources[key] ? sourceText(sources[key], title) : key))
+    const names = namesIn(object).map((n) => [n.value, nameLabel(n), periodText(n.period), ...known(n.sources), n.note].filter(Boolean).join(' · '))
+    if (Array.isArray(object.name)) object.name = names.length === 1 ? names[0] : names
+    for (const [field, spec] of valueFields(type ?? object.type)) {
+      if (!Array.isArray(object[field])) continue
+      const values = valuesIn(object, field).map((v) => {
+        const said = spec.of === 'ref' && !(spec.free && v.value === 'other') ? (title(v.value) ?? v.value) : spec.of === 'edtf' ? periodText(v.value) : (v.label ?? spec.options?.[v.value] ?? v.value)
+        return [said, v.as && functionText(v.as, undefined).label, periodText(v.period), ...known(v.sources), v.note].filter(Boolean).join(' · ')
+      })
+      object[field] = values.length === 1 && !spec.many ? values[0] : values
+    }
+    if (Array.isArray(object.other)) object.other = statementsIn(object).map((s) => [`${s.label}: ${s.value}`, periodText(s.period), ...known(s.sources), s.note].filter(Boolean).join(' · '))
+    if (Array.isArray(object.relations)) object.relations = object.relations.map((r: RelationData) => (r && typeof r === 'object' ? [[relationLabel(r, object), r.with && (title(r.with) ?? r.with)].filter(Boolean).join(' '), periodText(r.period), ...known(r.sources), r.note].filter(Boolean).join(' · ') : r))
+    if (Array.isArray(object.dates)) object.dates = object.dates.map((d: EventDate) => (typeof d?.start === 'string' ? [occurrenceText(d), d.note, ...known(d.sources), d.cancelled && 'ausgefallen'].filter(Boolean).join(' · ') : d))
+    if (object.sources) object.sources = Object.values(sources).map((s) => sourceText(s, title))
+    for (const [field, spec] of Object.entries((MODEL.types as unknown as Record<string, { fields: Record<string, { kind: string; options?: Record<string, string> }> }>)[String(type ?? object.type)]?.fields ?? {})) {
+      if (spec.kind === 'choice' && typeof object[field] === 'string') object[field] = spec.options?.[object[field] as string] ?? object[field]
+    }
+    if (!nameOf) return object
     // A reference is an id: what the person reads is the name of the entry it leads to.
     const kind = String(type ?? object.type)
     const fields = (kind in MODEL.types ? MODEL.types[kind as EntryType].fields : {}) as Record<string, { ref?: unknown }>
@@ -126,14 +149,22 @@ export function fieldChanges(before: string | undefined, after: string | undefin
   const was = read(before)
   const is = read(after, was?.type as string | undefined)
   const type = (is?.type ?? was?.type) as string | undefined
+  // Who stands in a field before and after decides the form of its label (Eigentümerin).
+  const [old, now] = [before, after].map((text) => (text === undefined ? undefined : readObject(text)))
+  const wordFor = (field: string): string => {
+    const labels = new Set([old, now].flatMap((data) => (data?.[field] === undefined ? [] : [fieldLabel({ ...data, type }, field, dataOf ?? (() => undefined))])))
+    return labels.size === 1 && !field.startsWith('text.') && type !== undefined && type in MODEL.types ? [...labels][0] : labelOf(type, field)
+  }
   const a = flatten(was)
   const b = flatten(is)
   const changes: FieldChange[] = []
   for (const field of new Set([...b.keys(), ...a.keys()])) {
     if (a.get(field) === b.get(field)) continue
-    const list = listDiff(was?.[field], is?.[field])
+    // One value on one side and several on the other: both are lists.
+    const [had, has] = [was?.[field], is?.[field]]
+    const list = had !== undefined && has !== undefined && Array.isArray(had) !== Array.isArray(has) ? listDiff([had].flat(), [has].flat()) : listDiff(had, has)
     const parts = !list && a.has(field) && b.has(field) ? wordDiff(a.get(field)!, b.get(field)!) : undefined
-    changes.push({ field, label: labelOf(type, field), ...(list ? { list } : { ...(a.has(field) ? { before: a.get(field) } : {}), ...(b.has(field) ? { after: b.get(field) } : {}), ...(parts ? { parts } : {}) }) })
+    changes.push({ field, label: wordFor(field), ...(list ? { list } : { ...(a.has(field) ? { before: a.get(field) } : {}), ...(b.has(field) ? { after: b.get(field) } : {}), ...(parts ? { parts } : {}) }) })
   }
   return changes
 }

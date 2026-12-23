@@ -6,6 +6,9 @@ repos:
   - repo: hallo-schnackenburg/database-dev
     mode: push
     editor: dev
+  - repo: hallo-schnackenburg/database-staging
+    mode: push
+    editor: staging
   - repo: hallo-schnackenburg/database-test
     mode: push
     editor: dev

@@ -6,7 +6,7 @@ Minimalist work tool: functions are clear from context and precision, not from e
 - Fully operable by keyboard alone and by mouse alone (a mouse selection takes effect at once). After choosing a value the cursor goes to the next empty field of the row. Field labels are top-aligned. In list fields the add button is just "+".
 - Return in a text field means "Speichern". A form ends via "Speichern" or "Verwerfen"; leaving it with unsaved changes asks Speichern / Verwerfen / Abbrechen. No "unsaved" dots in the tree. A new entry with changes but no name gets an automatic name ("Neu: Ort 1").
 - Free text that can exceed the pane width (titles, captions, alt text, names, addresses, sources, links, notes) is a wrapping, auto-growing textarea, never a single-line input.
-- Hierarchy attributes ("Teil von", "Ordner", "In") are never set by hand in the form: only via "+" in the tree and drag and drop.
+- Hierarchy attributes ("Teil von", "Ordner", "In") are never set by hand in the form: only via "+" in the tree and drag and drop. Where a place lay earlier is entered in the form ("+" at "In").
 - Changes to the entry whose form is open stay in the form until "Speichern", also those by the assistant or Hübschen; changes to other entries are saved at once.
 
 ## Tree, lists, panes
@@ -17,5 +17,5 @@ Minimalist work tool: functions are clear from context and precision, not from e
 
 ## Assistant and Hübschen
 - Changes to Sven's draft are executed at once and reported as "Erledigt." (with "Rückgängig"); buttons only for what others see (submit, accept, close, comment). No questions: missing entities (person, place) are made directly. Typing anywhere on the page puts focus into the chat input. Context of a message is the open entry plus the files of the open Dateien tab.
-- Hübschen proposals are entered at once and reviewed afterwards ("Ok", "Rückgängig"; Return in a text field means "Ok"). The first proposal is selected when the list is shown. Pictures: titles are short (about 50 characters) and name only the motif; occasion, place and date go into caption, description and tags. Status messages show counts, never lists of file names. Hübschen runs only on new photos, not on existing texts.
+- Hübschen proposals are entered at once and reviewed afterwards ("Ok", "Verwerfen"; Return in a text field means "Ok"). The first proposal is selected when the list is shown. Pictures: titles are short (about 50 characters) and name only the motif; occasion, place and date go into caption, description and tags. Status messages show counts, never lists of file names. Hübschen runs only on new photos, not on existing texts.
 - AI prompts hold general behavior with neutral examples, never tuned to current sample material; facts for the AI live in the "KI-Kontext" field of entries, filled by the app or Claude, not by Sven.

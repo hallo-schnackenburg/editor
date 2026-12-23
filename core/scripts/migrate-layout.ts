@@ -39,13 +39,14 @@ function mapRefs(doc: YAML.Document, type: EntryType | 'topic', map: (id: string
   const mapNode = (node: unknown): void => {
     if (YAML.isScalar(node) && typeof node.value === 'string') node.value = map(node.value)
     else if (YAML.isSeq(node)) node.items.forEach(mapNode)
+    else if (YAML.isMap(node)) mapNode(node.get('value', true))
   }
   const walkSpecs = (specs: Record<string, Spec>, data: YAML.YAMLMap): void => {
     for (const [name, spec] of Object.entries(specs)) {
       const node = data.get(name, true)
       if (node === undefined) continue
       if (spec.parts) {
-        if (spec.kind === 'relations' || spec.kind === 'former') {
+        if (spec.kind === 'relations') {
           if (YAML.isSeq(node)) for (const item of node.items) if (YAML.isMap(item)) walkSpecs(spec.parts, item)
         } else if (YAML.isMap(node)) walkSpecs(spec.parts, node)
         continue

@@ -1,3 +1,4 @@
+import { nameOf } from '@editor/core'
 import { expect, it } from 'vitest'
 import { FakeApi } from '../src/fake.js'
 import { Workspace } from '../src/workspace.svelte.js'
@@ -8,7 +9,7 @@ it('starts a new entry with an empty name, and drops it again when nothing was t
   ws.stopLive()
   ws.create('event', 'Neu: Ereignis', { placeholder: true })
   const path = ws.selectedPath!
-  expect(ws.selected!.data?.name ?? '').toBe('')
+  expect(nameOf(ws.selected!.data) ?? '').toBe('')
   expect(ws.isUntouched(path)).toBe(true)
   await ws.select(undefined)
   expect(ws.entries.some((e) => e.path === path)).toBe(false)

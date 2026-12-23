@@ -4,7 +4,7 @@ import { SignedOut } from '../src/api.js'
 import { FakeApi } from '../src/fake.js'
 import { idOf } from '../src/logic.js'
 import { Workspace } from '../src/workspace.svelte.js'
-import { entryPath } from '@editor/core'
+import { nameOf, valueOf, entryPath } from '@editor/core'
 import { ID, PATH } from './ids.js'
 
 const ERIKA = PATH.erika
@@ -150,6 +150,14 @@ describe('changing a field', () => {
     expect(texts(ws).join('\n')).toContain('Termine: Jeder Termin braucht einen Beginn')
   })
 
+  it('sets an inexact date of an event, and refuses a source that is not there', async () => {
+    const ws = await started(new Scripted([{ tool: 'patch', field: 'dates', value: [{ start: '1888~' }] }, { tool: 'patch', field: 'dates', value: [{ start: '1889', sources: ['chronik'] }] }]))
+    await ws.select(PATH.osterfeuer)
+    await ws.send('Das war um 1888')
+    expect(ws.selected!.text).toContain('start: 1888~')
+    expect(texts(ws).join('\n')).toContain('Die Quelle „chronik“ gibt es im Eintrag nicht')
+  })
+
   it('changes the entry that was open when the message was sent, also if another is open when the answer comes', async () => {
     let ws!: Workspace
     const agent = new Scripted(async () => {
@@ -247,7 +255,7 @@ describe('changing a field', () => {
     const ws = await started(new Scripted([{ tool: 'patch', field: 'parent', value: [ID.feuerwehrhaus] }, { tool: 'patch', field: 'kind', value: 'building' }]))
     await ws.select(FESTPLATZ)
     await ws.send('Gehört zum Feuerwehrhaus')
-    expect(ws.selected!.data).toMatchObject({ parent: ID.feuerwehrhaus, kind: 'building' })
+    expect(ws.selected!.data).toMatchObject({ parent: [{ value: ID.feuerwehrhaus }], kind: 'building' })
   })
 
   it('needs an open entry', async () => {
@@ -281,7 +289,7 @@ describe('making an entry', () => {
     await ws.send('Lege die Alte Fähre an')
     const entry = ws.selected!
     expect(entry.path).toBe(entryPath('place', idOf(entry)))
-    expect(entry.data).toMatchObject({ id: expect.stringMatching(/^[0-7][0-9a-hjkmnp-tv-z]{25}$/), name: 'Alte Fähre', description: 'Hier fuhr die Fähre.', kind: 'other' })
+    expect(entry.data).toMatchObject({ id: expect.stringMatching(/^[0-7][0-9a-hjkmnp-tv-z]{25}$/), name: [{ value: 'Alte Fähre' }], description: 'Hier fuhr die Fähre.', kind: 'other' })
     expect(ws.openForm).toBeUndefined()
     await vi.waitFor(() => expect(ws.dirty).toEqual([]))
     expect(texts(ws)).toEqual(['user: Lege die Alte Fähre an', 'status: Erledigt.'])
@@ -304,7 +312,7 @@ describe('making an entry', () => {
       ]),
     )
     await ws.send('Mach zwei')
-    const same = ws.entries.filter((e) => e.data?.name === 'Feuerwehrhaus Schnackenburg')
+    const same = ws.entries.filter((e) => nameOf(e.data) === 'Feuerwehrhaus Schnackenburg')
     expect(same).toHaveLength(2)
     expect(new Set(same.map(idOf)).size).toBe(2)
     expect(ws.entries.some((e) => e.data?.title === 'Ohne Thema')).toBe(true)
@@ -384,18 +392,18 @@ describe('objects made from files dropped into the chat', () => {
   }
   const staged = (ws: Workspace, ...names: string[]) => names.forEach((name, i) => (ws.picked.push(i + 1), ws.staged.push({ id: i + 1, name, fraction: 1, entry: file(name), registered: true, sha256: file(name).sha256, added: '2026-12-02T12:00:00.000Z' })))
 
-  it('sets the subtype and the origin of an object (a field made of parts)', async () => {
+  it('sets the subtype of an object and who made it', async () => {
     let erika = ''
     const agent = new Scripted(() => [
       { tool: 'create_entry', type: 'object', name: 'Winterlandschaft', kind: 'image', subtype: 'photo', files: ['Elbe.tif'] },
-      { tool: 'patch', field: 'origin', value: { by: erika } },
+      { tool: 'patch', field: 'made_by', value: erika },
       { tool: 'patch', field: 'subtype', value: 'letter' },
     ])
     const ws = await started(agent)
     staged(ws, 'Elbe.tif')
     erika = idOf(ws.entries.find((e) => e.path === ERIKA)!)
     await ws.send('Das ist ein Foto von Erika')
-    expect(ws.selected!.data).toMatchObject({ kind: 'image', subtype: 'photo', origin: { by: [erika] } })
+    expect(ws.selected!.data).toMatchObject({ kind: 'image', subtype: 'photo', made_by: [{ value: erika }] })
     expect(texts(ws).some((t) => t.includes('passt nicht'))).toBe(true)
   })
 
@@ -409,7 +417,7 @@ describe('objects made from files dropped into the chat', () => {
     await ws.send('Vier Fotos in den Ordner Winter')
     await vi.waitFor(() => expect(ws.dirty).toEqual([]))
     expect(ws.refused).toEqual([])
-    const group = ws.entries.find((e) => e.data?.type === 'folder' && e.data?.name === 'Winter')!
+    const group = ws.entries.find((e) => e.data?.type === 'folder' && nameOf(e.data) === 'Winter')!
     const photos = ws.entries.filter((e) => String(e.data?.title ?? '').startsWith('Foto '))
     expect(photos).toHaveLength(4)
     expect(photos.every((e) => e.data?.parent === idOf(group))).toBe(true)
@@ -489,7 +497,7 @@ describe('objects made from files dropped into the chat', () => {
     const made = ws.entries.filter((e) => String(e.data?.title).startsWith('Luftaufnahme'))
     expect(made.map((e) => (e.data?.files as { name?: string; path?: string }[] | undefined)?.length)).toEqual([1, 1, 1])
     expect(made.every((e) => String(e.data?.title).startsWith('Luftaufnahme') && e.data?.subtype === 'photo')).toBe(true)
-    expect(made.every((e) => String(e.data?.date) === '2026-01-05')).toBe(true)
+    expect(made.every((e) => valueOf(e.data, 'date') === '2026-01-05')).toBe(true)
     const order = made.map((e) => JSON.stringify(e.data?.files))
     expect(order.some((o) => o.includes('DJI_b'))).toBe(true)
   })
@@ -502,7 +510,7 @@ describe('objects made from files dropped into the chat', () => {
       for (const s of ws.staged) s.exif = { taken: '2026-01-05', at: '2026-01-05T14:00:00' }
       await ws.send('Das sind Fotos')
       await vi.waitFor(() => expect(ws.entries.filter((e) => String(e.data?.title).startsWith('Foto ')).length).toBe(2))
-      const folder = ws.entries.find((e) => e.data?.type === 'folder' && String(e.data?.title ?? e.data?.name) === name)
+      const folder = ws.entries.find((e) => e.data?.type === 'folder' && String(e.data?.title ?? nameOf(e.data)) === name)
       expect(folder).toBeDefined()
       expect(folder?.data?.parent).toBeUndefined()
       expect(ws.entries.filter((e) => String(e.data?.title).startsWith('Foto ')).every((e) => e.data?.parent === folder?.data?.id)).toBe(true)
@@ -515,9 +523,9 @@ describe('objects made from files dropped into the chat', () => {
     staged(ws, 'a.jpg')
     for (const s of ws.staged) s.exif = { taken: '2026-01-05', at: '2026-01-05T14:00:00' }
     await ws.send('Das sind Fotos vom Lichterfest 2026. Das ist der Marktplatz.')
-    await vi.waitFor(() => expect(ws.entries.find((e) => e.data?.type === 'folder' && e.data?.title === 'Lichterfest 2026' || e.data?.name === 'Lichterfest 2026')).toBeDefined())
+    await vi.waitFor(() => expect(ws.entries.find((e) => e.data?.type === 'folder' && e.data?.title === 'Lichterfest 2026' || nameOf(e.data) === 'Lichterfest 2026')).toBeDefined())
     await vi.waitFor(() => {
-      const folder = ws.entries.find((e) => e.data?.type === 'folder' && (e.data?.name === 'Lichterfest 2026' || e.data?.title === 'Lichterfest 2026'))
+      const folder = ws.entries.find((e) => e.data?.type === 'folder' && (nameOf(e.data) === 'Lichterfest 2026' || e.data?.title === 'Lichterfest 2026'))
       expect(folder?.data?.ai_context).toBe('Das ist der Marktplatz')
     })
   })
@@ -561,7 +569,7 @@ describe('objects made from files dropped into the chat', () => {
         if (request.trail.length === 0) return [{ tool: 'create_entry', type: 'object', name: 'Winter', kind: 'group' }] as ToolCall[]
         if (request.trail.length === 1) return [{ tool: 'create_entry', type: 'object', name: 'Winterbild', kind: 'image', files: ['a.tif'], fields: { about: [idOf(ws.entries.find((e) => e.path === ERIKA)!)] } }, { tool: 'create_entry', type: 'place', name: 'Gartenstraße' }] as ToolCall[]
         if (request.trail.length === 2) {
-          const place = ws.entries.find((e) => e.data?.name === 'Gartenstraße')!
+          const place = ws.entries.find((e) => nameOf(e.data) === 'Gartenstraße')!
           ws.select(ERIKA) // another entry is open
           return [{ tool: 'patch', field: 'about', value: [idOf(place)], entry: objects()[0].path, add: true }] as ToolCall[]
         }
@@ -573,7 +581,7 @@ describe('objects made from files dropped into the chat', () => {
     await ws.send('Das ist die Gartenstraße')
     await vi.waitFor(() => expect(ws.dirty).toEqual([]))
     const object = ws.entries.find((e) => e.data?.title === 'Winterbild')!
-    const place = ws.entries.find((e) => e.data?.name === 'Gartenstraße')!
+    const place = ws.entries.find((e) => nameOf(e.data) === 'Gartenstraße')!
     expect(object.data?.about).toEqual([idOf(ws.entries.find((e) => e.path === ERIKA)!), idOf(place)])
   })
 
@@ -598,7 +606,7 @@ describe('objects made from files dropped into the chat', () => {
     let round = 0
     const ws = await started(new Scripted(() => answers[round++] as never))
     await ws.send('Ein Foto')
-    expect(ws.entries.find((e) => e.path === ws.selectedPath)?.data?.date).toBe('2026-01-05')
+    expect(ws.entries.find((e) => e.path === ws.selectedPath)?.data?.date).toEqual([{ value: '2026-01-05' }])
     await ws.send('Datum gestern')
     expect(texts(ws).some((t) => t.includes('kein Datum'))).toBe(true)
   })
@@ -613,7 +621,7 @@ describe('objects made from files dropped into the chat', () => {
       { name: 'Brief 2.tif', mime: 'image/tiff', bytes: 2048 },
     ])
     const made = ws.selected!
-    expect(made.data).toMatchObject({ type: 'object', kind: 'document', title: 'Brief an Anna', date: '1963-07' })
+    expect(made.data).toMatchObject({ type: 'object', kind: 'document', title: 'Brief an Anna', date: [{ value: '1963-07' }] })
     expect((made.data!.files as { role: string; num: number }[]).map((f) => [f.role, f.num])).toEqual([['page', 1], ['page', 2]])
     // taken: they stay in the pane, with the object that has them
     expect(ws.staged.map((s) => s.object)).toEqual([idOf(made), idOf(made)])

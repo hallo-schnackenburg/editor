@@ -3,7 +3,7 @@ import { handle } from '../src/index.js'
 import { BadRequest, SYSTEM_PROMPT, TOOLS, CHAT_TYPES, buildModelRequest, parseChatRequest, toToolCalls, type ChatRequest } from '../src/chat.js'
 import { env, fakeGitHub, request, signIn } from './support.js'
 
-const TEXT = 'id: 01m8yr78b83bqy7jxhfs8fgfaa\ntype: place\nname: Sportplatz\n'
+const TEXT = 'id: 01m8yr78b83bqy7jxhfs8fgfaa\ntype: place\nname:\n  - value: Sportplatz\n'
 const base = (): ChatRequest => ({
   message: 'Beschreibe den Sportplatz',
   entry: { path: 'entities/a/a/01m8yr78b83bqy7jxhfs8fgfaa.yaml', id: '01m8yr78b83bqy7jxhfs8fgfaa', text: TEXT },
@@ -107,7 +107,7 @@ describe('what the model is asked', () => {
     const last = model.messages[2].content as string
     expect(last).toContain('Today is 2026-11-22.')
     expect(last).toContain('Open entry (entities/a/a/01m8yr78b83bqy7jxhfs8fgfaa.yaml)')
-    expect(last).toContain('name: Sportplatz')
+    expect(last).toContain('- value: Sportplatz')
     expect(last).toContain('- place: gummern — Gummern')
     expect(last).toContain('Beschreibe den Sportplatz')
   })
@@ -120,20 +120,22 @@ describe('what the model is asked', () => {
 describe('the answer of the model', () => {
   const use = (name: string, input: object) => ({ type: 'tool_use', name, input })
 
-  it('takes a relation of a kind, or with a free role, and drops one with neither', () => {
+  it('takes a relation of a kind, also of the free one, and drops one without a kind that exists', () => {
     const relation = (input: object) => toToolCalls({ content: [use('add_relation', input)] })
-    expect(relation({ kind: 'office', name: 'Bürgermeister', with: 'schnackenburg', period: '2005/2012' })).toEqual([{ tool: 'add_relation', entry: undefined, kind: 'office', role: undefined, with: 'schnackenburg', period: '2005/2012', name: 'Bürgermeister', note: undefined }])
-    expect(relation({ entry: 'kneipe', kind: 'pub', period: '/1989' })[0]).toMatchObject({ tool: 'add_relation', entry: 'kneipe', kind: 'pub', period: '/1989' })
-    expect(relation({ role: ' Küster ', with: 'kirche' })[0]).toMatchObject({ kind: undefined, role: 'Küster', with: 'kirche' })
-    expect(relation({ kind: 'king', with: 'schnackenburg' })).toEqual([{ tool: 'say', text: 'Das habe ich nicht verstanden. Formuliere es bitte anders.' }])
-    expect(relation({ with: 'schnackenburg' })).toEqual([{ tool: 'say', text: 'Das habe ich nicht verstanden. Formuliere es bitte anders.' }])
-    expect(relation({ role: '<UNKNOWN>', with: 'x' })).toEqual([{ tool: 'say', text: 'Das habe ich nicht verstanden. Formuliere es bitte anders.' }])
+    const unclear = [{ tool: 'say', text: 'Das habe ich nicht verstanden. Formuliere es bitte anders.' }]
+    expect(relation({ kind: 'function', name: 'mayor', with: 'schnackenburg', period: '2005/2012' })).toEqual([{ tool: 'add_relation', entry: undefined, kind: 'function', with: 'schnackenburg', period: '2005/2012', name: 'mayor', note: undefined }])
+    expect(relation({ entry: 'kneipe', kind: 'other', name: ' Betrieben von ', with: 'verein', period: '/1989' })[0]).toMatchObject({ tool: 'add_relation', entry: 'kneipe', kind: 'other', name: 'Betrieben von', with: 'verein', period: '/1989' })
+    expect(relation({ kind: 'king', with: 'schnackenburg' })).toEqual(unclear)
+    expect(relation({ with: 'schnackenburg' })).toEqual(unclear)
+    expect(relation({ kind: 'other', name: '<UNKNOWN>', with: 'x' })).toEqual(unclear)
   })
 
-  it('tells the model the kinds of relations, with where they stand and what they take', () => {
-    expect(SYSTEM_PROMPT).toContain('- office (Amt): at person; with Organisation (organization); name: Bezeichnung; period')
-    expect(SYSTEM_PROMPT).toContain('- pub (Kneipe): at place, organization; no counterpart; period')
-    expect(TOOLS.find((t) => t.name === 'add_relation')!.input_schema.properties.kind).toMatchObject({ enum: expect.arrayContaining(['office', 'pub']) })
+  it('tells the model the kinds of relations, with where they stand, what they take and their names', () => {
+    expect(SYSTEM_PROMPT).toContain('- function (Funktion): at person, organization; with organization; name: mayor (Bürgermeister:in), ')
+    expect(SYSTEM_PROMPT).toContain('parent (Elternteil von; from the other side child)')
+    expect(SYSTEM_PROMPT).toContain('- other (Frei): ')
+    expect(SYSTEM_PROMPT).toMatch(/- seat \(Sitz.*or an address as a text/)
+    expect(TOOLS.find((t) => t.name === 'add_relation')!.input_schema.properties.kind).toMatchObject({ enum: ['function', 'member', 'relationship', 'participation', 'origin', 'reference', 'other'] })
   })
 
   it('takes a question with two to four options as a clarification, and drops one without', () => {
@@ -314,7 +316,7 @@ describe('POST /chat', () => {
     expect(s.asked).toHaveLength(1)
     expect(s.asked[0].headers['x-api-key']).toBe('sk-test')
     expect(s.asked[0].body.model).toBe('claude-haiku-5-5')
-    expect(s.asked[0].body.messages.at(-1).content).toContain('name: Sportplatz')
+    expect(s.asked[0].body.messages.at(-1).content).toContain('- value: Sportplatz')
   })
 
   it('uses the model of the environment', async () => {

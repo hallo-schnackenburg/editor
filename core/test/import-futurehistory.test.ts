@@ -54,7 +54,7 @@ function repo() {
   const places = ['Schnackenburg', 'Gummern', 'Kapern', 'Holtorf', 'Lütkenwisch', 'Marktplatz']
   places.forEach((name, i) => {
     mkdirSync(join(dir, `entities/0/${i}`), { recursive: true })
-    writeFileSync(join(dir, `entities/0/${i}/p${i}.yaml`), `id: p${i}\ntype: place\nname: ${name}\n`)
+    writeFileSync(join(dir, `entities/0/${i}/p${i}.yaml`), `id: p${i}\ntype: place\nname:\n  - value: ${name}\n`)
   })
   return dir
 }
@@ -107,25 +107,25 @@ describe('import-futurehistory', () => {
     expect(folders.map((f) => `${f.of}:${f.name}`).sort()).toEqual(['content:Stadtrundgang', 'object:Stadtrundgang'])
     const all = entries(dir, 'entities')
     const person = all.find((e) => e.type === 'person')
-    expect(person.name).toBe('Stephan Prieß')
-    const street = all.filter((e) => e.name === 'Alandstraße')
+    expect(person.name).toEqual([{ value: 'Stephan Prieß' }])
+    const street = all.filter((e) => e.name[0].value === 'Alandstraße')
     expect(street).toHaveLength(1)
-    expect(street[0]).toMatchObject({ kind: 'street', parent: 'p0', location: { lat: 53.0359, lon: 11.5654 } })
-    const bridge = all.find((e) => e.name === 'Königsbrücke')
+    expect(street[0]).toMatchObject({ kind: 'street', parent: [{ value: 'p0' }], location: { lat: 53.0359, lon: 11.5654 } })
+    const bridge = all.find((e) => Array.isArray(e.name) && e.name[0].value === 'Königsbrücke')
     expect(bridge.kind).toBe('crossing')
     expect(bridge.parent).toBeUndefined()
 
     const contents = entries(dir, 'contents')
     expect(contents).toHaveLength(4)
     const markt = contents.find((c) => c.import?.id === '5094')
-    expect(markt).toMatchObject({ title: 'Marktplatz', authors: [person.id], about: ['p5'], published_at: '2024-12-15T00:00:00+01:00', tags: ['Marktplatz', 'Schnackenburg'], import: { from: 'futurehistory', id: '5094' } })
+    expect(markt).toMatchObject({ title: 'Marktplatz', author: [{ value: person.id }], about: [{ value: 'p5' }], published_at: '2024-12-15T00:00:00+01:00', tags: ['Marktplatz', 'Schnackenburg'], import: { from: 'futurehistory', id: '5094' } })
     expect(markt.text.teaser).toBe('Blick zur Gaststätte "Stadt Hamburg"')
     expect(markt.objects).toHaveLength(3)
     expect(markt.text.body).toBe(`![](object:${markt.objects[0]})\n![](object:${markt.objects[1]})\n\nDer Marktplatz ist *alt*.\n\n© 2026 Stephan Prieß`)
 
     const objects = entries(dir, 'objects')
     const main = objects.find((o) => o.id === markt.objects[0])
-    expect(main).toMatchObject({ kind: 'image', title: 'Marktplatz', date: '1920', caption: 'Marktplatz, 1920', credit: '© Wendland-Archiv (Alle Rechte vorbehalten)', original: { uri: 'https://www.wendland-archiv.de/details/Marktplatz/41048' } })
+    expect(main).toMatchObject({ kind: 'image', title: 'Marktplatz', date: [{ value: '1920' }], caption: 'Marktplatz, 1920', credit: '© Wendland-Archiv (Alle Rechte vorbehalten)', original: { uri: 'https://www.wendland-archiv.de/details/Marktplatz/41048' } })
     expect(main.files[0]).toMatchObject({ role: 'main', original_name: 'ap-1.jpeg', mime: 'image/jpeg' })
     expect(main.files[0].path).toMatch(/^files\/[0-9a-f]{2}\/[0-9a-f]{2}\/[0-9a-f]{64}\/original\.jpg$/)
     expect(readFileSync(join(dir, 'out', main.files[0].path), 'utf8')).toBe(`bytes of ${FILES}/ansicht-pictures/ap-1.jpeg`)

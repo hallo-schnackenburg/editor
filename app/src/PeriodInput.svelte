@@ -3,7 +3,7 @@
   import { isDate, periodText, readPeriod } from '@editor/core'
 
   /** `date`: the id of a field that holds one date (1888~, 188X, also from one to another) and no open period; what is no date is passed on as it is, so that the entry says what is wrong. */
-  let { value, date, onchange }: { value: string | undefined; date?: string; onchange: (period: string | undefined) => void } = $props()
+  let { value, date, label, onchange }: { value: string | undefined; date?: string; label?: string; onchange: (period: string | undefined) => void } = $props()
 
   const readText = (): string | undefined => {
     const period = readPeriod(text)
@@ -46,7 +46,7 @@
   }
 </script>
 
-<input id={date} class:period={date === undefined} class:invalid type="text" autocomplete="off" placeholder={date === undefined ? 'Zeitraum' : undefined} aria-label={date === undefined ? 'Zeitraum' : undefined} aria-invalid={invalid} bind:value={text} oninput={input} onblur={done} onkeydown={key} />
+<input id={date} class:period={date === undefined} class:invalid type="text" autocomplete="off" placeholder={date === undefined ? 'Zeitraum' : undefined} aria-label={date === undefined ? 'Zeitraum' : label} aria-invalid={invalid} bind:value={text} oninput={input} onblur={done} onkeydown={key} />
 
 <style>
   .period { flex: 0 0 9rem; width: 9rem; }

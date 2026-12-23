@@ -1,40 +1,42 @@
-// The kinds of relations (relation_kinds in contents.yaml) and what a relation of a kind needs: where it can stand, what it takes
-// as counterpart. A relation that fits no kind has a `role` instead, free text, and takes any counterpart.
+// The kinds of relations (relation_kinds in contents.yaml), what a relation needs, and how it reads: at the entry it is written at and at its counterpart.
+// A relation has a kind (few general ones), an exact name (a known one of the kind, stored as its key, or a text of its own) and a counterpart.
 
+import { worded, type Words } from './forms.js'
 import { MODEL } from './model.generated.js'
+import { valuesIn } from './values.js'
+
+/** A known name of a kind of relation. */
+export interface NameSpec extends Words {
+  /** The name that says the same from the other side (parent and child): one relation, written at either entry, shown at both. */
+  inverse?: string
+  /** What the relation is called at the counterpart, where it cannot be written. */
+  otherSide?: Words
+}
 
 export interface KindSpec {
   label: string
-  /** The label for a person of a gender (`gender` of the entry the relation stands at); the label itself is the neutral one. */
-  forms?: { female?: string; male?: string }
   on: readonly string[]
-  with?: { label: string; ref: readonly string[]; kinds?: readonly string[] }
-  period?: true
-  /** The relation has a name of its own, and needs it (an office: the title). */
-  name?: { label: string }
-  /** The name is what people read as the name of the relation (an office: the title is the name, the kind only says that it is one). */
-  labelFromName?: true
-  /** The kind that says the same from the other side: one relation, stored at either entry, shown at both. */
-  inverse?: string
+  with: { label: string; ref: readonly string[] }
+  /** The kind says enough without a name (a member). */
+  nameOptional?: true
+  names: Record<string, NameSpec>
 }
 
 /** The relation as it is written in an entry. */
 export interface RelationData {
   kind?: string
-  role?: string
+  name?: string
   with?: string
   period?: string
   sources?: string[]
-  name?: string
   note?: string
 }
 
 export const KINDS = MODEL.relationKinds as unknown as Record<string, KindSpec>
 
-/** A function a person is named in: which of their relations it is (the same kind or role, counterpart and name). */
+/** A function a person is named in: which of their relations it is (the same kind, counterpart and name). */
 export interface FunctionRef {
   kind?: string
-  role?: string
   with?: string
   name?: string
 }
@@ -42,95 +44,123 @@ export interface FunctionRef {
 /** The part of a relation that names it as a function. */
 export const functionRefOf = (relation: RelationData): FunctionRef => ({
   ...(relation.kind ? { kind: relation.kind } : {}),
-  ...(relation.role ? { role: relation.role } : {}),
   ...(relation.with ? { with: relation.with } : {}),
   ...(relation.name ? { name: relation.name } : {}),
 })
 
 /** The relation of the person a function is: the label as it reads there, and its period (the relation stays when it ends, so the function can say so). */
-export function functionText(fn: FunctionRef, person?: { relations?: unknown; gender?: unknown }): { label: string; period?: string } {
+export function functionText(fn: FunctionRef, person?: Record<string, unknown>): { label: string; period?: string } {
   const list = Array.isArray(person?.relations) ? (person!.relations as RelationData[]) : []
-  const same = list.find((r) => r && r.kind === fn.kind && r.role === fn.role && r.with === fn.with && r.name === fn.name)
+  const same = list.find((r) => r && r.kind === fn.kind && r.with === fn.with && r.name === fn.name)
   return { label: relationLabel(same ?? fn, person), ...(same?.period ? { period: same.period } : {}) }
 }
 
 /** The spec of the kind of a relation, if it has a known one. */
-export const kindSpec = (relation: { kind?: string }): KindSpec | undefined => (relation.kind !== undefined ? KINDS[relation.kind] : undefined)
+export const kindSpec = (relation: { kind?: string }): KindSpec | undefined => (relation.kind !== undefined && Object.hasOwn(KINDS, relation.kind) ? KINDS[relation.kind] : undefined)
 
-/** What people read: the label of the kind, or the free text. */
-export const relationLabel = (relation: { kind?: string; role?: string; name?: string }, holder?: { gender?: unknown }): string => {
-  const spec = kindSpec(relation)
-  if (spec?.labelFromName && relation.name) return relation.name
-  const form = holder?.gender === 'female' || holder?.gender === 'male' ? spec?.forms?.[holder.gender] : undefined
-  return form ?? spec?.label ?? relation.role ?? relation.kind ?? ''
+/** The spec of the name of a relation, if it is a known one. */
+export const nameSpec = (relation: { kind?: string; name?: string }): NameSpec | undefined => {
+  const names = kindSpec(relation)?.names
+  return names && relation.name !== undefined && Object.hasOwn(names, relation.name) ? names[relation.name] : undefined
 }
+
+/** What people read: the name in the form of the entry that has the relation; without a name the label of the kind. */
+export function relationLabel(relation: { kind?: string; name?: string }, holder?: Record<string, unknown>): string {
+  const known = nameSpec(relation)
+  return known ? worded(known, holder) : relation.name || kindSpec(relation)?.label || relation.kind || ''
+}
+
+const plain = (text: string): string => text.trim().toLocaleLowerCase('de').replace(/ von$/, '')
+
+/** What is stored for a name as people write it: the key of a known name (in any of its forms: Bürgermeisterin, Mutter), else the text. */
+export function relationName(kind: string | undefined, text: string): string {
+  const names = kindSpec({ kind })?.names ?? {}
+  if (Object.hasOwn(names, text.trim())) return text.trim()
+  return Object.entries(names).find(([, n]) => [n.label, ...Object.values(n.forms ?? {})].some((form) => plain(form) === plain(text)))?.[0] ?? text.trim()
+}
+
+/** The names a kind offers, in the form of the entry that gets the relation. */
+export const namesFor = (kind: string, holder?: Record<string, unknown>): string[] => Object.values(kindSpec({ kind })?.names ?? {}).map((n) => worded(n, holder))
 
 /** The kinds that can stand at an entry of this type, in the order of the catalog. */
 export const kindsFor = (type: string): [string, KindSpec][] => Object.entries(KINDS).filter(([, spec]) => spec.on.includes(type))
 
 /**
- * What is wrong with a relation at an entry of `type`, apart from the references it has (that is for checkRefs): without a kind or a
- * role, with both, with a kind that does not stand at this type, without the counterpart the kind takes, with one it does not take,
- * without the text the kind needs. The messages are keyed by the part they are about.
+ * What is wrong with a relation at an entry of `type`, apart from the references it has (that is for checkRefs): without a kind, with one that
+ * does not stand at this type, without a counterpart, without the name the kind needs. The messages are keyed by the part they are about.
  */
 export function relationProblems(type: string, relation: RelationData): { part: string; message: string }[] {
-  const out: { part: string; message: string }[] = []
-  const has = (value: string | undefined) => value !== undefined && value !== ''
-  if (has(relation.kind) === has(relation.role)) return [{ part: has(relation.kind) ? 'role' : 'kind', message: has(relation.kind) ? 'a relation has a kind or a role, not both' : 'a relation needs a kind or a role' }]
+  if (!relation.kind) return [{ part: 'kind', message: 'a relation needs a kind' }]
   const spec = kindSpec(relation)
-  if (!has(relation.kind)) return out
   if (!spec) return [{ part: 'kind', message: `"${relation.kind}" is not a kind of relation` }]
+  const out: { part: string; message: string }[] = []
   if (!spec.on.includes(type)) out.push({ part: 'kind', message: `${spec.label} does not stand at a ${MODEL.types[type as keyof typeof MODEL.types]?.label ?? type}` })
-  if (spec.with && !has(relation.with)) out.push({ part: 'with', message: `${spec.label} needs a counterpart (${spec.with.label})` })
-  if (!spec.with && has(relation.with)) out.push({ part: 'with', message: `${spec.label} takes no counterpart` })
-  if (spec.name && !has(relation.name)) out.push({ part: 'name', message: `${spec.label} needs ${spec.name.label}` })
-  if (!spec.name && has(relation.name)) out.push({ part: 'name', message: `${spec.label} takes no name` })
+  if (!relation.with) out.push({ part: 'with', message: `${spec.label} needs a counterpart (${spec.with.label})` })
+  if (!spec.nameOptional && !relation.name) out.push({ part: 'name', message: `${spec.label} needs a name` })
   return out
 }
 
-/** A relation as another entry has it (the parts that matter for showing it at the counterpart). */
-export interface StoredRelation extends RelationData {}
-
-/** A relation stored at another entry, as it reads at the entry it points to: the kind of the other side, with the holder as counterpart. */
-export interface DerivedRelation {
-  kind: string
-  /** The id of the entry that holds the stored relation. */
-  with: string
+/** What another entry says of this one, as it reads here. */
+export interface SeenRelation {
+  /** The id of the entry it is written at. */
+  from: string
+  label: string
+  /** The label is the name the other entry has ("Bürgermeister: Koch"), not one of this entry ("Sohn von Anna"). */
+  colon?: true
   period?: string
   sources?: string[]
-  name?: string
   note?: string
 }
 
-/**
- * The relations of the entry `id` that are stored at other entries and have a kind with an inverse: each is read at `id` as the
- * inverse kind, with the holder as counterpart. What the entry has stored itself in the same sense (same inverse kind, same
- * counterpart) is left out, so that a relation written at both sides shows once.
- */
-export function derivedRelations(id: string, own: readonly RelationData[], others: Iterable<{ id: string; relations: readonly RelationData[] }>): DerivedRelation[] {
-  const out: DerivedRelation[] = []
-  for (const other of others) {
-    if (other.id === id) continue
-    for (const r of other.relations) {
-      const inverse = r.kind !== undefined && r.with === id ? KINDS[r.kind]?.inverse : undefined
-      if (!inverse || own.some((o) => o.kind === inverse && o.with === other.id)) continue
-      out.push({ kind: inverse, with: other.id, ...(r.period ? { period: r.period } : {}), ...(r.sources ? { sources: r.sources } : {}), ...(r.name ? { name: r.name } : {}), ...(r.note ? { note: r.note } : {}) })
-    }
-  }
-  return out
+type Data = Record<string, unknown>
+interface Known {
+  id: string
+  data: Data | undefined
+}
+const relationsIn = (data: Data | undefined): RelationData[] => (Array.isArray(data?.relations) ? data.relations.filter((r: unknown): r is RelationData => typeof r === 'object' && r !== null) : [])
+const said = (from: { period?: string; sources?: string[]; note?: string }) => ({ ...(from.period ? { period: from.period } : {}), ...(from.sources?.length ? { sources: from.sources } : {}), ...(from.note ? { note: from.note } : {}) })
+/** Whether `list` says the same relation from the other side. */
+const saysInverse = (list: readonly RelationData[], relation: RelationData, holder: string): boolean => {
+  const inverse = nameSpec(relation)?.inverse
+  return inverse !== undefined && list.some((r) => r.kind === relation.kind && r.name === inverse && r.with === holder)
+}
+
+/** Fields with a place that the place shows too: who lives there, whose seat it is. */
+export const SEEN_FIELDS = ['residence', 'seat'] as const
+
+/** The ids an entry shows up at: the counterparts of its relations, where it lives or has its seat. */
+export const seenAt = (data: Data | undefined): string[] => [
+  ...new Set([...relationsIn(data).flatMap((r) => (typeof r.with === 'string' && r.with ? [r.with] : [])), ...SEEN_FIELDS.flatMap((field) => valuesIn(data, field).flatMap((v) => (v.value === 'other' ? [] : [v.value])))]),
+]
+
+/** The names of the relations of an entry that are texts of their own, with their kind (`function:Küster`), each once. */
+export const relationNamesIn = (data: Data | undefined): string[] => [...new Set(relationsIn(data).flatMap((r) => (r.kind && r.name && !nameSpec(r) ? [`${r.kind}:${r.name}`] : [])))]
+
+/** What `other` says of the entry `here`, as it reads there. What `here` says itself in the same sense is left out, so that a relation written at both sides shows once. */
+export function seenRelations(here: Known, other: Known): SeenRelation[] {
+  if (other.id === here.id) return []
+  const own = relationsIn(here.data)
+  const relations = relationsIn(other.data).flatMap((r): SeenRelation[] => {
+    if (r.with !== here.id || saysInverse(own, r, other.id)) return []
+    const known = nameSpec(r)
+    const words = known?.inverse ? kindSpec(r)!.names[known.inverse] : known?.otherSide
+    return [{ from: other.id, ...(words ? { label: worded(words, here.data) } : { label: relationLabel(r, other.data), colon: true as const }), ...said(r) }]
+  })
+  const resident = here.data?.kind === 'building' ? { label: 'Bewohner:in', forms: { female: 'Bewohnerin', male: 'Bewohner' } } : { label: 'Einwohner:in', forms: { female: 'Einwohnerin', male: 'Einwohner' } }
+  const places = SEEN_FIELDS.flatMap((field) =>
+    valuesIn(other.data, field).flatMap((v): SeenRelation[] => (v.value !== here.id ? [] : [{ from: other.id, ...(field === 'seat' ? { label: 'Sitz von' } : { label: worded(resident, other.data), colon: true as const }), ...said(v) }])),
+  )
+  return [...relations, ...places]
 }
 
 /** What is only untidy about the relations of an entry: one that is stored at both sides (it shows once, but one of them is superfluous). Reported at the entry with the larger id, so once. */
-export function adviseRelations(entry: unknown, find: (id: string) => { data?: Record<string, unknown> } | undefined): { path: string; message: string; warning: true }[] {
+export function adviseRelations(entry: unknown, find: (id: string) => { data?: Data } | undefined): { path: string; message: string; warning: true }[] {
   if (typeof entry !== 'object' || entry === null) return []
-  const { id, relations } = entry as { id?: unknown; relations?: unknown }
-  if (typeof id !== 'string' || !Array.isArray(relations)) return []
-  const out: { path: string; message: string; warning: true }[] = []
-  relations.forEach((r: RelationData, index) => {
-    const inverse = r?.kind !== undefined ? KINDS[r.kind]?.inverse : undefined
-    if (!inverse || typeof r.with !== 'string' || r.with > id) return
-    const theirs = find(r.with)?.data?.relations
-    if (Array.isArray(theirs) && theirs.some((t: RelationData) => t?.kind === inverse && t.with === id)) out.push({ path: `/relations/${index}`, message: `stored at both sides (${KINDS[r.kind!].label} here, ${KINDS[inverse].label} at the other entry): one of them is enough`, warning: true })
+  const { id } = entry as { id?: unknown }
+  const own = (entry as Data).relations
+  if (typeof id !== 'string' || !Array.isArray(own)) return []
+  return own.flatMap((r: RelationData | null, index) => {
+    if (typeof r?.with !== 'string' || r.with > id || !saysInverse(relationsIn(find(r.with)?.data), r, id)) return []
+    return [{ path: `/relations/${index}`, message: `stored at both sides (${relationLabel(r)}): one of them is enough`, warning: true as const }]
   })
-  return out
 }

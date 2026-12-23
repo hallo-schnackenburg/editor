@@ -5,7 +5,7 @@
   import { PENDING, type Submission } from './api.js'
   import { arrowList } from './keys.js'
   import { MODEL, authorLabel, type Choice, type TreeConflict } from '@editor/core'
-  import { idOf, typeOf } from './logic.js'
+  import { idOf, shownValue, typeOf } from './logic.js'
 
   // The submissions that can still be changed, in one list, and the database (the main branch) above them. A click makes one the one
   // that is worked on (its details show in the middle, and it opens here: what it changes, and what can be done with it); another click on it folds what is below it away, the next unfolds it.
@@ -15,20 +15,31 @@
   let asking = $state<'merge' | 'close'>()
   let renaming = $state(false)
   let name = $state('')
-  /** A new submission is being started: nothing exists on GitHub before the first save, so the card only holds its name until then. */
+  /** The name of a new submission is being typed. Nothing exists on GitHub before the first save: until then its card only holds the name (`ws.planned`). */
   let starting = $state(false)
   let starter: HTMLInputElement | undefined = $state()
   $effect(() => {
     if (ws.branch !== undefined) starting = false
   })
   $effect(() => {
-    if (starting) starter?.focus()
+    if (starting) starter?.select()
   })
   async function start() {
     onopen?.()
     if (!(await ws.switchTo(undefined))) return
+    ws.unplan()
     ws.direct = false
     name = ''
+    starting = true
+  }
+  /** The name is given: the card stands there like any other. Without one the field stays. */
+  function begin() {
+    if (name.trim()) void ws.rename(name)
+    if (ws.planned) starting = false
+  }
+  /** A click on the card of a submission with nothing in it changes its name. */
+  function nameAgain() {
+    name = ws.planned ?? ''
     starting = true
   }
 
@@ -100,7 +111,7 @@
   async function pickMain() {
     starting = false
     onopen?.()
-    await ws.switchTo(undefined)
+    if (await ws.switchTo(undefined)) ws.unplan()
   }
 
   /** Alt (Option on the Mac) is held: "Vorschlagen" becomes "Sofort annehmen", and "Aktualisieren" is shown (hidden otherwise). */
@@ -129,7 +140,7 @@
     const type = entry ? typeOf(entry) : undefined
     return (type ? (MODEL.types[type].fields as Record<string, { label?: string }>)[c.field]?.label : undefined) ?? c.field
   }
-  const valueText = (value: unknown): string => (typeof value === 'string' ? value : value === undefined || value === null || value === '' ? '(leer)' : JSON.stringify(value))
+  const valueText = (value: unknown): string => shownValue(value) || '(leer)'
   function resolve() {
     const given = { ...answers }
     ws.conflicts = []
@@ -159,19 +170,26 @@
 <svelte:window onkeydown={modifier} onkeyup={modifier} onblur={() => (shortcut = false)} />
 
 <aside>
-  <ul use:arrowList={{ selector: 'li > button.card', current: 'li.open > button.card', select: land, enter }}>
-    <li class:open={ws.branch === undefined && !starting} class:straight={ws.straight} class:plain={true}>
+  <ul use:arrowList={{ selector: 'li > button.card:not(.planned)', current: 'li.open > button.card', select: land, enter }}>
+    <li class:open={ws.branch === undefined && !starting && !ws.planned} class:straight={ws.straight} class:plain={true}>
       <button class="card" onclick={() => void pickMain()}>
         <span class="name">Hauptfassung</span>
       </button>
-      {#if ws.user && ws.branch === undefined && !starting}<label class="direct"><input type="checkbox" role="switch" checked={ws.direct} onclick={toggleDirect} /> Direkt</label>{/if}
+      {#if ws.user && ws.branch === undefined && !starting && !ws.planned}<label class="direct"><input type="checkbox" role="switch" checked={ws.direct} onclick={toggleDirect} /> Direkt</label>{/if}
       {#if ws.editable}<button class="new" title="Neue Fassung" aria-label="Neue Fassung" onclick={() => void start()}>+</button>{/if}
     </li>
     {#if starting}
       <li class="open">
-        <form class="card" onsubmit={(event) => { event.preventDefault(); void ws.rename(name) }}>
-          <input type="text" bind:this={starter} bind:value={name} maxlength="100" placeholder="Name der Fassung" aria-label="Name der Fassung" onchange={() => void ws.rename(name)} />
+        <form class="card" onsubmit={(event) => { event.preventDefault(); begin() }}>
+          <input type="text" bind:this={starter} bind:value={name} maxlength="100" placeholder="Name der Fassung" aria-label="Name der Fassung" onchange={begin} />
         </form>
+      </li>
+    {:else if ws.planned && ws.user}
+      <li class="open">
+        <button class="card planned" onclick={nameAgain}>
+          <span class="name">{ws.planned}</span>
+          <span class="meta muted"><span>{authorLabel(ws.user.login)} · {when(new Date().toISOString())}</span><span class="draft">Entwurf</span></span>
+        </button>
       </li>
     {/if}
     {#each review.shown as submission (submission.number)}

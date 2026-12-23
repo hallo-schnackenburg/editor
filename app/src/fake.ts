@@ -65,8 +65,8 @@ export class FakeApi implements Api {
     this.main = new Map(seed ? Object.entries(seed) : Object.entries(SEED).map(([path, text]) => [path.replace(/^.*\/examples\//, ''), text]))
     const branch = 'submission/bernd/feuerwehr-texte'
     const files = new Map(this.main)
-    const path = [...files].find(([, text]) => /^type: organization$/m.test(text) && /^name: /m.test(text))?.[0]
-    if (path) files.set(path, files.get(path)!.replace(/^name: (.*?)(?: e\. V\.)?$/m, 'name: $1 e. V.'))
+    const path = [...files].find(([, text]) => /^type: organization$/m.test(text) && /^  - value: /m.test(text))?.[0]
+    if (path) files.set(path, files.get(path)!.replace(/^  - value: (.*?)(?: e\. V\.)?$/m, "  - value: $1 e. V."))
     this.branches.set(branch, files)
     this.pulls.push({ submission: { number: 1, name: 'Feuerwehr Texte', branch, author: 'bernd', state: 'submitted', url: 'https://github.com/example/contents/pull/1', updated: new Date().toISOString(), head: '' }, start: new Map(this.main), comments: [] })
   }

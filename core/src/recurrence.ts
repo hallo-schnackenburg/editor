@@ -6,12 +6,16 @@ import * as rrulePackage from 'rrule'
 
 // Node takes the CommonJS build of the library (everything below `default`), a bundler the ES build (named exports).
 const RRule: typeof rrulePackage.RRule = rrulePackage.RRule ?? (Reflect.get(rrulePackage, 'default') as typeof rrulePackage).RRule
+import { dateSpan } from './period.js'
 import type { Issue } from './types.js'
 
+/** A listed date. Its start and its end can be inexact (1728, 1888~); only one with a known day is in the calendar. */
 export interface EventDate {
   start: string
   end?: string
   note?: string
+  /** Keys of the sources of the entry. */
+  sources?: string[]
   cancelled?: boolean
 }
 
@@ -22,19 +26,19 @@ export interface Rule {
   days?: number
 }
 
-/** The time of an event inside the occurrences of the event it is part of: the day (1 is the first), and the times. */
-export interface Within {
-  day: number
-  start: string
-  end?: string
-}
-
-/** What gives the dates of an event: its own rule and listed dates, or (`within`) the dates of the event it is part of. */
+/** What gives the dates of an event: its rule and its listed dates. */
 export interface Schedule {
   rule?: Rule
   dates?: EventDate[]
-  within?: Within
-  parent?: { rule?: Rule; dates?: EventDate[] }
+}
+
+/** What an entry says about when the event takes place. */
+export function scheduleOf(data: Record<string, unknown>): Schedule {
+  const rule = typeof data.rule === 'object' && data.rule !== null ? (data.rule as Rule) : undefined
+  return {
+    ...(rule ? { rule } : {}),
+    ...(Array.isArray(data.dates) ? { dates: data.dates as EventDate[] } : {}),
+  }
 }
 
 /** One date of the calendar of an event. */
@@ -42,7 +46,7 @@ export interface Occurrence {
   start: string
   end?: string
   note?: string
-  source: 'rule' | 'date' | 'parent'
+  source: 'rule' | 'date'
 }
 
 const WHEN = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?$/
@@ -60,7 +64,16 @@ function parseWhen(text: string): Date | undefined {
 /** Whether a text is a date (2026-04-04) or a date with the time (2026-04-04T19:00). */
 export const isWhen = (text: unknown): text is string => typeof text === 'string' && parseWhen(text) !== undefined
 
-const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
+/** Whether a text says when something was: a day, a day with the time, or an inexact date (1728, 188X, 1888~). */
+export const isMoment = (text: unknown): text is string => typeof text === 'string' && (isWhen(text) || (!withTime(text) && dateSpan(text) !== undefined))
+
+/** Whether the second moment lies before the first: with a time by the minute, else by the days they can mean. */
+function endsBefore(start: string, end: string): boolean {
+  if (isWhen(start) && isWhen(end)) return end < start
+  const [a, b] = [dateSpan(start.slice(0, withTime(start) ? 10 : undefined)), dateSpan(end.slice(0, withTime(end) ? 10 : undefined))]
+  return !!a && !!b && b[1] < a[0]
+}
+
 /** A day (2026-07-17) some days later (or earlier). */
 const shiftDay = (day: string, days: number): string => dayOf(new Date(parseWhen(day.slice(0, 10))!.getTime() + days * DAY))
 
@@ -167,8 +180,7 @@ function untilOf(text: string | undefined): Date | undefined {
 /**
  * The dates of an event between two days (inclusive), earliest first: those of the rule, with the listed ones added. A listed date that is
  * cancelled takes that day out of the rule; a listed date on a day of the rule replaces it (so it can have another time or a note).
- * A rule with `days` gives dates with an end. An event that is part of another (`within` and its `parent`) has the dates of the parent,
- * moved to its day and time, instead of a rule.
+ * A rule with `days` gives dates with an end.
  */
 export function occurrences(event: Schedule, from: string, to: string): Occurrence[] {
   const first = parseWhen(from)
@@ -177,15 +189,7 @@ export function occurrences(event: Schedule, from: string, to: string): Occurren
   const listed = (event.dates ?? []).filter((d) => parseWhen(d.start))
   const taken = new Set(listed.map((d) => d.start.slice(0, 10)))
   const out: Occurrence[] = []
-  const within = event.within
-  if (within && event.parent && Number.isInteger(within.day) && within.day >= 1 && TIME.test(within.start) && (within.end === undefined || TIME.test(within.end))) {
-    const shift = within.day - 1
-    // A date of the parent that is cancelled is not there, and so neither is that of the part.
-    for (const p of occurrences({ rule: event.parent.rule, dates: event.parent.dates }, shiftDay(from, -shift), shiftDay(to, -shift))) {
-      const day = shiftDay(p.start, shift)
-      if (!taken.has(day)) out.push({ start: `${day}T${within.start}`, ...(within.end ? { end: `${day}T${within.end}` } : {}), source: 'parent' })
-    }
-  } else if (event.rule && !ruleProblem(event.rule)) {
+  if (event.rule && !ruleProblem(event.rule)) {
     const timed = withTime(event.rule.start)
     const days = event.rule.days ?? 1
     for (const date of ruleDates(event.rule, first, last)) {
@@ -196,34 +200,42 @@ export function occurrences(event: Schedule, from: string, to: string): Occurren
   for (const d of listed) {
     const day = parseWhen(d.start.slice(0, 10))!
     if (d.cancelled || day < first || day > last) continue
-    out.push({ start: d.start, ...(d.end ? { end: d.end } : {}), ...(d.note ? { note: d.note } : {}), source: 'date' })
+    out.push({ start: d.start, ...(isWhen(d.end) ? { end: d.end } : {}), ...(d.note ? { note: d.note } : {}), source: 'date' })
   }
   return out.sort((a, b) => a.start.localeCompare(b.start))
 }
 
-/** What an event needs: a one-off event has a date (a day, or else an inexact `date`); the dates and the rule must make sense (a rule of an event that is not recurring is not looked at). */
+/** Where a date of a part lies in the event it is part of: the first day of that occurrence and which day of it this is (1 is the first). */
+export interface FeastDay {
+  feast: string
+  day: number
+}
+
+/** The occurrence of an event that a date of a part of it falls into; none: the date is outside of the event. */
+export function feastDay(host: Schedule, when: string): FeastDay | undefined {
+  if (!parseWhen(when)) return undefined
+  const on = when.slice(0, 10)
+  // An occurrence that began earlier may still go on: two months is more than any feast lasts.
+  const found = occurrences(host, shiftDay(on, -60), on).filter((o) => (o.end ?? o.start).slice(0, 10) >= on).at(-1)
+  if (!found) return undefined
+  const feast = found.start.slice(0, 10)
+  return { feast, day: Math.round((parseWhen(on)!.getTime() - parseWhen(feast)!.getTime()) / DAY) + 1 }
+}
+
+/** What an event needs: a one-off event has a date (a day, or an inexact one); the dates and the rule must make sense (a rule of an event that is not recurring is not looked at). */
 export function checkEvent(entry: unknown): Issue[] {
   if (typeof entry !== 'object' || entry === null) return []
-  const e = entry as { type?: unknown; recurring?: unknown; schedule?: unknown; rule?: unknown; date?: unknown; dates?: unknown; within?: unknown; parent?: unknown }
+  const e = entry as { type?: unknown; recurring?: unknown; schedule?: unknown; rule?: unknown; dates?: unknown }
   if (e.type !== 'event') return []
   const issues: Issue[] = []
   const recurring = e.recurring === true
   const dates = Array.isArray(e.dates) ? (e.dates as EventDate[]) : []
-  const within = typeof e.within === 'object' && e.within !== null ? (e.within as Partial<Within>) : undefined
-  if (within) {
-    if (typeof e.parent !== 'string' || !e.parent) issues.push({ path: '/within', message: 'a time inside an event needs the event it lies in as its parent' })
-    if (!Number.isInteger(within.day) || (within.day as number) < 1) issues.push({ path: '/within/day', message: 'the day is a whole number of 1 or more' })
-    if (typeof within.start !== 'string' || !TIME.test(within.start)) issues.push({ path: '/within/start', message: 'not a time (15:00)' })
-    else if (within.end !== undefined && (typeof within.end !== 'string' || !TIME.test(within.end))) issues.push({ path: '/within/end', message: 'not a time (15:00)' })
-    else if (typeof within.end === 'string' && within.end < within.start) issues.push({ path: '/within/end', message: 'the end is before the start' })
-  }
-  if (!recurring && !within && !e.date && dates.filter((d) => !d?.cancelled).length === 0) issues.push({ path: '/dates', message: 'a one-off event needs a date', warning: true })
-  if (e.date && (recurring || within || dates.length > 0)) issues.push({ path: '/date', message: 'only for a one-off event without dates', warning: true })
+  if (!recurring && dates.filter((d) => !d?.cancelled).length === 0) issues.push({ path: '/dates', message: 'a one-off event needs a date', warning: true })
   if (e.schedule && (!recurring || e.rule)) issues.push({ path: '/schedule', message: 'only for a recurring event without a rule', warning: true })
   dates.forEach((d, i) => {
-    if (typeof d?.start !== 'string' || !parseWhen(d.start)) issues.push({ path: `/dates/${i}/start`, message: 'not a date' })
-    else if (d.end !== undefined && (typeof d.end !== 'string' || !parseWhen(d.end))) issues.push({ path: `/dates/${i}/end`, message: 'not a date' })
-    else if (d.end !== undefined && d.end < d.start) issues.push({ path: `/dates/${i}/end`, message: 'the end is before the start' })
+    if (!isMoment(d?.start)) issues.push({ path: `/dates/${i}/start`, message: 'not a date' })
+    else if (d.end !== undefined && !isMoment(d.end)) issues.push({ path: `/dates/${i}/end`, message: 'not a date' })
+    else if (d.end !== undefined && endsBefore(d.start, d.end)) issues.push({ path: `/dates/${i}/end`, message: 'the end is before the start' })
   })
   if (recurring && typeof e.rule === 'object' && e.rule !== null) {
     const rule = e.rule as Partial<Rule>

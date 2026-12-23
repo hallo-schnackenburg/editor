@@ -1,13 +1,15 @@
 <script lang="ts">
+  import IncomingRelations from './IncomingRelations.svelte'
   import LabelReview from './LabelReview.svelte'
   import { imagePathsOf } from './labeling.js'
   import { isChecked } from './labeling.svelte.js'
   import { fieldChanges } from './diff.js'
   import { untrack } from 'svelte'
-  import { MODEL, TEXT_ROLES, berlinLocal, derivedRelations, functionText, kindSpec, rolesOf, periodText, relationLabel, type EntryType, type FunctionRef } from '@editor/core'
-  import { isPhotoAlbum, hostOf, idOf, isFolder, newLinkVersion, renewedLinks, setValue, nextDates, nextOf, occurrenceText, parentIdOf, refsIn, shownTitle, sortedTags, titleOf, typeOf, weekdayOfDay, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
+  import { MODEL, TEXT_ROLES, berlinLocal, functionText, nameLabel, namesIn, rolesOf, periodText, sourcesIn, statementsIn, valuesIn, type ValuesSpec, relationLabel, type EntryType, type FunctionRef } from '@editor/core'
+  import { fieldLabel, freeTextsIn, incomingRelations, isPhotoAlbum, onlyRelates, idOf, isFolder, newLinkVersion, renewedLinks, setValue, nextDates, programmeOf, occurrenceText, parentIdOf, refsIn, shownTitle, sortedTags, sourceText, dayOfWhen, timeOfWhen, titleOf, typeOf, whenText, type Entry, type NewContext, type ParentMove } from './logic.js'
   import { ruleText } from './ruletext.js'
   import { renderMarkdown } from './markdown.js'
+  import Linked from './Linked.svelte'
   import { bucketPreview } from './viewer.js'
   import { look as showPictures, tilesOf } from './pictures.svelte.js'
   import Chat from './Chat.svelte'
@@ -95,8 +97,11 @@
   /** The right column while corrections are open: the corrections, or the versions (the list of the submissions). */
   let sideTab = $state<'corrections' | 'versions' | 'files' | 'problems'>('versions')
   const problemCount = $derived(ws.duplicateGroups.length + ws.accountMatches.length + ws.danglingRefs.length)
+  /** The own words of the team, only to look at: they are no problems, so they are not counted. */
+  const free = $derived(freeTextsIn(ws.entries))
+  const toClear = $derived(problemCount > 0 || free.labels.length > 0 || free.types.length > 0)
   $effect(() => {
-    if (problemCount === 0) untrack(() => sideTab === 'problems' && (sideTab = 'versions'))
+    if (!toClear) untrack(() => sideTab === 'problems' && (sideTab = 'versions'))
   })
   $effect(() => {
     if (ws.labeling.open) untrack(() => (sideTab = 'corrections'))
@@ -377,6 +382,7 @@
     return imagePathsOf(selected, ws.entries).filter((path) => !named(path))
   })
   /** The name of the entry an id leads to (the changes are told by names). */
+  const dataOfId = (id: string) => index.byId.get(id)?.data
   const nameOfId = (id: string) => {
     const found = ws.entries.find((e) => idOf(e) === id)
     return found ? titleOf(found) : undefined
@@ -384,7 +390,7 @@
   /** What the open Fassung changed in the open entry, field by field (before and after); none for a new entry or one it left alone. */
   const changedHere = $derived.by(() => {
     const item = selected && ws.active && ws.review.selected === ws.active.number ? ws.review.detail?.items.find((i) => i.path === selected.path) : undefined
-    return item?.before !== undefined && item.kind === 'modified' ? fieldChanges(item.before, selected!.text, nameOfId) : []
+    return item?.before !== undefined && item.kind === 'modified' ? fieldChanges(item.before, selected!.text, nameOfId, dataOfId) : []
   })
   /** The open entry was made in the open Fassung (it has nothing to compare with). */
   /** A content that is published later than now: the news feed does not show it yet. */
@@ -397,7 +403,7 @@
   const model = $derived(type ? MODEL.types[type] : undefined)
   // The label of the kind of the selected entry (Straße, Gebäude): it is told in the header, not as a row.
   const kindLabelOf = $derived(
-    selected && model ? (model.fields as unknown as Record<string, { options?: Record<string, string> }>).kind?.options?.[String(selected.data?.kind)] : undefined,
+    selected?.data?.kind === 'other' && typeof selected.data.label === 'string' ? selected.data.label : selected && model ? (model.fields as unknown as Record<string, { options?: Record<string, string> }>).kind?.options?.[String(selected.data?.kind)] : undefined,
   )
   /** What refers to the open entry; an account only if it belongs to the person (it also names those it does not belong to). */
   const links = $derived(((selected && index.back.get(idOf(selected))) || []).filter((e) => typeOf(e) !== 'account' || e.data?.person === idOf(selected!)))
@@ -408,29 +414,24 @@
       return field.kind === 'relations' && Array.isArray(value) ? value.filter((r): r is Record<string, any> => !!r && typeof r === 'object') : []
     }),
   )
-  /** What other entries have stored about the open one and that reads the other way round here (one relation, shown at both sides). */
-  const mirrored = $derived(
-    selected && model && 'relations' in model.fields
-      ? derivedRelations(
-          idOf(selected),
-          relations,
-          ws.entries.flatMap((e) => (Array.isArray(e.data?.relations) ? [{ id: idOf(e), relations: e.data.relations as Record<string, any>[] }] : [])),
-        )
-      : [],
-  )
-  const byIdOf = (id: string) => ws.entries.find((e) => idOf(e) === id)
-  /** The parts of an event (its programme), by day and time. They are listed here and not with the entries that point to it. */
-  const parts = $derived(
-    selected && typeOf(selected) === 'event'
-      ? ws.entries
-          .filter((e) => typeOf(e) === 'event' && parentIdOf(e) === idOf(selected))
-          .sort((a, b) => dayOf(a) - dayOf(b) || String((a.data?.within as { start?: string } | undefined)?.start ?? '').localeCompare(String((b.data?.within as { start?: string } | undefined)?.start ?? '')) || titleOf(a).localeCompare(titleOf(b), 'de'))
-      : [],
-  )
-  /** Where the entry lies ("In") comes first among the fields, then (a part of an event) the time inside it. */
-  const rank = (name: string) => (name === 'parent' ? 0 : name === 'within' ? 1 : 2)
-  const dayOf = (e: Entry) => Number((e.data?.within as { day?: number } | undefined)?.day) || Infinity
-  const incoming = $derived(types.map((t) => ({ type: t, entries: links.filter((e) => typeOf(e) === t && !parts.includes(e)) })).filter((g) => g.entries.length > 0))
+  /** What other entries say of the open one, as it reads here. */
+  const seen = $derived(selected && model && 'relations' in model.fields ? incomingRelations(selected, ws.entries) : [])
+  /** Whether the names say more than the heading: several, or one with a kind, a period, a source. */
+  const namesSay = (data: Record<string, unknown> | undefined): boolean => {
+    const names = namesIn(data)
+    return names.length > 1 || names.some((n) => n.kind || n.period || n.sources?.length || n.note)
+  }
+  /** The source with this key of the open entry, as people read it. */
+  const sourceName = (key: string): string => {
+    const source = sourcesIn(selected?.data)[key]
+    return source ? sourceText(source, nameOfId) : ''
+  }
+  /** The programme of an event: the dates of its parts. They are listed here and not with the entries that point to it. */
+  const programme = $derived(selected && typeOf(selected) === 'event' ? programmeOf(selected, ws.entries) : [])
+  const parts = $derived(new Set(programme.map((p) => p.part)))
+  /** Where the entry lies ("In") comes first among the fields. */
+  const rank = (name: string) => (name === 'parent' ? 0 : 1)
+  const incoming = $derived(types.map((t) => ({ type: t, entries: links.filter((e) => typeOf(e) === t && !parts.has(e) && !(seen.length > 0 && onlyRelates(e, idOf(selected!)))) })).filter((g) => g.entries.length > 0))
 
   const roleLabel = (role: string) => MODEL.textRoles[role as keyof typeof MODEL.textRoles]?.label ?? role
   const fmtBytes = (n: number) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} kB`)
@@ -565,20 +566,20 @@
                         {/each}
                       </span>
                     {:else}
-                      {String(given)}
+                      <Linked text={String(given)} />
                     {/if}
                   </dd>
                 {/if}
               {/each}
-            {:else if value !== undefined && field.kind !== 'text' && field.kind !== 'relations' && !(name === 'kind' && (field as { options?: unknown }).options) && name !== 'title' && name !== 'name' && !(name === 'recurring' && value === true) && !(hostOf(selected, byIdOf) && ['recurring', 'schedule', 'rule', 'dates'].includes(name)) && !(name === 'within' && !hostOf(selected, byIdOf))}
-              <dt>{field.kind === 'former' ? '' : field.label}</dt>
+            {:else if value !== undefined && field.kind !== 'text' && field.kind !== 'relations' && !(typeOf(selected) === 'place' && name === 'label') && !(name === 'kind' && (field as { options?: unknown }).options) && name !== 'title' && !(name === 'name' && !(field.kind === 'names' && namesSay(selected.data))) && !(name === 'recurring' && value === true)}
+              <dt>{fieldLabel(selected.data, name, dataOfId)}</dt>
               <dd>
                 {#if field.kind === 'ref' && (Array.isArray(value) || typeof value === 'string')}
                   <span class="refs">
                     {#each [value].flat() as id}
                       {@const target = index.byId.get(id)}
                       {#if target}
-                        <button class="ref" onclick={() => open(id)}>{titleOf(target)}{#if (selected.data?.as as Record<string, FunctionRef> | undefined)?.[id]}{@const f = functionText((selected.data!.as as Record<string, FunctionRef>)[id], target.data)}, {f.label}{/if}</button>
+                        <button class="ref" onclick={() => open(id)}>{titleOf(target)}</button>
                       {:else}
                         <span class="ref broken" title="Diesen Eintrag gibt es nicht">{id}</span>
                       {/if}
@@ -590,17 +591,25 @@
                   <span class="refs">{#each sortedTags(value.map(String)) as tag}<button class="ref tag" title="Nach diesem Tag suchen" onclick={() => (filter = `#${tag}`)}>{tag}</button>{/each}</span>
                 {:else if field.kind === 'links' && Array.isArray(value)}
                   {#each value as l}<div><a href={l.url} title={l.url} target="_blank" rel="noreferrer">{l.label}</a></div>{/each}
-                {:else if field.kind === 'former' && Array.isArray(value)}
-                  {#each value.filter((r) => r && typeof r === 'object') as r}
-                    {@const target = r.with ? index.byId.get(r.with) : undefined}
-                    <div class="rel">
-                      {#if target}<button class="ref" onclick={() => open(r.with)}>{titleOf(target)}</button>{:else}<span class="ref broken" title="Diesen Eintrag gibt es nicht">{r.with}</span>{/if}
-                      {#if r.period} <span class="muted small">{periodText(r.period)}</span>{/if}
-                    </div>
-                  {/each}
+                {:else if field.kind === 'values'}
+                  {@const spec = field as unknown as ValuesSpec}
+                  {@const values = valuesIn(selected.data, name)}
+                  {@const plain = values.every((v) => !v.period && !v.note && !v.sources?.length)}
+                  <!-- Entries that say nothing more stand side by side; what has a period, a source or a note has a line of its own. -->
+                  <div class={spec.of === 'ref' && plain ? 'refs' : undefined}>
+                    {#each values as v}
+                      {@const target = spec.of === 'ref' ? index.byId.get(v.value) : undefined}
+                      {@const free = spec.free && v.value === 'other'}
+                      {@const about = [periodText(v.period), v.note, ...(v.sources ?? []).map(sourceName)].filter(Boolean).join(' · ')}
+                      <div class={spec.of === 'ref' ? 'rel' : undefined}>
+                        {#if target}<button class="ref" onclick={() => open(v.value)}>{titleOf(target)}{#if v.as}, {functionText(v.as, target.data).label}{/if}</button>{:else if spec.of === 'ref' && !free}<span class="ref broken" title="Diesen Eintrag gibt es nicht">{v.value}</span>{:else if spec.of === 'edtf'}{periodText(v.value)}{:else}<Linked text={v.label ?? spec.options?.[v.value] ?? v.value} />{/if}
+                        {#if about}{' '}<span class="muted small"><Linked text={about} /></span>{/if}
+                      </div>
+                    {/each}
+                  </div>
                 {:else if field.kind === 'dates' && Array.isArray(value)}
                   {#each value.filter((d) => d && typeof d === 'object') as d}
-                    <div class:cancelled={d.cancelled}>{whenText(d.start)}{#if d.end} – {whenText(d.end)}{/if}{#if d.note}{' '}<span class="muted small">{d.note}</span>{/if}{#if d.cancelled}{' '}<span class="muted small">ausgefallen</span>{/if}</div>
+                    <div class:cancelled={d.cancelled}>{occurrenceText(d)}{#if d.note || d.sources?.length}{' '}<span class="muted small"><Linked text={[d.note, ...(d.sources ?? []).map(sourceName)].filter(Boolean).join(' · ')} /></span>{/if}{#if d.cancelled}{' '}<span class="muted small">ausgefallen</span>{/if}</div>
                   {/each}
                 {:else if field.kind === 'rule' && typeof value === 'object' && value}
                   {@const rule = value as { rrule: string; start: string }}
@@ -608,18 +617,23 @@
                   {#if sentence}<div>{sentence}</div>{:else}<div class="mono">{typeof rule.rrule === 'string' ? rule.rrule : ''}</div>{/if}
                   <div class="muted small">ab {whenText(rule.start)}{#if (rule as { days?: number }).days}{' · '}{(rule as { days?: number }).days} Tage{/if}</div>
                   {#each nextDates(rule) as o}<div>{occurrenceText(o)}</div>{/each}
-                {:else if field.kind === 'within' && typeof value === 'object' && value}
-                  {@const within = value as { day: number; start: string; end?: string }}
-                  {@const weekday = weekdayOfDay(selected, ws.entries, within.day)}
-                  <div>Tag {within.day}{#if weekday}{' · '}{weekday}{/if}, {within.start}{#if within.end}–{within.end}{/if} Uhr</div>
-                  {#each nextOf(selected, ws.entries) as o}<div class="muted small">{occurrenceText(o)}</div>{/each}
                 {:else if field.kind === 'location'}
                   <span>{(value as { lat: number; lon: number }).lat}, {(value as { lat: number; lon: number }).lon}</span>
                 {:else if field.kind === 'choice'}
                   {(field as { options?: Record<string, string> }).options?.[String(value)] ?? String(value)}
                 {:else if field.kind === 'names' && Array.isArray(value)}
                   {#each value.filter((n) => n && typeof n === 'object') as n}
-                    <div>{n.name}{#if n.period} <span class="muted small">{periodText(n.period)}</span>{/if}</div>
+                    {@const about = [nameLabel(n), periodText(n.period), n.note, ...(n.sources ?? []).map(sourceName)].filter(Boolean).join(' · ')}
+                    <div>{n.value}{#if about}{' '}<span class="muted small"><Linked text={about} /></span>{/if}</div>
+                  {/each}
+                {:else if field.kind === 'statements'}
+                  {#each statementsIn(selected.data) as s}
+                    {@const about = [periodText(s.period), s.note, ...(s.sources ?? []).map(sourceName)].filter(Boolean).join(' · ')}
+                    <div>{s.label}: <Linked text={s.value} />{#if about}{' '}<span class="muted small"><Linked text={about} /></span>{/if}</div>
+                  {/each}
+                {:else if field.kind === 'sources'}
+                  {#each Object.values(sourcesIn(selected.data)) as s}
+                    <div>{#if s.entry}{@const target = index.byId.get(s.entry)}{#if target}<button class="ref" onclick={() => open(s.entry!)}>{titleOf(target)}</button>{:else}<span class="ref broken" title="Diesen Eintrag gibt es nicht">{s.entry}</span>{/if}{:else}<Linked text={s.text ?? ''} />{/if}{#if s.note}{' '}<span class="muted small"><Linked text={s.note} /></span>{/if}</div>
                   {/each}
                 {:else if field.kind === 'edtf'}
                   {periodText(String(value))}
@@ -636,13 +650,13 @@
                     </div>
                   {/each}
                 {:else}
-                  {String(value)}
+                  <Linked text={String(value)} />
                 {/if}
               </dd>
             {/if}
           {/each}
         </dl>
-        {#if relations.length > 0 || mirrored.length > 0}
+        {#if relations.length > 0 || seen.length > 0}
           <div class="relations">
             <h2>Relationen</h2>
             {#each relations as r}
@@ -650,19 +664,12 @@
               <div class="rel">
                 {relationLabel(r, selected?.data)}
                 {#if r.with}{#if target}<button class="ref" onclick={() => open(r.with)}>{titleOf(target)}</button>{:else}<span class="ref broken" title="Diesen Eintrag gibt es nicht">{r.with}</span>{/if}{/if}
-                {#if r.note} <span class="muted small">{r.note}</span>{/if}
+                {#if r.note} <span class="muted small"><Linked text={r.note} /></span>{/if}
                 {#if r.period} <span class="muted small">{periodText(r.period)}</span>{/if}
+                {#if r.sources?.length} <span class="muted small"><Linked text={r.sources.map(sourceName).filter(Boolean).join(' · ')} /></span>{/if}
               </div>
             {/each}
-            {#each mirrored as r (r.kind + r.with)}
-              {@const target = index.byId.get(r.with)}
-              <div class="rel mirrored" title="Gespeichert bei dem verknüpften Eintrag">
-                {relationLabel(r, selected?.data)}
-                {#if target}<button class="ref" onclick={() => open(r.with)}>{titleOf(target)}</button>{/if}
-                {#if r.note} <span class="muted small">{r.note}</span>{/if}
-                {#if r.period} <span class="muted small">{periodText(r.period)}</span>{/if}
-              </div>
-            {/each}
+            <IncomingRelations {ws} rows={seen} />
           </div>
         {/if}
         {/if}
@@ -680,19 +687,18 @@
           </div>
         {/if}
 
-        {#if parts.length > 0}
+        {#if programme.length > 0}
           <div class="incoming">
             <h2>Teile</h2>
             <table class="parts">
               <tbody>
-                {#each parts as e, i (e.path)}
-                  {@const within = e.data?.within as { day?: number; start?: string; end?: string } | undefined}
-                  {@const first = i === 0 || dayOf(parts[i - 1]) !== dayOf(e)}
-                  {@const weekday = within?.day ? weekdayOfDay(e, ws.entries, within.day) : undefined}
+                {#each programme as p, i (`${p.part.path} ${p.start}`)}
+                  {@const on = dayOfWhen(p.start)}
+                  {@const first = i === 0 || dayOfWhen(programme[i - 1].start) !== on}
                   <tr class:first>
-                    <td class="day">{#if first && within?.day}{weekday ?? `Tag ${within.day}`}{/if}</td>
-                    <td class="time">{#if within?.start}{within.start}{#if within.end}–{within.end}{/if}{/if}</td>
-                    <td><button class="link" onclick={() => ws.select(e.path)}>{titleOf(e)}</button></td>
+                    <td class="day">{#if first && on}{whenText(on)}{/if}</td>
+                    <td class="time">{timeOfWhen(p.start)}{#if timeOfWhen(p.end)}–{timeOfWhen(p.end)}{/if}</td>
+                    <td><button class="link" onclick={() => ws.select(p.part.path)}>{titleOf(p.part)}</button></td>
                   </tr>
                 {/each}
               </tbody>
@@ -724,7 +730,7 @@
       {#if ws.labeling.open}<button role="tab" aria-selected={sideTab === 'corrections'} class:on={sideTab === 'corrections'} onclick={() => (sideTab = 'corrections')}>Hübschen <span class="n">{ws.labeling.items.length}</span></button>{/if}
       <button role="tab" aria-selected={sideTab === 'versions'} class:on={sideTab === 'versions'} onclick={() => (sideTab = 'versions')}>Fassungen</button>
       <button role="tab" aria-selected={sideTab === 'files'} class:on={sideTab === 'files'} onclick={() => (sideTab = 'files')}>Dateien{#if ws.listed.length > 0} <span class="n">{ws.listed.length}</span>{/if}</button>
-      {#if problemCount > 0}<button role="tab" aria-selected={sideTab === 'problems'} class:on={sideTab === 'problems'} onclick={() => (sideTab = 'problems')}>Klären <span class="n">{problemCount}</span></button>{/if}
+      {#if toClear}<button role="tab" aria-selected={sideTab === 'problems'} class:on={sideTab === 'problems'} onclick={() => (sideTab = 'problems')}>Klären{#if problemCount > 0} <span class="n">{problemCount}</span>{/if}</button>{/if}
       {#if sideTab === 'files'}
         <label class="add" title="Dateien hinzufügen" aria-label="Dateien hinzufügen">
           +
@@ -738,7 +744,7 @@
     {:else if sideTab === 'files'}
       <StagedPane {ws} />
     {:else if sideTab === 'problems'}
-      <ProblemsPane {ws} onopen={look} />
+      <ProblemsPane {ws} {free} onopen={look} />
     {:else}
       <SubmissionsPane {ws} onopen={() => (creating = undefined)} onlook={look} />
     {/if}
@@ -838,7 +844,7 @@
   .rel { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 6px; }
   .refs { display: flex; flex-wrap: wrap; gap: 6px; }
   .parts { border-collapse: collapse; font-size: 0.9333rem; }
-  .parts td { padding: 4px 18px 4px 0; vertical-align: baseline; }
+  .parts td { padding: 4px 18px 4px 0; vertical-align: top; }
   .parts tr.first:not(:first-child) td { padding-top: 12px; }
   .parts .day { color: var(--muted); white-space: nowrap; }
   .parts .time { white-space: nowrap; font-variant-numeric: tabular-nums; }

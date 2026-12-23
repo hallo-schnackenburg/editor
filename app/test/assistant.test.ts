@@ -1,10 +1,11 @@
+import { nameOf } from '@editor/core'
 import { describe, expect, it } from 'vitest'
 import type { Agent, AssistAnswer, AssistRequest } from '../src/agent.js'
 import { Assistant } from '../src/assistant.svelte.js'
 import { makeEntry, withText, type Entry } from '../src/logic.js'
 
-const place = makeEntry('entities/places/schnackenburg.yaml', 'id: schnackenburg\ntype: place\nname: Schnackenburg\nkind: locality\npostal_code: "29493"\n', 'sha')
-const org = (extra = '') => makeEntry('entities/organizations/feuerwehr.yaml', `id: feuerwehr\ntype: organization\nname: Freiwillige Feuerwehr Schnackenburg\n${extra}`, 'sha')
+const place = makeEntry('entities/places/schnackenburg.yaml', 'id: schnackenburg\ntype: place\nname:\n  - value: Schnackenburg\nkind: locality\npostal_code: "29493"\n', 'sha')
+const org = (extra = '') => makeEntry('entities/events/feuerwehr.yaml', `id: feuerwehr\ntype: event\nname:\n  - value: Fest der Feuerwehr Schnackenburg\n${extra}`, 'sha')
 
 /** The little of a workspace the helper needs: the open entry, all entries, and the text of the open entry replaced. */
 function stand(entry: Entry, answers: (request: AssistRequest) => AssistAnswer, gap = 0) {
@@ -18,7 +19,7 @@ function stand(entry: Entry, answers: (request: AssistRequest) => AssistAnswer, 
     setTextOf: (path: string, text: string) => { state.entries = state.entries.map((e) => (e.path === path ? withText(e, text) : e)) },
     make: (_type: string, name: string, options: { parent?: string; kind?: string } = {}) => {
       const id = name.toLowerCase().replace(/\W+/g, '-')
-      state.entries = [...state.entries, makeEntry(`entities/places/${id}.yaml`, `id: ${id}\ntype: place\nname: ${name}\n${options.kind ? `kind: ${options.kind}\n` : ''}${options.parent ? `parent: ${options.parent}\n` : ''}`, undefined, '')]
+      state.entries = [...state.entries, makeEntry(`entities/places/${id}.yaml`, `id: ${id}\ntype: place\nname:\n  - value: ${name}\n${options.kind ? `kind: ${options.kind}\n` : ''}${options.parent ? `parent:\n  - value: ${options.parent}\n` : ''}`, undefined, '')]
       return id
     },
   }
@@ -30,61 +31,61 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
 
 describe('the helper', () => {
   it('enters what comes back into empty fields and marks them', async () => {
-    const { ws, assistant } = stand(org(), (r) => (r.stage === 'fields' ? { fields: { places: ['schnackenburg'] } } : { fields: {} }))
+    const { ws, assistant } = stand(org(), (r) => (r.stage === 'fields' ? { fields: { place: ['schnackenburg'] } } : { fields: {} }))
     assistant.nudge(ws.selected.path)
     await settle()
-    expect(ws.selected.data?.places).toEqual(['schnackenburg'])
-    expect(Object.keys(assistant.filled[ws.selected.path])).toEqual(['places'])
+    expect(ws.selected.data?.place).toEqual([{ value: 'schnackenburg' }])
+    expect(Object.keys(assistant.filled[ws.selected.path])).toEqual(['place'])
   })
 
   it('asks only for fields that are empty and not the name, and never for other texts or addresses', async () => {
-    const { state, ws, assistant } = stand(org('places: [schnackenburg]\n'), () => ({ fields: {} }))
+    const { state, ws, assistant } = stand(org('place: [{ value: schnackenburg }]\n'), () => ({ fields: {} }))
     assistant.nudge(ws.selected.path)
     await settle()
     const open = state.requests[0].open
-    expect(open).not.toContain('places')
+    expect(open).not.toContain('place')
     expect(open).not.toContain('name')
     expect(open).toContain('description')
     expect(open).not.toContain('note')
   })
 
   it('does nothing while Auto is switched off, and looks at the open entry when it is switched on', async () => {
-    const { state, ws, assistant } = stand(org(), () => ({ fields: { places: ['schnackenburg'] } }))
+    const { state, ws, assistant } = stand(org(), () => ({ fields: { place: ['schnackenburg'] } }))
     assistant.setOn(false)
     assistant.nudge(ws.selected.path)
     await settle()
     expect(state.requests).toHaveLength(0)
-    expect(ws.selected.data?.places).toBeUndefined()
+    expect(ws.selected.data?.place).toBeUndefined()
     assistant.setOn(true)
     await settle()
-    expect(ws.selected.data?.places).toEqual(['schnackenburg'])
+    expect(ws.selected.data?.place).toEqual([{ value: 'schnackenburg' }])
   })
 
   it('does not overwrite what was typed while the answer was on its way', async () => {
     const holder: { ws?: { edit(text: string): void; selected: Entry } } = {}
     let typed = false
     const { ws, assistant } = stand(org(), () => {
-      if (!typed) holder.ws!.edit(holder.ws!.selected.text + 'places: [gummern]\n')
+      if (!typed) holder.ws!.edit(holder.ws!.selected.text + 'place: [{ value: gummern }]\n')
       typed = true
-      return { fields: { places: ['schnackenburg'] } }
+      return { fields: { place: ['schnackenburg'] } }
     })
     holder.ws = ws
     assistant.nudge(ws.selected.path)
     await settle()
-    expect(ws.selected.data?.places).toEqual(['gummern'])
+    expect(ws.selected.data?.place).toEqual([{ value: 'gummern' }])
   })
 
   it('takes back what it entered', async () => {
-    const { ws, assistant } = stand(org(), () => ({ fields: { places: ['schnackenburg'] } }))
+    const { ws, assistant } = stand(org(), () => ({ fields: { place: ['schnackenburg'] } }))
     assistant.nudge(ws.selected.path)
     await settle()
-    assistant.undo(ws.selected.path, 'places')
-    expect(ws.selected.data?.places).toBeUndefined()
-    expect(assistant.filled[ws.selected.path]?.places).toBeUndefined()
+    assistant.undo(ws.selected.path, 'place')
+    expect(ws.selected.data?.place).toBeUndefined()
+    expect(assistant.filled[ws.selected.path]?.place).toBeUndefined()
   })
 
   it('does not ask for a name that is too short, nor when nothing changed since the last question', async () => {
-    const short = stand(makeEntry('entities/organizations/x.yaml', 'id: x\ntype: organization\nname: Ab\n', 'sha'), () => ({ fields: {} }))
+    const short = stand(makeEntry('entities/organizations/x.yaml', 'id: x\ntype: organization\nname:\n  - value: Ab\n', 'sha'), () => ({ fields: {} }))
     short.assistant.nudge(short.ws.selected.path)
     await settle()
     expect(short.state.requests).toHaveLength(0)
@@ -97,7 +98,7 @@ describe('the helper', () => {
   })
 
   it('keeps the source of a value that comes from the map', async () => {
-    const entry = makeEntry('entities/places/gummern/3.yaml', 'id: gummern/3\ntype: place\nname: Gummern 3\nkind: building\nparent: schnackenburg\n', 'sha')
+    const entry = makeEntry('entities/places/gummern/3.yaml', 'id: gummern/3\ntype: place\nname:\n  - value: Gummern 3\nkind: building\nparent:\n  - value: schnackenburg\n', 'sha')
     const { ws, assistant } = stand(entry, (r) => (r.stage === 'location' ? { fields: { location: { lat: 52.98, lon: 11.57 } }, source: { location: 'OpenStreetMap: x' } } : { fields: {} }))
     assistant.nudge(ws.selected.path)
     await settle()
@@ -107,18 +108,21 @@ describe('the helper', () => {
 })
 
 describe('the helper and the postal code', () => {
-  const place = (kind: string) => makeEntry('entities/places/gummern.yaml', `id: gummern\ntype: place\nname: Gummern\nkind: ${kind}\n`, 'sha')
+  const place = (kind: string) => makeEntry('entities/places/gummern.yaml', `id: gummern\ntype: place\nname:\n  - value: Gummern\nkind: ${kind}\n`, 'sha')
   it('asks the map for the postal code of a locality, not of other places, and never the model', () => {
     const { assistant } = stand(place('locality'), () => ({ fields: {} }))
     expect(assistant.openFields(place('locality'), 'location')).toEqual(['location', 'postal_code', 'links'])
     expect(assistant.openFields(place('street'), 'location')).toEqual(['location', 'links'])
+    const county = place('locality')
+    county.data = { ...county.data, subtype: 'county' }
+    expect(assistant.openFields(county, 'location')).toEqual(['links'])
     expect(assistant.openFields(place('locality'), 'fields')).not.toContain('postal_code')
   })
 })
 
 describe('the helper and a postal code from above', () => {
   it('takes the postal code of the place above without asking the map, and says where it is from', async () => {
-    const entry = makeEntry('entities/places/kern.yaml', 'id: kern\ntype: place\nname: Schnackenburg (Kern)\nkind: locality\nsubtype: district\nparent: schnackenburg\n', 'sha')
+    const entry = makeEntry('entities/places/kern.yaml', 'id: kern\ntype: place\nname:\n  - value: Schnackenburg (Kern)\nkind: locality\nsubtype: district\nparent:\n  - value: schnackenburg\n', 'sha')
     const { state, ws, assistant } = stand(entry, () => ({ fields: {} }))
     assistant.nudge(ws.selected.path)
     await settle()
@@ -131,19 +135,21 @@ describe('the helper and a postal code from above', () => {
 describe('the helper and what it can fill', () => {
   const entry = (kind: string, extra = '') => makeEntry('entities/places/x.yaml', `id: x
 type: place
-name: Elbstraße 9
+name:
+  - value: Elbstraße 9
 kind: ${kind}
 ${extra}`, 'sha')
   it('asks the web for the address of a building only, and for a link only of places and organizations', () => {
+    const club = makeEntry('entities/organizations/club.yaml', 'id: club\ntype: organization\nname:\n  - value: Verein\n', 'sha')
     const { assistant } = stand(entry('building'), () => ({ fields: {} }))
     expect(assistant.openFields(entry('building'), 'location')).toContain('address')
     expect(assistant.openFields(entry('street'), 'location')).not.toContain('address')
-    expect(assistant.openFields(org(), 'location')).toContain('links')
-    expect(assistant.openFields(org(), 'location')).not.toContain('address')
+    expect(assistant.openFields(club, 'location')).toContain('links')
+    expect(assistant.openFields(club, 'location')).not.toContain('address')
   })
-  it('asks the model for other names, and fills again what was emptied, at the next change', async () => {
+  it('leaves the names to the person, and fills again what was emptied, at the next change', async () => {
     const { state, ws, assistant } = stand(entry('street'), (r) => (r.stage === 'fields' ? { fields: { tags: ['Straße'] } } : { fields: {} }))
-    expect(assistant.openFields(ws.selected, 'fields')).toContain('other_names')
+    expect(assistant.openFields(ws.selected, 'fields')).not.toContain('name')
     assistant.nudge(ws.selected.path)
     await settle()
     expect(ws.selected.data?.tags).toEqual(['Straße'])
@@ -152,7 +158,8 @@ ${extra}`, 'sha')
   it('knows the kind of a place from how its name ends, without asking', async () => {
     const named = (name: string) => makeEntry('entities/places/y.yaml', `id: y
 type: place
-name: ${name}
+name:
+  - value: ${name}
 `, 'sha')
     const { ws, assistant } = stand(named('Elbstraße'), () => ({ fields: {} }))
     assistant.nudge(ws.selected.path)
@@ -164,17 +171,17 @@ name: ${name}
 
 describe('the helper and the parent', () => {
   it('sets the parent of a place', async () => {
-    const entry = makeEntry('entities/places/fischerhaus.yaml', 'id: fischerhaus\ntype: place\nname: Fischerhaus\nkind: building\n', 'sha')
+    const entry = makeEntry('entities/places/fischerhaus.yaml', 'id: fischerhaus\ntype: place\nname:\n  - value: Fischerhaus\nkind: building\n', 'sha')
     const { state, ws, assistant } = stand(entry, (r) => (r.stage === 'fields' ? { fields: { parent: 'schnackenburg' } } : { fields: {} }))
     assistant.nudge(ws.selected.path)
     await settle()
-    expect(ws.selected.data?.parent).toBe('schnackenburg')
+    expect(ws.selected.data?.parent).toEqual([{ value: 'schnackenburg' }])
   })
 })
 
 describe('the helper and what the map says about a place', () => {
-  const named = (extra: string) => makeEntry('entities/places/stresow.yaml', `id: stresow\ntype: place\nname: Stresow\n${extra}`, 'sha')
-  const aulosen = makeEntry('entities/places/aulosen.yaml', 'id: aulosen\ntype: place\nname: Aulosen\nkind: locality\n', 'sha')
+  const named = (extra: string) => makeEntry('entities/places/stresow.yaml', `id: stresow\ntype: place\nname:\n  - value: Stresow\n${extra}`, 'sha')
+  const aulosen = makeEntry('entities/places/aulosen.yaml', 'id: aulosen\ntype: place\nname:\n  - value: Aulosen\nkind: locality\n', 'sha')
   const map = (r: AssistRequest): AssistAnswer =>
     r.stage === 'kind' ? { fields: { kind: 'locality', subtype: 'hamlet', parent: 'aulosen' }, source: { kind: 'OpenStreetMap: Stresow' } } : { fields: {} }
 
@@ -183,8 +190,8 @@ describe('the helper and what the map says about a place', () => {
     state.entries = [named(''), place, aulosen]
     assistant.nudge(ws.selected.path)
     await settle()
-    expect(ws.selected.data).toMatchObject({ kind: 'locality', subtype: 'hamlet', parent: 'aulosen' })
-    expect(state.requests.find((r) => r.stage === 'kind')?.open).toEqual(['kind', 'subtype', 'parent', 'address', 'location', 'links', 'postal_code'])
+    expect(ws.selected.data).toMatchObject({ kind: 'locality', subtype: 'hamlet', parent: [{ value: 'aulosen' }] })
+    expect(state.requests.find((r) => r.stage === 'kind')?.open).toEqual(['kind', 'subtype', 'use', 'parent', 'address', 'location', 'links', 'postal_code'])
   })
 
   it('treats the kind "Ort" of a new place as not chosen yet, but not that of a saved place', async () => {
@@ -203,7 +210,7 @@ describe('the helper and what the map says about a place', () => {
 
 describe('the helper and an old Ortsteil', () => {
   it('makes a place of the kind "district" a locality with that rank', async () => {
-    const old = makeEntry('entities/places/holtorf.yaml', 'id: holtorf\ntype: place\nname: Holtorf\nkind: district\nparent: schnackenburg\n', 'sha')
+    const old = makeEntry('entities/places/holtorf.yaml', 'id: holtorf\ntype: place\nname:\n  - value: Holtorf\nkind: district\nparent:\n  - value: schnackenburg\n', 'sha')
     const { ws, assistant } = stand(old, () => ({ fields: {} }))
     assistant.nudge(ws.selected.path)
     await settle()
@@ -212,9 +219,9 @@ describe('the helper and an old Ortsteil', () => {
 })
 
 describe('the helper and the places above', () => {
-  const stresow = makeEntry('entities/places/stresow.yaml', 'id: stresow\ntype: place\nname: Stresow\n', 'sha')
+  const stresow = makeEntry('entities/places/stresow.yaml', 'id: stresow\ntype: place\nname:\n  - value: Stresow\n', 'sha')
   const chain = (r: AssistRequest): AssistAnswer =>
-    r.stage === 'kind' && r.data.name === 'Stresow'
+    r.stage === 'kind' && nameOf(r.data) === 'Stresow'
       ? { fields: { kind: 'locality', subtype: 'hamlet' }, above: [{ name: 'Aulosen', subtype: 'district' }, { name: 'Aland', subtype: 'municipality' }, { name: 'Sachsen-Anhalt', subtype: 'state' }] }
       : { fields: {} }
 
@@ -223,12 +230,12 @@ describe('the helper and the places above', () => {
     assistant.nudge(ws.selected.path)
     await settle()
     await settle()
-    const byName = (name: string) => state.entries.find((e) => e.data?.name === name)!
+    const byName = (name: string) => state.entries.find((e) => nameOf(e.data) === name)!
     expect(byName('Sachsen-Anhalt').data).toMatchObject({ kind: 'locality', subtype: 'state' })
     expect(byName('Sachsen-Anhalt').data?.parent).toBeUndefined()
-    expect(byName('Aland').data).toMatchObject({ subtype: 'municipality', parent: 'sachsen-anhalt' })
-    expect(byName('Aulosen').data).toMatchObject({ subtype: 'district', parent: 'aland' })
-    expect(ws.selected.data).toMatchObject({ kind: 'locality', subtype: 'hamlet', parent: 'aulosen' })
+    expect(byName('Aland').data).toMatchObject({ subtype: 'municipality', parent: [{ value: 'sachsen-anhalt' }] })
+    expect(byName('Aulosen').data).toMatchObject({ subtype: 'district', parent: [{ value: 'aland' }] })
+    expect(ws.selected.data).toMatchObject({ kind: 'locality', subtype: 'hamlet', parent: [{ value: 'aulosen' }] })
     expect(Object.keys(assistant.made).sort()).toEqual(['entities/places/aland.yaml', 'entities/places/aulosen.yaml', 'entities/places/sachsen-anhalt.yaml'])
     expect(Object.keys(assistant.filled['entities/places/aland.yaml'])).toEqual(['kind', 'subtype', 'parent'])
     assistant.seen('entities/places/aland.yaml')
@@ -249,46 +256,46 @@ describe('the helper and the places above', () => {
   })
 
   it('looks at the place a complete entry lies in, and makes what is missing above it', async () => {
-    const museum = makeEntry('entities/places/museum.yaml', 'id: museum\ntype: place\nname: Grenzlandmuseum\nkind: building\nsubtype: museum\nparent: schnackenburg\naddress: Am Markt 4\nlocation: { lat: 53.03, lon: 11.56 }\nlinks:\n  - label: Wikipedia\n    url: https://de.wikipedia.org/wiki/X\n', 'sha')
+    const museum = makeEntry('entities/places/museum.yaml', 'id: museum\ntype: place\nname:\n  - value: Grenzlandmuseum\nkind: building\nuse:\n  - value: museum\nparent:\n  - value: schnackenburg\naddress: Am Markt 4\nlocation: { lat: 53.03, lon: 11.56 }\nlinks:\n  - label: Wikipedia\n    url: https://de.wikipedia.org/wiki/X\n', 'sha')
     const { state, ws, assistant } = stand(museum, (r) =>
-      r.stage === 'kind' && r.data.name === 'Schnackenburg'
+      r.stage === 'kind' && nameOf(r.data) === 'Schnackenburg'
         ? { fields: { kind: 'locality', subtype: 'city' }, above: [{ name: 'Landkreis Lüchow-Dannenberg', subtype: 'county' }] }
         : { fields: {} },
     )
     assistant.nudge(ws.selected.path)
     for (let i = 0; i < 6; i++) await settle()
-    expect(state.entries.find((e) => e.data?.name === 'Landkreis Lüchow-Dannenberg')?.data).toMatchObject({ kind: 'locality', subtype: 'county' })
+    expect(state.entries.find((e) => nameOf(e.data) === 'Landkreis Lüchow-Dannenberg')?.data).toMatchObject({ kind: 'locality', subtype: 'county' })
     expect(state.entries.find((e) => e.data?.id === 'schnackenburg')?.data?.subtype).toBe('city')
   })
 
   it('puts a building with a street in its address into that street, made if it is missing', async () => {
-    const house = makeEntry('entities/places/elbstr-9.yaml', 'id: elbstr-9\ntype: place\nname: Elbstr. 9\nkind: building\nsubtype: dwelling\nparent: schnackenburg\naddress: Elbstraße 9, 29493 Schnackenburg\nlocation: { lat: 53.03, lon: 11.56 }\n', 'sha')
+    const house = makeEntry('entities/places/elbstr-9.yaml', 'id: elbstr-9\ntype: place\nname:\n  - value: Elbstr. 9\nkind: building\nuse:\n  - value: dwelling\nparent:\n  - value: schnackenburg\naddress: Elbstraße 9, 29493 Schnackenburg\nlocation: { lat: 53.03, lon: 11.56 }\n', 'sha')
     const { state, ws, assistant } = stand(house, () => ({ fields: {} }))
     assistant.nudge(ws.selected.path)
     for (let i = 0; i < 4; i++) await settle()
-    const street = state.entries.find((e) => e.data?.name === 'Elbstraße')
-    expect(street?.data).toMatchObject({ kind: 'street', parent: 'schnackenburg' })
-    expect(state.entries[0].data?.parent).toBe(street?.data?.id)
+    const street = state.entries.find((e) => nameOf(e.data) === 'Elbstraße')
+    expect(street?.data).toMatchObject({ kind: 'street', parent: [{ value: 'schnackenburg' }] })
+    expect(state.entries[0].data?.parent).toEqual([{ value: street?.data?.id }])
     // a second look does not make it again
     assistant.nudge(ws.selected.path)
     for (let i = 0; i < 4; i++) await settle()
-    expect(state.entries.filter((e) => e.data?.name === 'Elbstraße')).toHaveLength(1)
+    expect(state.entries.filter((e) => nameOf(e.data) === 'Elbstraße')).toHaveLength(1)
   })
 
   it('does not make a place twice when one of that name is there', async () => {
     const { state, ws, assistant } = stand(stresow, chain)
-    state.entries = [stresow, place, makeEntry('entities/places/aland.yaml', 'id: aland-id\ntype: place\nname: Aland\nkind: locality\n', 'sha')]
+    state.entries = [stresow, place, makeEntry('entities/places/aland.yaml', 'id: aland-id\ntype: place\nname:\n  - value: Aland\nkind: locality\n', 'sha')]
     assistant.nudge(ws.selected.path)
     await settle()
     await settle()
-    expect(state.entries.filter((e) => e.data?.name === 'Aland')).toHaveLength(1)
-    expect(state.entries.find((e) => e.data?.name === 'Aulosen')?.data?.parent).toBe('aland-id')
+    expect(state.entries.filter((e) => nameOf(e.data) === 'Aland')).toHaveLength(1)
+    expect(state.entries.find((e) => nameOf(e.data) === 'Aulosen')?.data?.parent).toEqual([{ value: 'aland-id' }])
   })
 })
 
 describe('the helper when the question about the kind fails', () => {
   it('still asks the others', async () => {
-    const entry = makeEntry('entities/places/luetkenwisch.yaml', 'id: luetkenwisch\ntype: place\nname: Lütkenwisch\n', 'sha')
+    const entry = makeEntry('entities/places/luetkenwisch.yaml', 'id: luetkenwisch\ntype: place\nname:\n  - value: Lütkenwisch\n', 'sha')
     const { ws, assistant } = stand(entry, (r) => {
       if (r.stage === 'kind') throw new Error('500')
       return r.stage === 'fields' ? { fields: { kind: 'locality' } } : { fields: {} }
@@ -301,29 +308,29 @@ describe('the helper when the question about the kind fails', () => {
 
 describe('the helper and a place above that is incomplete', () => {
   it('looks at it too, and goes on from there', async () => {
-    const lutken = makeEntry('entities/places/luetkenwisch.yaml', 'id: luetkenwisch\ntype: place\nname: Lütkenwisch\n', 'sha')
-    const lanz = makeEntry('entities/places/lanz.yaml', 'id: lanz\ntype: place\nname: Lanz\n', 'sha')
+    const lutken = makeEntry('entities/places/luetkenwisch.yaml', 'id: luetkenwisch\ntype: place\nname:\n  - value: Lütkenwisch\n', 'sha')
+    const lanz = makeEntry('entities/places/lanz.yaml', 'id: lanz\ntype: place\nname:\n  - value: Lanz\n', 'sha')
     const { state, ws, assistant } = stand(lutken, (r) =>
       r.stage !== 'kind' ? { fields: {} }
-      : r.data.name === 'Lütkenwisch' ? { fields: { kind: 'locality', subtype: 'district', parent: 'lanz' } }
+      : nameOf(r.data) === 'Lütkenwisch' ? { fields: { kind: 'locality', subtype: 'district', parent: 'lanz' } }
       : { fields: { kind: 'locality', subtype: 'municipality' }, above: [{ name: 'Amt Lenzen-Elbtalaue', subtype: 'joint_municipality' }] })
     state.entries = [lutken, place, lanz]
     assistant.nudge(ws.selected.path)
     await settle()
     await settle()
     await settle()
-    expect(state.entries.find((e) => e.data?.name === 'Lanz')?.data).toMatchObject({ kind: 'locality', subtype: 'municipality', parent: 'amt-lenzen-elbtalaue' })
-    expect(state.entries.find((e) => e.data?.name === 'Amt Lenzen-Elbtalaue')?.data).toMatchObject({ subtype: 'joint_municipality' })
+    expect(state.entries.find((e) => nameOf(e.data) === 'Lanz')?.data).toMatchObject({ kind: 'locality', subtype: 'municipality', parent: [{ value: 'amt-lenzen-elbtalaue' }] })
+    expect(state.entries.find((e) => nameOf(e.data) === 'Amt Lenzen-Elbtalaue')?.data).toMatchObject({ subtype: 'joint_municipality' })
     expect(Object.keys(assistant.made)).toEqual(['entities/places/amt-lenzen-elbtalaue.yaml'])
   })
 })
 
 describe('the helper and the place above a locality', () => {
   it('does not ask the model for the place above a place (the map says), and gives the place it came from as a start for the search', async () => {
-    const entry = makeEntry('entities/places/luetkenwisch.yaml', 'id: luetkenwisch\ntype: place\nname: Lütkenwisch\nkind: locality\nsubtype: district\n', 'sha')
+    const entry = makeEntry('entities/places/luetkenwisch.yaml', 'id: luetkenwisch\ntype: place\nname:\n  - value: Lütkenwisch\nkind: locality\nsubtype: district\n', 'sha')
     const { state, ws, assistant } = stand(entry, () => ({ fields: {} }))
     expect(assistant.openFields(ws.selected, 'fields')).not.toContain('parent')
-    const street = makeEntry('entities/places/s.yaml', 'id: s\ntype: place\nname: Elbstraße 9\nkind: building\n', 'sha')
+    const street = makeEntry('entities/places/s.yaml', 'id: s\ntype: place\nname:\n  - value: Elbstraße 9\nkind: building\n', 'sha')
     expect(assistant.openFields(street, 'fields')).not.toContain('parent')
     assistant.nudge(ws.selected.path)
     await settle()
@@ -333,7 +340,7 @@ describe('the helper and the place above a locality', () => {
 
 describe('the helper and the description', () => {
   it('asks for a description, and for no other text', () => {
-    const entry = makeEntry('entities/places/x.yaml', 'id: x\ntype: place\nname: Lanz\nkind: locality\n', 'sha')
+    const entry = makeEntry('entities/places/x.yaml', 'id: x\ntype: place\nname:\n  - value: Lanz\nkind: locality\n', 'sha')
     const { assistant } = stand(entry, () => ({ fields: {} }))
     const open = assistant.openFields(entry, 'fields')
     expect(open).toContain('description')
@@ -343,12 +350,12 @@ describe('the helper and the description', () => {
 
 describe('the helper and the Worker', () => {
   it('puts its questions a moment apart, also those of the open entry and of a place in the background, so that the Worker refuses none', async () => {
-    const lutken = makeEntry('entities/places/luetkenwisch.yaml', 'id: luetkenwisch\ntype: place\nname: Lütkenwisch\n', 'sha')
-    const lanz = makeEntry('entities/places/lanz.yaml', 'id: lanz\ntype: place\nname: Lanz\n', 'sha')
+    const lutken = makeEntry('entities/places/luetkenwisch.yaml', 'id: luetkenwisch\ntype: place\nname:\n  - value: Lütkenwisch\n', 'sha')
+    const lanz = makeEntry('entities/places/lanz.yaml', 'id: lanz\ntype: place\nname:\n  - value: Lanz\n', 'sha')
     const times: number[] = []
     const { state, ws, assistant } = stand(lutken, (r) => {
       times.push(Date.now())
-      return r.stage !== 'kind' ? { fields: {} } : r.data.name === 'Lütkenwisch' ? { fields: { kind: 'locality', parent: 'lanz' } } : { fields: { kind: 'locality' } }
+      return r.stage !== 'kind' ? { fields: {} } : nameOf(r.data) === 'Lütkenwisch' ? { fields: { kind: 'locality', parent: 'lanz' } } : { fields: { kind: 'locality' } }
     }, 40)
     state.entries = [lutken, place, lanz]
     assistant.nudge(ws.selected.path)

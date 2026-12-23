@@ -8,8 +8,8 @@ import { uid } from './ids.js'
 const OPEN = uid('form-open')
 const OTHER = uid('form-other')
 const seed = {
-  [entryPath('place', OPEN)]: `id: ${OPEN}\ntype: place\nkind: locality\nname: Schützenplatz\n`,
-  [entryPath('place', OTHER)]: `id: ${OTHER}\ntype: place\nkind: locality\nname: Marktplatz\n`,
+  [entryPath('place', OPEN)]: `id: ${OPEN}\ntype: place\nkind: locality\nname:\n  - value: Schützenplatz\n`,
+  [entryPath('place', OTHER)]: `id: ${OTHER}\ntype: place\nkind: locality\nname:\n  - value: Marktplatz\n`,
 }
 
 async function started() {

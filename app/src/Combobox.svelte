@@ -2,8 +2,8 @@
   import { listed, type Option } from './combo.js'
 
   // A text field that searches its options and shows them in a dropdown (instead of a select box). `value` is the chosen one (a field with
-  // one choice); without it the field is for adding: the choice is handed on and the field is empty again.
-  let { options, value, placeholder = '', label, empty, onpick, creates }: { options: Option[]; value?: string; placeholder?: string; label: string; empty?: string; onpick: (value: string) => void; creates?: (query: string) => { label: string; run: () => void }[] } = $props()
+  // one choice); without it the field is for adding: the choice is handed on and the field is empty again. `onleave` gets what was typed and not chosen.
+  let { options, value, placeholder = '', label, empty, onpick, creates, onleave }: { options: Option[]; value?: string; placeholder?: string; label: string; empty?: string; onpick: (value: string) => void; creates?: (query: string) => { label: string; run: () => void }[]; onleave?: (query: string) => void } = $props()
 
   let query = $state('')
   let open = $state(false)
@@ -20,9 +20,9 @@
 
   function make(item: { run: () => void } | undefined) {
     if (!item) return
-    item.run()
     query = ''
     open = false
+    item.run()
     input?.blur()
   }
 
@@ -33,9 +33,9 @@
 
   function pick(option: Option | undefined) {
     if (!option) return
-    onpick(option.value)
     query = ''
     open = false
+    onpick(option.value)
     input?.blur()
   }
 
@@ -80,8 +80,10 @@
     onfocus={show}
     onclick={() => !open && show()}
     onblur={() => {
+      const left = query.trim()
       open = false
       query = ''
+      if (left) onleave?.(left)
     }}
     onkeydown={key}
   />

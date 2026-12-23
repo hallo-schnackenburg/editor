@@ -4,10 +4,10 @@
 // prepared: the chat shows a question with a button, and the action is done when the person presses it, not by the assistant.
 // The rights and rules are those of the screens: what a button there does not allow, the assistant cannot do.
 
-import { MODEL, isDate, isWhen, placeSubtypes, kindSpec, readPeriod, periodText, readValue, relationLabel, ruleProblem, setField, setText, slugify, rolesOf, TEXT_ROLES } from '@editor/core'
+import { MODEL, fitsRank, isDate, isMoment, revalued, valuesIn, cleanStatement, type Statement, type Value, isWhen, sourcesIn, placeSubtypes, kindSpec, nameSpec, readPeriod, periodText, readValue, relationLabel, ruleProblem, setField, setText, slugify, rolesOf, TEXT_ROLES } from '@editor/core'
 import type { ToolCall } from './agent.js'
 import { SignedOut } from './api.js'
-import { FOLDER_KINDS, autoAddress, cleanRelation, filedAs, holderOf, holds, hostOf, idOf, isFolder, nameFieldOf, namesOf, parentIdOf, relationsOf, setValue, titleOf, typeOf, withFile, withRelation, withText, type Entry, type FolderKind, type Relation } from './logic.js'
+import { FOLDER_KINDS, withSubtype, autoAddress, cleanRelation, filedAs, holderOf, holds, idOf, isFolder, nameFieldOf, namesOf, parentIdOf, relationsOf, setValue, titleOf, typeOf, withFile, withRelation, withText, withTitle, type Entry, type FolderKind, type Relation } from './logic.js'
 import { imagePathsOf } from './labeling.js'
 import type { FileEntry } from './prepare.js'
 import type { Workspace } from './workspace.svelte.js'
@@ -50,6 +50,13 @@ export interface ChatMessage {
 interface FieldDef {
   label: string
   kind: string
+  /** A field with values: what they are, whether several hold at the same time, whether they have a period. */
+  of?: 'edtf' | 'ref' | 'choice' | 'text'
+  many?: boolean
+  /** A text can stand instead of an entry (an address). */
+  free?: boolean
+  period?: boolean
+  function?: boolean
   options?: Record<string, string>
   single?: boolean
   parts?: Record<string, FieldDef>
@@ -81,6 +88,7 @@ const LOOKING = new Set(['view_image', 'search', 'read_entry', 'list_changes', '
 /** The calls the person is asked about with a button (what others see); the question says it all, so words of the assistant beside them are not shown. */
 const ASKING = new Set(['submit_draft', 'accept_submission', 'close_submission', 'comment_submission'])
 const MAX_TEXT = 6000
+const ID = new RegExp(MODEL.ids.ulid.pattern)
 
 const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
 const isEmpty = (value: unknown): boolean => value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0)
@@ -88,17 +96,15 @@ const clip = (text: string, max = MAX_TEXT): string => (text.length > max ? `${t
 const describe = (e: Entry): string => `${typeOf(e) ?? '?'}: ${idOf(e)} — ${titleOf(e)} (${e.path})`
 
 /** What is wrong with a relation at an entry of this type, in words for the person; nothing when it is right. `target`: the type of the counterpart. */
-function relationFault(holder: string, relation: Relation, target?: string, targetKind?: string): string | undefined {
-  const label = relationLabel(relation)
+function relationFault(holder: string, relation: Relation, target?: string): string | undefined {
+  const typeLabel = (type: string) => MODEL.types[type as keyof typeof MODEL.types]?.label ?? type
+  if (!relation.kind) return 'Jede Relation braucht eine Art.'
   const spec = kindSpec(relation)
-  if (!relation.kind && !relation.role) return 'Jede Relation braucht eine Art.'
-  if (relation.kind && !spec) return `Die Art „${relation.kind}“ gibt es nicht.`
-  if (spec && !spec.on.includes(holder)) return `„${label}“ gibt es bei ${MODEL.types[holder as keyof typeof MODEL.types]?.label ?? holder} nicht (nur bei ${spec.on.map((t) => MODEL.types[t as keyof typeof MODEL.types]?.label ?? t).join(', ')}).`
-  if (spec?.with && !relation.with) return `„${label}“ braucht ein Gegenüber (${spec.with.label}).`
-  if (spec && !spec.with && relation.with) return `„${label}“ hat kein Gegenüber.`
-  if (spec?.name && !relation.name) return `„${label}“ braucht ${spec.name.label}.`
-  if (spec?.with && relation.with && target && !spec.with.ref.includes(target)) return `„${label}“ braucht als Gegenüber: ${spec.with.label}.`
-  if (spec?.with?.kinds && relation.with && targetKind && !spec.with.kinds.includes(targetKind)) return `„${label}“ braucht als Gegenüber: ${spec.with.label} (${spec.with.kinds.map((k) => (MODEL.types.place.fields.kind.options as Record<string, string>)[k] ?? k).join(', ')}).`
+  if (!spec) return `Die Art „${relation.kind}“ gibt es nicht.`
+  if (!spec.on.includes(holder)) return `„${spec.label}“ gibt es bei ${typeLabel(holder)} nicht (nur bei ${spec.on.map(typeLabel).join(', ')}).`
+  if (!relation.with) return `„${spec.label}“ braucht ein Gegenüber (${spec.with.label}).`
+  if (!spec.nameOptional && !relation.name) return `„${spec.label}“ braucht eine Bezeichnung.`
+  if (target && !spec.with.ref.includes(target)) return `„${spec.label}“ braucht als Gegenüber: ${spec.with.ref.map(typeLabel).join(', ')}.`
   return undefined
 }
 
@@ -106,7 +112,7 @@ function relationFault(holder: string, relation: Relation, target?: string, targ
  * Checks a value against the field it is for, and brings it into shape (a single reference may come as a list of one, a list of
  * references as one id). Returns the value, or the reason it cannot be used.
  */
-function fitted(def: FieldDef, value: unknown, ids: Set<string>, holder?: string): { value: unknown } | { problem: string } {
+function fitted(def: FieldDef, value: unknown, ids: Set<string>, holder?: string, sources: ReadonlySet<string> = new Set()): { value: unknown } | { problem: string } {
   if (isEmpty(value)) return { value: undefined }
   const no = (problem: string) => ({ problem: `${def.label}: ${problem}` })
   switch (def.kind) {
@@ -147,9 +153,11 @@ function fitted(def: FieldDef, value: unknown, ids: Set<string>, holder?: string
       return isRecord(value) && typeof value.lat === 'number' && typeof value.lon === 'number' ? { value: { lat: value.lat, lon: value.lon } } : no('Breite und Länge als Zahlen erwartet.')
     case 'dates': {
       const list = Array.isArray(value) ? value : []
-      const good = list.filter((d) => isRecord(d) && isWhen(d.start) && (d.end === undefined || isWhen(d.end)))
-      if (good.length !== list.length) return no('Jeder Termin braucht einen Beginn als Datum (2026-04-04) oder mit Uhrzeit (2026-04-04T19:00).')
-      return { value: list.map((d) => ({ start: d.start, ...(d.end ? { end: d.end } : {}), ...(typeof d.note === 'string' && d.note ? { note: d.note } : {}), ...(d.cancelled === true ? { cancelled: true } : {}) })) }
+      const good = list.filter((d) => isRecord(d) && isMoment(d.start) && (d.end === undefined || isMoment(d.end)))
+      if (good.length !== list.length) return no('Jeder Termin braucht einen Beginn als Datum (2026-04-04) oder mit Uhrzeit (2026-04-04T19:00), auch ungenau (1728, 1945-04, 1888~).')
+      const unknown = list.flatMap((d) => (Array.isArray(d.sources) ? d.sources : [])).find((key) => !sources.has(key))
+      if (unknown !== undefined) return no(`Die Quelle „${String(unknown)}“ gibt es im Eintrag nicht.`)
+      return { value: list.map((d) => ({ start: d.start, ...(d.end ? { end: d.end } : {}), ...(typeof d.note === 'string' && d.note ? { note: d.note } : {}), ...(Array.isArray(d.sources) && d.sources.length > 0 ? { sources: d.sources } : {}), ...(d.cancelled === true ? { cancelled: true } : {}) })) }
     }
     case 'rule': {
       if (!isRecord(value) || typeof value.rrule !== 'string' || typeof value.start !== 'string') return no('Eine Regel besteht aus rrule und start.')
@@ -158,30 +166,54 @@ function fitted(def: FieldDef, value: unknown, ids: Set<string>, holder?: string
       const problem = ruleProblem({ rrule: value.rrule, start: value.start, ...(days ? { days } : {}) })
       return problem ? no(`Die Regel stimmt nicht (${problem}).`) : { value: { rrule: value.rrule.trim(), start: value.start, ...(days && days > 1 ? { days } : {}) } }
     }
-    case 'within': {
-      const time = (t: unknown): t is string => typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t)
-      if (!isRecord(value) || !Number.isInteger(value.day) || (value.day as number) < 1 || !time(value.start) || (value.end !== undefined && !time(value.end))) return no('Die Zeit im Fest besteht aus day (ab 1), start und optional end (15:00).')
-      if (typeof value.end === 'string' && value.end < (value.start as string)) return no('Das Ende liegt vor dem Beginn.')
-      return { value: { day: value.day as number, start: value.start as string, ...(value.end ? { end: value.end as string } : {}) } }
-    }
-    case 'former': {
-      const list = Array.isArray(value) ? value : []
-      const out: { with: string; period?: string }[] = []
+    case 'values': {
+      // A plain value is what holds now; an object says more (its period, its sources). Each is checked as the date, reference or choice it is.
+      const list = Array.isArray(value) ? value : [value]
+      const out: (string | Value)[] = []
       for (const item of list) {
-        if (!isRecord(item) || typeof item.with !== 'string') return no('Jeder Eintrag braucht „with“ (die ID).')
-        if (!ids.has(item.with)) return no(`Den Eintrag „${item.with}“ gibt es nicht.`)
-        const entry: { with: string; period?: string } = { with: item.with }
-        if (typeof item.period === 'string' && item.period) {
-          const period = readPeriod(item.period)
-          if (!period) return no(`„${item.period}“ ist kein Zeitraum.`)
-          entry.period = period
+        const plain = isRecord(item) ? item.value : item
+        if (typeof plain !== 'string' || !plain) return no('Jede Angabe braucht einen Wert.')
+        // A text of its own: what is no option, or (an address) no id of an entry.
+        const free = def.of === 'choice' ? !(plain in (def.options ?? {})) : def.free === true && (plain === 'other' || !(ids.has(plain) || ID.test(plain)))
+        const fit = free ? { value: 'other' } : def.of === 'text' ? { value: plain.trim() } : fitted({ ...def, kind: def.of!, single: true }, plain, ids, holder)
+        if ('problem' in fit) return fit
+        const said: Value = { value: String(fit.value) }
+        if (free) said.label = plain
+        if (isRecord(item)) {
+          if (typeof item.label === 'string' && said.value === 'other') said.label = item.label
+          if (typeof item.period === 'string' && item.period) {
+            if (!def.period) return no('Hier gibt es keinen Zeitraum.')
+            const period = readPeriod(item.period)
+            if (!period) return no(`„${item.period}“ ist kein Zeitraum.`)
+            said.period = period
+          }
+          if (typeof item.note === 'string') said.note = item.note
+          if (Array.isArray(item.sources)) said.sources = item.sources.filter((key): key is string => typeof key === 'string')
+          if (def.function && isRecord(item.as)) said.as = item.as
+          const missing = said.sources?.find((key) => !sources.has(key))
+          if (missing !== undefined) return no(`Die Quelle „${missing}“ gibt es in diesem Eintrag nicht.`)
         }
-        out.push(entry)
+        if (said.value === 'other' && !said.label) return no('„other“ braucht eine Bezeichnung (label).')
+        out.push(Object.keys(said).length === 1 ? said.value : said)
+      }
+      return { value: out }
+    }
+    case 'statements': {
+      const out: Partial<Statement>[] = []
+      for (const item of Array.isArray(value) ? value : [value]) {
+        const said: Record<string, unknown> = isRecord(item) ? { ...item, ...(typeof item.value === 'number' ? { value: String(item.value) } : {}) } : {}
+        if (typeof said.label !== 'string' || !said.label.trim() || typeof said.value !== 'string' || !said.value.trim()) return no('Jede Angabe braucht eine Bezeichnung und einen Wert.')
+        const period = typeof said.period === 'string' && said.period ? readPeriod(said.period) : undefined
+        if (said.period && !period) return no(`„${String(said.period)}“ ist kein Zeitraum.`)
+        const keys = Array.isArray(said.sources) ? said.sources.filter((key): key is string => typeof key === 'string') : []
+        const missing = keys.find((key) => !sources.has(key))
+        if (missing !== undefined) return no(`Die Quelle „${missing}“ gibt es in diesem Eintrag nicht.`)
+        out.push(cleanStatement({ label: said.label, value: said.value, period, sources: keys, note: typeof said.note === 'string' ? said.note : undefined })!)
       }
       return { value: out }
     }
     case 'group': {
-      // A field made of parts (the origin: by whom, where): each part is checked as its own field; the parts that are empty are left out.
+      // A field made of parts (the original: who has it, its number): each part is checked as its own field; the parts that are empty are left out.
       if (!isRecord(value) || !def.parts) return no('Ein Objekt mit Teilen erwartet.')
       const out: Record<string, unknown> = {}
       for (const [key, part] of Object.entries(value)) {
@@ -199,7 +231,7 @@ function fitted(def: FieldDef, value: unknown, ids: Set<string>, holder?: string
       for (const item of list) {
         if (!isRecord(item)) return no('Jede Relation braucht eine Art.')
         const relation = cleanRelation(item as unknown as Relation)
-        const fault = holder ? relationFault(holder, relation) : !relation.kind && !relation.role ? 'Jede Relation braucht eine Art.' : undefined
+        const fault = holder ? relationFault(holder, relation) : !relation.kind ? 'Jede Relation braucht eine Art.' : undefined
         if (fault) return { problem: fault }
         if (relation.with && !ids.has(relation.with)) return no(`Den Eintrag „${relation.with}“ gibt es nicht.`)
         if (relation.period) {
@@ -207,8 +239,8 @@ function fitted(def: FieldDef, value: unknown, ids: Set<string>, holder?: string
           if (!period) return no(`„${relation.period}“ ist kein Zeitraum.`)
           relation.period = period
         }
-        const missing = relation.sources?.find((id) => !ids.has(id))
-        if (missing !== undefined) return no(`Den Eintrag „${missing}“ gibt es nicht.`)
+        const missing = relation.sources?.find((key) => !sources.has(key))
+        if (missing !== undefined) return no(`Die Quelle „${missing}“ gibt es in diesem Eintrag nicht.`)
         out.push(relation)
       }
       return { value: out }
@@ -328,7 +360,7 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
       const options = type === 'place' ? Object.keys(placeSubtypes(entry.data.kind)) : Object.keys(kind?.subtypes ?? {})
       if (value !== undefined && value !== '' && !options.includes(String(value))) return note(`Untertyp: „${String(value)}“ passt nicht (${options.length > 0 ? options.join(', ') : 'dieser Typ hat keine'}).`)
       try {
-        const result = setField(entry.text, 'subtype', value === '' ? undefined : value, old)
+        const result = withSubtype(entry.text, value === undefined ? undefined : String(value), old)
         if (!result.ok) return note('Untertyp: Das hast du inzwischen geändert; ich lasse es, wie es ist.')
         if (result.text === entry.text) return
         ws.setTextOf(path, result.text)
@@ -345,25 +377,26 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
       // What the assistant adds to a new entry that does not fit is of no use to the person: it goes to the log only.
       return making ? logged(unknown) : note(unknown)
     }
-    // A part of an event has no schedule of its own, and a placeholder is no value.
-    if (hostOf(entry, (id) => ws.entries.find((e) => idOf(e) === id)) && ['recurring', 'schedule', 'rule', 'dates'].includes(field) && !isEmpty(value)) {
-      const reason = `${def.label}: Ein Teil eines Ereignisses hat keinen eigenen Zeitplan.`
-      return making ? logged(reason) : note(reason)
-    }
-    // The time inside a feast is only for a part of an event (its parent is the event); the start of an event that is not a part is its rule or its dates.
-    if (field === 'within' && type === 'event' && !isEmpty(value) && !hostOf(entry, (id) => ws.entries.find((e) => idOf(e) === id))) {
-      const reason = `${def.label}: Nur ein Teil eines Ereignisses hat eine Zeit im Fest; Beginn und Wiederholung stehen in Zeitplan, Regel oder Terminen.`
-      return making ? logged(reason) : note(reason)
-    }
+    // A placeholder is no value.
     if (typeof value === 'string' && /^(<[^>]*>|unbekannt|unknown|n\/a|\?)$/i.test(value.trim())) {
       const reason = `${def.label}: „${value.trim()}“ ist kein Wert.`
       return making ? logged(reason) : note(reason)
     }
-    const fit = fitted(def, value, ids(), type)
+    if (type === 'place' && value !== undefined && value !== '' && !fitsRank(field, entry.data.subtype)) {
+      const reason = `${def.label}: gibt es bei ${MODEL.types.place.subtypes[entry.data.subtype as keyof typeof MODEL.types.place.subtypes]} nicht.`
+      return making ? logged(reason) : note(reason)
+    }
+    const fit = fitted(def, value, ids(), type, new Set(Object.keys(sourcesIn(entry.data))))
     if ('problem' in fit) return note(fit.problem)
     // A list that is added to keeps what it has.
     const have = entry.data[field]
-    const merged = add && Array.isArray(fit.value) && Array.isArray(have) ? [...new Set([...have, ...fit.value])] : fit.value
+    const list = Array.isArray(fit.value) ? (fit.value as (string | Value)[]) : []
+    const merged =
+      def.kind === 'values'
+        ? revalued(entry.data, field, add ? [...valuesIn(entry.data, field), ...list.filter((v) => typeof v !== 'string' || !valuesIn(entry.data, field).some((h) => h.value === v))] : fit.value)
+        : add && Array.isArray(fit.value) && Array.isArray(have)
+          ? [...have, ...(fit.value as unknown[]).filter((v) => !have.some((h) => JSON.stringify(h) === JSON.stringify(v)))]
+          : fit.value
     try {
       const result = setField(entry.text, field, merged, add && Array.isArray(have) ? have : old)
       if (!result.ok) return note(`${def.label}: Das hast du inzwischen geändert; ich lasse es, wie es ist.`)
@@ -411,9 +444,7 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
       /** The entry with its new name. */
       const named = () => {
         const current = ws.entries.find((e) => e.path === entry.path)!
-        const result = setField(current.text, nameFieldOf(type), call.name, readValue(current.text, nameFieldOf(type)))
-        if (!result.ok) throw new Error('Der Name lässt sich nicht setzen.')
-        return withText(current, result.text)
+        return withText(current, withTitle(current, call.name))
       }
       await ws.ensure([entry.path])
       try {
@@ -655,8 +686,8 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
         if (madeEntry && isFolder(madeEntry)) lastGroup = idOf(madeEntry)
         else if (usedGroup) lastGroup = usedGroup
         logged(`${MODEL.types[call.type].label} „${call.name}“ angelegt.`)
-        // The rank belongs to a locality, the use to a building: the kind follows from the subtype.
-        if (call.type === 'place' && call.subtype) patch(path, 'kind', call.fields?.kind ?? (call.subtype in placeSubtypes('building') ? 'building' : 'locality'), undefined, true)
+        // The rank belongs to a locality, the use to a building, a free name of a kind to another place: the kind follows from them.
+        if (call.type === 'place' && !call.fields?.kind && (call.subtype || call.fields?.use || call.fields?.label)) patch(path, 'kind', call.subtype ? 'locality' : call.fields?.use ? 'building' : 'other', undefined, true)
         if (call.subtype && (call.type === 'object' || call.type === 'place')) patch(path, 'subtype', call.subtype, undefined, true)
         for (const [field, value] of Object.entries(call.fields ?? {})) if (!STRUCTURAL.has(field) || (field === 'kind' && call.type === 'place')) patch(path, field, value, undefined, true)
         if (call.type === 'object' && call.files?.length) attach(path, call.files)
@@ -690,7 +721,7 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
         await ws.ensure([found.entry.path])
         const entry = ws.entries.find((e) => e.path === found.entry.path)
         const def = MODEL.types[type].fields.relations as unknown as FieldDef
-        const fit = fitted(def, [{ kind: call.kind, role: call.role, with: call.with, period: call.period, name: call.name, note: call.note }], ids(), type)
+        const fit = fitted(def, [{ kind: call.kind, with: call.with, period: call.period, name: call.name, note: call.note }], ids(), type)
         if (!entry || 'problem' in fit) {
           const problem = !entry ? 'Der Eintrag ist nicht mehr da.' : (fit as { problem: string }).problem
           return note(problem), problem
@@ -698,18 +729,18 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
         const relation = (fit.value as Relation[])[0]
         if (relation.with === idOf(entry)) return note('Ein Eintrag kann keine Relation mit sich selbst haben.'), 'Mit sich selbst geht nicht.'
         const counterpart = relation.with ? ws.entries.find((e) => idOf(e) === relation.with) : undefined
-        const fault = relationFault(type, relation, counterpart && typeOf(counterpart), counterpart && String(counterpart.data?.kind ?? ''))
+        const fault = relationFault(type, relation, counterpart && typeOf(counterpart))
         if (fault) return note(fault), fault
-        if (relationsOf(entry).some((r) => r.kind === relation.kind && r.role === relation.role && r.with === relation.with && r.period === relation.period)) return note(`Die Relation „${relationLabel(relation)}“ gibt es schon.`), 'Gibt es schon.'
-        const inverse = kindSpec(relation)?.inverse
-        if (inverse && counterpart && relationsOf(counterpart).some((r) => r.kind === inverse && r.with === idOf(entry))) return note(`Die Relation steht schon bei „${titleOf(counterpart)}“.`), 'Gibt es schon, bei der anderen Seite.'
+        if (relationsOf(entry).some((r) => r.kind === relation.kind && r.name === relation.name && r.with === relation.with && r.period === relation.period)) return note(`Die Relation „${relationLabel(relation, entry.data)}“ gibt es schon.`), 'Gibt es schon.'
+        const inverse = nameSpec(relation)?.inverse
+        if (inverse && counterpart && relationsOf(counterpart).some((r) => r.kind === relation.kind && r.name === inverse && r.with === idOf(entry))) return note(`Die Relation steht schon bei „${titleOf(counterpart)}“.`), 'Gibt es schon, bei der anderen Seite.'
         try {
           ws.setTextOf(entry.path, withRelation(entry, relation))
         } catch (error) {
           return note((error as Error).message), (error as Error).message
         }
         show = entry.path
-        logged(`Relation „${relationLabel(relation)}“ (${[counterpart ? titleOf(counterpart) : '', relation.period ? periodText(relation.period) : ''].filter(Boolean).join(', ')}) bei „${titleOf(entry)}“ hinzugefügt.`)
+        logged(`Relation „${relationLabel(relation, entry.data)}“ (${[counterpart ? titleOf(counterpart) : '', relation.period ? periodText(relation.period) : ''].filter(Boolean).join(', ')}) bei „${titleOf(entry)}“ hinzugefügt.`)
         return undefined
       }
       case 'make_pictures': {
@@ -766,7 +797,7 @@ export async function carryOut(calls: ToolCall[], openPath: string | undefined, 
         if (ws.labeling.running) return 'Läuft schon.'
         // The group the pictures lie in keeps what was said about them.
         const first = ws.entries.find((e) => e.path === paths[0])
-        keepFacts(ws.entries.find((e) => isFolder(e) && idOf(e) === first?.data?.parent), call.facts)
+        keepFacts(ws.entries.find((e) => isFolder(e) && idOf(e) === parentIdOf(first)), call.facts)
         void ws.labeling.run(paths, call.facts ?? [])
         logged(`Hübschen von ${paths.length} ${paths.length === 1 ? 'Bild' : 'Bildern'} gestartet. Die Vorschläge stehen zur Prüfung bereit.`)
         return undefined

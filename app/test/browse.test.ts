@@ -5,6 +5,9 @@ import Browse from '../src/Browse.svelte'
 import { FakeApi } from '../src/fake.js'
 import { Workspace } from '../src/workspace.svelte.js'
 
+// jsdom measures nothing and has no ResizeObserver, which the form uses for its width.
+globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} }
+
 // The component in a real (jsdom) document: its effects run, unlike in the rendering on the server of the other tests.
 let shown: Record<string, unknown> | undefined
 afterEach(() => {

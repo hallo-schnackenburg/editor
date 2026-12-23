@@ -4,11 +4,13 @@
 
 import { MODEL } from './model.generated.js'
 import type { Issue } from './types.js'
+import { valueOf } from './values.js'
+import { feastDay, isWhen, scheduleOf } from './recurrence.js'
 
 export type GroupLookup = (id: string) => { type: string; data?: Record<string, unknown> } | undefined
 
-/** The id of the entry this one lies in. */
-export const parentOf = (entry: { parent?: unknown }): string | undefined => (typeof entry.parent === 'string' && entry.parent ? entry.parent : undefined)
+/** The id of the entry this one lies in now (a place can have lain in others before). */
+export const parentOf = (entry: { type?: unknown; parent?: unknown }): string | undefined => valueOf(entry as Record<string, unknown>, 'parent')
 
 /** What an entry is filed as: a folder by what it holds, any other entry by its type (a content, an object, a person, ...). */
 export const filedAs = (entry: { type?: unknown; of?: unknown }): string | undefined => (entry.type === 'folder' ? (typeof entry.of === 'string' ? entry.of : undefined) : typeof entry.type === 'string' ? entry.type : undefined)
@@ -46,10 +48,16 @@ export function checkParents(entry: unknown, find: GroupLookup): Issue[] {
     // A part of an event: its parent is an event that is no part itself.
     const host = find(parent)!
     if (find(parentOf(host.data ?? {}) ?? '')?.type === 'event') issues.push({ path: '/parent', message: 'a part of an event has no parts of its own' })
+    // A programme item on a day the event does not take place on would be in no calendar. An event without days of its own (a schedule in words), or before its rule begins, says nothing.
+    const feast = scheduleOf(host.data ?? {})
+    if (feast.rule || feast.dates?.some((d) => isWhen(d?.start))) {
+      scheduleOf(entry as Record<string, unknown>).dates?.forEach((d, i) => {
+        if (d && !d.cancelled && isWhen(d.start) && d.start >= (feast.rule?.start ?? '').slice(0, 10) && !feastDay(feast, d.start)) issues.push({ path: `/dates/${i}/start`, message: 'not a day of the event it lies in', warning: true })
+      })
+    }
   } else if (own.type !== 'place') {
     const found = find(parent)
     const wanted = filedAs(own)
-    if (own.type === 'event' && (own as { within?: unknown }).within !== undefined && found) issues.push({ path: '/within', message: 'a time inside an event needs the event it lies in as its parent' })
     if (own.type === 'content' && found?.data && found.type === 'folder' && (found.data.subtype === 'news') !== (kind === 'news')) {
       issues.push({ path: '/parent', message: kind === 'news' ? `"${parent}" is not a folder of news` : `"${parent}" is a folder of news; only news lie in it` })
     }

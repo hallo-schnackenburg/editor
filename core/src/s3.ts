@@ -5,6 +5,8 @@
 // Only Web Crypto is used (available in Workers, browsers and Node), no S3 library.
 
 export interface S3Config {
+  /** Nothing is deleted (a local editor works with the bucket of dev). */
+  keep?: boolean
   /** e.g. https://nbg1.your-objectstorage.com */
   endpoint: string
   bucket: string

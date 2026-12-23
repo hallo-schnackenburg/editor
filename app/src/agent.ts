@@ -4,7 +4,7 @@
 // WorkerAgent asks the model behind the Worker; FakeAgent stands in for the demo and the tests and returns the same kind of
 // calls, so everything behind it is real.
 
-import { readValue, type EntryType } from '@editor/core'
+import { nameOf, readValue, type EntryType } from '@editor/core'
 
 /** An entity as the assistant gets to know it, so that it can set references without looking anything up. */
 export interface IndexEntry {
@@ -80,7 +80,7 @@ export type ToolCall = { id?: string } & (
   | { tool: 'rewrite_texts'; field: 'title' | 'caption' | 'alt' | 'description'; instruction: string }
   | { tool: 'make_pictures'; parent?: string; group?: string; fields?: Record<string, unknown>; subtype?: string; facts?: string[] }
   | { tool: 'refine_correction'; note: string; all?: boolean; group?: boolean }
-  | { tool: 'add_relation'; entry?: string; kind?: string; role?: string; with?: string; period?: string; name?: string; note?: string }
+  | { tool: 'add_relation'; entry?: string; kind?: string; with?: string; period?: string; name?: string; note?: string }
   | { tool: 'rename_draft'; name: string }
   | { tool: 'make_news'; entry?: string; moved_from?: string }
   // asked about first
@@ -194,9 +194,9 @@ export class FakeAgent implements Agent {
 
   async assist(request: AssistRequest): Promise<AssistAnswer> {
     if (this.delay > 0) await new Promise((resolve) => setTimeout(resolve, Math.min(this.delay, 200)))
-    const name = String(request.data.name ?? request.data.title ?? '').toLowerCase()
+    const name = String(nameOf(request.data) ?? request.data.title ?? '').toLowerCase()
     const place = request.index.find((e) => e.type === 'place' && name.includes(e.name.toLowerCase()))
-    return { fields: request.stage === 'fields' && place && request.open.includes('places') ? { places: [place.id] } : {} }
+    return { fields: request.stage === 'fields' && place && request.open.includes('place') ? { place: [place.id] } : {} }
   }
 
   async respond(request: AgentRequest): Promise<ToolCall[]> {

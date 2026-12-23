@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkEvent, firstAdvent, occurrences, ruleProblem } from '../src/recurrence.js'
+import { checkEvent, feastDay, firstAdvent, occurrences, ruleProblem } from '../src/recurrence.js'
 
 const days = (event: Parameters<typeof occurrences>[0], from: string, to: string) => occurrences(event, from, to).map((o) => o.start)
 
@@ -90,7 +90,7 @@ describe('what is wrong with a rule', () => {
 })
 
 describe('checking an event', () => {
-  const event = (fields: object) => ({ id: 'osterfeuer', type: 'event', name: 'Osterfeuer', ...fields })
+  const event = (fields: object) => ({ id: 'osterfeuer', type: 'event', name: [{ value: 'Osterfeuer' }], ...fields })
 
   it('wants a date for a one-off event, and none for a recurring one', () => {
     expect(checkEvent(event({}))).toEqual([{ path: '/dates', message: 'a one-off event needs a date', warning: true }])
@@ -99,11 +99,20 @@ describe('checking an event', () => {
     expect(checkEvent(event({ recurring: true }))).toEqual([])
   })
 
-  it('takes an inexact date for a one-off event of which the day is not known, and only for that', () => {
-    expect(checkEvent(event({ date: '1728' }))).toEqual([])
-    const wrong = [{ path: '/date', message: 'only for a one-off event without dates', warning: true }]
-    expect(checkEvent(event({ date: '1728', dates: [{ start: '2026-07-10' }] }))).toEqual(wrong)
-    expect(checkEvent(event({ date: '1728', recurring: true }))).toEqual(wrong)
+  it('takes an inexact date for a day that is not known', () => {
+    for (const start of ['1728', '1945-04', '188X', '18XX', '1888~', '1888?', '1945-04-12?']) expect(checkEvent(event({ dates: [{ start }] })), start).toEqual([])
+    for (const start of ['bald', '1939/1945', '1945-13', '1945-02-30', '1945T10:00', '1888~T10:00', '']) expect(checkEvent(event({ dates: [{ start }] })), start).toEqual([{ path: '/dates/0/start', message: 'not a date' }])
+  })
+
+  it('compares an inexact end with the start by the days they can mean', () => {
+    const end = (start: string, end: string) => checkEvent(event({ dates: [{ start, end }] })).map((i) => i.message)
+    for (const [a, b] of [['1939', '1945'], ['1945-04', '1945'], ['1945', '1945-04'], ['1945-04-12T10:00', '1945-04'], ['1950', '195X']]) expect(end(a, b), `${a} ${b}`).toEqual([])
+    for (const [a, b] of [['1945', '1939'], ['1945-04', '1945-03'], ['1945-04-12T10:00', '1945-04-11?'], ['196X', '1959']]) expect(end(a, b), `${a} ${b}`).toEqual(['the end is before the start'])
+  })
+
+  it('has only days that are known in the calendar', () => {
+    const dates = [{ start: '2026' }, { start: '2026-07' }, { start: '2026-07-10?' }, { start: '2026-07-11', end: '2026-08' }, { start: '2026-07-12T10:00' }]
+    expect(occurrences({ dates }, '2026-01-01', '2026-12-31')).toEqual([{ start: '2026-07-11', source: 'date' }, { start: '2026-07-12T10:00', source: 'date' }])
   })
 
   it('wants the words for the time only for a recurring event without a rule', () => {
@@ -126,7 +135,7 @@ describe('checking an event', () => {
   })
 
   it('leaves other entries alone', () => {
-    expect(checkEvent({ id: 'x', type: 'place', name: 'X' })).toEqual([])
+    expect(checkEvent({ id: 'x', type: 'place', name: [{ value: 'X' }] })).toEqual([])
     expect(checkEvent(null)).toEqual([])
   })
 })
@@ -159,42 +168,26 @@ describe('events that last several days', () => {
   })
 })
 
-describe('an event that is part of another', () => {
-  const parent = { rule: { rrule: 'FREQ=YEARLY;BYMONTH=7;BYDAY=3FR', start: '2020-01-01', days: 3 } }
+describe('a part of an event', () => {
+  const host = { rule: { rrule: 'FREQ=YEARLY;BYMONTH=7;BYDAY=3FR', start: '2020-01-01', days: 3 } }
 
-  it('takes the dates of the parent, moved to its day and time', () => {
-    expect(occurrences({ within: { day: 1, start: '15:00' }, parent }, '2026-01-01', '2027-12-31')).toEqual([
-      { start: '2026-07-17T15:00', source: 'parent' },
-      { start: '2027-07-16T15:00', source: 'parent' },
-    ])
-    expect(occurrences({ within: { day: 2, start: '20:00', end: '23:30' }, parent }, '2026-01-01', '2026-12-31')).toEqual([
-      { start: '2026-07-18T20:00', end: '2026-07-18T23:30', source: 'parent' },
-    ])
+  it('lies on a day of the occurrence it falls into', () => {
+    expect(feastDay(host, '2026-07-17T15:00')).toEqual({ feast: '2026-07-17', day: 1 })
+    expect(feastDay(host, '2026-07-18')).toEqual({ feast: '2026-07-17', day: 2 })
+    expect(feastDay(host, '2027-07-18T10:00')).toEqual({ feast: '2027-07-16', day: 3 })
   })
 
-  it('finds a date whose day lies in the range although the date of the parent lies before it', () => {
-    expect(days({ within: { day: 3, start: '10:00' }, parent }, '2026-07-19', '2026-07-19')).toEqual(['2026-07-19T10:00'])
-    expect(days({ within: { day: 3, start: '10:00' }, parent }, '2026-07-20', '2026-12-31')).toEqual([])
+  it('lies on none before, after and between', () => {
+    expect(['2026-07-16', '2026-07-20T00:00', '2027-01-01', 'Juli'].map((d) => feastDay(host, d))).toEqual([undefined, undefined, undefined, undefined])
   })
 
-  it('has no date for a date of the parent that is cancelled; its own listed dates replace or add', () => {
-    const cancelled = { rule: parent.rule, dates: [{ start: '2027-07-16', cancelled: true }] }
-    expect(days({ within: { day: 1, start: '15:00' }, parent: cancelled }, '2026-01-01', '2028-12-31')).toEqual(['2026-07-17T15:00', '2028-07-21T15:00'])
-    expect(
-      occurrences({ within: { day: 1, start: '15:00' }, parent, dates: [{ start: '2026-07-17T16:30', note: 'später' }] }, '2026-01-01', '2026-12-31'),
-    ).toEqual([{ start: '2026-07-17T16:30', note: 'später', source: 'date' }])
+  it('knows listed dates of the event, over the end of a year too, and none that is cancelled', () => {
+    expect(feastDay({ dates: [{ start: '2026-12-31T18:00', end: '2027-01-02' }] }, '2027-01-01T11:00')).toEqual({ feast: '2026-12-31', day: 2 })
+    expect(feastDay({ ...host, dates: [{ start: '2027-07-16', cancelled: true }] }, '2027-07-16T15:00')).toBeUndefined()
   })
 
-  it('has no dates without a valid time or day', () => {
-    expect(occurrences({ within: { day: 0, start: '15:00' }, parent }, '2026-01-01', '2026-12-31')).toEqual([])
-    expect(occurrences({ within: { day: 1, start: '25:00' }, parent }, '2026-01-01', '2026-12-31')).toEqual([])
-  })
-
-  it('is checked as an event: it needs the event it is part of, a valid day and times, and no date of its own', () => {
-    expect(checkEvent({ type: 'event', parent: 'x', within: { day: 2, start: '20:00', end: '22:00' } })).toEqual([])
-    expect(checkEvent({ type: 'event', within: { day: 2, start: '20:00' } }).map((i) => i.path)).toEqual(['/within'])
-    expect(checkEvent({ type: 'event', parent: 'x', within: { day: 0, start: '20:00' } }).map((i) => i.path)).toEqual(['/within/day'])
-    expect(checkEvent({ type: 'event', parent: 'x', within: { day: 1, start: '20:00', end: '19:00' } }).map((i) => i.path)).toEqual(['/within/end'])
-    expect(checkEvent({ type: 'event', parent: 'x', within: { day: 1, start: '7:00' } }).map((i) => i.path)).toEqual(['/within/start'])
+  it('has dates of its own like any event, and needs one', () => {
+    expect(checkEvent({ type: 'event', parent: 'x', dates: [{ start: '2026-07-18T20:00' }] })).toEqual([])
+    expect(checkEvent({ type: 'event', parent: 'x' }).map((i) => i.path)).toEqual(['/dates'])
   })
 })

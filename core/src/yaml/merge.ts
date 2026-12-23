@@ -1,9 +1,11 @@
 // Brings together two changed versions of one object that started from the same text (a three-way merge by
 // field). What only one side changed is taken; what both changed to the same is kept; a field that both changed
 // differently is a conflict (the text keeps "mine", the conflict says what the other side had). The files are
-// the exception: both sides' lists are put together, and a file that either side took out stays out.
+// the exception: both sides' lists are put together, and a file that either side took out stays out. So are the sources, by their key; one that
+// is still referred to afterwards is kept.
 
 import { isMap, parseDocument } from 'yaml'
+import { sourceKeysOf, sourcesIn, valueFields, type Sources } from '../values.js'
 
 export interface Conflict {
   field: string
@@ -47,12 +49,25 @@ function mergeFiles(base: unknown, mine: unknown, theirs: unknown): unknown[] {
   return result
 }
 
+/** The sources of both sides by key: what one side took out is gone, what either added or changed is in; `clash`: a key both changed differently (`first` has it its way). */
+function mergeSources(base: Sources, first: Sources, second: Sources): { sources: Sources; clash: boolean } {
+  const sources: Sources = {}
+  let clash = false
+  for (const key of new Set([...Object.keys(first), ...Object.keys(second)])) {
+    const [b, x, y] = [base[key], first[key], second[key]]
+    const value = same(x, b) ? y : x
+    if (!same(x, b) && !same(y, b) && !same(x, y)) clash = true
+    if (value) sources[key] = value
+  }
+  return { sources, clash }
+}
+
 /**
  * `base` is what both started from, `mine` what is here now, `theirs` what the other side made of it. A text that
  * cannot be read (half typed) is not merged: it stays as it is.
  */
 export interface MergeOptions {
-  /** Lists of plain values (ids, tags) are sets: what either side took out is out, what either side added is in. */
+  /** Lists of plain values (ids, tags), and fields where several values hold at a time, are sets: what either side took out is out, what either side added is in. */
   sets?: boolean
   /** Fields that both sides changed differently and the person decided to take from the other side. */
   theirsFields?: ReadonlySet<string>
@@ -67,6 +82,18 @@ export function mergeObject(base: string, mine: string, theirs: string, options:
   const doc = docs[1]
   const conflicts: Conflict[] = []
   const taken: string[] = []
+  const many = new Set(['other', ...valueFields(m.type).flatMap(([field, spec]) => (spec.many ? [field] : []))])
+  /** What a value is about: the same one written differently by both sides is a question. */
+  const about = (field: string, v: unknown): unknown => (field === 'other' ? JSON.stringify([(v as Entry).label, (v as Entry).period]) : (v as Entry).value)
+  /** A list that is merged as a set: plain values, or values of which several hold, unless both sides wrote something else about the same one. */
+  const isSet = (field: string): boolean => {
+    if ([m[field], t[field]].every(plain) && (b[field] === undefined || plain(b[field]))) return true
+    if (!many.has(field) || ![m[field], t[field]].every(Array.isArray)) return false
+    const was = new Set(listOf(b[field]).map((v) => JSON.stringify(v)))
+    const fresh = (list: unknown) => listOf(list).filter((v) => !was.has(JSON.stringify(v)))
+    const mineOf = new Map(fresh(m[field]).map((v) => [about(field, v), JSON.stringify(v)]))
+    return fresh(t[field]).every((v) => (mineOf.get(about(field, v)) ?? JSON.stringify(v)) === JSON.stringify(v))
+  }
 
   const set = (field: string, value: unknown) => {
     if (value === undefined || value === null || (Array.isArray(value) && value.length === 0 && field !== 'files')) doc.delete(field)
@@ -92,20 +119,33 @@ export function mergeObject(base: string, mine: string, theirs: string, options:
       taken.push(field)
     } else if (field === 'id') {
       continue
+    } else if (field === 'sources') {
+      const first = options.theirsFields?.has(field) ? [t, m] : [m, t]
+      const { sources, clash } = mergeSources(sourcesIn(b), sourcesIn(first[0]), sourcesIn(first[1]))
+      set(field, Object.keys(sources).length > 0 ? sources : undefined)
+      if (clash && first[0] === m) conflicts.push({ field, mine: m[field], theirs: t[field] })
+      if (!same(sources, m[field])) taken.push(field)
     } else if (options.theirsFields?.has(field)) {
       set(field, t[field])
       taken.push(field)
-    } else if (options.sets && plain(m[field]) && plain(t[field]) && (b[field] === undefined || plain(b[field]))) {
+    } else if (options.sets && isSet(field)) {
       const key = (v: unknown) => JSON.stringify(v)
       const was = new Set(listOf(b[field]).map(key))
-      const mineNow = new Set(m[field].map(key))
-      const theirsNow = new Set(t[field].map(key))
-      const merged = [...m[field].filter((v) => !(was.has(key(v)) && !theirsNow.has(key(v)))), ...t[field].filter((v) => !was.has(key(v)) && !mineNow.has(key(v)))]
+      const mineNow = new Set(listOf(m[field]).map(key))
+      const theirsNow = new Set(listOf(t[field]).map(key))
+      const merged = [...listOf(m[field]).filter((v) => !(was.has(key(v)) && !theirsNow.has(key(v)))), ...listOf(t[field]).filter((v) => !was.has(key(v)) && !mineNow.has(key(v)))]
       if (!same(merged, m[field])) {
         set(field, merged)
         taken.push(field)
       }
     } else conflicts.push({ field, mine: m[field], theirs: t[field] })
+  }
+  // One side took a source out that the other still (or newly) refers to: it stays.
+  if (taken.length > 0) {
+    const now = doc.toJS() as Record<string, unknown>
+    const have = sourcesIn(now)
+    const lost = sourceKeysOf(now).filter((key) => !(key in have)).flatMap((key) => { const source = sourcesIn(m)[key] ?? sourcesIn(t)[key] ?? sourcesIn(b)[key]; return source ? [[key, source] as const] : [] })
+    if (lost.length > 0) set('sources', { ...have, ...Object.fromEntries(lost) })
   }
   return { text: taken.length > 0 ? doc.toString() : mine, conflicts, taken }
 }

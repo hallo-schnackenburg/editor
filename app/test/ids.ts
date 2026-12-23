@@ -38,6 +38,6 @@ export function uid(name: string): string {
 /** An entry as it would be read from the repository: id made from `name`, file by `entryPath`, `fields` as YAML lines. */
 export function mk(type: Parameters<typeof entryPath>[0], name: string, fields: string, parent?: string): Entry {
   const id = uid(name)
-  const lines = `id: ${id}\ntype: ${type}\n${fields}${parent ? `parent: ${parent}\n` : ''}`
+  const lines = `id: ${id}\ntype: ${type}\n${fields}${parent ? (type === 'place' ? `parent:\n  - value: ${parent}\n` : `parent: ${parent}\n`) : ''}`
   return makeEntry(entryPath(type, id), lines, 'sha')
 }
