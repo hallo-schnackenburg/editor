@@ -64,7 +64,7 @@ LISTS = {
 # What a field with values holds, in words.
 def values_form(spec)
   what = spec["text"] ? "Text" : spec["edtf"] ? "Datum, auch ungenau" : spec["ref"] ? "Verweis auf #{ref_names(spec['ref'])}#{spec['at'] ? ', Name als Text oder unbekannt' : spec['free'] ? (spec['ref'].include?('place') ? ' oder Adresse als Text' : ' oder Name als Text') : ''}" : spec["options"].values.join(" · ")
-  with = [("Zeitraum" if spec["period"]), ("Quellen" if spec["sources"]), ("Funktion" if spec["function"]), ("Stelle im Bild" if spec["at"]), ("Notiz, Link" if spec["find"])].compact.join(" und ")
+  with = [("Zeitraum" if spec["period"]), ("Quellen" if spec["sources"]), ("Funktion" if spec["function"]), ("Stelle im Bild" if spec["at"]), ("Link, Notiz" if spec["find"])].compact.join(" und ")
   "#{what}. #{spec['many'] ? 'Mehrere Werte zugleich' : 'Ein Wert zurzeit'}#{", mit #{with}" unless with.empty?}"
 end
 

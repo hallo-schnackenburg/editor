@@ -22,7 +22,7 @@
   let more = $state<Record<number, boolean>>({})
   let box: HTMLElement | undefined
 
-  const hasMore = (row: Value) => Boolean(spec.find ? row.uri : row.sources?.length || row.note)
+  const hasMore = (row: Value) => Boolean(row.sources?.length || row.note)
   const several = $derived(rows.length > 1)
   /** What the tree says: the topmost value that holds now. */
   const fixed = $derived(locked ? rows.findIndex((r) => r.value !== '' && isCurrent(r.period)) : -1)
@@ -89,9 +89,9 @@
     })
   })
 
-  const moreLabel = $derived(spec.find ? 'Link' : spec.period ? 'Zeitraum, Quellen und Notiz' : 'Quellen und Notiz')
+  const moreLabel = $derived(spec.period ? 'Zeitraum, Quellen und Notiz' : 'Quellen und Notiz')
   const inline = $derived(width >= ONE_LINE && !spec.find)
-  /** From this width on a place where something is to be found is one line: the name, the note and the buttons. */
+  /** From this width on a place where something is to be found is one line: the name, the link, the note and the buttons. */
   const FOUND_LINE = 480
 </script>
 
@@ -102,7 +102,7 @@
 <div class="rows" bind:this={box}>
   {#each rows as row, i}
     <div class="row">
-      <div class="line" class:inline class:find={spec.find && width >= FOUND_LINE} class:thirds={spec.find && width < ONE_LINE && (more[i] || row.uri)}>
+      <div class="line" class:inline class:find={spec.find && width >= FOUND_LINE}>
         <div class="value" class:date={spec.of === 'edtf'} class:address={spec.of === 'ref' && row.value === 'other' && !spec.at} class:ref={spec.of === 'ref' && (row.value !== 'other' || spec.at)}>
           {#if spec.of === 'edtf'}
             <PeriodInput date={i === 0 ? id : `${id}-${i}`} value={row.value || undefined} onchange={(date) => { row.value = date ?? ''; emit() }} />
@@ -119,14 +119,14 @@
         {#if row.value || several || more[i]}<span class="tail" class:find={spec.find} class:shorter={spec.find && i < rows.length - 1}>
           {#if spec.find && row.value}
             <span class="texts">
+              <input class="uri" type="text" inputmode="url" autocomplete="off" placeholder="https://..." aria-label="Link" title={row.uri} value={row.uri ?? ''} oninput={(event) => set(row, 'uri', event.currentTarget.value.trim())} />
               <textarea class="wrap note" rows="1" autocomplete="off" placeholder="Notiz" aria-label="Notiz" value={row.note ?? ''} onkeydown={noNewline} oninput={(event) => set(row, 'note', event.currentTarget.value)}></textarea>
-              {#if more[i] || row.uri}<input class="uri" type="text" inputmode="url" autocomplete="off" placeholder="https://..." aria-label="Link" title={row.uri} value={row.uri ?? ''} oninput={(event) => set(row, 'uri', event.currentTarget.value.trim())} />{/if}
             </span>
             <label class="original"><input type="checkbox" checked={row.original === true} onchange={(event) => { if (event.currentTarget.checked) row.original = true; else delete row.original; emit() }} />Original</label>
           {/if}
           {#if spec.period && (several || row.period || more[i])}<PeriodInput value={row.period} onchange={(period) => set(row, 'period', period)} />{/if}
           {#if inline && (row.value && (more[i] || hasMore(row)))}{@render extra(row)}{/if}
-          {#if row.value}<button type="button" class="more" class:on={more[i] || hasMore(row)} title={moreLabel} aria-label={moreLabel} aria-expanded={more[i] || hasMore(row)} onclick={() => (more[i] = !more[i])}>…</button>{/if}
+          {#if row.value && !spec.find}<button type="button" class="more" class:on={more[i] || hasMore(row)} title={moreLabel} aria-label={moreLabel} aria-expanded={more[i] || hasMore(row)} onclick={() => (more[i] = !more[i])}>…</button>{/if}
           {#if i !== fixed && (several || (row.value && spec.of !== 'edtf'))}<button type="button" class="remove" title="Entfernen" aria-label="Angabe entfernen" onclick={() => remove(i)}>×</button>{/if}
           {#if i === rows.length - 1 && row.value}<button type="button" onclick={add} title="Hinzufügen" aria-label={`${spec.label}: weitere Angabe hinzufügen`}>+</button>{/if}
         </span>{/if}
@@ -148,18 +148,15 @@
   .line.inline { flex-wrap: nowrap; }
   .tail { display: flex; max-width: 100%; gap: 6px; align-items: center; min-height: 2.25rem; min-width: 0; }
   .tail :global(.period) { flex: 0 1 9rem; min-width: 5rem; }
-  /* The name and the note share the line; the rows above the last one keep the room of its "+", so that the columns stand under each other. */
+  /* The name, the link and the note share the line; the rows above the last one keep the room of its "+", so that the columns stand under each other. */
   .tail.find { flex: 1 1 100%; flex-wrap: wrap; }
-  /* The note and the link share the room that the note has alone. */
   .texts { display: flex; flex: 1 1 100%; flex-direction: column; gap: 6px; min-width: 0; max-width: 30rem; }
   .line.find, .line.find .tail { align-items: flex-start; }
   .line.find .original { min-height: 2.25rem; }
   .line.find { flex-wrap: nowrap; }
-  /* The line takes the whole width of the form. */
+  /* The line takes the whole width of the form, its three fields the same (the basis is the room of the buttons). */
   .line.find .value { flex: 1 1 0; min-width: 0; max-width: none; }
-  .line.find .tail { flex: 2 1 0; flex-wrap: nowrap; }
-  /* Little room and a link: the name, the note and the link get the same width. */
-  .line.find.thirds .tail { flex-grow: 3.5; }
+  .line.find .tail { flex: 2 1 10.5rem; flex-wrap: nowrap; }
   .line.find .texts { flex: 1 1 0; max-width: none; flex-direction: row; align-items: flex-start; }
   .line.find .note, .line.find .uri { flex: 1 1 0; width: 0; min-width: 0; }
   .line.find .tail.shorter::after { content: ''; flex: none; width: 35px; }
