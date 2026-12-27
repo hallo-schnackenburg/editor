@@ -1342,7 +1342,7 @@ export const MODEL = {
             "place"
           ],
           "sourced": true,
-          "description": "Where it was made, only when it does not follow from who made it (a letter from Lenzen, written by somebody who lives in Hamburg)."
+          "description": "Where it was made: where a photo was taken, where a letter was written."
         },
         "faces": {
           "label": "Gesichter",
