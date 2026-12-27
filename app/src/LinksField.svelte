@@ -36,7 +36,7 @@
       <!-- The address and the buttons stay together when the row wraps: the "+" never stands alone. -->
       <span class="end">
       <textarea class="wrap" rows="1" placeholder="https://..." bind:value={row.url} onkeydown={noNewline} oninput={emit}></textarea>
-      <button type="button" title="Entfernen" onclick={() => { rows.splice(i, 1); emit() }}>×</button>
+      <button type="button" class="remove" title="Entfernen" aria-label="Link entfernen" onclick={() => { rows.splice(i, 1); emit() }}>×</button>
       <!-- The "+" ends the last row; the rows above keep its room, so that their fields are as wide. -->
       <button type="button" class:keep={i !== rows.length - 1} onclick={add} title="Hinzufügen" aria-label="Link hinzufügen" aria-hidden={i !== rows.length - 1} tabindex={i !== rows.length - 1 ? -1 : undefined}>+</button>
       </span>
@@ -47,6 +47,7 @@
 
 <style>
   .keep { visibility: hidden; }
+  .remove { border: 0; background: none; font-size: 1.2rem; line-height: 1; padding: 2px 6px; min-height: 2.25rem; color: var(--muted); }
   .rows { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
   .row { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; align-items: start; }
   .row > textarea { flex: 1 1 8rem; min-width: 0; }

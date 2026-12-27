@@ -92,7 +92,7 @@
           {#if inline && (more[i] || row.sources.length > 0)}{@render from(row)}{/if}
           <button type="button" class="more" class:on={more[i] || row.sources.length > 0} title="Quellen" aria-label="Quellen" aria-expanded={more[i] || row.sources.length > 0} onclick={() => (more[i] = !more[i])}>…</button>
           {#if rows.length > 1 || row.when}<button type="button" class="remove" title="Entfernen" aria-label="Termin entfernen" onclick={() => remove(i)}>×</button>{/if}
-          {#if i === rows.length - 1}<button type="button" onclick={add} title="Hinzufügen" aria-label="Termin hinzufügen">+</button>{:else}<button type="button" class="blank" disabled aria-hidden="true">+</button>{/if}
+          {#if i === rows.length - 1}<button type="button" onclick={add} title="Hinzufügen" aria-label="Termin hinzufügen">+</button>{:else if inline}<button type="button" class="blank" disabled aria-hidden="true">+</button>{/if}
         </span>
       </div>
       {#if !inline}<div class="line" class:cancelled={row.cancelled}>{@render about(row)}</div>{/if}
@@ -116,8 +116,6 @@
   .time { display: inline-flex; gap: 4px; align-items: center; flex: none; }
   .note { flex: 1 1 10rem; width: auto; min-width: 6rem; }
   .tail { display: flex; max-width: 100%; gap: 6px; align-items: center; min-height: 2.25rem; min-width: 0; }
-  /* The buttons of all rows stand below each other, whether or not a row has times. */
-  .line:not(.inline) .tail { margin-left: auto; }
   .check { display: flex; gap: 4px; align-items: center; min-height: 2.25rem; font-weight: normal; margin: 0; white-space: nowrap; }
   .more, .remove { border: 0; background: none; line-height: 1; padding: 2px 6px; min-height: 2.25rem; color: var(--muted); }
   .more.on { color: var(--accent); }
