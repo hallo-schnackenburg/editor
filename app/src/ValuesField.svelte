@@ -155,11 +155,12 @@
   .line.find, .line.find .tail { align-items: flex-start; }
   .line.find .original { min-height: 2.25rem; }
   .line.find { flex-wrap: nowrap; }
-  .line.find .value { flex: 1 1 0; min-width: 0; max-width: 18rem; }
+  /* The line takes the whole width of the form. */
+  .line.find .value { flex: 1 1 0; min-width: 0; max-width: none; }
   .line.find .tail { flex: 2 1 0; flex-wrap: nowrap; }
   /* Little room and a link: the name, the note and the link get the same width. */
   .line.find.thirds .tail { flex-grow: 3.5; }
-  .line.find .texts { flex: 1 1 0; flex-direction: row; align-items: flex-start; }
+  .line.find .texts { flex: 1 1 0; max-width: none; flex-direction: row; align-items: flex-start; }
   .line.find .note, .line.find .uri { flex: 1 1 0; width: 0; min-width: 0; }
   .line.find .tail.shorter::after { content: ''; flex: none; width: 35px; }
   .note, .uri { width: 100%; box-sizing: border-box; }
