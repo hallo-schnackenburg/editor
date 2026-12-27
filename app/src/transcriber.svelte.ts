@@ -32,10 +32,29 @@ export class Transcriber {
     return !!this.agent?.transcribe
   }
 
-  async read(path: string, file: FileEntry): Promise<void> {
+  /** The entries whose pages are being read one after the other: how far that is. */
+  reading = $state<Record<string, { done: number; total: number; stop: boolean }>>({})
+
+  /** Reads several pages, one after the other. It ends when a page cannot be read, or when somebody stops it (then the page being read is still finished). */
+  async readAll(path: string, files: FileEntry[]): Promise<void> {
+    if (this.reading[path] || files.length === 0) return
+    this.reading[path] = { done: 0, total: files.length, stop: false }
+    for (const file of files) {
+      if (!(await this.read(path, file)) || this.reading[path].stop) break
+      this.reading[path].done++
+    }
+    delete this.reading[path]
+  }
+
+  stop(path: string): void {
+    if (this.reading[path]) this.reading[path].stop = true
+  }
+
+  /** Says whether the page is done with (also when there is nothing to read on it). */
+  async read(path: string, file: FileEntry): Promise<boolean> {
     const agent = this.agent
     const sha = String(file.sha256)
-    if (!agent?.transcribe || this.running.includes(sha)) return
+    if (!agent?.transcribe || this.running.includes(sha)) return false
     this.running.push(sha)
     delete this.said[sha]
     const controller = new AbortController()
@@ -53,8 +72,10 @@ export class Transcriber {
       }, { steps: STEPS, cancel: () => controller.abort(), quiet: () => controller.signal.aborted, retry: () => void this.read(path, file) })
       if (transcript) await this.#enter(path, sha, transcript)
       else this.said[sha] = 'Keine Schrift gefunden.'
+      return true
     } catch (error) {
       if (!controller.signal.aborted) this.said[sha] = error instanceof Error ? error.message : String(error)
+      return false
     } finally {
       this.running = this.running.filter((s) => s !== sha)
     }

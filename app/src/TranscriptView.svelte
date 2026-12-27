@@ -7,7 +7,7 @@
   import type { FileEntry } from './prepare.js'
 
   // The picture and what is written on it side by side: to have it read, to compare the two, and to say that they are the same.
-  let { tiles, start, base, files, running, said, read, today, by, onchange, onclose }: { tiles: Tile[]; start: number; base?: string; files: FileEntry[]; running: string[]; said: Record<string, string>; read?: (file: FileEntry) => void; today: string; by?: string; onchange: (sha: string, transcript: Transcript | undefined) => void; onclose: () => void } = $props()
+  let { tiles, start, base, files, running, said, read, today, by, onshow, onchange, onclose }: { tiles: Tile[]; start: number; base?: string; files: FileEntry[]; running: string[]; said: Record<string, string>; read?: (file: FileEntry) => void; today: string; by?: string; onshow?: (tile: Tile) => void; onchange: (sha: string, transcript: Transcript | undefined) => void; onclose: () => void } = $props()
 
   let field = $state<ReturnType<typeof MarkedText>>()
   let done = $state<HTMLButtonElement>()
@@ -35,7 +35,7 @@
   </div>
 {/snippet}
 
-<Lightbox files={tiles} {start} {base} {onclose} side={text} wide turnable />
+<Lightbox files={tiles} {start} {base} {onshow} {onclose} side={text} wide turnable />
 
 <style>
   .text { display: flex; flex-direction: column; gap: 8px; height: 100%; }

@@ -14,8 +14,8 @@
 
   type Item = Viewable & { sha256: string }
   // `over` lies on the picture and moves with it, `side` is a column beside it (`wide`: for a text) that is told which file is shown; `turnable`: the picture can be turned; `onpoint` gets a click on the picture (then a double click does not enlarge),
-  // `onbeside` a click beside it, and says whether that was all.
-  let { files, start, base, onclose, over, side, wide = false, turnable = false, onpoint, onbeside }: { files: Item[]; start: number; base?: string; onclose: () => void; over?: Snippet<[Stage]>; side?: Snippet<[Item]>; wide?: boolean; turnable?: boolean; onpoint?: (x: number, y: number, shown: Size) => void; onbeside?: () => boolean } = $props()
+  // `onbeside` a click beside it, and says whether that was all; `onshow` is told which file it went on to.
+  let { files, start, base, onclose, over, side, wide = false, turnable = false, onshow, onpoint, onbeside }: { files: Item[]; start: number; base?: string; onclose: () => void; over?: Snippet<[Stage]>; side?: Snippet<[Item]>; wide?: boolean; turnable?: boolean; onshow?: (file: Item) => void; onpoint?: (x: number, y: number, shown: Size) => void; onbeside?: () => boolean } = $props()
 
   // svelte-ignore state_referenced_locally
   let index = $state(start)
@@ -133,7 +133,9 @@
 
   const go = (step: number) => {
     const next = index + step
-    if (next >= 0 && next < files.length) index = next
+    if (next < 0 || next >= files.length) return
+    index = next
+    onshow?.(files[next])
   }
   const by = (factor: number) => (view = zoomAt(view, factor, { x: 0, y: 0 }, stage, shown))
 

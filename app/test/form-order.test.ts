@@ -11,8 +11,8 @@ describe('the order of a form', () => {
       expect(orderOf(type, fields).sort(), type).toEqual(fields.slice().sort())
     }
   })
-  it('has origin and rights of an object after its place, and the tags above the notes', () => {
-    expect(orderOf('object', ['made_by', 'uploaded_by', 'files', 'kind', 'tags', 'title', 'about', 'made_in', 'notes', 'license', 'recipient', 'found_at'])).toEqual(['kind', 'title', 'made_in', 'made_by', 'found_at', 'recipient', 'license', 'about', 'files', 'tags', 'notes', 'uploaded_by'])
+  it('begins an object with its files, has origin and rights after its place, and the tags above the notes', () => {
+    expect(orderOf('object', ['made_by', 'uploaded_by', 'files', 'kind', 'tags', 'title', 'about', 'made_in', 'notes', 'license', 'recipient', 'found_at'])).toEqual(['files', 'kind', 'title', 'made_in', 'made_by', 'found_at', 'recipient', 'license', 'about', 'tags', 'notes', 'uploaded_by'])
   })
   it('begins the others with their folder and ends them alike, their own fields between', () => {
     expect(orderOf('person', Object.keys(MODEL.types.person.fields)).slice(0, 3)).toEqual(['parent', 'name', 'gender'])

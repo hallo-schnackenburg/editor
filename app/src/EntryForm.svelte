@@ -2,7 +2,7 @@
   import { onMount, setContext, untrack } from 'svelte'
   import { REF_CREATE } from './refcreate.js'
   import { ENTER_DONE, noNewline } from './text.js'
-  import { formOf, fitsRank, MODEL, berlinLocal, valuesIn, fromBerlinLocal, nameOf, placeSubtypes, setField, slugify, sourceKey, sourcesIn, withoutSources, type EntryType, type FunctionRef, type NameValue, type Source, type Sources, type TextRole, type Value, type ValuesSpec } from '@editor/core'
+  import { formOf, fitsRank, MODEL, berlinLocal, valuesIn, fromBerlinLocal, nameOf, placeSubtypes, setField, slugify, sourceKey, sourcesIn, transcriptOf, withoutSources, type EntryType, type FunctionRef, type NameValue, type Source, type Sources, type TextRole, type Value, type ValuesSpec } from '@editor/core'
   import { withObjectType, incomingRelations, isPhotoAlbum, FOLDER_TITLES, autoAddress, similarEntries, fullName, holderOf, idOf, calledOf, excludedTargets, fieldOfIssue, issueText, nameFieldOf, setRole, setValue, fieldLabel, titleOf, titleOfId, withSubtype, typeOf, usedTexts, withTitle, withValues, type FieldKind, type FolderKind } from './logic.js'
   import type { Workspace } from './workspace.svelte.js'
   import RefField from './RefField.svelte'
@@ -24,6 +24,8 @@
   import PeriodInput from './PeriodInput.svelte'
   import RuleField from './RuleField.svelte'
   import FilesField from './FilesField.svelte'
+  import TranscriptField from './TranscriptField.svelte'
+  import type { FileEntry } from './prepare.js'
   import TextRoles from './TextRoles.svelte'
   import { rolesOf } from '@editor/core'
   import { orderOf } from './form-order.js'
@@ -112,6 +114,16 @@
     const result = withSubtype(entry.text, value, entry.data?.subtype)
     if (result.ok) ws.edit(result.text)
   }
+  /** The page of an object that is chosen, and what is written on it: a document always has the field, a picture only when there is something. */
+  let page = $state<string>()
+  let pages = $state<ReturnType<typeof FilesField>>()
+  const files = $derived((type === 'object' && Array.isArray(data('files')) ? data('files') : []) as FileEntry[])
+  const written = $derived.by(() => {
+    const file = files.find((f) => f.sha256 === page) ?? files[0]
+    if (!file) return undefined
+    const sha = String(file.sha256)
+    return data('kind') === 'document' || transcriptOf(file) || ws.transcriber.running.includes(sha) || ws.transcriber.said[sha] ? file : undefined
+  })
   /** The width of the form: the rows of its lists take one line where it is wide enough. */
   let width = $state(0)
   /** The tags used anywhere (the internal ones are not suggested), the most used first. */
@@ -352,6 +364,7 @@
           {@render subtype()}
         {:else}
           {@render box(name, field, kind)}
+          {#if name === 'title' && written}<TranscriptField {files} file={written} transcriber={ws.transcriber} path={entry.path} {editable} onopen={() => pages?.open(true)} />{/if}
         {/if}
       {/each}
     </fieldset>
@@ -362,7 +375,7 @@
   {@const made = ws.assistant.filled[entry.path]?.[name]}
   {@const looking = !!ws.assistant.asking[entry.path]?.includes(name) && (data(name) === undefined || data(name) === null || data(name) === '' || (Array.isArray(data(name)) && data(name).length === 0))}
   <div class="field" class:bad={forField(name).length > 0} class:ai={!!made} data-at={made?.at}>
-    {#if kind !== 'text'}
+    {#if kind !== 'text' && kind !== 'files'}
       <div class="head"><label for={`f-${name}`}>{labelOf(name)}{#if field.required}<span class="req" title="Pflichtfeld"> *</span>{/if}{#if looking && kind !== 'string' && kind !== 'location'}<span class="label-dots"><Dots /></span>{/if}{#if made}<button type="button" class="spark" title={`Vom Assistenten eingetragen${made.source ? ` (${made.source})` : ''}: zurücknehmen`} aria-label="Eintrag des Assistenten zurücknehmen" onclick={() => ws.assistant.undo(entry.path, name)}>✦</button>{/if}</label>{@render help(name)}</div>
     {/if}
     {#if (field as { readonly?: boolean }).readonly}
@@ -429,7 +442,7 @@
       <RelationsField {width} value={data(name) ?? []} entries={ws.entries} self={idOf(entry)} gender={formOf(entry.data)} type={type ?? ''} used={relationNames} sources={sourcesIn(entry.data)} make={makeSource} onchange={(list) => set(name, kind, list)} />
       {#if seen.length > 0}<div class="seen"><IncomingRelations {ws} rows={seen} /></div>{/if}
     {:else if kind === 'files'}
-      <FilesField value={data(name) ?? []} kind={String(data('kind'))} elsewhere={valuesIn(entry.data, 'found_at').length > 0} base={ws.user?.files} transcriber={ws.transcriber} path={entry.path} by={ws.user?.login} upload={(...args) => ws.upload(...args)} onchange={(files) => set(name, 'files', files)} />
+      <FilesField bind:this={pages} bind:chosen={page} {editable} value={data(name) ?? []} kind={String(data('kind'))} elsewhere={valuesIn(entry.data, 'found_at').length > 0} base={ws.user?.files} transcriber={ws.transcriber} path={entry.path} by={ws.user?.login} upload={(...args) => ws.upload(...args)} onchange={(files) => set(name, 'files', files)} />
     {:else}
       <span class="muted">Dieses Feld lässt sich nur im YAML ändern.</span>
     {/if}
