@@ -91,7 +91,7 @@
 
   const moreLabel = $derived(spec.period ? 'Zeitraum, Quellen und Notiz' : 'Quellen und Notiz')
   const inline = $derived(width >= ONE_LINE && !spec.find)
-  /** From this width on a place where something is to be found is one line: the name, the link, the note and the buttons. */
+  /** From this width on a place where something is to be found is one line: the name, the link (of a free name), the note and the buttons. */
   const FOUND_LINE = 480
 </script>
 
@@ -119,7 +119,8 @@
         {#if row.value || several || more[i]}<span class="tail" class:find={spec.find} class:shorter={spec.find && i < rows.length - 1}>
           {#if spec.find && row.value}
             <span class="texts">
-              <input class="uri" type="text" inputmode="url" autocomplete="off" placeholder="https://..." aria-label="Link" title={row.uri} value={row.uri ?? ''} oninput={(event) => set(row, 'uri', event.currentTarget.value.trim())} />
+              <!-- An entry (an office, a church, a person) has nothing to link to; what is online is a place of its own. A link that is there is shown, also while it is being changed. -->
+              {#if row.value === 'other' || row.uri || more[i]}<input class="uri" type="text" inputmode="url" autocomplete="off" placeholder="Link zum Objekt" aria-label="Link" title={row.uri} value={row.uri ?? ''} onfocus={() => (more[i] = true)} oninput={(event) => set(row, 'uri', event.currentTarget.value.trim())} />{/if}
               <textarea class="wrap note" rows="1" autocomplete="off" placeholder="Notiz" aria-label="Notiz" value={row.note ?? ''} onkeydown={noNewline} oninput={(event) => set(row, 'note', event.currentTarget.value)}></textarea>
             </span>
             <label class="original"><input type="checkbox" checked={row.original === true} onchange={(event) => { if (event.currentTarget.checked) row.original = true; else delete row.original; emit() }} />Original</label>
@@ -157,7 +158,7 @@
   /* The line takes the whole width of the form, its three fields the same (the basis is the room of the buttons). */
   .line.find .value { flex: 1 1 0; min-width: 0; max-width: none; }
   .line.find .value.ref { display: flex; align-items: center; min-height: 2.25rem; }
-  /* An entry is as wide as its name, the link and the note follow right after it. */
+  /* An entry is as wide as its name, what follows comes right after it. */
   .line.find .value.entry { flex: 0 1 auto; max-width: 33%; }
   .line.find .tail { flex: 2 1 10.5rem; flex-wrap: nowrap; }
   .line.find .texts { flex: 1 1 0; max-width: none; flex-direction: row; align-items: flex-start; }
