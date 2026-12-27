@@ -500,10 +500,10 @@ describe('the pictures of a person', () => {
     expect((await call('PATCH', `/photos/pictures/${id}`, { title: '' })).status).toBe(400)
   })
 
-  it('changes the license of a picture, only to a known one; new pictures start with CC BY', async () => {
+  it('changes the license of a picture, only to a known one; new pictures have none', async () => {
     withAlbum()
     const id = await addAs(SUB, 'anna')
-    expect(dataOf(entryPath('object', id))).toMatchObject({ license: 'cc_by' })
+    expect(dataOf(entryPath('object', id))).not.toHaveProperty('license')
     expect((await call('PATCH', `/photos/pictures/${id}`, { license: 'cc0' })).status).toBe(200)
     expect(dataOf(entryPath('object', id))).toMatchObject({ license: 'cc0' })
     expect((await call('PATCH', `/photos/pictures/${id}`, { license: 'wtfpl' })).status).toBe(400)
@@ -550,7 +550,8 @@ describe('the own stream: POST /photos/files and /photos/pictures', () => {
     expect(made.status).toBe(201)
     const [id] = made.body.ids
     const data = dataOf(entryPath('object', id))
-    expect(data).toMatchObject({ title: 'Hafen', caption: 'Am Abend', uploaded_by: SUB, license: 'cc_by' })
+    expect(data).toMatchObject({ title: 'Hafen', caption: 'Am Abend', uploaded_by: SUB })
+    expect(data).not.toHaveProperty('license')
     expect(data.parent).toBe(personAlbumId(SUB))
     expect(data.uploaded).toEqual({ at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) })
     expect(data.tags).toBeUndefined()

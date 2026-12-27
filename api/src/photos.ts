@@ -353,9 +353,8 @@ const webOf = (data: Record<string, unknown>): string | undefined => {
   return ((variants.find((v) => v.kind === 'web') ?? main)?.path) as string | undefined
 }
 
-/** The licenses a picture can have (the enum of `license` in the schema); new pictures get the first CC one. */
+/** The licenses a picture can have (the enum of `license` in the schema); a new picture has none until somebody chooses one. */
 const LICENSES = ['all_rights', 'commune', 'cc_by', 'cc_by_sa', 'cc_by_nc', 'cc0']
-const DEFAULT_LICENSE = 'cc_by'
 
 /** A picture as the page of a person lists it. */
 /** The content (sha256) of the main file of a picture. */
@@ -509,7 +508,7 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
           const title = text(p.title, 120, 'Der Titel') ?? (text(original, 120, 'Der Dateiname') || 'Foto')
           files.push({
             path: entryPath('object', id),
-            content: toYaml({ id, type: 'object:image', title, caption: text(p.caption, 2000, 'Die Beschreibung'), alt: text(p.alt, 500, 'Der Alternativtext'), license: DEFAULT_LICENSE, parent: album.id, uploaded_by: named?.sub, uploaded, files: [file.entry] }),
+            content: toYaml({ id, type: 'object:image', title, caption: text(p.caption, 2000, 'Die Beschreibung'), alt: text(p.alt, 500, 'Der Alternativtext'), parent: album.id, uploaded_by: named?.sub, uploaded, files: [file.entry] }),
           })
         }
         await commit(ctx, files, [], `${ids.length === 1 ? 'Foto' : `${ids.length} Fotos`} in „${album.name}“`, fetchFn)
@@ -587,7 +586,7 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
         const title = text(p.title, 120, 'Der Titel') ?? (text(original, 120, 'Der Dateiname') || 'Foto')
         files.push({
           path: entryPath('object', id),
-          content: toYaml({ id, type: 'object:image', title, caption: text(p.caption, 2000, 'Die Beschreibung'), alt: text(p.alt, 500, 'Der Alternativtext'), license: DEFAULT_LICENSE, parent: stream.id, uploaded_by: named.sub, uploaded: { at: berlinDay(new Date()) }, files: [file.entry] }),
+          content: toYaml({ id, type: 'object:image', title, caption: text(p.caption, 2000, 'Die Beschreibung'), alt: text(p.alt, 500, 'Der Alternativtext'), parent: stream.id, uploaded_by: named.sub, uploaded: { at: berlinDay(new Date()) }, files: [file.entry] }),
         })
       }
       await commit(ctx, files, [], `${ids.length === 1 ? 'Foto' : `${ids.length} Fotos`} (${named.handle})`, fetchFn)
