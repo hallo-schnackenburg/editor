@@ -118,7 +118,7 @@ describe('the references inside an object', () => {
     expect(checkRefs(photo, lookup).map((i) => `${i.path}: ${i.message}`)).toEqual([
       '/made_by/1/value: "gibts-nicht" does not exist',
       `/made_in/0/value: "${EX['erika-mustermann']}" is a person; allowed here: place`,
-      `/found_at/0/value: "${EX.osterfeuer}" is a event; allowed here: person, organization`,
+      `/found_at/0/value: "${EX.osterfeuer}" is a event; allowed here: person, organization, place`,
     ])
   })
 })

@@ -1892,7 +1892,7 @@
             ],
             "properties": {
               "value": {
-                "description": "Id of: person, organization, or other with a label.",
+                "description": "Id of: person, organization, place, or other with a label.",
                 "type": "string",
                 "pattern": "^(?:other|[0-7][0-9a-hjkmnp-tv-z]{25})$"
               },

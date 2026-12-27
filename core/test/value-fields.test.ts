@@ -21,6 +21,8 @@ describe('places and owners, now and earlier', () => {
     const entry = { id: kran, type: 'thing', name: [{ value: 'Kran' }], place: [{ value: hafen, period: '/1970' }], owner: [{ value: anna }, { value: hafen }, { value: nowhere }] }
     expect(checkRefs(entry, lookup).map((i) => i.path)).toEqual(['/owner/1/value', '/owner/2/value'])
     expect(refsOf(entry)).toEqual(expect.arrayContaining([hafen, anna]))
+    // an object is to be found with somebody, at an organization or in a place
+    expect(checkRefs({ id: kran, type: 'object', found_at: [anna, verein, hafen, nowhere].map((value) => ({ value })) }, lookup).map((i) => i.path)).toEqual(['/found_at/3/value'])
     expect(indexEntry({ path: entryPath('thing', kran), text: thing(`place:\n  - value: ${hafen}\n    period: /1970\n`) }, 'sha')?.refs).toEqual([hafen])
   })
 })

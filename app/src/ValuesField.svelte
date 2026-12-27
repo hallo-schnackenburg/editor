@@ -156,6 +156,7 @@
   .line.find { flex-wrap: nowrap; }
   /* The line takes the whole width of the form, its three fields the same (the basis is the room of the buttons). */
   .line.find .value { flex: 1 1 0; min-width: 0; max-width: none; }
+  .line.find .value.ref { display: flex; align-items: center; min-height: 2.25rem; }
   .line.find .tail { flex: 2 1 10.5rem; flex-wrap: nowrap; }
   .line.find .texts { flex: 1 1 0; max-width: none; flex-direction: row; align-items: flex-start; }
   .line.find .note, .line.find .uri { flex: 1 1 0; width: 0; min-width: 0; }
