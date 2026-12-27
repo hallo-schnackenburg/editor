@@ -202,7 +202,7 @@ describe('a picture with places and things', () => {
 it('is read as names in the list of changes', () => {
   const text = 'id: b\ntype: object:image\ntitle: B\n'
   const [change] = fieldChanges(text, `${text}about:\n  - value: anna\n  - value: unknown\n    at: {x: 0.1, y: 0.1, w: 0.1, h: 0.1}\n`, (id) => (id === 'anna' ? 'Anna Beispiel' : undefined))
-  expect(change.label).toBe('Bildet ab/Erwähnt')
+  expect(change.label).toBe('Zeigt/Erwähnt')
   expect(JSON.stringify(change)).toContain('Anna Beispiel')
   expect(JSON.stringify(change)).toContain('Unbekannt')
 })

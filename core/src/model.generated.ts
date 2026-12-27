@@ -1363,7 +1363,7 @@ export const MODEL = {
           ]
         },
         "about": {
-          "label": "Bildet ab/Erwähnt",
+          "label": "Zeigt/Erwähnt",
           "kind": "values",
           "required": false,
           "of": "ref",

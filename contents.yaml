@@ -655,7 +655,7 @@ types:
         description: "Whether something is written on the picture that is worth transcribing (the back of a photograph, a board, a poster, a gravestone). Proposed by the assistant, corrected by people; without it nobody has looked yet. The form offers the transcription of a picture only with it. Not in the published database."
         schema: { type: boolean }
       about:
-        label: Bildet ab/Erwähnt
+        label: Zeigt/Erwähnt
         description: "Who and what a picture shows, and what a document or a recording mentions, in one field: any entity, or `other` with a `label` (a name without an entry). In a picture people are marked and named by people (never found or recognized by a program), also as `unknown`; `at` is where the face is, the middle and the size as parts of the width and the height of the picture; without it the person is somewhere in the picture. Buildings and things may be proposed by the assistant. The published database has no people of a picture or a film, and no names without an entry."
         values: { ref: [person, organization, place, event, thing], many: true, free: true, sources: true, at: true }
       found_at:
