@@ -1,6 +1,6 @@
 # The editor ("Datenbank"): UI rules
 
-Minimalist work tool: functions are clear from context and precision, not from explanatory text. No help texts, tooltips or hints unless Sven asks. Tone businesslike, no chatty phrasing, no offers; confirmations are a plain button ("Ja" or "Ja, <action>"). The app is called "Datenbank" (top left, login page, HTML title); the main version is "Hauptfassung". German texts use the colon form (Bürgermeister:in); a middot separator always has a space on both sides.
+Minimalist work tool: functions are clear from context and precision, not from explanatory text. No help texts, tooltips or hints unless Sven asks. He asked for one (2026-12-27): a pale "?" beside the label of the form field under the pointer (at all of them at once it is noise), with what the field is for (`Help.svelte`, the words from `doc/schema/texte.yaml`). Tone businesslike, no chatty phrasing, no offers; confirmations are a plain button ("Ja" or "Ja, <action>"). The app is called "Datenbank" (top left, login page, HTML title); the main version is "Hauptfassung". German texts use the colon form (Bürgermeister:in); a middot separator always has a space on both sides.
 
 ## Forms
 - Fully operable by keyboard alone and by mouse alone (a mouse selection takes effect at once). After choosing a value the cursor goes to the next empty field of the row. Field labels are top-aligned. In list fields the add button is just "+".

@@ -26,6 +26,8 @@
   import TextRoles from './TextRoles.svelte'
   import { rolesOf } from '@editor/core'
   import { orderOf } from './form-order.js'
+  import Help from './Help.svelte'
+  import { HELP } from './help.generated.js'
   import ConfirmDialog from './ConfirmDialog.svelte'
 
   /** The dates of a life stand beside their places. */
@@ -358,7 +360,7 @@
   {@const looking = !!ws.assistant.asking[entry.path]?.includes(name) && (data(name) === undefined || data(name) === null || data(name) === '' || (Array.isArray(data(name)) && data(name).length === 0))}
   <div class="field" class:bad={forField(name).length > 0} class:ai={!!made} data-at={made?.at}>
     {#if kind !== 'text'}
-      <label for={`f-${name}`}>{labelOf(name)}{#if field.required}<span class="req" title="Pflichtfeld"> *</span>{/if}{#if looking && kind !== 'string' && kind !== 'location'}<span class="label-dots"><Dots /></span>{/if}{#if made}<button type="button" class="spark" title={`Vom Assistenten eingetragen${made.source ? ` (${made.source})` : ''}: zurücknehmen`} aria-label="Eintrag des Assistenten zurücknehmen" onclick={() => ws.assistant.undo(entry.path, name)}>✦</button>{/if}</label>
+      <div class="head"><label for={`f-${name}`}>{labelOf(name)}{#if field.required}<span class="req" title="Pflichtfeld"> *</span>{/if}{#if looking && kind !== 'string' && kind !== 'location'}<span class="label-dots"><Dots /></span>{/if}{#if made}<button type="button" class="spark" title={`Vom Assistenten eingetragen${made.source ? ` (${made.source})` : ''}: zurücknehmen`} aria-label="Eintrag des Assistenten zurücknehmen" onclick={() => ws.assistant.undo(entry.path, name)}>✦</button>{/if}</label>{@render help(name)}</div>
     {/if}
     {#if (field as { readonly?: boolean }).readonly}
       <div class="static" id={`f-${name}`}>{kind === 'ref' ? (titleOfId(data(name), ws.entries) ?? data(name)) : data(name)}</div>
@@ -399,7 +401,7 @@
       <RefField value={valuesIn(entry.data, name).map((v) => v.value)} targets={field.ref} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} functions={functionsIn(name)} onchange={(ids, functions) => setRefs(name, ids, functions)} />
     {:else if kind === 'values' && field.at && data('kind') === 'image'}
       <div class="flags">
-        <label><input type="checkbox" checked={data('faces') === true} onchange={(event) => set('faces', 'boolean', event.currentTarget.checked)} />{fields.faces.label}</label>
+        <label><input type="checkbox" checked={data('faces') === true} onchange={(event) => set('faces', 'boolean', event.currentTarget.checked)} />{fields.faces.label}</label>{@render help('faces')}
       </div>
       <DepictedField faces={data('faces') === true} tile={tilesOf(entry, ws.user?.files)[0]} base={ws.user?.files} {width} id={`f-${name}`} value={valuesIn(entry.data, name)} spec={field as ValuesSpec} sources={sourcesIn(entry.data)} entries={ws.entries} make={makeSource} onchange={(values) => set(name, kind, values)} />
     {:else if kind === 'values'}
@@ -422,7 +424,7 @@
     {:else if kind === 'rule'}
       <RuleField value={data(name)} onchange={setRule} />
     {:else if kind === 'text'}
-      <TextRoles value={data(name) ?? {}} roles={rolesOf(data('kind'))} onchange={(role: TextRole, text: string) => ws.edit(setRole(entry, role, text))} />
+      <TextRoles {help} value={data(name) ?? {}} roles={rolesOf(data('kind'))} onchange={(role: TextRole, text: string) => ws.edit(setRole(entry, role, text))} />
     {:else if kind === 'relations'}
       <RelationsField {width} value={data(name) ?? []} entries={ws.entries} self={idOf(entry)} gender={formOf(entry.data)} type={type ?? ''} used={relationNames} sources={sourcesIn(entry.data)} make={makeSource} onchange={(list) => set(name, kind, list)} />
       {#if seen.length > 0}<div class="seen"><IncomingRelations {ws} rows={seen} /></div>{/if}
@@ -435,9 +437,11 @@
   </div>
 {/snippet}
 
+{#snippet help(name: string)}{@const text = HELP[type ?? '']?.[name]}{#if text}<Help {text} />{/if}{/snippet}
+
 {#snippet subtype()}
           <div class="field" class:bad={all.some((i) => i.path === '/subtype')}>
-            <label for="f-subtype">Untertyp</label>
+            <div class="head"><label for="f-subtype">Untertyp</label>{@render help('subtype')}</div>
             <select id="f-subtype" value={data('subtype') ?? ''} onchange={(event) => setSubtype(event.currentTarget.value)}>
               <option value="">–</option>
               {#each Object.entries(subtypeOptions) as [value, label]}<option {value}>{label}</option>{/each}
@@ -474,12 +478,13 @@
   .pair { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
   .pair > :global(.field) { min-width: 0; max-width: 100%; }
   .static { padding: 0.3rem 0; color: var(--muted); overflow-wrap: anywhere; }
-  .field > label { display: block; font-weight: 600; margin-bottom: 4px; }
+  .head { display: flex; align-items: baseline; margin-bottom: 4px; }
+  .head > label { font-weight: 600; }
   .req { color: var(--bad); }
   .fixed { padding: 6px 0; }
   .issue { color: var(--bad); font-size: 0.8667rem; margin-top: 3px; }
   .field.bad textarea, .field.bad input[type='date'], .field.bad select { border-color: var(--bad); }
-  .flags { margin-bottom: 8px; display: flex; flex-wrap: wrap; gap: 6px 18px; }
+  .flags { margin-bottom: 8px; display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 0; }
   .flags label { display: flex; align-items: center; gap: 6px; }
   .yaml { min-height: 28rem; }
   input[type='checkbox'] { width: auto; }

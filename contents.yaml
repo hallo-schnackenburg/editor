@@ -617,7 +617,7 @@ types:
         ref: [folder]
         single: true
       date:
-        label: Datum (Entstehung)
+        label: Datum
         values: { edtf: true, sources: true }
       title:
         label: Titel
@@ -641,7 +641,7 @@ types:
         description: "Who made it: an entry, or `other` with a `label` (a name). The line under a picture (Foto: name) is made of it."
         values: { ref: [person, organization], many: true, free: true, sources: true }
       made_in:
-        label: Ort (Entstehung)
+        label: Ort
         description: "Where it was made, only when it does not follow from who made it (a letter from Lenzen, written by somebody who lives in Hamburg)."
         values: { ref: [place], sources: true }
       faces:

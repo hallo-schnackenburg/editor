@@ -1,7 +1,8 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import { MODEL, TEXT_ROLES, type TextRole } from '@editor/core'
 
-  let { value, roles = TEXT_ROLES, onchange }: { value: Partial<Record<TextRole, string>>; roles?: readonly TextRole[]; onchange: (role: TextRole, text: string) => void } = $props()
+  let { value, roles = TEXT_ROLES, help, onchange }: { help?: Snippet<[string]>; value: Partial<Record<TextRole, string>>; roles?: readonly TextRole[]; onchange: (role: TextRole, text: string) => void } = $props()
 
   const length = (s: string) => s.trim().length
   const stored = (role: TextRole) => value[role] ?? ''
@@ -18,7 +19,7 @@
   {@const max = (MODEL.textRoles[role] as { max?: number }).max}
   <div class="role">
     <div class="head">
-      <strong>{MODEL.textRoles[role].label}</strong>
+      <span class="name"><strong>{MODEL.textRoles[role].label}</strong>{@render help?.(role)}</span>
       <span class="muted count" class:over={max !== undefined && length(local[role] ?? '') > max}>
         {#if max !== undefined}{length(local[role] ?? '')} / {max}{:else}{length(local[role] ?? '')} Zeichen{/if}
       </span>
@@ -37,6 +38,7 @@
 <style>
   .role { margin-bottom: 14px; }
   .head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 3px; }
+  .name { display: flex; align-items: baseline; }
   .count { font-size: 0.8rem; }
   .count.over { color: var(--bad); font-weight: 600; }
 </style>

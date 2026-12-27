@@ -1,5 +1,6 @@
 # The German words of the readable schema (build.rb): what every field of ../../contents.yaml means, an example from the data for each type,
-# and what is still open. build.rb stops when a field has no words here, or words have no field.
+# and what is still open. The form of the editor shows the same words at the "?" of a field (`npm run generate` writes them to app/src/help.generated.ts);
+# `formular` has what only the form needs, or says otherwise. build.rb stops when a field has no words here, or words have no field.
 
 gemeinsam:
   links: Verweise auf Seiten im Netz, zum Beispiel Wikipedia
@@ -110,7 +111,7 @@ typen:
       made_in: Wo es gemacht wurde, wenn es sich nicht aus der Urheber:in ergibt
       faces: Ob Gesichter zu sehen sind, die jemand erkennen könnte. Vom Assistenten vorgeschlagen, nicht veröffentlicht
       about: Wen und was ein Bild zeigt oder ein Dokument und eine Aufnahme erwähnt. Auch nur mit Namen, auf Bildern auch unbekannt. Personen auf Bildern markieren und benennen Menschen, und sie werden nicht veröffentlicht
-      found_at: Wo es außer bei uns zu finden ist, etwa das Original im Archiv mit Signatur, oder ein Film auf einer Plattform mit Link
+      found_at: Wo es außer bei uns zu finden ist, etwa das Original im Stadtbüro oder im Archiv (mit Signatur in der Notiz), oder ein Film auf einer Plattform mit Link
       recipient: An wen es gerichtet war, auch ein Name ohne Eintrag
       license: Was andere damit tun dürfen. Ohne Angabe sind alle Rechte vorbehalten
       files: Die Dateien selbst, mit Größe, Aufnahmezeit und Vorschaubildern. Was darauf geschrieben steht, kann als Abschrift dabei stehen, nicht veröffentlicht
@@ -136,6 +137,17 @@ typen:
       handle: Der Name in der Adresse der eigenen Seite
       person: Welche Person es ist, falls das Team es weiß. Gibt keine Rechte
       other_persons: Weitere Personen, die ausdrücklich nicht gemeint sind
+
+formular:
+  folder:
+    subtype: Album für Bilder, Sammlung für alles andere. Neuigkeiten liegen in einem eigenen Ordner
+  content:
+    body: Der ganze Text
+    teaser: Der kurze Vorspann in Übersichten. Fehlt er, steht dort die Zusammenfassung
+    summary: Das Wichtigste in wenigen Sätzen. Fehlt sie, steht dort der Teaser
+  object:
+    kind: Was für ein Stück es ist. Steht auf einem Scan vor allem Geschriebenes, ist es ein Dokument
+    subtype: Eine Postkarte ist etwa eine Ansichtskarte oder Feldpostkarte, eine Karte eine Trauerkarte, Glückwunschkarte oder Einladung, ein Beleg eine Quittung oder Rechnung
 
 daten:
   - ["1888", im Jahr 1888]

@@ -11,6 +11,8 @@ import { parse } from 'yaml'
 const SOURCE = new URL('../../contents.yaml', import.meta.url)
 const MODEL = new URL('../src/model.generated.ts', import.meta.url)
 const SCHEMA = new URL('../schema/entry.schema.json', import.meta.url)
+const WORDS = new URL('../../doc/schema/texte.yaml', import.meta.url)
+const HELP = new URL('../../app/src/help.generated.ts', import.meta.url)
 
 const NAME = /^[a-z][a-z0-9_]*$/
 const isRecord = (x) => typeof x === 'object' && x !== null && !Array.isArray(x)
@@ -326,6 +328,21 @@ export const TEXT_ROLES = Object.keys(MODEL.textRoles) as TextRole[]
 `
 }
 
+/** What the "?" beside the fields of the form says, by type and field: the words of the readable schema (doc/schema/texte.yaml), in the form some of its own. */
+export function helpOf(model, words) {
+  const help = Object.fromEntries(
+    Object.entries(model.types).map(([type, t]) => {
+      // The page of the schema has a chapter on relations, the form has not.
+      const said = Object.fromEntries(Object.keys(t.fields ?? {}).map((field) => [field, (words.typen[type]?.felder?.[field] ?? words.gemeinsam[field] ?? fail(`texte.yaml: ${type}.${field} has no words.`)).replace(field === 'relations' ? /, siehe Relationen$/ : '', '')]))
+      return [type, { ...said, ...words.formular?.[type] }]
+    }),
+  )
+  return `// Generated from doc/schema/texte.yaml by \`npm run generate\` in core. Do not edit.
+
+export const HELP: Record<string, Record<string, string>> = ${JSON.stringify(help, null, 2)}
+`
+}
+
 /** Both generated files, as text, for the text of contents.yaml. */
 export function render(yamlText) {
   const model = read(yamlText)
@@ -336,5 +353,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { model, schema } = render(readFileSync(SOURCE, 'utf8'))
   writeFileSync(MODEL, model)
   writeFileSync(SCHEMA, schema)
-  console.log('Wrote core/src/model.generated.ts and core/schema/entry.schema.json')
+  writeFileSync(HELP, helpOf(read(readFileSync(SOURCE, 'utf8')), parse(readFileSync(WORDS, 'utf8'))))
+  console.log('Wrote core/src/model.generated.ts, core/schema/entry.schema.json and app/src/help.generated.ts')
 }

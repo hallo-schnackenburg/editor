@@ -1283,7 +1283,7 @@ export const MODEL = {
           "single": true
         },
         "date": {
-          "label": "Datum (Entstehung)",
+          "label": "Datum",
           "kind": "values",
           "required": false,
           "of": "edtf",
@@ -1334,7 +1334,7 @@ export const MODEL = {
           "description": "Who made it: an entry, or `other` with a `label` (a name). The line under a picture (Foto: name) is made of it."
         },
         "made_in": {
-          "label": "Ort (Entstehung)",
+          "label": "Ort",
           "kind": "values",
           "required": false,
           "of": "ref",
