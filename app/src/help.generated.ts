@@ -59,7 +59,7 @@ export const HELP: Record<string, Record<string, string>> = {
   },
   "event": {
     "name": "Alle Namen, jeder mit Art, Zeitraum und Quelle. Der oberste heutige ohne Art wird angezeigt",
-    "recurring": "Ob es wiederkehrt",
+    "recurring": "Ob es wiederkehrt, und wann, nach einer Regel oder in Worten",
     "schedule": "Wann es stattfindet, in Worten, wenn es keine feste Regel gibt",
     "rule": "Wann es sich wiederholt und um wie viel Uhr, etwa jedes Jahr eine Woche vor dem 1. Advent",
     "dates": "Wann es stattfindet oder stattfand, mit Tag und Uhrzeit oder ungenau (Juli 1963, um 1888). Auch abgesagte Termine",

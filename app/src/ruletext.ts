@@ -15,8 +15,16 @@ const numbers = (text: string | undefined): number[] | undefined => {
   return found.length > 0 && found.every((n) => Number.isInteger(n)) ? found : undefined
 }
 
+/** The days that have a name of their own, by their distance. */
+const NAMED: Record<string, Record<number, string>> = {
+  Ostersonntag: { [-48]: 'Rosenmontag', [-2]: 'Karfreitag', 1: 'Ostermontag', 39: 'Himmelfahrtstag', 49: 'Pfingstsonntag', 50: 'Pfingstmontag' },
+  'dem 1. Advent': { 0: '1. Advent', 7: '2. Advent', 14: '3. Advent', 21: '4. Advent' },
+}
+
 /** Where an anchor day lies, in words: "Samstag vor Ostersonntag", "Sonntag 9 Wochen nach Ostersonntag". */
 function anchored(offset: number, anchor: string): string {
+  const named = NAMED[anchor]?.[offset]
+  if (named) return named
   if (offset === 0) return anchor
   const days = Math.abs(offset)
   const direction = offset < 0 ? 'vor' : 'nach'

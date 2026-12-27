@@ -2,8 +2,8 @@
   import { isWhen } from '@editor/core'
   import PeriodInput from './PeriodInput.svelte'
 
-  /** A date as text (4.4.2027), or picked from the calendar beside it. `day`: only a day that is known. */
-  let { id, label, value, day = false, onchange, onpick }: { id: string; label?: string; value: string; day?: boolean; onchange: (when: string) => void; onpick?: () => void } = $props()
+  /** A date as text (4.4.2027), or picked from the calendar beside it. `day`: only a day that is known, or `several` on end. */
+  let { id, label, value, day = false, hint, onchange, onpick }: { id: string; label?: string; value: string; day?: boolean | 'several'; hint?: string; onchange: (when: string) => void; onpick?: () => void } = $props()
 
   /** The day the calendar opens at. */
   const picked = $derived.by(() => { const first = value.split('/')[0]; return isWhen(first) ? first : '' })
@@ -19,7 +19,7 @@
 </script>
 
 <div class="when">
-  <PeriodInput date={id} {label} {day} value={value || undefined} onchange={(when) => onchange(when ?? '')} />
+  <PeriodInput date={id} {label} {day} {hint} value={value || undefined} onchange={(when) => onchange(when ?? '')} />
   <span class="calendar">
     <input type="date" tabindex="-1" aria-hidden="true" value={picked} onchange={(event) => pick(event.currentTarget.value)} />
     <button type="button" title="Kalender" aria-label="Datum im Kalender wählen" onclick={openCalendar}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 4.5a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1V13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1zM2 7h12M5 2v3M11 2v3" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" /></svg></button>

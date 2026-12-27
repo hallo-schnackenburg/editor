@@ -25,7 +25,7 @@
   import RelationsField from './RelationsField.svelte'
   import StatementsField from './StatementsField.svelte'
   import PeriodInput from './PeriodInput.svelte'
-  import RuleField from './RuleField.svelte'
+  import RepeatField from './RepeatField.svelte'
   import FilesField from './FilesField.svelte'
   import TranscriptField from './TranscriptField.svelte'
   import type { FileEntry } from './prepare.js'
@@ -51,7 +51,9 @@
 
   // The editor's own findings, and what the server refused with (the same ones, when it did).
   const all = $derived([...ws.issues, ...ws.refused.filter((r) => !ws.issues.some((i) => i.path === r.path && i.message === r.message))])
-  const forField = (name: string) => all.filter((i) => fieldOfIssue(i) === name || (type === 'place' && name === 'kind' && fieldOfIssue(i) === 'label'))
+  /** The rule and the words for it stand at the switch "Wiederkehrend". */
+  const REPEAT = ['rule', 'schedule']
+  const forField = (name: string) => all.filter((i) => fieldOfIssue(i) === name || (type === 'event' && name === 'recurring' && REPEAT.includes(fieldOfIssue(i) ?? '')) || (type === 'place' && name === 'kind' && fieldOfIssue(i) === 'label'))
   const general = $derived(all.filter((i) => !model || !fieldOfIssue(i) || !(fieldOfIssue(i)! in model.fields)))
   const editable = $derived(ws.editable)
 
@@ -206,19 +208,19 @@
     ws.assistant.edited(entry.path, 'sources')
     ws.edit(withValues(entry, withoutSources(entry.data ?? {}, gone)))
   }
-  /** A rule says when the event takes place: the words for it go. */
-  function setRule(rule: unknown) {
-    set('rule', 'rule', rule)
-    const now = ws.selected
-    if (now?.path === entry.path && now.data?.rule && now.data.schedule) ws.edit(setValue(now, 'schedule', 'string', ''))
+  /** When a recurring event takes place: a rule, or words for it, never both. */
+  function setRepeat({ rule, schedule = '' }: { rule?: { rrule: string; start: string }; schedule?: string }) {
+    if ((data('schedule') ?? '') !== schedule) set('schedule', 'string', schedule)
+    if (rule || data('rule') !== undefined) set('rule', 'rule', rule ?? { rrule: '', start: '' })
   }
-  // An event that is not recurring has neither a schedule nor a rule: they go when "wiederkehrend" is switched off.
+  /** What went when "Wiederkehrend" was switched off: switched on again, it is there again, as long as the form is open. */
+  let gone: { path: string; rule?: any; schedule?: any } | undefined
   function setFlag(name: string, on: boolean) {
+    if (type === 'event' && name === 'recurring' && !on) gone = { path: entry.path, rule: data('rule'), schedule: data('schedule') }
     set(name, 'boolean', on)
-    if (type === 'event' && name === 'recurring' && !on) {
-      if (data('schedule') !== undefined) set('schedule', 'string', '')
-      if (data('rule') !== undefined) set('rule', 'rule', { rrule: '', start: '' })
-    }
+    if (type !== 'event' || name !== 'recurring') return
+    if (!on) setRepeat({})
+    else if (gone?.path === entry.path) setRepeat(gone)
   }
 
   /** A news item lies in the folder of news, so its type is fixed: it is shown as text. */
@@ -240,7 +242,7 @@
       if (name === 'upload_until') return data('upload') === true && isPhotoAlbum(entry.data)
     }
     if (type === 'place' && name === 'label') return false
-    if (type === 'event' && (name === 'schedule' || name === 'rule')) return data('recurring') === true && !(name === 'schedule' && data('rule') && !data(name))
+    if (type === 'event' && (name === 'schedule' || name === 'rule')) return false // With the switch (RepeatField).
     return true
   }
   const fields = $derived((model?.fields ?? {}) as Record<string, any>)
@@ -382,11 +384,12 @@
 </article>
 
 {#snippet box(name: string, field: any, kind: FieldKind)}
-  {@const made = ws.assistant.filled[entry.path]?.[name]}
+  {@const filledIn = name === 'recurring' ? (REPEAT.find((f) => ws.assistant.filled[entry.path]?.[f]) ?? name) : name}
+  {@const made = ws.assistant.filled[entry.path]?.[filledIn]}
   {@const looking = !!ws.assistant.asking[entry.path]?.includes(name) && (data(name) === undefined || data(name) === null || data(name) === '' || (Array.isArray(data(name)) && data(name).length === 0))}
   <div class="field" class:bad={forField(name).length > 0} class:ai={!!made} data-at={made?.at}>
     {#if kind !== 'text' && kind !== 'files'}
-      <div class="head"><label for={`f-${name}`}>{labelOf(name)}{#if field.required}<span class="req" title="Pflichtfeld"> *</span>{/if}{#if looking && kind !== 'string' && kind !== 'location'}<span class="label-dots"><Dots /></span>{/if}{#if made}<button type="button" class="spark" title={`Vom Assistenten eingetragen${made.source ? ` (${made.source})` : ''}: zurücknehmen`} aria-label="Eintrag des Assistenten zurücknehmen" onclick={() => ws.assistant.undo(entry.path, name)}>✦</button>{/if}</label>{#if kind === 'boolean'}<span class="switch"><Switch id={`f-${name}`} checked={data(name) === true} onchange={(event) => setFlag(name, event.currentTarget.checked)} /></span>{/if}{@render help(name)}</div>
+      <div class="head"><label for={`f-${name}`}>{labelOf(name)}{#if field.required}<span class="req" title="Pflichtfeld"> *</span>{/if}{#if looking && kind !== 'string' && kind !== 'location'}<span class="label-dots"><Dots /></span>{/if}{#if made}<button type="button" class="spark" title={`Vom Assistenten eingetragen${made.source ? ` (${made.source})` : ''}: zurücknehmen`} aria-label="Eintrag des Assistenten zurücknehmen" onclick={() => ws.assistant.undo(entry.path, filledIn)}>✦</button>{/if}</label>{#if kind === 'boolean'}<span class="switch"><Switch id={`f-${name}`} checked={data(name) === true} onchange={(event) => setFlag(name, event.currentTarget.checked)} /></span>{/if}{@render help(name)}</div>
     {/if}
     {#if (field as { readonly?: boolean }).readonly}
       <div class="static" id={`f-${name}`}>{kind === 'ref' ? (titleOfId(data(name), ws.entries) ?? data(name)) : data(name)}</div>
@@ -411,6 +414,7 @@
       <DayInput id={`f-${name}`} day value={String(data(name) ?? '')} onchange={(day) => set(name, kind, day)} />
     {:else if kind === 'boolean'}
       <!-- Its switch stands beside the label. -->
+      {#if name === 'recurring' && data(name) === true}<div class="under"><RepeatField id="f-rule" rule={data('rule')} schedule={data('schedule')} onchange={setRepeat} /></div>{/if}
     {:else if kind === 'ref'}
       {#if (field as { single?: boolean }).single}
         <!-- One id, a string: the same chooser, with room for one. -->
@@ -441,8 +445,6 @@
       <LocationField value={data(name)} {looking} onchange={(value) => set(name, kind, value)} />
     {:else if kind === 'dates'}
       <DatesField {width} id={`f-${name}`} value={data(name) ?? []} sources={sourcesIn(entry.data)} entries={ws.entries} make={makeSource} onchange={(dates) => set(name, kind, dates)} />
-    {:else if kind === 'rule'}
-      <RuleField id={`f-${name}`} value={data(name)} onchange={setRule} />
     {:else if kind === 'text'}
       <TextRoles {help} value={data(name) ?? {}} roles={rolesOf(data('kind'))} onchange={(role: TextRole, text: string) => ws.edit(setRole(entry, role, text))} />
     {:else if kind === 'relations'}
@@ -501,6 +503,7 @@
   .head { display: flex; align-items: baseline; margin-bottom: 4px; }
   .head > label { font-weight: 600; }
   .head:has(> .switch) { align-items: center; margin-bottom: 0; }
+  .under { margin-top: 8px; }
   .switch { display: flex; margin: 0 2px 0 10px; }
   .req { color: var(--bad); }
   .fixed { padding: 6px 0; }

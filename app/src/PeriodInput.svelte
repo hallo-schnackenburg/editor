@@ -2,10 +2,10 @@
   import { untrack } from 'svelte'
   import { isDate, isWhen, periodText, readPeriod } from '@editor/core'
 
-  /** `date`: the id of a field that holds one date (1888~, 188X, also from one to another) and no open period; what is no date is passed on as it is, so that the entry says what is wrong. `day`: the date is a day that is known. */
-  let { value, date, day = false, label, onchange }: { value: string | undefined; date?: string; day?: boolean; label?: string; onchange: (period: string | undefined) => void } = $props()
+  /** `date`: the id of a field that holds one date (1888~, 188X, also from one to another) and no open period; what is no date is passed on as it is, so that the entry says what is wrong. `day`: the date is a day that is known, or several of them on end (17.–19.7.2026). */
+  let { value, date, day = false, label, hint, onchange }: { value: string | undefined; date?: string; day?: boolean | 'several'; hint?: string; label?: string; onchange: (period: string | undefined) => void } = $props()
 
-  const fits = (period: string) => (day ? isWhen(period) && !period.includes('T') : isDate(period))
+  const fits = (period: string) => (day ? period.split('/').every((d) => isWhen(d) && !d.includes('T')) && (day === 'several' ? period.split('/').length < 3 && period.slice(0, 10) <= period.slice(-10) : !period.includes('/')) : isDate(period))
   const readText = (): string | undefined => {
     const period = readPeriod(text)
     return date === undefined || (period !== undefined && fits(period)) ? period : undefined
@@ -47,7 +47,7 @@
   }
 </script>
 
-<input id={date} class:period={date === undefined} class:invalid type="text" autocomplete="off" placeholder={date === undefined ? 'Zeitraum' : undefined} aria-label={date === undefined ? 'Zeitraum' : label} aria-invalid={invalid} bind:value={text} oninput={input} onblur={done} onkeydown={key} />
+<input id={date} class:period={date === undefined} class:invalid type="text" autocomplete="off" placeholder={date === undefined ? 'Zeitraum' : hint} aria-label={date === undefined ? 'Zeitraum' : label} aria-invalid={invalid} bind:value={text} oninput={input} onblur={done} onkeydown={key} />
 
 <style>
   .period { flex: 0 0 9rem; width: 9rem; }

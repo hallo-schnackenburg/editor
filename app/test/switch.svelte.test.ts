@@ -32,12 +32,12 @@ async function form(type: string, text: string) {
 }
 
 it.each([
-  ['recurring', 'Regel', 'event', 'type: event\nname:\n  - value: Fest\n'],
-  ['upload', 'Link gilt bis', 'folder', 'type: folder\nof: object\nsubtype: album\nname: Fest\n'],
+  ['recurring', '#f-rule', 'event', 'type: event\nname:\n  - value: Fest\n'],
+  ['upload', '#f-upload_until', 'folder', 'type: folder\nof: object\nsubtype: album\nname: Fest\n'],
 ])('"%s" is a switch beside its label: "%s" comes and goes with it', async (field, other, type, text) => {
   const ws = await form(type, text)
   const toggle = () => document.querySelector<HTMLInputElement>(`.head > .switch input#f-${field}[role="switch"]`)!
-  const state = () => [toggle().checked, !!ws.selected?.data?.[field], [...document.querySelectorAll('.head label')].some((l) => l.textContent!.trim() === other)]
+  const state = () => [toggle().checked, !!ws.selected?.data?.[field], !!document.querySelector(other)]
   expect(state()).toEqual([false, false, false])
   document.querySelector<HTMLElement>(`label[for="f-${field}"]`)!.click()
   flushSync()
@@ -45,4 +45,14 @@ it.each([
   toggle().click()
   flushSync()
   expect(state()).toEqual([false, false, false])
+})
+
+it('switched off by mistake, "Wiederkehrend" has its rule again', async () => {
+  const rule = { rrule: 'FREQ=YEARLY;BYEASTER=-1', start: '2026-04-04' }
+  const ws = await form('event', `type: event\nname:\n  - value: Fest\nrecurring: true\nrule:\n  rrule: ${rule.rrule}\n  start: "${rule.start}"\n`)
+  const toggle = () => { document.querySelector<HTMLInputElement>('#f-recurring')!.click(); flushSync() }
+  toggle()
+  expect([ws.selected?.data?.recurring, ws.selected?.data?.rule]).toEqual([undefined, undefined])
+  toggle()
+  expect(ws.selected?.data?.rule).toEqual(rule)
 })

@@ -4,12 +4,13 @@ import { ruleText } from '../src/ruletext.js'
 describe('a rule in words', () => {
   it('says where an anchor day lies: before and after Easter and the first Advent', () => {
     expect(ruleText('FREQ=YEARLY;BYEASTER=-1')).toBe('Jährlich am Samstag vor Ostersonntag')
-    expect(ruleText('FREQ=YEARLY;BYEASTER=-2')).toBe('Jährlich am Freitag vor Ostersonntag')
+    expect(ruleText('FREQ=YEARLY;BYEASTER=-2')).toBe('Jährlich am Karfreitag')
     expect(ruleText('FREQ=YEARLY;BYEASTER=0')).toBe('Jährlich am Ostersonntag')
-    expect(ruleText('FREQ=YEARLY;BYEASTER=1')).toBe('Jährlich am Montag nach Ostersonntag')
+    expect(ruleText('FREQ=YEARLY;BYEASTER=1')).toBe('Jährlich am Ostermontag')
     expect(ruleText('FREQ=YEARLY;BYEASTER=63')).toBe('Jährlich am Sonntag 9 Wochen nach Ostersonntag')
     expect(ruleText('FREQ=YEARLY;BYEASTER=7')).toBe('Jährlich am Sonntag 1 Woche nach Ostersonntag')
-    expect(ruleText('FREQ=YEARLY;BYEASTER=39')).toBe('Jährlich am Donnerstag, 39 Tage nach Ostersonntag')
+    expect(ruleText('FREQ=YEARLY;BYEASTER=39')).toBe('Jährlich am Himmelfahrtstag')
+    expect(['0', '7', '21', '3'].map((n) => ruleText(`FREQ=YEARLY;BYADVENT=${n}`))).toEqual(['Jährlich am 1. Advent', 'Jährlich am 2. Advent', 'Jährlich am 4. Advent', 'Jährlich am Mittwoch nach dem 1. Advent'])
     expect(ruleText('FREQ=YEARLY;BYADVENT=-1')).toBe('Jährlich am Samstag vor dem 1. Advent')
     expect(ruleText('FREQ=YEARLY;BYADVENT=-7,-1')).toBe('Jährlich am Sonntag 1 Woche vor dem 1. Advent und Samstag vor dem 1. Advent')
     expect(ruleText('FREQ=YEARLY;INTERVAL=2;BYADVENT=-1;COUNT=3')).toBe('Alle 2 Jahre am Samstag vor dem 1. Advent, 3-mal')
