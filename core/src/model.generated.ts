@@ -1383,7 +1383,7 @@ export const MODEL = {
           "many": true,
           "free": true,
           "find": true,
-          "description": "Where the object is to be found besides our store: the archive that keeps the original (`original: true`), a platform or a website. An entry, or `other` with a `label` (YouTube), with the call number or id there (`reference`), the address (`uri`), a note and the day somebody last saw it there (`retrieved`). An object without files of its own is only there; a file may then accompany it (role thumbnail or screenshot)."
+          "description": "Where the object is to be found besides our store: the archive that keeps the original (`original: true`), a platform or a website. An entry, or `other` with a `label` (YouTube), with a `note` (the call number there, the box) and the address (`uri`). An object without files of its own is only there; a file may then accompany it (role thumbnail or screenshot)."
         },
         "recipient": {
           "label": "Adressiert an",

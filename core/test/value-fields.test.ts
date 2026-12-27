@@ -60,6 +60,9 @@ describe('the check of values', () => {
   it('wants a label for a free value, and none for the others; not the same one twice; a period that is right', () => {
     expect(found({ type: 'place', use: [{ value: 'other' }, { value: 'museum', label: 'x' }] })).toEqual(['/use/0/label: another value needs a label', '/use/1/label: a label only goes with the value other'])
     expect(found({ type: 'thing', owner: [{ value: anna }, { value: anna }] })).toEqual(['/owner/1: the same value twice'])
+    // the same archive may have it under two call numbers
+    const at = (...notes: string[]) => found({ type: 'object', found_at: notes.map((note) => ({ value: verein, note })) })
+    expect([at('Nr. 1', 'Nr. 2'), at('Nr. 1', 'Nr. 1')]).toEqual([[], ['/found_at/1: the same value twice']])
     expect(found({ type: 'thing', owner: [{ value: anna, period: '1910/1900' }] })).toEqual(['/owner/0/period: the period ends before it begins'])
   })
 })

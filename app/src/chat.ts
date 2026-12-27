@@ -196,7 +196,7 @@ function fitted(def: FieldDef, value: unknown, ids: Set<string>, holder?: string
           if (def.at && isRecord(item.at)) said.at = item.at as unknown as Value['at']
           if (def.find) {
             if (item.original === true) said.original = true
-            for (const part of ['reference', 'uri', 'retrieved'] as const) if (typeof item[part] === 'string' && item[part]) said[part] = item[part]
+            if (typeof item.uri === 'string' && item.uri) said.uri = item.uri
             if (said.uri && !/^https?:\/\/\S+$/.test(said.uri)) return no(`„${said.uri}“ ist keine Adresse im Netz.`)
           }
           const missing = said.sources?.find((key) => !sources.has(key))

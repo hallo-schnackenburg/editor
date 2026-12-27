@@ -22,11 +22,9 @@ export interface Value {
   as?: { kind?: string; with?: string; name?: string }
   /** Where in the picture it is (a face). */
   at?: Region
-  /** Of a place where something is to be found: the original is there, its call number or id there, its address, and the day somebody last saw it. */
+  /** Of a place where something is to be found: the original is there, and its address. The call number there is in the note. */
   original?: true
-  reference?: string
   uri?: string
-  retrieved?: string
 }
 
 /** A part of a picture: its middle and its size, as parts of the width and the height of the picture (0 to 1). */
@@ -129,7 +127,7 @@ export const valueOf = (data: Data | undefined, field: string): string | undefin
 /** A value without the parts that are empty; nothing without a value, or for a free one without its label. */
 export function cleanValue(v: Value): Value | undefined {
   const label = v.label?.trim()
-  const [note, reference, uri] = [v.note?.trim(), v.reference?.trim(), v.uri?.trim()]
+  const [note, uri] = [v.note?.trim(), v.uri?.trim()]
   if (!v.value.trim() || (v.value === 'other' && 'label' in v && !label)) return undefined
   return {
     value: v.value.trim(),
@@ -140,9 +138,7 @@ export function cleanValue(v: Value): Value | undefined {
     ...(v.as ? { as: v.as } : {}),
     ...(v.at ? { at: v.at } : {}),
     ...(v.original ? { original: v.original } : {}),
-    ...(reference ? { reference } : {}),
     ...(uri ? { uri } : {}),
-    ...(v.retrieved ? { retrieved: v.retrieved } : {}),
   }
 }
 
@@ -280,7 +276,7 @@ export function checkValues(entry: unknown): Issue[] {
     }
     const seen = new Set<string>()
     for (const { v, i } of values) {
-      const key = JSON.stringify([v.value, v.label, v.period, v.as && [v.as.kind, v.as.with, v.as.name], v.at && [v.at.x, v.at.y, v.at.w, v.at.h], v.reference, v.uri])
+      const key = JSON.stringify([v.value, v.label, v.period, v.as && [v.as.kind, v.as.with, v.as.name], v.at && [v.at.x, v.at.y, v.at.w, v.at.h], v.uri, spec.find && v.note])
       if (seen.has(key)) issues.push({ path: `/${field}/${i}`, message: 'the same value twice' })
       seen.add(key)
       if (spec.at && v.value === 'unknown' && !v.at) issues.push({ path: `/${field}/${i}/at`, message: 'somebody unknown needs a place in the picture' })

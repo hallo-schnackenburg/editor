@@ -485,7 +485,7 @@ export function setValue(entry: Entry, field: string, kind: FieldKind, value: un
 
 /** What is said about where an object is to be found, beside the name of the place. */
 export const foundParts = (v: Value): string[] =>
-  [v.original ? 'Original' : undefined, v.reference, v.uri, v.retrieved && `zuletzt gesehen ${periodText(v.retrieved)}`].filter((part): part is string => !!part)
+  [v.original ? 'Original' : undefined, v.uri].filter((part): part is string => !!part)
 
 /** A file that only accompanies what is to be found elsewhere: a small picture of it. */
 export const isAccompanying = (file: { role?: unknown }): boolean => file.role === 'thumbnail' || file.role === 'screenshot'

@@ -36,9 +36,9 @@ const file = (sha256: string, over = {}) => ({ role: 'page', num: 1, path: 'x', 
 
 describe('what is to be found elsewhere', () => {
   it('is said in words', () => {
-    expect(foundParts({ value: 'other', label: 'Arcinsys', original: true, reference: 'Hann. 74', uri: 'https://example.org/a', retrieved: '2026-12-24' })).toEqual(['Original', 'Hann. 74', 'https://example.org/a', expect.stringMatching(/^zuletzt gesehen 24\./)])
+    expect(foundParts({ value: 'other', label: 'Arcinsys', original: true, uri: 'https://example.org/a', note: 'Hann. 74' })).toEqual(['Original', 'https://example.org/a'])
     const text = 'id: b\ntype: object:image\n'
-    expect(JSON.stringify(fieldChanges(text, `${text}found_at:\n  - value: other\n    label: Arcinsys\n    reference: Hann. 74\n`))).toContain('Arcinsys · Hann. 74')
+    expect(JSON.stringify(fieldChanges(text, `${text}found_at:\n  - value: other\n    label: Arcinsys\n    note: Hann. 74\n`))).toContain('Arcinsys · Hann. 74')
   })
   it('can have a preview, which is no page and takes no place', () => {
     const pages = withPreview([file(A), file(B, { num: 2 })], A, 'document', true)

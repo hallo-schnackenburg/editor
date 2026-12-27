@@ -147,10 +147,8 @@ function valuesSchema({ edtf, ref, options, text, free, period, sources, functio
         ...(find
           ? {
               original: { const: true },
-              reference: { type: 'string', minLength: 1 },
               uri: { type: 'string', pattern: '^https?://\\S+$' },
               note: { type: 'string', minLength: 1 },
-              retrieved: { type: 'string', format: 'date' },
             }
           : {}),
         ...(at ? { at: { type: 'object', required: ['x', 'y', 'w', 'h'], properties: Object.fromEntries(['x', 'y', 'w', 'h'].map((part) => [part, { type: 'number', minimum: 0, maximum: 1 }])), additionalProperties: false } } : {}),

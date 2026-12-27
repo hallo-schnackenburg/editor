@@ -1903,10 +1903,6 @@
               "original": {
                 "const": true
               },
-              "reference": {
-                "type": "string",
-                "minLength": 1
-              },
               "uri": {
                 "type": "string",
                 "pattern": "^https?://\\S+$"
@@ -1914,10 +1910,6 @@
               "note": {
                 "type": "string",
                 "minLength": 1
-              },
-              "retrieved": {
-                "type": "string",
-                "format": "date"
               }
             },
             "additionalProperties": false

@@ -22,7 +22,7 @@
   let more = $state<Record<number, boolean>>({})
   let box: HTMLElement | undefined
 
-  const hasMore = (row: Value) => Boolean(row.sources?.length || row.note || row.retrieved)
+  const hasMore = (row: Value) => Boolean(spec.find ? row.uri : row.sources?.length || row.note)
   const several = $derived(rows.length > 1)
   /** What the tree says: the topmost value that holds now. */
   const fixed = $derived(locked ? rows.findIndex((r) => r.value !== '' && isCurrent(r.period)) : -1)
@@ -66,7 +66,7 @@
       // no address: it stays a name
     }
   }
-  function set<K extends 'period' | 'note' | 'sources' | 'reference' | 'uri' | 'retrieved'>(row: Value, part: K, now: Value[K]) {
+  function set<K extends 'period' | 'note' | 'sources' | 'uri'>(row: Value, part: K, now: Value[K]) {
     if (now === undefined || now.length === 0) delete row[part]
     else row[part] = now
     emit()
@@ -79,7 +79,7 @@
   }
 
   // Changed from outside (an undo, the assistant, the tree): what the entry has is shown. Rows without a value are not the entry's, they stay.
-  const norm = (values: Value[]) => JSON.stringify(values.flatMap((v) => cleanValue($state.snapshot(v)) ?? []).map((v) => [v.value, v.label, v.period, v.sources, v.note, v.at, v.original, v.reference, v.uri, v.retrieved]))
+  const norm = (values: Value[]) => JSON.stringify(values.flatMap((v) => cleanValue($state.snapshot(v)) ?? []).map((v) => [v.value, v.label, v.period, v.sources, v.note, v.at, v.original, v.uri]))
   $effect(() => {
     const values = value
     untrack(() => {
@@ -89,16 +89,15 @@
     })
   })
 
-  const moreLabel = $derived(spec.find ? 'Notiz und Datum' : spec.period ? 'Zeitraum, Quellen und Notiz' : 'Quellen und Notiz')
+  const moreLabel = $derived(spec.find ? 'Link' : spec.period ? 'Zeitraum, Quellen und Notiz' : 'Quellen und Notiz')
   const inline = $derived(width >= ONE_LINE && !spec.find)
+  /** From this width on a place where something is to be found is one line: the name, the note and the buttons. */
+  const FOUND_LINE = 480
 </script>
 
 {#snippet extra(row: Value)}
   {#if spec.find}
-    <div class="found">
-      <textarea class="wrap" rows="1" autocomplete="off" placeholder="Notiz" aria-label="Notiz" value={row.note ?? ''} onkeydown={noNewline} oninput={(event) => set(row, 'note', event.currentTarget.value)}></textarea>
-      <label>Zuletzt gesehen <input type="date" value={row.retrieved ?? ''} oninput={(event) => set(row, 'retrieved', event.currentTarget.value)} /></label>
-    </div>
+    <textarea class="wrap uri" rows="1" autocomplete="off" placeholder="https://..." aria-label="Link" value={row.uri ?? ''} onkeydown={noNewline} oninput={(event) => set(row, 'uri', event.currentTarget.value.trim())}></textarea>
   {:else}
   <Extra keys={row.sources ?? []} note={row.note ?? ''} {sources} {entries} {inline} {make} onkeys={(keys) => set(row, 'sources', keys)} onnote={(note) => set(row, 'note', note)} />
   {/if}
@@ -107,7 +106,7 @@
 <div class="rows" bind:this={box}>
   {#each rows as row, i}
     <div class="row">
-      <div class="line" class:inline>
+      <div class="line" class:inline class:find={spec.find && width >= FOUND_LINE}>
         <div class="value" class:date={spec.of === 'edtf'} class:address={spec.of === 'ref' && row.value === 'other' && !spec.at} class:ref={spec.of === 'ref' && (row.value !== 'other' || spec.at)}>
           {#if spec.of === 'edtf'}
             <PeriodInput date={i === 0 ? id : `${id}-${i}`} value={row.value || undefined} onchange={(date) => { row.value = date ?? ''; emit() }} />
@@ -121,10 +120,9 @@
           {/if}
         </div>
         <!-- The period and the buttons of a row stay together: the "+" never stands alone on a line. -->
-        {#if row.value || several || more[i]}<span class="tail" class:find={spec.find}>
+        {#if row.value || several || more[i]}<span class="tail" class:find={spec.find} class:shorter={spec.find && i < rows.length - 1}>
           {#if spec.find && row.value}
-            <textarea class="wrap reference" rows="1" autocomplete="off" placeholder="Signatur" aria-label="Signatur" value={row.reference ?? ''} onkeydown={noNewline} oninput={(event) => set(row, 'reference', event.currentTarget.value)}></textarea>
-            <textarea class="wrap uri" rows="1" autocomplete="off" placeholder="https://..." aria-label="Link" value={row.uri ?? ''} onkeydown={noNewline} oninput={(event) => set(row, 'uri', event.currentTarget.value.trim())}></textarea>
+            <textarea class="wrap note" rows="1" autocomplete="off" placeholder="Notiz" aria-label="Notiz" value={row.note ?? ''} onkeydown={noNewline} oninput={(event) => set(row, 'note', event.currentTarget.value)}></textarea>
             <label class="original"><input type="checkbox" checked={row.original === true} onchange={(event) => { if (event.currentTarget.checked) row.original = true; else delete row.original; emit() }} />Original</label>
           {/if}
           {#if spec.period && (several || row.period || more[i])}<PeriodInput value={row.period} onchange={(period) => set(row, 'period', period)} />{/if}
@@ -151,15 +149,20 @@
   .line.inline { flex-wrap: nowrap; }
   .tail { display: flex; max-width: 100%; gap: 6px; align-items: center; min-height: 2.25rem; min-width: 0; }
   .tail :global(.period) { flex: 0 1 9rem; min-width: 5rem; }
+  /* The name and the note share the line; the rows above the last one keep the room of its "+", so that the columns stand under each other. */
   .tail.find { flex: 1 1 100%; flex-wrap: wrap; }
-  .reference { flex: 0 1 10rem; width: 10rem; min-width: 8rem; }
-  .uri { flex: 1 1 10rem; width: 10rem; min-width: 8rem; }
-  .original, .found label { display: inline-flex; flex: none; gap: 6px; align-items: center; font-size: 0.8667rem; }
-  .found label { flex: 0 1 auto; flex-wrap: wrap; min-width: 0; }
+  .tail.find .note { flex-basis: 100%; }
+  .line.find, .line.find .tail { align-items: flex-start; }
+  .line.find .original { min-height: 2.25rem; }
+  .line.find { flex-wrap: nowrap; }
+  .line.find .value { flex: 1 1 0; min-width: 0; max-width: 18rem; }
+  .line.find .tail { flex: 2 1 0; flex-wrap: nowrap; }
+  .line.find .note { flex: 1 1 0; }
+  .line.find .tail.shorter::after { content: ''; flex: none; width: 35px; }
+  .note { flex: 1 1 8rem; width: 8rem; min-width: 6rem; max-width: 30rem; }
+  .uri { width: 100%; max-width: 30rem; box-sizing: border-box; }
+  .original { display: inline-flex; flex: none; gap: 6px; align-items: center; font-size: 0.8667rem; }
   .original input { width: auto; }
-  .found { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
-  .found textarea { flex: 0 1 16rem; min-width: 0; }
-  .found input { width: auto; }
   .more, .remove { border: 0; background: none; line-height: 1; padding: 2px 6px; min-height: 2.25rem; color: var(--muted); }
   .more.on { color: var(--accent); }
   .remove { font-size: 1.2rem; }

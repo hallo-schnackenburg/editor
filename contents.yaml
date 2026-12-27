@@ -7,7 +7,7 @@
 #             YAML file describes it; its files live in the object store, somewhere else, or it has none. An account is somebody who signs in, not a person of the town.
 # values      a field that can change or be disputed: a list of { value, period, sources, note }. `values` says what the value is (`edtf` a date, `ref` an entry, `options` one of
 #             a list, or `other` with a `label`), whether several hold at the same time (`many`) and which parts there are (`period`, `sources` with `note`, `function`: `as`,
-#             `at`: where in the picture; then the value may also be `unknown`; `find`: where something is to be found, with `reference`, `uri`, `note`, `retrieved`, `original`).
+#             `at`: where in the picture; then the value may also be `unknown`; `find`: where something is to be found, with `note`, `uri`, `original`).
 # types       the types of entries. `class` says which kind, `dir` where the files of the type are kept (the
 #             folder below the class folder is free for contents, fixed for the others), `id` the rule for the id.
 # text_roles  the purposes a text of a content can be written for; see below.
@@ -655,7 +655,7 @@ types:
         values: { ref: [person, organization, place, event, thing], many: true, free: true, sources: true, at: true }
       found_at:
         label: Fundstellen
-        description: "Where the object is to be found besides our store: the archive that keeps the original (`original: true`), a platform or a website. An entry, or `other` with a `label` (YouTube), with the call number or id there (`reference`), the address (`uri`), a note and the day somebody last saw it there (`retrieved`). An object without files of its own is only there; a file may then accompany it (role thumbnail or screenshot)."
+        description: "Where the object is to be found besides our store: the archive that keeps the original (`original: true`), a platform or a website. An entry, or `other` with a `label` (YouTube), with a `note` (the call number there, the box) and the address (`uri`). An object without files of its own is only there; a file may then accompany it (role thumbnail or screenshot)."
         values: { ref: [person, organization], many: true, free: true, find: true }
       recipient:
         label: Adressiert an
