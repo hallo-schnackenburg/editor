@@ -146,7 +146,7 @@
 {/snippet}
 
 {#snippet list()}
-  <h2>Abgebildet</h2>
+  <h2>Zeigt</h2>
   {#each sorted.rows as row, n}
     <h3>{rowName(n, sorted.rows.length)}</h3>
     <ul>{#each row as v (markKey(v))}{@render person(v)}{/each}</ul>

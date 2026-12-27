@@ -150,7 +150,7 @@ describe('marking faces', () => {
 it('lists the people in the form in the order of the rows, and names somebody unknown there', () => {
   let kept: Value[] = []
   const value: Value[] = [{ value: 'anna', at: at(0.8) }, { value: 'unknown', at: at(0.1), note: 'mit Hut' }]
-  shown = mount(DepictedField, { target: document.body, props: { tile, width: 900, id: 'f-about', value, spec: { label: 'Abgebildet', kind: 'values', of: 'ref', ref: ['person'], many: true, free: true, sourced: true, at: true }, sources: {}, entries: [anna], make: () => 'neu', onchange: (v: Value[]) => (kept = v) } })
+  shown = mount(DepictedField, { target: document.body, props: { tile, width: 900, id: 'f-about', value, spec: { label: 'Zeigt', kind: 'values', of: 'ref', ref: ['person'], many: true, free: true, sourced: true, at: true }, sources: {}, entries: [anna], make: () => 'neu', onchange: (v: Value[]) => (kept = v) } })
   flushSync()
   expect(document.body.textContent).not.toContain('fehlt')
   const input = document.querySelector<HTMLInputElement>('.combo input')!
@@ -166,7 +166,7 @@ it('lists the people in the form in the order of the rows, and names somebody un
 
 describe('a picture with places and things', () => {
   const church = makeEntry('entities/a/kirche.yaml', 'id: kirche\ntype: place:building\nname:\n  - value: Kirche\n')
-  const spec = { label: 'Abgebildet', kind: 'values', of: 'ref', ref: ['person', 'place', 'thing'], many: true, free: true, sourced: true, at: true }
+  const spec = { label: 'Zeigt', kind: 'values', of: 'ref', ref: ['person', 'place', 'thing'], many: true, free: true, sourced: true, at: true }
   let field: { mark: () => void }
   function form(value: Value[]) {
     let kept = value
