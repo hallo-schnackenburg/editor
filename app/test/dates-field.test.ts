@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushSync, mount, unmount } from 'svelte'
 import { validateEntryYaml, type EventDate } from '@editor/core'
 import DatesField from '../src/DatesField.svelte'
@@ -38,7 +38,7 @@ function field(value: EventDate[]) {
   const type = (selector: string, text: string) => {
     const input = document.querySelector<HTMLInputElement>(selector)!
     input.value = text
-    input.dispatchEvent(new Event(input.type === 'date' ? 'change' : 'input', { bubbles: true }))
+    input.dispatchEvent(new Event('input', { bubbles: true }))
     flushSync()
   }
   return { kept, type, has: (selector: string) => document.querySelector(selector) !== null }
@@ -57,11 +57,61 @@ it('takes the day as people write it, and has no time for an inexact one', () =>
 
 it('takes a day from the calendar, and the cursor goes to the time', async () => {
   const { kept, type } = field([])
-  type('input[type="date"]', '2027-04-04')
+  type('#f-dates', '1.4.2027')
+  open()
+  day('2027-04-04').click()
+  flushSync()
   await new Promise((done) => setTimeout(done))
   expect(kept.at(-1)).toEqual([{ start: '2027-04-04' }])
   expect(document.querySelector<HTMLInputElement>('#f-dates')!.value).toBe('04.04.2027')
   expect(document.activeElement).toBe(document.querySelector('.time input'))
+})
+
+const calendar = () => document.querySelector<HTMLElement>('.month')
+const day = (iso: string) => document.querySelector<HTMLElement>(`[data-day="${iso}"]`)!
+const open = () => { document.querySelector<HTMLElement>('[aria-label="Datum im Kalender wählen"]')!.click(); flushSync() }
+
+it('closes the calendar by Escape, a click beside it, its button, and when the cursor leaves it', () => {
+  field([{ start: '2027-01-29' }])
+  const outer = vi.fn()
+  window.addEventListener('keydown', outer)
+  const ways: [string, () => void][] = [
+    ['Escape', () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))],
+    ['a click', () => document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))],
+    ['its button', () => document.querySelector<HTMLElement>('[aria-label="Datum im Kalender wählen"]')!.click()],
+    ['the cursor', () => document.querySelector<HTMLElement>('#f-dates')!.focus()],
+  ]
+  for (const [name, way] of ways) {
+    open()
+    expect(calendar(), name).not.toBeNull()
+    calendar()!.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    flushSync()
+    expect(calendar(), `${name}, a click in it`).not.toBeNull()
+    way()
+    flushSync()
+    expect(calendar(), name).toBeNull()
+  }
+  // The window or form the calendar is in does not hear of the Escape.
+  window.removeEventListener('keydown', outer)
+  expect(outer).not.toHaveBeenCalled()
+})
+
+it('shows the month of the day, in whole weeks from Monday, and goes on by the keys', async () => {
+  field([{ start: '2027-01-29' }])
+  open()
+  const shown = () => [calendar()!.querySelector('.name')!.textContent, document.querySelector<HTMLElement>('[data-day]')!.dataset.day, document.querySelectorAll('[data-day]').length]
+  expect(shown()).toEqual(['Januar 2027', '2026-12-28', 42])
+  await new Promise((done) => setTimeout(done))
+  expect(document.activeElement).toBe(day('2027-01-29'))
+  const press = async (key: string) => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); await new Promise((done) => setTimeout(done)) }
+  await press('ArrowDown')
+  expect([shown()[0], document.activeElement]).toEqual(['Februar 2027', day('2027-02-05')])
+  await press('ArrowLeft')
+  expect(document.activeElement).toBe(day('2027-02-04'))
+  // the 31st goes to the last day of a shorter month
+  for (let i = 0; i < 4; i++) await press('ArrowLeft')
+  await press('PageDown')
+  expect(document.activeElement).toBe(day('2027-02-28'))
 })
 
 it('writes a year so that it stays a text', () => {

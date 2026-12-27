@@ -141,8 +141,8 @@
 <style>
   .repeat { display: flex; flex-direction: column; gap: 6px; }
   .line { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; }
-  fieldset { display: flex; flex-wrap: wrap; flex: 0 1 auto; gap: 6px; min-width: 0; margin: 0; padding: 0; border: 0; }
-  fieldset > :global(.when) { flex: 0 1 16.5rem; }
+  fieldset { display: flex; flex-wrap: wrap; flex: 0 1 calc(21.1rem + 6px); gap: 6px; min-width: 0; margin: 0; padding: 0; border: 0; }
+  fieldset > :global(.when) { flex: 1 1 11rem; }
   fieldset:disabled { opacity: 0.5; }
   .how { flex: 1 1 20rem; min-width: 0; max-width: 28rem; }
   .next { color: var(--muted); font-size: 0.8667rem; }
