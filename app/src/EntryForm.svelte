@@ -416,7 +416,7 @@
     {:else if kind === 'values' && field.at && data('kind') === 'image'}
       <div class="flags">
         {#each PICTURE_FLAGS as flag}
-          <span class="flag"><label><input type="checkbox" checked={data(flag) === true} onchange={(event) => set(flag, 'boolean', event.currentTarget.checked)} />{fields[flag].label}</label>{@render help(flag)}</span>
+          <label><input type="checkbox" checked={data(flag) === true} onchange={(event) => set(flag, 'boolean', event.currentTarget.checked)} />{fields[flag].label}</label>
         {/each}
       </div>
       <DepictedField faces={data('faces') === true} tile={tilesOf(entry, ws.user?.files)[0]} base={ws.user?.files} {width} id={`f-${name}`} value={valuesIn(entry.data, name)} spec={field as ValuesSpec} sources={sourcesIn(entry.data)} entries={ws.entries} make={makeSource} onchange={(values) => set(name, kind, values)} />
@@ -498,7 +498,6 @@
   .issue { color: var(--bad); font-size: 0.8667rem; margin-top: 3px; }
   .field.bad textarea, .field.bad input[type='date'], .field.bad :global(.select) { border-color: var(--bad); }
   .flags { margin-bottom: 8px; display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 16px; }
-  .flag { display: flex; align-items: baseline; }
   .flags label { display: flex; align-items: center; gap: 6px; }
   .yaml { min-height: 28rem; }
   input[type='checkbox'] { width: auto; }
