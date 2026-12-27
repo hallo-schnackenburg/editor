@@ -140,7 +140,7 @@ export const HELP: Record<string, Record<string, string>> = {
     "made_in": "Wo es gemacht wurde",
     "faces": "Ob Gesichter zu sehen sind, die jemand erkennen könnte",
     "about": "Wen und was ein Bild zeigt oder ein Dokument und eine Aufnahme erwähnt. Auch nur mit Namen, auf Bildern auch unbekannt. Personen auf Bildern markieren und benennen Menschen, und sie werden nicht veröffentlicht",
-    "found_at": "Wo es außer bei uns zu finden ist, etwa das Original im Stadtbüro oder im Archiv (mit Signatur in der Notiz), oder ein Film auf einer Plattform mit Link",
+    "found_at": "Wo es außer bei uns zu finden ist, etwa das Original im Stadtbüro oder im Archiv oder ein Film auf einer Plattform mit Link",
     "recipient": "An wen es gerichtet war, auch ein Name ohne Eintrag",
     "license": "Was andere damit tun dürfen. Ohne Angabe sind alle Rechte vorbehalten",
     "notes": "Was das Team sich dazu notiert, nicht veröffentlicht",
