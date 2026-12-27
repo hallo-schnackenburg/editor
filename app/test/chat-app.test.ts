@@ -421,6 +421,18 @@ describe('relations', () => {
     expect(other()).toEqual(both)
   })
 
+  it('corrects what was seen in a picture: that there is writing, and that there is none', async () => {
+    const answers = [true, false]
+    let round = 0
+    const photo = () => ws.entries.find((e) => titleOf(e) === 'Osterfeuer am Deich')!
+    const ws: Workspace = await started(new Rounds((request) => (request.trail.length > 0 ? [] : [{ tool: 'patch', entry: idOf(photo()), field: 'writing', value: answers[round++] }])))
+    expect(photo().data?.writing).toBeUndefined()
+    await ws.send('Da steht was drauf')
+    expect(photo().data?.writing).toBe(true)
+    await ws.send('Doch nicht')
+    expect(photo().data?.writing).toBe(false)
+  })
+
   it('gives a Landkreis no postal code', async () => {
     const ws = await started(new Rounds((request) => (request.trail.length > 0 ? [] : [{ tool: 'create_entry', type: 'place', name: 'Landkreis Musterland', kind: 'locality', subtype: 'county', fields: { postal_code: '29493', description: 'Ein Landkreis.' } }])))
     await ws.send('a')

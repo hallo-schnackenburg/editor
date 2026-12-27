@@ -82,6 +82,7 @@ describe('what the model is asked', () => {
     for (const name of ['search', 'read_entry', 'open_entry', 'patch', 'save', 'delete_entry', 'rename_entry', 'submit_draft', 'accept_submission', 'close_submission', 'comment_submission', 'say', 'clarify', 'add_relation']) expect(names).toContain(name)
     expect(new Set(names).size).toBe(names.length)
     expect(SYSTEM_PROMPT).toContain('asks the person about first')
+    expect(SYSTEM_PROMPT).toContain('patch writing to true')
   })
 
   it('knows the types, fields and text roles of the model, objects included', () => {
