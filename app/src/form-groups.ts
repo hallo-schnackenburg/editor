@@ -1,4 +1,4 @@
-// The form shows what is needed almost always; the rest lies in groups that are folded, each with a line that says what is in it.
+// The form of an object shows all its fields, in an order of their own. In the other forms what is needed less often lies in groups that are folded, each with a line that says what is in it.
 
 import type { Data } from './logic.js'
 
@@ -8,16 +8,15 @@ export interface FormGroup {
   fields: readonly string[]
 }
 
-const ORIGIN: FormGroup = { key: 'origin', label: 'Herkunft und Rechte', fields: ['made_by', 'found_at', 'recipient', 'license'] }
 const SOURCES: FormGroup = { key: 'sources', label: 'Quellen und Links', fields: ['sources', 'links'] }
 const OTHER: FormGroup = { key: 'other', label: 'Weitere Angaben', fields: ['other'] }
-const INTERNAL: FormGroup = { key: 'internal', label: 'Intern', fields: ['notes', 'ai_context', 'uploaded_by'] }
+const INTERNAL: FormGroup = { key: 'internal', label: 'Intern', fields: ['notes', 'ai_context'] }
 
-/** The groups of a type, in their order. */
-export const groupsOf = (type: string): readonly FormGroup[] => (type === 'object' ? [ORIGIN, INTERNAL] : [SOURCES, OTHER, INTERNAL])
+/** The groups of a type, in their order; an object has none. */
+export const groupsOf = (type: string): readonly FormGroup[] => (type === 'object' ? [] : [SOURCES, OTHER, INTERNAL])
 
-/** Where the open fields of an object come, first what it is and shows; the files end the open part. */
-const OBJECT_ORDER = ['parent', 'kind', 'title', 'description', 'caption', 'alt', 'date', 'made_in', 'about', 'tags', 'files']
+/** Where the fields of an object come: what it is, where it is from and whose it is, what it shows, its files, and what is only for the team. */
+const OBJECT_ORDER = ['parent', 'kind', 'title', 'description', 'caption', 'alt', 'date', 'made_in', 'made_by', 'found_at', 'recipient', 'license', 'about', 'files', 'tags', 'notes', 'ai_context', 'uploaded_by']
 
 export interface FormPlan {
   open: string[]

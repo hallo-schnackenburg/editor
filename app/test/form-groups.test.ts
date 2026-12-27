@@ -16,10 +16,10 @@ describe('the groups of a form', () => {
     const known = new Set(Object.values(MODEL.types).flatMap((model) => Object.keys(model.fields)))
     expect(['object', 'place'].flatMap((type) => groupsOf(type).flatMap((g) => g.fields)).filter((f) => !known.has(f))).toEqual([])
   })
-  it('begin an object with what it is and shows, and end the open part with its files', () => {
-    const { open, groups } = planOf('object', ['made_by', 'files', 'kind', 'tags', 'title', 'about', 'notes', 'license'])
-    expect(open).toEqual(['kind', 'title', 'about', 'tags', 'files'])
-    expect(groups.map((g) => [g.group.label, g.fields])).toEqual([['Herkunft und Rechte', ['made_by', 'license']], ['Intern', ['notes']]])
+  it('are not there for an object: all is open, origin and rights after the place, the tags above the notes', () => {
+    const { open, groups } = planOf('object', ['made_by', 'uploaded_by', 'files', 'kind', 'tags', 'title', 'about', 'made_in', 'notes', 'license', 'recipient', 'found_at'])
+    expect(open).toEqual(['kind', 'title', 'made_in', 'made_by', 'found_at', 'recipient', 'license', 'about', 'files', 'tags', 'notes', 'uploaded_by'])
+    expect(groups).toEqual([])
   })
   it('leave out a group that has no fields', () => {
     expect(planOf('place', ['name', 'notes']).groups.map((g) => g.group.key)).toEqual(['internal'])
