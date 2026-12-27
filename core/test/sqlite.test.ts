@@ -87,7 +87,7 @@ describe('writeSqlite', () => {
   })
 
   it("has the German names of the model, so that no client keeps a copy, and the folder of the albums of the people", () => {
-    expect(db.prepare("SELECT label, url FROM labels WHERE \"set\" = ? AND key = ?").get("object.license", "cc_by")).toEqual({ label: "CC BY 4.0", url: "https://creativecommons.org/licenses/by/4.0/deed.de" })
+    expect(db.prepare("SELECT label, url FROM labels WHERE \"set\" = ? AND key = ?").get("object.license", "cc_by")).toEqual({ label: "CC BY 4.0 (Namensnennung)", url: "https://creativecommons.org/licenses/by/4.0/deed.de" })
     expect(db.prepare("SELECT label, url FROM labels WHERE \"set\" = ? AND key = ?").get("object.license", "all_rights")).toEqual({ label: "Alle Rechte vorbehalten", url: null })
     expect(db.prepare("SELECT label FROM labels WHERE \"set\" = ? AND key = ?").get("type", "account")).toEqual({ label: "Konto" })
     expect(db.prepare("SELECT value FROM meta WHERE key = ?").get("people_folder")).toEqual({ value: "0000000000000000000000pers" })

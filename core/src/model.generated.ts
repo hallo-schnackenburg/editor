@@ -1409,9 +1409,9 @@ export const MODEL = {
           "required": false,
           "options": {
             "cc0": "Gemeinfrei (CC0)",
-            "cc_by": "CC BY 4.0",
-            "cc_by_sa": "CC BY-SA 4.0",
-            "cc_by_nc": "CC BY-NC 4.0",
+            "cc_by": "CC BY 4.0 (Namensnennung)",
+            "cc_by_sa": "CC BY-SA 4.0 (Namensnennung, gleiche Lizenz)",
+            "cc_by_nc": "CC BY-NC 4.0 (Namensnennung, nicht kommerziell)",
             "commune": "Nutzung durch Gemeinde und Vereine mit Namensnennung",
             "all_rights": "Alle Rechte vorbehalten"
           },
