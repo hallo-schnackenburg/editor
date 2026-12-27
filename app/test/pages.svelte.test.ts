@@ -101,6 +101,18 @@ describe('the head of the form', () => {
     expect(form(photo, 'document', true).button('Abschreiben')).toBeUndefined()
   })
 
+  it('offers to mark faces beside the picture, before what is done with the file, and shows the marks', () => {
+    let marked = 0
+    const props = { value: [page('a', 1, { role: 'main', variants: [{ kind: 'preview', path: 'a.jpg' }] })], kind: 'image', writing: true, people: [{ value: 'unknown', at: { x: 0.5, y: 0.5, w: 0.1, h: 0.2 } }, { value: 'anna' }], onmark: () => marked++, elsewhere: false, base: 'http://localhost/b', transcriber: idle as never, path: 'x', upload: (() => {}) as never, onchange: () => {} }
+    shown.push(mount(FilesField, { target: document.body, props }))
+    flushSync()
+    const acts = [...document.querySelectorAll<HTMLElement>('.acts > *')]
+    expect(acts.map((e) => e.textContent)).toEqual(['Abschreiben', 'Gesichter markieren', 'Öffnen', 'Entfernen', 'Ersetzen'])
+    acts[1].click()
+    expect(marked).toBe(1)
+    expect([...document.querySelectorAll<HTMLElement>('.ring')].map((e) => [e.style.left, e.style.top])).toEqual([['45%', '40%']])
+  })
+
   it('asks before it reads all pages, and reads them one after the other', async () => {
     let entry = makeEntry('objects/k.yaml', `id: k\ntype: object:document\ntitle: K\nfiles:\n${['aa', 'bb', 'cc'].map((s, i) => `  - role: page\n    num: ${i + 1}\n    sha256: ${s}\n    mime: image/jpeg\n`).join('')}`)
     const files = () => entry.data!.files as Record<string, unknown>[]

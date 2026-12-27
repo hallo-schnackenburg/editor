@@ -5,7 +5,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import DepictedField from '../src/DepictedField.svelte'
 import Faces from '../src/Faces.svelte'
 import { fieldChanges } from '../src/diff.js'
-import { asSeen, makeEntry } from '../src/logic.js'
+import { asSeen, hasFaces, makeEntry } from '../src/logic.js'
 import { REF_CREATE } from '../src/refcreate.js'
 
 beforeAll(() => {
@@ -167,30 +167,24 @@ it('lists the people in the form in the order of the rows, and names somebody un
 describe('a picture with places and things', () => {
   const church = makeEntry('entities/a/kirche.yaml', 'id: kirche\ntype: place:building\nname:\n  - value: Kirche\n')
   const spec = { label: 'Abgebildet', kind: 'values', of: 'ref', ref: ['person', 'place', 'thing'], many: true, free: true, sourced: true, at: true }
-  function form(value: Value[], faces: boolean) {
+  let field: { mark: () => void }
+  function form(value: Value[]) {
     let kept = value
-    shown = mount(DepictedField, { target: document.body, props: { faces, tile, width: 900, id: 'f-about', value, spec, sources: {}, entries: [anna, church], make: () => 'neu', onchange: (v: Value[]) => (kept = v) } })
+    field = shown = mount(DepictedField, { target: document.body, props: { tile, width: 900, id: 'f-about', value, spec, sources: {}, entries: [anna, church], make: () => 'neu', onchange: (v: Value[]) => (kept = v) } })
     flushSync()
     return () => kept
   }
-  const button = () => document.querySelector<HTMLElement>('button.picture')
-  it('offers to mark faces only when there are some, or somebody is named', () => {
-    form([{ value: 'kirche' }], false)
-    expect(button()).toBeNull()
-    expect(document.body.textContent).toContain('Kirche')
-    unmount(shown!)
-    form([{ value: 'kirche' }], true)
-    expect(button()).not.toBeNull()
-    unmount(shown!)
-    form([{ value: 'anna' }], false)
-    expect(button()).not.toBeNull()
+  it('has faces to mark only when there are some, or somebody is named', () => {
+    const has = (data: object) => hasFaces({ kind: 'image', about: [{ value: 'kirche' }], ...data }, [anna, church])
+    expect([has({}), has({ faces: false }), has({ faces: true }), has({ about: [{ value: 'anna' }] }), has({ about: [{ value: 'unknown' }] })]).toEqual([false, false, true, true, true])
+    expect(has({ kind: 'document', faces: true, about: [{ value: 'anna' }] })).toBe(false)
   })
   it('names the people from left to right, then the places and things', () => {
     expect(asSeen([{ value: 'kirche' }, { value: 'anna', at: at(0.8) }, { value: 'unknown', at: at(0.2) }], [anna, church]).map((v) => v.value)).toEqual(['unknown', 'anna', 'kirche'])
   })
   it('lists only the people while they are marked, and keeps the others', () => {
-    const kept = form([{ value: 'kirche' }, { value: 'anna', at: at(0.5) }], true)
-    button()!.click()
+    const kept = form([{ value: 'kirche' }, { value: 'anna', at: at(0.5) }])
+    field.mark()
     flushSync()
     expect([...document.querySelectorAll('aside .who')].map((e) => e.textContent)).toEqual(['Anna Beispiel'])
     document.querySelector<HTMLElement>('aside .remove')!.click()

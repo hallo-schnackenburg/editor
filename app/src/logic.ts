@@ -332,6 +332,9 @@ export function freeTextsIn(entries: readonly Entry[]): { labels: FreeText[]; ty
   return { labels: collect(['name_labels', 'relation_names', 'other_labels']), types: collect(['kind_labels', 'use_labels']) }
 }
 
+/** Whether faces can be marked in a picture: when there are some (`faces`), or somebody is named already. */
+export const hasFaces = (data: Record<string, unknown> | undefined, entries: Entry[]): boolean => data?.kind === 'image' && (data.faces === true || valuesIn(data, 'about').some(isSomebody(entries)))
+
 /** Whether what is to be seen in a picture is somebody: a person, a name, somebody unknown (also an entry that is not there), not a place or a thing. */
 export const isSomebody = (entries: readonly Entry[]): ((v: Pick<Value, 'value'>) => boolean) => {
   const others = new Set(entries.filter((e) => typeOf(e) !== undefined && typeOf(e) !== 'person').map(idOf))

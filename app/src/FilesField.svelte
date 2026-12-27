@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
-  import { MODEL, transcriptOf } from '@editor/core'
+  import { MODEL, transcriptOf, type Value } from '@editor/core'
   import { today } from './labeling.svelte.js'
   import type { Api } from './api.js'
   import { prepareFile, type FileEntry } from './prepare.js'
@@ -14,7 +14,7 @@
   // The files of an object, at the top of its form: one picture, a few side by side, or the chosen page big beside small ones of all.
   // One of them is always the chosen one (`chosen`): its name, what can be done with it, and the field "Abschrift" go with it.
   type Rule = { roles?: readonly string[]; numbered?: boolean; max?: number }
-  let { value, kind, elsewhere, base, transcriber, path, by, upload, writing = false, editable = true, chosen = $bindable(), onchange }: { value: FileEntry[]; kind: string; elsewhere: boolean; base?: string; transcriber: Transcriber; path: string; by?: string; upload: Api['upload']; writing?: boolean; editable?: boolean; chosen?: string; onchange: (files: FileEntry[]) => void } = $props()
+  let { value, kind, elsewhere, base, transcriber, path, by, upload, writing = false, people = [], onmark, editable = true, chosen = $bindable(), onchange }: { value: FileEntry[]; kind: string; elsewhere: boolean; base?: string; transcriber: Transcriber; path: string; by?: string; upload: Api['upload']; writing?: boolean; people?: Value[]; onmark?: () => void; editable?: boolean; chosen?: string; onchange: (files: FileEntry[]) => void } = $props()
 
   const rule = $derived(((MODEL.types.object as unknown as { kinds: Record<string, { files: Rule }> }).kinds[kind]?.files ?? {}) as Rule)
   const numbered = $derived(!!rule.numbered)
@@ -205,6 +205,7 @@
     onkeydown={(event) => key(event, file)}
   >
     {#if url}<img src={url} alt="" draggable="false" />{:else}<span class="mono">{String(file.mime ?? '').split('/')[1] ?? ''}</span>{/if}
+    {#if url && big && !isAccompanying(file)}{#each people as v}{#if v.at}<span class="ring" class:unknown={v.value === 'unknown'} style:left="{(v.at.x - v.at.w / 2) * 100}%" style:top="{(v.at.y - v.at.h / 2) * 100}%" style:width="{v.at.w * 100}%" style:height="{v.at.h * 100}%"></span>{/if}{/each}{/if}
     {#if n !== undefined}<span class="n">{n}</span>{/if}
   </div>
 {/snippet}
@@ -215,6 +216,7 @@
       <div class="about">{#each about as part, i}{#if i > 0}<span class="muted">{' · '}</span>{/if}<span class:muted={i === about.length - 1 && i > 0} class:name={part === file.original_name}>{part}</span>{/each}</div>
       <div class="acts">
         {#if readable}{#if transcriber.available}<button type="button" class="link" onclick={() => void transcriber.read(path, file)}>Abschreiben</button>{:else}<button type="button" class="link" onclick={() => open(true)}>Abschrift</button>{/if}{/if}
+        {#if onmark}<button type="button" class="link" onclick={onmark}>Gesichter markieren</button>{/if}
         {#if address}<a href={address} target="_blank" rel="noreferrer">Öffnen</a>{/if}
         <button type="button" class="link" onclick={remove}>Entfernen</button>
         <button type="button" class="link" onclick={() => choose(sha)}>Ersetzen</button>
@@ -295,6 +297,9 @@
   .small img { object-fit: cover; }
   .blank { background: var(--accent-wash); font-size: 0.8rem; }
   .n { position: absolute; right: 2px; bottom: 2px; min-width: 16px; padding: 0 3px; border-radius: 4px; background: rgb(255 255 255 / 85%); color: var(--ink); font-size: 0.72rem; line-height: 16px; text-align: center; }
+  /* The marked faces of a picture. */
+  .ring { position: absolute; box-sizing: border-box; border: 1.5px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px rgb(0 0 0 / 50%); }
+  .ring.unknown { border-style: dashed; }
   .rest { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
   .add { flex: none; display: flex; align-items: center; justify-content: center; padding: 0; border-style: dashed; color: var(--muted); }
   .add.big { width: 44px; }
@@ -302,7 +307,7 @@
   .info { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .one .info { flex: 1 1 12rem; }
   .about { overflow-wrap: anywhere; }
-  .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; min-height: 2.25rem; }
+  .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 2.25rem; }
   .acts a { color: var(--accent); text-decoration: none; }
   .only { display: inline-flex; gap: 6px; align-items: center; }
   .only input { width: auto; }

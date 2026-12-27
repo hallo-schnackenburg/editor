@@ -3,7 +3,7 @@
   import { REF_CREATE } from './refcreate.js'
   import { ENTER_DONE, noNewline } from './text.js'
   import { formOf, fitsRank, MODEL, berlinLocal, valuesIn, fromBerlinLocal, nameOf, placeSubtypes, setField, slugify, sourceKey, sourcesIn, transcriptOf, withoutSources, type EntryType, type FunctionRef, type NameValue, type Source, type Sources, type TextRole, type Value, type ValuesSpec } from '@editor/core'
-  import { withObjectType, incomingRelations, isPhotoAlbum, FOLDER_TITLES, autoAddress, similarEntries, fullName, holderOf, idOf, calledOf, excludedTargets, fieldOfIssue, issueText, nameFieldOf, setRole, setValue, fieldLabel, titleOf, titleOfId, withSubtype, typeOf, usedTexts, withTitle, withValues, type FieldKind, type FolderKind } from './logic.js'
+  import { withObjectType, incomingRelations, isPhotoAlbum, FOLDER_TITLES, autoAddress, similarEntries, fullName, holderOf, hasFaces, idOf, calledOf, excludedTargets, fieldOfIssue, issueText, nameFieldOf, setRole, setValue, fieldLabel, titleOf, titleOfId, withSubtype, typeOf, usedTexts, withTitle, withValues, type FieldKind, type FolderKind } from './logic.js'
   import type { Workspace } from './workspace.svelte.js'
   import RefField from './RefField.svelte'
   import LinksField from './LinksField.svelte'
@@ -117,6 +117,8 @@
   /** The page of an object that is chosen, and what is written on it: a document always has the field, a picture only when there is something. */
   let page = $state<string>()
   let pages = $state<ReturnType<typeof FilesField>>()
+  let depicted = $state<ReturnType<typeof DepictedField>>()
+  const markable = $derived(hasFaces(entry.data, ws.entries) && typeof tilesOf(entry, ws.user?.files)[0]?.preview === 'string')
   const files = $derived((type === 'object' && Array.isArray(data('files')) ? data('files') : []) as FileEntry[])
   const written = $derived.by(() => {
     const file = files.find((f) => f.sha256 === page) ?? files[0]
@@ -413,7 +415,7 @@
     {:else if kind === 'values' && field.function}
       <RefField value={valuesIn(entry.data, name).map((v) => v.value)} targets={field.ref} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} functions={functionsIn(name)} onchange={(ids, functions) => setRefs(name, ids, functions)} />
     {:else if kind === 'values' && field.at && data('kind') === 'image'}
-      <DepictedField faces={data('faces') === true} tile={tilesOf(entry, ws.user?.files)[0]} base={ws.user?.files} {width} id={`f-${name}`} value={valuesIn(entry.data, name)} spec={field as ValuesSpec} sources={sourcesIn(entry.data)} entries={ws.entries} make={makeSource} onchange={(values) => set(name, kind, values)} />
+      <DepictedField bind:this={depicted} tile={tilesOf(entry, ws.user?.files)[0]} base={ws.user?.files} {width} id={`f-${name}`} value={valuesIn(entry.data, name)} spec={field as ValuesSpec} sources={sourcesIn(entry.data)} entries={ws.entries} make={makeSource} onchange={(values) => set(name, kind, values)} />
     {:else if kind === 'values'}
       <ValuesField {width} id={`f-${name}`} value={valuesIn(entry.data, name)} spec={{ ...(field as ValuesSpec), at: undefined, label: labelOf(name) }} labels={name === 'use' ? uses : name === 'occupation' ? occupations : []} locked={name === 'parent'} sources={sourcesIn(entry.data)} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} make={makeSource} onchange={(list) => set(name, kind, list)} />
     {:else if kind === 'names'}
@@ -439,7 +441,7 @@
       <RelationsField {width} value={data(name) ?? []} entries={ws.entries} self={idOf(entry)} gender={formOf(entry.data)} type={type ?? ''} used={relationNames} sources={sourcesIn(entry.data)} make={makeSource} onchange={(list) => set(name, kind, list)} />
       {#if seen.length > 0}<div class="seen"><IncomingRelations {ws} rows={seen} /></div>{/if}
     {:else if kind === 'files'}
-      <FilesField bind:this={pages} bind:chosen={page} {editable} writing={data('writing') === true} value={data(name) ?? []} kind={String(data('kind'))} elsewhere={valuesIn(entry.data, 'found_at').length > 0} base={ws.user?.files} transcriber={ws.transcriber} path={entry.path} by={ws.user?.login} upload={(...args) => ws.upload(...args)} onchange={(files) => set(name, 'files', files)} />
+      <FilesField bind:this={pages} bind:chosen={page} {editable} writing={data('writing') === true} people={data('kind') === 'image' ? valuesIn(entry.data, 'about') : []} onmark={markable ? () => depicted?.mark() : undefined} value={data(name) ?? []} kind={String(data('kind'))} elsewhere={valuesIn(entry.data, 'found_at').length > 0} base={ws.user?.files} transcriber={ws.transcriber} path={entry.path} by={ws.user?.login} upload={(...args) => ws.upload(...args)} onchange={(files) => set(name, 'files', files)} />
     {:else}
       <span class="muted">Dieses Feld lässt sich nur im YAML ändern.</span>
     {/if}
