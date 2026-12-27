@@ -75,8 +75,7 @@ describe('the head of the form', () => {
   it('takes a page out, numbers the others and goes to the next one', () => {
     const f = form(pages(3))
     f.click('Seite 2 von 3')
-    expect(f.button('Entfernen')).toBeUndefined()
-    f.click('Weiteres')
+    expect([...document.querySelectorAll('.acts > *')].map((e) => e.textContent)).toEqual(['Öffnen', 'Entfernen', 'Ersetzen'])
     f.click('Entfernen')
     expect(order(f.props.value)).toEqual(['p1:1', 'p3:2'])
     expect(f.about()).toContain('Seite 2 von 2 · p3.jpg')

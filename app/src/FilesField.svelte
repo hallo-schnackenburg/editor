@@ -97,7 +97,6 @@
     const at = current.findIndex((f) => f.sha256 === sha)
     const left = current.filter((f) => f.sha256 !== sha)
     chosen = (left[at] ?? left[at - 1])?.sha256 as string | undefined
-    more = false
     put(numbered ? renumbered(left) : left)
   }
 
@@ -122,7 +121,6 @@
     if (file.sha256 === sha) open()
     else {
       chosen = String(file.sha256)
-      more = false
     }
   }
   let list: HTMLElement | undefined = $state()
@@ -142,7 +140,6 @@
       const next = value[value.indexOf(file) + step]
       if (!next) return
       chosen = String(next.sha256)
-      more = false
     }
     requestAnimationFrame(() => list?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus())
   }
@@ -175,7 +172,6 @@
   const small = $derived(unfolded || width === 0 ? value.map((_, i) => i) : visible(value.length, slots, at))
   const hidden = $derived(value.length - small.length)
 
-  let more = $state(false)
   const sizeOf = (bytes: unknown) => (typeof bytes === 'number' ? (bytes >= 1048576 ? `${(bytes / 1048576).toLocaleString('de', { maximumFractionDigits: 1, minimumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(bytes / 1024))} kB`) : '')
   const shapeOf = (file: FileEntry) => (typeof file.width === 'number' && typeof file.height === 'number' ? `${file.width} / ${file.height}` : '4 / 3')
   const about = $derived(file ? [placeName(value, sha, numbered), file.original_name, sizeOf(file.bytes)].filter(Boolean) : [])
@@ -217,14 +213,11 @@
     {#if file}
       <div class="about">{#each about as part, i}{#if i > 0}<span class="muted">{' · '}</span>{/if}<span class:muted={i === about.length - 1 && i > 0} class:name={part === file.original_name}>{part}</span>{/each}</div>
       <div class="acts">
-        <button type="button" class="link" onclick={() => choose(sha)}>Ersetzen</button>
         {#if readable}{#if transcriber.available}<button type="button" class="link" onclick={() => void transcriber.read(path, file)}>Abschreiben</button>{:else}<button type="button" class="link" onclick={() => open(true)}>Abschrift</button>{/if}{/if}
-        <button type="button" class="more" class:on={more} title="Weiteres" aria-label="Weiteres" aria-expanded={more} onclick={() => (more = !more)}>…</button>
-        {#if more}
-          {#if address}<a href={address} target="_blank" rel="noreferrer">Öffnen</a>{/if}
-          <button type="button" class="link" onclick={remove}>Entfernen</button>
-          {#if elsewhere || isAccompanying(file)}<label class="only"><input type="checkbox" checked={isAccompanying(file)} onchange={(event) => put(withPreview(current, String(file.sha256), kind, event.currentTarget.checked))} />Nur Vorschau</label>{/if}
-        {/if}
+        {#if address}<a href={address} target="_blank" rel="noreferrer">Öffnen</a>{/if}
+        <button type="button" class="link" onclick={remove}>Entfernen</button>
+        <button type="button" class="link" onclick={() => choose(sha)}>Ersetzen</button>
+        {#if elsewhere || isAccompanying(file)}<label class="only"><input type="checkbox" checked={isAccompanying(file)} onchange={(event) => put(withPreview(current, String(file.sha256), kind, event.currentTarget.checked))} />Nur Vorschau</label>{/if}
       </div>
     {/if}
     {#if sending}<div class="sending" role="status"><span class="muted">{sending.total > 1 ? `${Math.min(sending.done + 1, sending.total)} von ${sending.total}` : 'Hochladen'}</span><progress class="bar" max={sending.total} value={sending.done + sending.fraction}></progress></div>{/if}
@@ -292,7 +285,8 @@
   .page.before::before, .page.after::before { content: ''; position: absolute; top: 0; bottom: 0; width: 3px; border-radius: 2px; background: var(--accent); }
   .page.before::before { left: -6px; }
   .page.after::before { right: -6px; }
-  img { display: block; width: 100%; height: 100%; border-radius: 6px; object-fit: contain; }
+  /* Out of the flow: its own size (a preview has 400 px) must not widen what is around it. */
+  img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 6px; object-fit: contain; }
   .big { height: 180px; max-width: 100%; }
   .few .big { height: 150px; }
   .many > .big { width: 140px; }
@@ -309,8 +303,6 @@
   .about { overflow-wrap: anywhere; }
   .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; min-height: 2.25rem; }
   .acts a { color: var(--accent); text-decoration: none; }
-  .more { border: 0; background: none; line-height: 1; padding: 2px 6px; margin: 0 -6px; min-height: 2.25rem; color: var(--muted); }
-  .more.on { color: var(--accent); }
   .only { display: inline-flex; gap: 6px; align-items: center; }
   .only input { width: auto; }
   .sending { display: flex; align-items: center; gap: 10px; white-space: nowrap; max-width: 22rem; }
