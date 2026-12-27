@@ -213,7 +213,7 @@ function turned(canvas: HTMLCanvasElement, turn: number): HTMLCanvasElement {
 }
 
 /** The fields a proposal may change, with their labels in the form. */
-export const LABEL_FIELDS = ['type', 'title', 'date', 'caption', 'description', 'alt', 'teaser', 'summary', 'recognizable', 'about', 'tags'] as const
+export const LABEL_FIELDS = ['type', 'title', 'date', 'caption', 'description', 'alt', 'teaser', 'summary', 'faces', 'about', 'tags'] as const
 export type LabelField = (typeof LABEL_FIELDS)[number]
 export const labelOfField = (field: LabelField): string => {
   if (field === 'title') return 'Titel'

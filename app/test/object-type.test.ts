@@ -10,7 +10,7 @@ const ID = '01m9zzzzzzzzzzzzzzzzzzzzzz'
 const PATH = `objects/z/z/${ID}.yaml`
 const file = (more = '') => `files:\n  - role: main\n    path: files/aa/aa/${'a'.repeat(64)}/original.jpg\n    sha256: ${'a'.repeat(64)}\n    mime: image/jpeg\n    bytes: 5\n${more}`
 const picture = (more = '', type = 'object:image:photo') => `id: ${ID}\ntype: ${type}\ntitle: Karte\nalt: Eine Karte\n${more}${file('    transcript:\n      text: Gruß\n')}`
-const seen = 'recognizable:\n  faces: true\n  buildings: false\n'
+const seen = 'faces: true\n'
 
 describe('the type of an object', () => {
   it('is said in words, with the subtype behind the kind', () => {
@@ -21,7 +21,7 @@ describe('the type of an object', () => {
     const text = withObjectType(makeEntry(PATH, picture(seen)), 'document:postcard')
     const data = readObject(text)!
     expect(data).toMatchObject({ kind: 'document', subtype: 'postcard', alt: 'Eine Karte', files: [{ role: 'page', num: 1, transcript: { text: 'Gruß' } }] })
-    expect(data.recognizable).toBeUndefined()
+    expect(data.faces).toBeUndefined()
     expect(validateEntryYaml(text)).toEqual([])
     const back = readObject(withObjectType(makeEntry(PATH, text), 'image:photo'))!
     expect(back).toMatchObject({ kind: 'image', subtype: 'photo', files: [{ role: 'main' }] })
@@ -37,8 +37,8 @@ it('is told in words in the comparison', () => {
   const before = picture()
   const told = (text: string) => fieldChanges(before, text).map((c) => [c.label, c.before, c.after])
   expect(told(withObjectType(makeEntry(PATH, before), 'document:postcard'))).toContainEqual(['Typ', 'Bild · Foto', 'Dokument · Postkarte'])
-  expect(told(picture(seen))).toEqual([['Zu erkennen', undefined, 'Gesichter']])
-  expect(told(picture('recognizable:\n  faces: false\n  buildings: false\n'))).toEqual([['Zu erkennen', undefined, 'Nichts']])
+  expect(told(picture(seen))).toEqual([['Gesichter', undefined, 'Ja']])
+  expect(told(picture('faces: false\n'))).toEqual([['Gesichter', undefined, 'Nein']])
 })
 
 describe('Hübschen', () => {
@@ -64,15 +64,15 @@ describe('Hübschen', () => {
     await settle()
     expect(data()).toMatchObject({ kind: 'image', subtype: 'photo', title: 'Karte', files: [{ role: 'main' }] })
   })
-  it('enters whether there are faces and buildings, which a person can correct', async () => {
-    const { labeling, data, item } = await run(picture(), { recognizable: { faces: true, buildings: false } })
-    expect(data().recognizable).toEqual({ faces: true, buildings: false })
-    item.answer.recognizable = { faces: false, buildings: false }
+  it('enters whether there are faces, which a person can correct', async () => {
+    const { labeling, data, item } = await run(picture(), { faces: true })
+    expect(data().faces).toBe(true)
+    item.answer.faces = false
     labeling.touch(item)
-    expect(data().recognizable).toEqual({ faces: false, buildings: false })
+    expect(data().faces).toBe(false)
     labeling.discard(item)
     await settle()
-    expect(data().recognizable).toBeUndefined()
+    expect(data().faces).toBeUndefined()
   })
   it('enters what is to be seen beside the people, whom it does not tell the helper of', async () => {
     const people = 'about:\n  - value: other\n    label: Otto\n  - value: 01m9zzzzzzzzzzzzzzzzzzzzz2\n'
@@ -84,9 +84,9 @@ describe('Hübschen', () => {
     expect(data().about).toHaveLength(2)
   })
   it('does not ask again what is known, and offers no document where people are named', async () => {
-    const { asked, data } = await run(picture(`${seen}about:\n  - value: other\n    label: Otto\n`), { title: 'Neu', recognizable: { faces: false, buildings: true } })
+    const { asked, data } = await run(picture(`${seen}about:\n  - value: other\n    label: Otto\n`), { title: 'Neu', faces: false })
     expect(Object.keys(asked[0].types).every((t) => t.startsWith('image'))).toBe(true)
-    expect(data().recognizable).toEqual({ faces: true, buildings: false })
+    expect(data().faces).toBe(true)
   })
 })
 const settle = () => new Promise((r) => setTimeout(r, 20))

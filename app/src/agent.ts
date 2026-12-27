@@ -159,11 +159,6 @@ export interface Candidate {
   context?: string
   metres?: number
 }
-/** Whether a picture shows faces, or buildings, that somebody could name. */
-export interface Recognizable {
-  faces: boolean
-  buildings: boolean
-}
 export interface LabelAnswer {
   /** The ids of the places and things the picture shows, in addition to those it names. */
   about?: string[]
@@ -172,7 +167,8 @@ export interface LabelAnswer {
   description?: string
   date?: string
   type?: string
-  recognizable?: Recognizable
+  /** Whether the picture shows faces that somebody could name. */
+  faces?: boolean
   title?: string
   caption?: string
   alt?: string

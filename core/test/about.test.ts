@@ -70,10 +70,18 @@ describe('who and what a picture shows and a document mentions', () => {
     }
     for (const type of ['object:video', 'object:image:photo']) expect(said(type).refs).toEqual([])
   })
+  it('has whom a document was addressed to in the published database only with an entry', () => {
+    const rows = sqliteRows([
+      { path: entryPath('object', bild), text: picture(`recipient:\n  - value: ${anna}\n  - value: other\n    label: Otto\n`, 'object:document:letter') },
+      { path: entryPath('person', anna), text: `id: ${anna}\ntype: person\nname:\n  - value: Anna\n` },
+    ])
+    expect(rows.refs.map((r) => [r.field, r.to_id])).toEqual([['recipient', anna]])
+    expect(JSON.stringify(rows)).not.toContain('Otto')
+  })
   it('says nothing of the people in the published database', () => {
-    const rows = sqliteRows([{ path: entryPath('object', bild), text: picture(`recognizable:\n  faces: true\n  buildings: false\n${three}`) }])
+    const rows = sqliteRows([{ path: entryPath('object', bild), text: picture(`faces: true\n${three}`) }])
     expect(rows.entries).toHaveLength(1)
-    expect(JSON.stringify({ ...rows, labels: [] })).not.toMatch(/about|Lehrerin|recognizable/)
+    expect(JSON.stringify({ ...rows, labels: [] })).not.toMatch(/about|Lehrerin|faces/)
     expect(JSON.stringify({ ...rows, labels: [] })).not.toContain(anna)
   })
 })

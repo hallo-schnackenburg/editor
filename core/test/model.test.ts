@@ -51,7 +51,7 @@ describe('contents.yaml', () => {
     expect(kinds('event')).toMatchObject({ recurring: 'boolean', organizer: 'values' })
     expect(kinds('person')).toMatchObject({ links: 'links' })
     expect(kinds('object')).toMatchObject({ kind: 'choice', files: 'files', alt: 'string', date: 'values', made_by: 'values', made_in: 'values', found_at: 'values', about: 'values' })
-    expect(MODEL.types.object.fields.recipient).toMatchObject({ applies: ['document'] })
+    expect(MODEL.types.object.fields.recipient).toMatchObject({ kind: 'values', free: true, applies: ['document'] })
   })
 
   it('refuses options that do not name every value of the choice', () => {

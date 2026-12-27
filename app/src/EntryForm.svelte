@@ -50,8 +50,6 @@
 
   const data = (name: string): any => entry.data?.[name]
   // What a kind of object decides: the fields that apply (`applies`), and the subtypes it has.
-  type Part = { label: string; kind: string; ref?: readonly string[]; single?: boolean }
-  const partsOf = (field: unknown) => Object.entries((field as { parts?: Record<string, Part> }).parts ?? {})
   const applies = (name: string, field: unknown) => {
     // What a place of this rank cannot have is shown only while it is there, to be taken out.
     if (type === 'place' && !fitsRank(name, data('subtype'))) return data(name) !== undefined
@@ -216,7 +214,7 @@
     // What the assistant noted is there to be corrected, not to be filled in.
     if (name === 'ai_context') return !!data(name)
     // Ticked where it is said what the picture shows.
-    if (name === 'recognizable') return false
+    if (name === 'faces') return false
     if (type === 'folder') {
       if (name === 'of' || name === 'upload_links') return false
       if (name === 'upload') return isPhotoAlbum(entry.data)
@@ -423,11 +421,9 @@
       <RefField value={valuesIn(entry.data, name).map((v) => v.value)} targets={field.ref} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} functions={functionsIn(name)} onchange={(ids, functions) => setRefs(name, ids, functions)} />
     {:else if kind === 'values' && field.at && data('kind') === 'image'}
       <div class="flags">
-        {#each partsOf(fields.recognizable) as [part, spec] (part)}
-          <label><input type="checkbox" checked={data('recognizable')?.[part] === true} onchange={(event) => set('recognizable', 'group', { faces: false, buildings: false, ...(data('recognizable') ?? {}), [part]: event.currentTarget.checked })} />{spec.label}</label>
-        {/each}
+        <label><input type="checkbox" checked={data('faces') === true} onchange={(event) => set('faces', 'boolean', event.currentTarget.checked)} />{fields.faces.label}</label>
       </div>
-      <DepictedField faces={data('recognizable')?.faces === true} tile={tilesOf(entry, ws.user?.files)[0]} base={ws.user?.files} {width} id={`f-${name}`} value={valuesIn(entry.data, name)} spec={field as ValuesSpec} sources={sourcesIn(entry.data)} entries={ws.entries} make={makeSource} onchange={(values) => set(name, kind, values)} />
+      <DepictedField faces={data('faces') === true} tile={tilesOf(entry, ws.user?.files)[0]} base={ws.user?.files} {width} id={`f-${name}`} value={valuesIn(entry.data, name)} spec={field as ValuesSpec} sources={sourcesIn(entry.data)} entries={ws.entries} make={makeSource} onchange={(values) => set(name, kind, values)} />
     {:else if kind === 'values'}
       <ValuesField {width} id={`f-${name}`} value={valuesIn(entry.data, name)} spec={{ ...(field as ValuesSpec), at: undefined, label: labelOf(name) }} labels={name === 'use' ? uses : name === 'occupation' ? occupations : []} locked={name === 'parent'} sources={sourcesIn(entry.data)} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} make={makeSource} onchange={(list) => set(name, kind, list)} />
     {:else if kind === 'names'}

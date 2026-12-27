@@ -222,7 +222,7 @@ function fitted(def: FieldDef, value: unknown, ids: Set<string>, holder?: string
       return { value: out }
     }
     case 'group': {
-      // A field made of parts (what is to be recognized: faces, buildings): each part is checked as its own field; the parts that are empty are left out.
+      // A field made of parts: each part is checked as its own field; the parts that are empty are left out.
       if (!isRecord(value) || !def.parts) return no('Ein Objekt mit Teilen erwartet.')
       const out: Record<string, unknown> = {}
       for (const [key, part] of Object.entries(value)) {

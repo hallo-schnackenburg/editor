@@ -142,13 +142,12 @@ export function fieldChanges(before: string | undefined, after: string | undefin
     if (object.sources) object.sources = Object.values(sources).map((s) => sourceText(s, title))
     for (const [field, spec] of Object.entries((MODEL.types as unknown as Record<string, { fields: Record<string, { kind: string; options?: Record<string, string> }> }>)[String(type ?? object.type)]?.fields ?? {})) {
       if (spec.kind === 'choice' && typeof object[field] === 'string') object[field] = spec.options?.[object[field] as string] ?? object[field]
+      if (spec.kind === 'boolean' && typeof object[field] === 'boolean') object[field] = object[field] ? 'Ja' : 'Nein'
     }
     if ((type ?? object.type) === 'object') {
-      // What it is stands in one line (Dokument · Postkarte), and what is to be recognized in words.
+      // What it is stands in one line (Dokument · Postkarte).
       const said = objectTypes()[[kindOf, object.subtype].filter(Boolean).join(':')]
       if (said) Object.assign(object, { kind: said, subtype: undefined })
-      const seen = object.recognizable as Record<string, unknown> | undefined
-      if (seen && typeof seen === 'object') object.recognizable = Object.entries(MODEL.types.object.fields.recognizable.parts).flatMap(([part, spec]) => (seen[part] === true ? [spec.label] : [])).join(', ') || 'Nichts'
     }
     if (!nameOf) return object
     // A reference is an id: what the person reads is the name of the entry it leads to.

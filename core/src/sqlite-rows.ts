@@ -62,21 +62,25 @@ export interface SqliteRows {
 }
 
 /** Fields that are for the people who work on the archive. Not published either: the people a picture shows (`publicOf`), and what is written on a file (`transcript` at the files; Sven, 2026-12-23). */
-const INTERNAL = ['recognizable', 'notes', 'ai_context', 'other_persons', 'import', 'checked', 'uploaded']
+const INTERNAL = ['faces', 'notes', 'ai_context', 'other_persons', 'import', 'checked', 'uploaded']
 
 const str = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : typeof value === 'number' ? String(value) : undefined)
 const isObj = (x: unknown): x is Data => typeof x === 'object' && x !== null && !Array.isArray(x)
 
 /**
  * An object without the people a picture or a film shows (`about`): with an entry, only by name, or unknown. Of what leads to no entry nothing is
- * published, for it may be a person; whom a document or a recording mentions is, when there is an entry.
+ * published, for it may be a person; whom a document or a recording mentions is, when there is an entry. The same for whom it was addressed to (`recipient`).
  */
 function publicOf(data: Data, typeOf: ReadonlyMap<string, string>): Data {
-  if (data.type !== 'object' || data.about === undefined) return data
-  const { about: _all, ...rest } = data
+  if (data.type !== 'object') return data
   const shows = ['image', 'video'].includes(String(data.kind))
-  const about = valuesIn(data, 'about').filter((v) => typeOf.has(v.value) && !(shows && typeOf.get(v.value) === 'person'))
-  return about.length > 0 ? { ...rest, about } : rest
+  const open: Data = { ...data }
+  for (const field of ['about', 'recipient']) {
+    const known = valuesIn(data, field).filter((v) => typeOf.has(v.value) && !(field === 'about' && shows && typeOf.get(v.value) === 'person'))
+    if (known.length > 0) open[field] = known
+    else delete open[field]
+  }
+  return open
 }
 
 /** The years of an EDTF date or interval: 196X is 1960 to 1969, 1960/1969 the two ends. */

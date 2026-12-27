@@ -76,8 +76,8 @@ export interface LabelAnswer {
   date?: string
   /** What the object is instead (`document:postcard`). */
   type?: string
-  /** Whether the picture shows faces, or buildings, that somebody could name. Never whose or which. */
-  recognizable?: { faces: boolean; buildings: boolean }
+  /** Whether the picture shows faces that somebody could name. Never whose. */
+  faces?: boolean
   title?: string
   caption?: string
   alt?: string
@@ -161,7 +161,6 @@ Rules (answer in German):
 - description: two to four plain sentences for the archive: what the picture shows, and what the old texts and the contents tell about the occasion, the time and the place, so that somebody who knows nothing about it understands it. Only when the object has no description (see description); never make up facts, say less. Not the same as the caption or the alternative text. It is about this one picture alone and never about what it is kept with: no sentence that it belongs to a collection, a group, a folder, a series, the archive or a kind of papers ("gehört zu einer Sammlung", "gehört zu den Ephemera des Archivs", "Teil einer Gruppe"), and no list of what else is there. That is only so for now and the text stays. It holds also when facts_from_the_person say it: a fact that lists what a group holds ("drei Postkarten und eine Quittung") is only there to tell you which of them this picture is.
 - type: what the object is, a key of types_to_choose_from, only when the picture clearly is one of them; otherwise leave it out. What counts is the thing that was scanned or photographed for the archive: where the writing is the main thing (a letter, the written side of a postcard, a receipt, a printed card, a certificate, a page of a book) it is a document, with the kind of document when one fits and "document" alone when none does. Where the picture is the main thing (a photograph, a drawing) it is an image. A postcard has two sides: only the side with the message, the address or the stamp is a document (document:postcard); the side with the picture is an image, also with a title, a greeting or the name of the place printed on it, and even when a text says that it is a postcard. A printed card that was not made to be sent as a postcard (a card of mourning or of congratulation, an invitation), also a folded one, is document:card. A bill or a receipt (for goods, work, a fee) is document:receipt. A photograph of a sign, a poster on a wall or a building with writing on it stays a photograph.
 - faces: true when at least one real face can be seen from the front or the side, large enough to make out its eyes, nose and mouth, also in a group (a choir, a class, a band) and on an old photograph; false when there is none, or only people from behind, or so far away or blurred that their faces are only spots. In doubt true: a person looks at it. Drawn, painted or printed portraits of real people count, faces of figures, statues, dolls and advertisements do not. Say only that there are faces: never who it is, and nothing about the people. Always answer it for an image.
-- buildings: true when a building (a house, a church, a mill, a bridge, also a ruin or the inside of a room that is known by its look) can be seen so well that somebody who knows the town could say which one it is; false when there is none, or only roofs, walls or houses far away in the background. It does not matter whether you know which one it is, nor whether it is in shows. Always answer it for an image.
 - caption: one short sentence for the readers of the website. Keep the old one when it is already good.
 - alt: what can be seen, for people who cannot see the picture: one or two plain sentences, without "Bild von" and without guessing. Name people, places or dates only when the texts or the picture itself (a sign, a caption in the picture) say so.
 - tags: up to five keywords. Use the tags that exist whenever one fits; make a new tag only when none fits. Never a tag that starts with an underscore.
@@ -205,7 +204,6 @@ const TOOL = {
       title: { type: 'string' },
       type: { type: 'string', description: 'A key of types_to_choose_from.' },
       faces: { type: 'boolean', description: 'Whether there are faces that somebody could name.' },
-      buildings: { type: 'boolean', description: 'Whether there is a building that somebody could name.' },
       shows: { type: 'array', items: { type: 'string' }, description: 'Keys of known_buildings_and_things that the picture shows.' },
       date: { type: 'string' },
       description: { type: 'string' },
@@ -384,7 +382,7 @@ export function sanitizeLabel(raw: unknown, request: LabelRequest, model = ''): 
   const type = text(raw.type, 60)
   const open = !request.type?.includes(':') || (request.type === 'image:photo' && type.startsWith('document'))
   if (type && type !== request.type && open && request.types && Object.hasOwn(request.types, type)) answer.type = type
-  if (request.image && (answer.type ?? request.type)?.startsWith('image') && (typeof raw.faces === 'boolean' || typeof raw.buildings === 'boolean')) answer.recognizable = { faces: raw.faces === true, buildings: raw.buildings === true }
+  if (request.image && (answer.type ?? request.type)?.startsWith('image') && typeof raw.faces === 'boolean') answer.faces = raw.faces
   const date = text(raw.date, 40)
   if (date && !request.date && isDate(date)) answer.date = date
   const description = alone(clean(text(raw.description, 1500))).slice(0, 800)

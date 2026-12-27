@@ -617,7 +617,7 @@ types:
         ref: [folder]
         single: true
       date:
-        label: Datum
+        label: Datum (Entstehung)
         values: { edtf: true, sources: true }
       title:
         label: Titel
@@ -641,20 +641,14 @@ types:
         description: "Who made it: an entry, or `other` with a `label` (a name). The line under a picture (Foto: name) is made of it."
         values: { ref: [person, organization], many: true, free: true, sources: true }
       made_in:
-        label: Entstehungsort
+        label: Ort (Entstehung)
         description: "Where it was made, only when it does not follow from who made it (a letter from Lenzen, written by somebody who lives in Hamburg)."
         values: { ref: [place], sources: true }
-      recognizable:
-        label: Zu erkennen
+      faces:
+        label: Gesichter
         applies: [image]
-        description: "Whether the picture shows faces, or buildings, so clearly that somebody who knows them could say who or which one it is. Proposed by the assistant (only that there are some, never whose), corrected by people; without it nobody has looked yet. Not in the published database."
-        schema:
-          type: object
-          required: [faces, buildings]
-          properties:
-            faces: { label: Gesichter, type: boolean }
-            buildings: { label: Gebäude, type: boolean }
-          additionalProperties: false
+        description: "Whether the picture shows faces so clearly that somebody who knows them could say who it is. Proposed by the assistant (only that there are some, never whose), corrected by people; without it nobody has looked yet. Not in the published database."
+        schema: { type: boolean }
       about:
         label: Bildet ab/Erwähnt
         description: "Who and what a picture shows, and what a document or a recording mentions, in one field: any entity, or `other` with a `label` (a name without an entry). In a picture people are marked and named by people (never found or recognized by a program), also as `unknown`; `at` is where the face is, the middle and the size as parts of the width and the height of the picture; without it the person is somewhere in the picture. Buildings and things may be proposed by the assistant. The published database has no people of a picture or a film, and no names without an entry."
@@ -670,12 +664,10 @@ types:
         single: true
       recipient:
         label: "Empfänger:in"
+        forms: { female: Empfängerin, male: Empfänger }
         applies: [document]
-        ref: [person, organization]
-      language:
-        label: Sprache
-        applies: [document]
-        schema: { type: string, pattern: '^[a-z]{2,3}$' }
+        description: "To whom it was addressed: an entry, or `other` with a `label` (a name)."
+        values: { ref: [person, organization], many: true, free: true, sources: true }
       license:
         label: Lizenz
         description: "What others may do with it. Optional: without one, all rights are reserved."

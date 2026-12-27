@@ -82,8 +82,8 @@ describe('the kind of an object', () => {
   })
 
   it('decides which fields apply', () => {
-    expect(checkObject({ ...photo(), language: 'de' })).toEqual([{ path: '/language', message: 'does not apply to Bild' }])
-    expect(checkObject({ type: 'object', kind: 'document', parent: 'g', language: 'de', alt: 'x', recognizable: { faces: false, buildings: false } }).map((i) => i.path)).toEqual(['/recognizable'])
+    expect(checkObject({ ...photo(), recipient: [{ value: 'other', label: 'Otto' }] })).toEqual([{ path: '/recipient', message: 'does not apply to Bild' }])
+    expect(checkObject({ type: 'object', kind: 'document', parent: 'g', recipient: [{ value: 'other', label: 'Otto' }], alt: 'x', faces: false }).map((i) => i.path)).toEqual(['/faces'])
   })
 
   it('decides the roles, the numbers and the count of the files', () => {

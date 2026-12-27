@@ -262,7 +262,7 @@ const valuesOf = ({ edtf, ref, options, text, many, free, period, sources, funct
   ...(find ? { find: true } : {}),
 })
 
-/** The parts of an object field (`recognizable`: faces, buildings), described like fields. A list of objects (`relations`) has the parts of its items, a map of objects (`sources`) those of its values. */
+/** The parts of an object field, described like fields. A list of objects (`relations`) has the parts of its items, a map of objects (`sources`) those of its values. */
 function partsOf(spec, model) {
   const def = spec.schema.$ref ? model.defs[spec.schema.$ref.replace('#/$defs/', '')] : undefined
   const schema = def ? (def.items ?? def.additionalProperties) : spec.schema

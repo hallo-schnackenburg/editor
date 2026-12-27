@@ -470,7 +470,8 @@ export function setValue(entry: Entry, field: string, kind: FieldKind, value: un
   }
   if (hasValues(entry, field)) v = revalued(entry.data, field, value)
   if (kind === 'uploadlinks') v = (value as unknown[]).length > 0 ? value : undefined
-  if (kind === 'boolean' && value === false) v = undefined
+  // That there are no faces is something somebody saw; everything else is simply not so.
+  if (kind === 'boolean' && value === false && field !== 'faces') v = undefined
   if (kind === 'files' && (value as unknown[]).length === 0) v = undefined
   if (kind === 'group') {
     // The parts that are empty go; without any part the field goes.

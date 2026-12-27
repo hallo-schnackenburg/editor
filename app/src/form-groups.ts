@@ -8,7 +8,7 @@ export interface FormGroup {
   fields: readonly string[]
 }
 
-const ORIGIN: FormGroup = { key: 'origin', label: 'Herkunft und Rechte', fields: ['made_by', 'made_in', 'found_at', 'owner', 'recipient', 'language', 'license'] }
+const ORIGIN: FormGroup = { key: 'origin', label: 'Herkunft und Rechte', fields: ['made_by', 'found_at', 'owner', 'recipient', 'license'] }
 const SOURCES: FormGroup = { key: 'sources', label: 'Quellen und Links', fields: ['sources', 'links'] }
 const OTHER: FormGroup = { key: 'other', label: 'Weitere Angaben', fields: ['other'] }
 const INTERNAL: FormGroup = { key: 'internal', label: 'Intern', fields: ['notes', 'ai_context'] }
@@ -17,7 +17,7 @@ const INTERNAL: FormGroup = { key: 'internal', label: 'Intern', fields: ['notes'
 export const groupsOf = (type: string): readonly FormGroup[] => (type === 'object' ? [ORIGIN, INTERNAL] : [SOURCES, OTHER, INTERNAL])
 
 /** Where the open fields of an object come, first what it is and shows; the files end the open part. */
-const OBJECT_ORDER = ['parent', 'kind', 'title', 'description', 'caption', 'alt', 'date', 'about', 'tags', 'files']
+const OBJECT_ORDER = ['parent', 'kind', 'title', 'description', 'caption', 'alt', 'date', 'made_in', 'about', 'tags', 'files']
 
 export interface FormPlan {
   open: string[]

@@ -1283,7 +1283,7 @@ export const MODEL = {
           "single": true
         },
         "date": {
-          "label": "Datum",
+          "label": "Datum (Entstehung)",
           "kind": "values",
           "required": false,
           "of": "edtf",
@@ -1334,7 +1334,7 @@ export const MODEL = {
           "description": "Who made it: an entry, or `other` with a `label` (a name). The line under a picture (Foto: name) is made of it."
         },
         "made_in": {
-          "label": "Entstehungsort",
+          "label": "Ort (Entstehung)",
           "kind": "values",
           "required": false,
           "of": "ref",
@@ -1344,24 +1344,14 @@ export const MODEL = {
           "sourced": true,
           "description": "Where it was made, only when it does not follow from who made it (a letter from Lenzen, written by somebody who lives in Hamburg)."
         },
-        "recognizable": {
-          "label": "Zu erkennen",
-          "kind": "group",
+        "faces": {
+          "label": "Gesichter",
+          "kind": "boolean",
           "required": false,
-          "description": "Whether the picture shows faces, or buildings, so clearly that somebody who knows them could say who or which one it is. Proposed by the assistant (only that there are some, never whose), corrected by people; without it nobody has looked yet. Not in the published database.",
+          "description": "Whether the picture shows faces so clearly that somebody who knows them could say who it is. Proposed by the assistant (only that there are some, never whose), corrected by people; without it nobody has looked yet. Not in the published database.",
           "applies": [
             "image"
-          ],
-          "parts": {
-            "faces": {
-              "label": "Gesichter",
-              "kind": "boolean"
-            },
-            "buildings": {
-              "label": "Gebäude",
-              "kind": "boolean"
-            }
-          }
+          ]
         },
         "about": {
           "label": "Bildet ab/Erwähnt",
@@ -1409,20 +1399,21 @@ export const MODEL = {
         },
         "recipient": {
           "label": "Empfänger:in",
-          "kind": "ref",
+          "forms": {
+            "female": "Empfängerin",
+            "male": "Empfänger"
+          },
+          "kind": "values",
           "required": false,
+          "of": "ref",
           "ref": [
             "person",
             "organization"
           ],
-          "applies": [
-            "document"
-          ]
-        },
-        "language": {
-          "label": "Sprache",
-          "kind": "string",
-          "required": false,
+          "many": true,
+          "free": true,
+          "sourced": true,
+          "description": "To whom it was addressed: an entry, or `other` with a `label` (a name).",
           "applies": [
             "document"
           ]
