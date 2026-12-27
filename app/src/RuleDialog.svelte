@@ -60,7 +60,7 @@
       {#if problem}<div class="issue">{issueText(problem)}</div>{/if}
     {:else}
       <div class="line">
-        <Select label="Häufigkeit" value={often} options={[{ value: 'DAILY', label: 'Täglich' }, { value: 'WEEKLY', label: 'Wöchentlich' }, { value: 'MONTHLY', label: 'Monatlich' }, { value: 'YEARLY', label: 'Jährlich' }, { value: 'FEAST', label: 'Nach Ostern oder Advent' }]} onchange={setOften} />
+        <Select label="Häufigkeit" value={often} options={[{ value: 'DAILY', label: 'Täglich' }, { value: 'WEEKLY', label: 'Wöchentlich' }, { value: 'MONTHLY', label: 'Monatlich' }, { value: 'YEARLY', label: 'Jährlich' }, { value: 'FEAST', label: 'Rund um Ostern oder Advent' }]} onchange={setOften} />
       </div>
       <div class="line">
         <span>Alle</span>{@render number('Intervall', kit.interval, (n) => (kit.interval = n), 1, 99)}<span>{UNITS[kit.basis === 'calendar' ? kit.freq : 'YEARLY']}</span>
@@ -81,7 +81,7 @@
         </div>
       {:else if often === 'FEAST'}
         <div class="line">
-          {@render number('Tage', kit.offset, (n) => (kit.offset = n), 0, 400)}<span>Tage</span>
+          {@render number('Tage', kit.offset, (n) => (kit.offset = n), 0, 400)}<span>{kit.offset === 1 ? 'Tag' : 'Tage'}</span>
           <Select label="Richtung" value={kit.direction} options={[{ value: 'before', label: 'vor' }, { value: 'after', label: 'nach' }]} onchange={(value) => (kit.direction = value as Kit['direction'])} />
           <Select label="Bezug" value={kit.basis} options={[{ value: 'easter', label: 'Ostersonntag' }, { value: 'advent', label: 'dem 1. Advent' }]} onchange={(value) => (kit.basis = value as Kit['basis'])} />
         </div>

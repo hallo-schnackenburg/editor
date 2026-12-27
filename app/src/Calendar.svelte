@@ -9,7 +9,8 @@
   const iso = (time: number) => new Date(time).toISOString().slice(0, 10)
   const now = new Date()
   const today = iso(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()))
-  const [from = '', to = from] = $derived(value.split('/').map((d) => d.slice(0, 10)))
+  const from = $derived(value.slice(0, 10))
+  const to = $derived((value.split('/')[1] ?? value).slice(0, 10))
 
   /** The day the cursor is on; its month is shown. */
   // svelte-ignore state_referenced_locally
