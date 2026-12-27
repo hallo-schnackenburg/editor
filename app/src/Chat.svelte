@@ -1,9 +1,10 @@
 <script lang="ts">
   import Dots from './Dots.svelte'
   import { tick } from 'svelte'
+  import Select from './Select.svelte'
   import { PromptHistory } from './history.js'
   import { titleOf } from './logic.js'
-  import { dollars, MODEL_CHOICES, spend, type ModelChoice } from './spend.svelte.js'
+  import { dollars, MODEL_CHOICES, spend } from './spend.svelte.js'
   import type { Workspace } from './workspace.svelte.js'
 
   // `height` and `open` belong to the layout of the page (Browse), which has the borders that change them.
@@ -48,13 +49,15 @@
 
   const take = (files: FileList | File[] | null) => files && ws.stage([...files])
 
+  const MODELS = MODEL_CHOICES.map((choice) => ({ value: choice.key, label: choice.label }))
+
   const toEnd = () => void tick().then(() => input?.setSelectionRange(text.length, text.length))
 
   /** Typing anywhere on the page goes to the chat: a printable key outside of a field moves the focus to the composer (the key is typed there). */
   function typing(event: KeyboardEvent) {
     if (!open || !input || event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.key.length !== 1) return
     const target = event.target as HTMLElement | null
-    if (target?.closest('input, textarea, select, [contenteditable], dialog, [role="dialog"]')) return
+    if (target?.closest('input, textarea, [role="combobox"], [contenteditable], dialog, [role="dialog"]')) return
     // A space on a button or a link is its click.
     if (event.key === ' ' && target?.closest('button, a, summary, [role="button"]')) return
     input.focus()
@@ -151,9 +154,7 @@
     {#if open && ws.chat.length > 0}<button class="link" onclick={() => ws.clearChat()} disabled={ws.thinking}>Neu beginnen</button>{/if}
     {#if open}
       <span class="spend">{dollars(spend.session)}<span class="month">{' · '}Monat {dollars(spend.month)}</span></span>
-      <select class="model" aria-label="Modell" value={spend.model} onchange={(event) => spend.choose(event.currentTarget.value as ModelChoice)}>
-        {#each MODEL_CHOICES as choice (choice.key)}<option value={choice.key}>{choice.label}</option>{/each}
-      </select>
+      <Select look="bare" label="Modell" value={spend.model} options={MODELS} onchange={(model) => spend.choose(model)} />
     {/if}
   </header>
 
@@ -256,8 +257,6 @@
   @container (max-width: 290px) { .subject, .month { display: none; } }
   .spacer { flex: 1; }
   .spend { flex: none; white-space: nowrap; font-size: 0.78rem; color: #888; }
-  .model { flex: none; width: auto; min-width: 0; margin: 0; padding: 2px 4px; font: inherit; font-size: 0.78rem; color: #666; border: 0; border-radius: 4px; background: transparent; box-shadow: none; appearance: none; cursor: pointer; }
-  .model:hover { background: var(--wash); }
   header .link { flex: none; white-space: nowrap; }
   .log { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 4px 12px 8px; }
   p { margin: 0; padding: 6px 10px; border-radius: 8px; max-width: 88%; white-space: pre-line; font-size: 0.9333rem; }

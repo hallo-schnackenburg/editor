@@ -66,6 +66,7 @@
   <input
     bind:this={input}
     type="text"
+    class:chooses={!quiet}
     role="combobox"
     aria-label={label}
     aria-expanded={open}
@@ -89,7 +90,7 @@
     onkeydown={key}
   />
   {#if open}
-    <ul {id} role="listbox">
+    <ul {id} class="choices" role="listbox">
       {#if empty !== undefined && query === ''}
         <li role="option" aria-selected={value === ''} class="plain" onmousedown={(event) => { event.preventDefault(); onpick(''); open = false; input?.blur() }}>{empty}</li>
       {/if}
@@ -112,10 +113,6 @@
 <style>
   .combo { position: relative; display: inline-block; min-width: 14rem; }
   input { width: 100%; box-sizing: border-box; }
-  ul { position: absolute; z-index: 20; top: 100%; left: 0; min-width: 100%; max-height: 260px; overflow: auto; margin: 2px 0 0; padding: 4px; list-style: none; background: var(--bg, white); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.1); }
-  li { padding: 4px 8px; border-radius: 4px; cursor: pointer; white-space: nowrap; }
-  li.active { background: var(--accent-wash); }
-  li.current { font-weight: 600; }
   li.heading { cursor: default; color: var(--muted); font-size: 0.8rem; padding-top: 8px; }
   li.none, li.plain { color: var(--muted); }
   li.none { cursor: default; }

@@ -78,7 +78,7 @@
       onkeydown={key}
     />
     {#if open}
-      <ul {id} role="listbox">
+      <ul {id} class="choices" role="listbox">
         {#each matches as tag, i (tag)}
           <li role="option" aria-selected={marked && i === active} class:active={marked && i === active} onmousedown={(event) => { event.preventDefault(); add(tag) }}>{tag}</li>
         {/each}
@@ -93,7 +93,4 @@
   .tag button { border: 0; background: none; padding: 0 4px; color: var(--muted); }
   .field { position: relative; flex: 1; min-width: 120px; }
   input { width: 100%; box-sizing: border-box; border: 0; outline: 0; background: none; }
-  ul { position: absolute; z-index: 20; top: 100%; left: 0; min-width: 100%; max-height: 260px; overflow: auto; margin: 2px 0 0; padding: 4px; list-style: none; background: var(--bg, white); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.1); }
-  li { padding: 4px 8px; border-radius: 4px; cursor: pointer; white-space: nowrap; }
-  li.active { background: var(--accent-wash); }
 </style>

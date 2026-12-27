@@ -17,6 +17,7 @@
   import DepictedField from './DepictedField.svelte'
   import { tilesOf } from './pictures.svelte.js'
   import SuggestField from './SuggestField.svelte'
+  import Select from './Select.svelte'
   import IncomingRelations from './IncomingRelations.svelte'
   import RelationsField from './RelationsField.svelte'
   import StatementsField from './StatementsField.svelte'
@@ -239,6 +240,8 @@
     }
   })
 
+  const choicesOf = (options: Record<string, string> = {}) => [{ value: '', label: '–' }, ...Object.entries(options).map(([value, label]) => ({ value, label }))]
+
   /** Return in a field (one that is not busy with Return itself) finishes the form. */
   function finishing(node: HTMLElement) {
     const keydown = (event: KeyboardEvent) => {
@@ -376,10 +379,7 @@
     {:else if kind === 'choice' && name === 'kind' && type === 'place'}
       <div class="choice"><SuggestField id={`f-${name}`} label={field.label} placeholder="" late text={placeKind} suggestions={kindWords} ontext={setPlaceKind} /></div>
     {:else if kind === 'choice'}
-      <select id={`f-${name}`} value={data(name) ?? ''} onchange={(event) => (name === 'kind' && kinds ? setKind(event.currentTarget.value) : set(name, 'string', event.currentTarget.value))}>
-        <option value="">–</option>
-        {#each Object.entries((field as { options?: Record<string, string> }).options ?? {}) as [value, label]}<option {value}>{label}</option>{/each}
-      </select>
+      <Select id={`f-${name}`} value={String(data(name) ?? '')} options={choicesOf((field as { options?: Record<string, string> }).options)} onchange={(value) => (name === 'kind' && kinds ? setKind(value) : set(name, 'string', value))} />
     {:else if kind === 'datetime'}
       <input id={`f-${name}`} type="datetime-local" value={berlinLocal(String(data(name) ?? '')) ?? ''} oninput={(event) => set(name, 'string', fromBerlinLocal(event.currentTarget.value) ?? '')} />
     {:else if kind === 'edtf'}
@@ -442,10 +442,7 @@
 {#snippet subtype()}
           <div class="field" class:bad={all.some((i) => i.path === '/subtype')}>
             <div class="head"><label for="f-subtype">Untertyp</label>{@render help('subtype')}</div>
-            <select id="f-subtype" value={data('subtype') ?? ''} onchange={(event) => setSubtype(event.currentTarget.value)}>
-              <option value="">–</option>
-              {#each Object.entries(subtypeOptions) as [value, label]}<option {value}>{label}</option>{/each}
-            </select>
+            <Select id="f-subtype" value={String(data('subtype') ?? '')} options={choicesOf(subtypeOptions)} onchange={setSubtype} />
             {#each all.filter((i) => i.path === '/subtype') as issue}<div class="issue">{issueText(issue.message)}</div>{/each}
           </div>
         {/snippet}
@@ -483,12 +480,13 @@
   .req { color: var(--bad); }
   .fixed { padding: 6px 0; }
   .issue { color: var(--bad); font-size: 0.8667rem; margin-top: 3px; }
-  .field.bad textarea, .field.bad input[type='date'], .field.bad select { border-color: var(--bad); }
+  .field.bad textarea, .field.bad input[type='date'], .field.bad :global(.select) { border-color: var(--bad); }
   .flags { margin-bottom: 8px; display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 0; }
   .flags label { display: flex; align-items: center; gap: 6px; }
   .yaml { min-height: 28rem; }
   input[type='checkbox'] { width: auto; }
-  select { width: auto; min-width: min(12rem, 100%); max-width: 100%; }
+  .field > :global(.select) { min-width: min(14rem, 100%); }
+  .pair > .field:has(> :global(.select)) { flex: 0 1 14rem; }
   .choice { width: 14rem; max-width: 100%; }
   .head-side { display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; align-self: stretch; gap: 8px; flex: 0 1 auto; margin-left: auto; }
   .auto { display: inline-flex; align-items: center; gap: 8px; font-size: 0.8667rem; color: var(--muted); cursor: pointer; user-select: none; }

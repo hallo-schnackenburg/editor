@@ -1,5 +1,6 @@
 <script lang="ts">
   import Combobox from './Combobox.svelte'
+  import Select from './Select.svelte'
   import { untrack } from 'svelte'
   import { MODEL, type EntryType } from '@editor/core'
   import { idOf, setValue, titleOf, typeOf, usedTexts, type NewContext } from './logic.js'
@@ -64,7 +65,7 @@
   {#if context.type === undefined}
     <label>
       Typ
-      <select bind:value={type}>{#each entityTypes as t}<option value={t}>{MODEL.types[t].label}</option>{/each}</select>
+      <Select value={type} options={entityTypes.map((t) => ({ value: t, label: MODEL.types[t].label }))} onchange={(value) => (type = value)} />
     </label>
   {:else}
     <div class="muted">{model.label}</div>

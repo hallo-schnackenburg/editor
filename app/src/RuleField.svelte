@@ -1,5 +1,6 @@
 <script lang="ts">
   import TimeInput from './TimeInput.svelte'
+  import Select from './Select.svelte'
   import { untrack } from 'svelte'
   import { occurrences, ruleProblem } from '@editor/core'
   import { issueText, occurrenceText } from './logic.js'
@@ -100,54 +101,28 @@
     <summary>Zusammenstellen</summary>
     <div class="kit">
       <div class="line">
-        <select aria-label="Bezug" bind:value={basis} onchange={kit}>
-          <option value="calendar">Nach dem Kalender</option>
-          <option value="easter">Relativ zu Ostersonntag</option>
-          <option value="advent">Relativ zum 1. Advent</option>
-        </select>
+        <Select label="Bezug" value={basis} options={[{ value: 'calendar', label: 'Nach dem Kalender' }, { value: 'easter', label: 'Relativ zu Ostersonntag' }, { value: 'advent', label: 'Relativ zum 1. Advent' }]} onchange={(value) => { basis = value; kit() }} />
         {#if basis === 'calendar'}
-          <select aria-label="Häufigkeit" bind:value={freq} onchange={kit}>
-            <option value="DAILY">täglich</option>
-            <option value="WEEKLY">wöchentlich</option>
-            <option value="MONTHLY">monatlich</option>
-            <option value="YEARLY">jährlich</option>
-          </select>
+          <Select label="Häufigkeit" value={freq} options={[{ value: 'DAILY', label: 'täglich' }, { value: 'WEEKLY', label: 'wöchentlich' }, { value: 'MONTHLY', label: 'monatlich' }, { value: 'YEARLY', label: 'jährlich' }]} onchange={(value) => { freq = value; kit() }} />
         {:else}
           <input type="number" min="0" max="400" aria-label="Tage" bind:value={offset} oninput={kit} />
           <span>Tage</span>
-          <select aria-label="Richtung" bind:value={direction} onchange={kit}>
-            <option value="before">davor</option>
-            <option value="after">danach</option>
-          </select>
+          <Select label="Richtung" value={direction} options={[{ value: 'before', label: 'davor' }, { value: 'after', label: 'danach' }]} onchange={(value) => { direction = value; kit() }} />
         {/if}
         <label class="inline">alle <input type="number" min="1" max="99" aria-label="Intervall" bind:value={interval} oninput={kit} /></label>
       </div>
       {#if basis === 'calendar'}
         <div class="line">
-          <select aria-label="Monat" bind:value={month} onchange={kit}>
-            <option value="">jeder Monat</option>
-            {#each MONTHS as name, i}<option value={i + 1}>{name}</option>{/each}
-          </select>
+          <Select label="Monat" value={month} options={[{ value: '', label: 'jeder Monat' }, ...MONTHS.map((name, i) => ({ value: String(i + 1), label: name }))]} onchange={(value) => { month = value; kit() }} />
           <input type="number" min="1" max="31" placeholder="Tag" aria-label="Tag im Monat" bind:value={monthday} oninput={kit} />
-          <select aria-label="Welcher" bind:value={nth} onchange={kit}>
-            <option value="">jeder</option>
-            <option value="1">erster</option>
-            <option value="2">zweiter</option>
-            <option value="3">dritter</option>
-            <option value="4">vierter</option>
-            <option value="-1">letzter</option>
-          </select>
+          <Select label="Welcher" value={nth} options={[{ value: '', label: 'jeder' }, { value: '1', label: 'erster' }, { value: '2', label: 'zweiter' }, { value: '3', label: 'dritter' }, { value: '4', label: 'vierter' }, { value: '-1', label: 'letzter' }]} onchange={(value) => { nth = value; kit() }} />
           {#each DAYS as [day, label]}
             <label class="inline"><input type="checkbox" checked={weekdays.includes(day)} onchange={() => toggle(day)} /> {label}</label>
           {/each}
         </div>
       {/if}
       <div class="line">
-        <select aria-label="Ende" bind:value={ending} onchange={kit}>
-          <option value="never">ohne Ende</option>
-          <option value="count">nach Anzahl</option>
-          <option value="until">bis Datum</option>
-        </select>
+        <Select label="Ende" value={ending} options={[{ value: 'never', label: 'ohne Ende' }, { value: 'count', label: 'nach Anzahl' }, { value: 'until', label: 'bis Datum' }]} onchange={(value) => { ending = value; kit() }} />
         {#if ending === 'count'}<input type="number" min="1" aria-label="Anzahl" bind:value={count} oninput={kit} />{/if}
         {#if ending === 'until'}<input type="date" aria-label="Bis" bind:value={until} oninput={kit} />{/if}
       </div>

@@ -72,7 +72,7 @@
 <div class="suggest">
   <textarea
     id={field}
-    class="wrap"
+    class="wrap chooses"
     rows="1"
     role="combobox"
     autocomplete="off"
@@ -98,7 +98,7 @@
     onkeydown={key}
   ></textarea>
   {#if shown}
-    <ul {id} role="listbox" aria-label={label}>
+    <ul {id} class="choices" role="listbox" aria-label={label}>
       {#each rows as row, i (row.value)}
         <li id={`${id}-${i}`} role="option" aria-selected={i === active} class:active={i === active} class:current={row.value === text} onmousedown={(event) => { event.preventDefault(); pick(row.value) }} onmousemove={() => (active = i)}>{row.label}</li>
       {/each}
@@ -109,8 +109,4 @@
 <style>
   .suggest { position: relative; min-width: 0; }
   textarea { display: block; width: 100%; box-sizing: border-box; }
-  ul { position: absolute; z-index: 20; top: 100%; left: 0; min-width: 100%; max-height: 260px; overflow: auto; margin: 2px 0 0; padding: 4px; list-style: none; background: var(--bg, white); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.1); }
-  li { padding: 4px 8px; border-radius: 4px; cursor: pointer; white-space: nowrap; }
-  li.active { background: var(--accent-wash); }
-  li.current { font-weight: 600; }
 </style>

@@ -1,12 +1,15 @@
 <script lang="ts">
-  import { MODEL_CHOICES, spend, type ModelChoice } from './spend.svelte.js'
+  import { MODEL_CHOICES, spend } from './spend.svelte.js'
   import { LABEL_FIELDS, labelOfField, type LabelField } from './labeling.js'
   import { type Proposal } from './labeling.svelte.js'
   import type { Workspace } from './workspace.svelte.js'
   import { untrack } from 'svelte'
   import RefField from './RefField.svelte'
+  import Select from './Select.svelte'
   import { arrowList } from './keys.js'
   import { look, tilesOf } from './pictures.svelte.js'
+
+  const MODELS = MODEL_CHOICES.map((choice) => ({ value: choice.key, label: choice.label }))
 
   let { ws, onopen }: { ws: Workspace; onopen: (path: string) => void } = $props()
   const l = $derived(ws.labeling)
@@ -118,9 +121,7 @@
     <div class="bar" role="progressbar" aria-label="Fortschritt" aria-valuemin="0" aria-valuemax={l.total} aria-valuenow={l.done}><div class="fill" style:width="{l.total > 0 ? Math.min(100, (l.done / l.total) * 100) : 0}%"></div></div>
     <div class="actions">
       {#if l.skipped.length > 0}<button onclick={() => l.includeSkipped()}>{l.skipped.length} schon gehübscht · trotzdem prüfen</button>{/if}
-      <select class="model" aria-label="Modell" value={spend.labelModel} onchange={(event) => spend.chooseLabel(event.currentTarget.value as ModelChoice)}>
-        {#each MODEL_CHOICES as choice (choice.key)}<option value={choice.key}>{choice.label}</option>{/each}
-      </select>
+      <Select look="bare" label="Modell" value={spend.labelModel} options={MODELS} onchange={(model) => spend.chooseLabel(model)} />
       {#if l.queue.length > 0 || l.running}<button onclick={() => l.toggle()} aria-label={l.auto ? 'Pause' : 'Weiter'} aria-pressed={l.auto}>{l.auto ? '⏸' : '▶'}</button>{/if}
       <button onclick={() => l.close()} disabled={applying}>Abbrechen</button>
     </div>
@@ -137,9 +138,7 @@
             <div class="kind muted small">
               {#if item.type === 'content'}<span>Inhalt</span>
               {:else if item.answer.type !== undefined}
-                <select value={item.answer.type || item.current.type} onchange={(e) => text(item, 'type', e.currentTarget.value)} aria-label="Typ">
-                  {#each Object.entries(item.types) as [key, name]}<option value={key}>{name}</option>{/each}
-                </select>
+                <Select look="small" label="Typ" value={String(item.answer.type || item.current.type)} options={Object.entries(item.types).map(([value, label]) => ({ value, label }))} onchange={(value) => text(item, 'type', value)} />
               {:else}<span>{was(item, 'type')}</span>{/if}
               <span class="each">
                 <button onclick={() => drop(item)} disabled={applying}>Verwerfen</button>
@@ -184,8 +183,6 @@
 </aside>
 
 <style>
-  .model { flex: none; width: auto; min-width: 0; margin: 0; padding: 2px 4px; font: inherit; font-size: 0.78rem; color: #666; border: 0; border-radius: 4px; background: transparent; box-shadow: none; appearance: none; cursor: pointer; }
-  .model:hover { background: var(--wash); }
   aside { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; min-height: 0; flex: 1; }
   header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
   .bar { flex: 1; min-width: 40px; height: 6px; border-radius: 999px; background: var(--wash); overflow: hidden; }
@@ -201,7 +198,6 @@
   .top { display: flex; gap: 10px; align-items: center; min-width: 0; }
   .pic { flex: none; border: 0; background: none; padding: 0; cursor: pointer; }
   .kind { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; white-space: nowrap; }
-  .kind select { font-size: 0.8rem; padding: 1px 4px; height: auto; width: auto; }
   .kind .each { margin-left: auto; }
   img { flex: none; width: 96px; height: 72px; object-fit: contain; border-radius: 4px; background: var(--wash); }
   .head { display: grid; gap: 2px; min-width: 0; flex: 1; }

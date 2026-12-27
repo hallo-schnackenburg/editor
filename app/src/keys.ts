@@ -37,7 +37,7 @@ export function stepList(event: KeyboardEvent, container: HTMLElement, spec: Lis
   const key = event.key
   if ((key !== 'ArrowDown' && key !== 'ArrowUp' && key !== 'ArrowRight' && key !== 'ArrowLeft') || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.defaultPrevented || event.isComposing) return
   const target = event.target
-  if (!(target instanceof HTMLElement) || target.closest('input, textarea, select, [contenteditable="true"]')) return
+  if (!(target instanceof HTMLElement) || target.closest('input, textarea, [role="combobox"], [contenteditable="true"]')) return
   if (key === 'ArrowRight' || key === 'ArrowLeft') {
     if (!target.matches(spec.selector)) return
     const open = target.getAttribute('aria-expanded')
