@@ -103,7 +103,7 @@
   {#each rows as row, i}
     <div class="row">
       <div class="line" class:inline class:find={spec.find && width >= FOUND_LINE}>
-        <div class="value" class:date={spec.of === 'edtf'} class:address={spec.of === 'ref' && row.value === 'other' && !spec.at} class:ref={spec.of === 'ref' && (row.value !== 'other' || spec.at)}>
+        <div class="value" class:date={spec.of === 'edtf'} class:address={spec.of === 'ref' && row.value === 'other' && !spec.at} class:ref={spec.of === 'ref' && (row.value !== 'other' || spec.at)} class:entry={spec.find && row.value !== '' && row.value !== 'other'}>
           {#if spec.of === 'edtf'}
             <PeriodInput date={i === 0 ? id : `${id}-${i}`} value={row.value || undefined} onchange={(date) => { row.value = date ?? ''; emit() }} />
           {:else if spec.of === 'ref' && row.value === 'other'}
@@ -157,6 +157,8 @@
   /* The line takes the whole width of the form, its three fields the same (the basis is the room of the buttons). */
   .line.find .value { flex: 1 1 0; min-width: 0; max-width: none; }
   .line.find .value.ref { display: flex; align-items: center; min-height: 2.25rem; }
+  /* An entry is as wide as its name, the link and the note follow right after it. */
+  .line.find .value.entry { flex: 0 1 auto; max-width: 33%; }
   .line.find .tail { flex: 2 1 10.5rem; flex-wrap: nowrap; }
   .line.find .texts { flex: 1 1 0; max-width: none; flex-direction: row; align-items: flex-start; }
   .line.find .note, .line.find .uri { flex: 1 1 0; width: 0; min-width: 0; }
