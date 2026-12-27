@@ -25,8 +25,7 @@
   import FilesField from './FilesField.svelte'
   import TextRoles from './TextRoles.svelte'
   import { rolesOf } from '@editor/core'
-  import { fieldChanges } from './diff.js'
-  import { groupLine, planOf } from './form-groups.js'
+  import { orderOf } from './form-order.js'
   import ConfirmDialog from './ConfirmDialog.svelte'
 
   /** The dates of a life stand beside their places. */
@@ -225,12 +224,8 @@
     return true
   }
   const fields = $derived((model?.fields ?? {}) as Record<string, any>)
-  /** The fields as they are shown: the open ones, and those in the folded groups. */
-  const plan = $derived(planOf(type ?? '', Object.entries(fields).flatMap(([name, field]) => (visible(name, field) ? [name] : []))))
-  let opened = $state<Record<string, boolean>>({})
-  /** What the fields say in words, for the lines of the folded groups. */
-  const words = $derived(new Map(fieldChanges(undefined, entry.text, (id) => titleOfId(id, ws.entries)).map((c) => [c.field, c.after ?? c.list?.map((l) => l.text).join(', ') ?? ''])))
-  const lineOf = (names: readonly string[]) => groupLine(names, entry.data, (name) => (words.get(name) ?? '').replace(/ · https?:\/\/\S+/g, '').replace(/\s+/g, ' '))
+  /** The fields that are shown, in the order of the form. */
+  const shownFields = $derived(orderOf(type ?? '', Object.entries(fields).flatMap(([name, field]) => (visible(name, field) ? [name] : []))))
 
   // A new entry comes with a name to be replaced: the cursor is there, with the name selected.
   onMount(() => {
@@ -337,7 +332,7 @@
     <!-- Return in a field finishes the form (as "Speichern"); in a text with several lines Cmd/Ctrl+Return does. -->
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <fieldset class="fields" disabled={!editable} use:finishing bind:clientWidth={width}>
-      {#each plan.open as name (name)}
+      {#each shownFields as name (name)}
         {@const field = fields[name]}
         {@const kind = field.kind as FieldKind}
         {#if name === 'kind'}
@@ -354,32 +349,15 @@
           {@render box(name, field, kind)}
         {/if}
       {/each}
-      {#if plan.groups.length > 0}
-        <div class="groups">
-          {#each plan.groups as { group, fields: names } (group.key)}
-            {@const faulty = names.some((name) => forField(name).length > 0)}
-            {@const open = opened[group.key] ?? faulty}
-            {@const line = open ? '' : lineOf(names)}
-            <section>
-              <button type="button" class="fold" aria-expanded={open} onclick={() => (opened[group.key] = !open)}><span class="mark" aria-hidden="true">{open ? '▾' : '▸'}</span><span>{group.label}</span>{#if line}<span class="line">{line}</span>{/if}</button>
-              {#if open}
-                <div class="grouped">
-                  {#each names as name (name)}{@render box(name, fields[name], fields[name].kind as FieldKind, fields[name].label === group.label)}{/each}
-                </div>
-              {/if}
-            </section>
-          {/each}
-        </div>
-      {/if}
     </fieldset>
   {/if}
 </article>
 
-{#snippet box(name: string, field: any, kind: FieldKind, unnamed = false)}
+{#snippet box(name: string, field: any, kind: FieldKind)}
   {@const made = ws.assistant.filled[entry.path]?.[name]}
   {@const looking = !!ws.assistant.asking[entry.path]?.includes(name) && (data(name) === undefined || data(name) === null || data(name) === '' || (Array.isArray(data(name)) && data(name).length === 0))}
   <div class="field" class:bad={forField(name).length > 0} class:ai={!!made} data-at={made?.at}>
-    {#if kind !== 'text' && !unnamed}
+    {#if kind !== 'text'}
       <label for={`f-${name}`}>{labelOf(name)}{#if field.required}<span class="req" title="Pflichtfeld"> *</span>{/if}{#if looking && kind !== 'string' && kind !== 'location'}<span class="label-dots"><Dots /></span>{/if}{#if made}<button type="button" class="spark" title={`Vom Assistenten eingetragen${made.source ? ` (${made.source})` : ''}: zurücknehmen`} aria-label="Eintrag des Assistenten zurücknehmen" onclick={() => ws.assistant.undo(entry.path, name)}>✦</button>{/if}</label>
     {/if}
     {#if (field as { readonly?: boolean }).readonly}
@@ -495,13 +473,6 @@
   .fields { display: flex; flex-direction: column; gap: 16px; border: 0; padding: 0; margin: 0; min-width: 0; }
   .pair { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
   .pair > :global(.field) { min-width: 0; max-width: 100%; }
-  .groups { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
-  .groups section { border-bottom: 1px solid var(--line); }
-  .fold { display: flex; gap: 8px; align-items: baseline; width: 100%; min-height: 2.5rem; padding: 8px 0; border: 0; border-radius: 0; background: none; font-weight: 600; color: inherit; text-align: left; }
-  .fold > span { flex: none; }
-  .fold .mark { width: 0.8rem; color: var(--muted); font-weight: 400; }
-  .fold .line { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-weight: 400; font-size: 0.8667rem; }
-  .grouped { display: flex; flex-direction: column; gap: 16px; padding: 4px 0 16px; }
   .static { padding: 0.3rem 0; color: var(--muted); overflow-wrap: anywhere; }
   .field > label { display: block; font-weight: 600; margin-bottom: 4px; }
   .req { color: var(--bad); }

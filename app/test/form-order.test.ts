@@ -1,32 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import { MODEL } from '@editor/core'
-import { groupLine, groupsOf, planOf } from '../src/form-groups.js'
+import { orderOf } from '../src/form-order.js'
 import { makeEntry, foundParts, withFile, withObjectType, withPreview } from '../src/logic.js'
 import { fieldChanges } from '../src/diff.js'
 
-describe('the groups of a form', () => {
-  it('hold only fields there are, each once, and every field is either open or in one of them', () => {
+describe('the order of a form', () => {
+  it('has every field once, for every type', () => {
     for (const [type, model] of Object.entries(MODEL.types)) {
       const fields = Object.keys(model.fields)
-      const { open, groups } = planOf(type, fields)
-      const all = [...open, ...groups.flatMap((g) => g.fields)]
-      expect(all.slice().sort(), type).toEqual(fields.slice().sort())
-      expect(new Set(all).size, type).toBe(all.length)
+      expect(orderOf(type, fields).sort(), type).toEqual(fields.slice().sort())
     }
-    const known = new Set(Object.values(MODEL.types).flatMap((model) => Object.keys(model.fields)))
-    expect(['object', 'place'].flatMap((type) => groupsOf(type).flatMap((g) => g.fields)).filter((f) => !known.has(f))).toEqual([])
   })
-  it('are not there for an object: all is open, origin and rights after the place, the tags above the notes', () => {
-    const { open, groups } = planOf('object', ['made_by', 'uploaded_by', 'files', 'kind', 'tags', 'title', 'about', 'made_in', 'notes', 'license', 'recipient', 'found_at'])
-    expect(open).toEqual(['kind', 'title', 'made_in', 'made_by', 'found_at', 'recipient', 'license', 'about', 'files', 'tags', 'notes', 'uploaded_by'])
-    expect(groups).toEqual([])
+  it('has origin and rights of an object after its place, and the tags above the notes', () => {
+    expect(orderOf('object', ['made_by', 'uploaded_by', 'files', 'kind', 'tags', 'title', 'about', 'made_in', 'notes', 'license', 'recipient', 'found_at'])).toEqual(['kind', 'title', 'made_in', 'made_by', 'found_at', 'recipient', 'license', 'about', 'files', 'tags', 'notes', 'uploaded_by'])
   })
-  it('leave out a group that has no fields', () => {
-    expect(planOf('place', ['name', 'notes']).groups.map((g) => g.group.key)).toEqual(['internal'])
-  })
-  it('say in a line what is in them, without what is empty', () => {
-    expect(groupLine(['made_by', 'recipient', 'license'], { made_by: [], license: 'cc0' }, (f) => (f === 'license' ? 'Gemeinfrei' : ''))).toBe('Gemeinfrei')
-    expect(groupLine(['notes'], undefined, () => 'x')).toBe('')
+  it('begins the others with their folder and ends them alike, their own fields between', () => {
+    expect(orderOf('person', Object.keys(MODEL.types.person.fields)).slice(0, 3)).toEqual(['parent', 'name', 'gender'])
+    expect(orderOf('place', ['name', 'relations', 'other', 'sources', 'links', 'tags', 'description', 'notes', 'ai_context', 'parent'])).toEqual(['parent', 'name', 'relations', 'description', 'sources', 'links', 'other', 'tags', 'notes', 'ai_context'])
   })
 })
 
