@@ -1946,12 +1946,12 @@
         },
         "license": {
           "enum": [
-            "all_rights",
-            "commune",
+            "cc0",
             "cc_by",
             "cc_by_sa",
             "cc_by_nc",
-            "cc0"
+            "commune",
+            "all_rights"
           ]
         },
         "notes": {

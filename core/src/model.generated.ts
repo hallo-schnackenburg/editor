@@ -1408,12 +1408,12 @@ export const MODEL = {
           "kind": "choice",
           "required": false,
           "options": {
-            "all_rights": "Alle Rechte vorbehalten",
-            "commune": "Nutzung durch Gemeinde und Vereine mit Namensnennung",
+            "cc0": "Gemeinfrei (CC0)",
             "cc_by": "CC BY 4.0",
             "cc_by_sa": "CC BY-SA 4.0",
             "cc_by_nc": "CC BY-NC 4.0",
-            "cc0": "Gemeinfrei (CC0)"
+            "commune": "Nutzung durch Gemeinde und Vereine mit Namensnennung",
+            "all_rights": "Alle Rechte vorbehalten"
           },
           "urls": {
             "cc_by": "https://creativecommons.org/licenses/by/4.0/deed.de",
@@ -1421,7 +1421,7 @@ export const MODEL = {
             "cc_by_nc": "https://creativecommons.org/licenses/by-nc/4.0/deed.de",
             "cc0": "https://creativecommons.org/publicdomain/zero/1.0/deed.de"
           },
-          "description": "What others may do with it. Optional: without one, all rights are reserved."
+          "description": "What others may do with it. Optional: without one, all rights are reserved. In the order of the lists: what allows most comes first."
         },
         "notes": {
           "label": "Notizen",

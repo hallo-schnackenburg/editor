@@ -664,15 +664,15 @@ types:
         values: { ref: [person, organization], many: true, free: true, sources: true }
       license:
         label: Lizenz
-        description: "What others may do with it. Optional: without one, all rights are reserved."
-        schema: { enum: [all_rights, commune, cc_by, cc_by_sa, cc_by_nc, cc0] }
+        description: "What others may do with it. Optional: without one, all rights are reserved. In the order of the lists: what allows most comes first."
+        schema: { enum: [cc0, cc_by, cc_by_sa, cc_by_nc, commune, all_rights] }
         options:
-          all_rights: Alle Rechte vorbehalten
-          commune: Nutzung durch Gemeinde und Vereine mit Namensnennung
+          cc0: Gemeinfrei (CC0)
           cc_by: CC BY 4.0
           cc_by_sa: CC BY-SA 4.0
           cc_by_nc: CC BY-NC 4.0
-          cc0: Gemeinfrei (CC0)
+          commune: Nutzung durch Gemeinde und Vereine mit Namensnennung
+          all_rights: Alle Rechte vorbehalten
         urls:
           cc_by: https://creativecommons.org/licenses/by/4.0/deed.de
           cc_by_sa: https://creativecommons.org/licenses/by-sa/4.0/deed.de
