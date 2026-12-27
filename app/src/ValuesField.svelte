@@ -96,17 +96,13 @@
 </script>
 
 {#snippet extra(row: Value)}
-  {#if spec.find}
-    <textarea class="wrap uri" rows="1" autocomplete="off" placeholder="https://..." aria-label="Link" value={row.uri ?? ''} onkeydown={noNewline} oninput={(event) => set(row, 'uri', event.currentTarget.value.trim())}></textarea>
-  {:else}
   <Extra keys={row.sources ?? []} note={row.note ?? ''} {sources} {entries} {inline} {make} onkeys={(keys) => set(row, 'sources', keys)} onnote={(note) => set(row, 'note', note)} />
-  {/if}
 {/snippet}
 
 <div class="rows" bind:this={box}>
   {#each rows as row, i}
     <div class="row">
-      <div class="line" class:inline class:find={spec.find && width >= FOUND_LINE}>
+      <div class="line" class:inline class:find={spec.find && width >= FOUND_LINE} class:thirds={spec.find && width < ONE_LINE && (more[i] || row.uri)}>
         <div class="value" class:date={spec.of === 'edtf'} class:address={spec.of === 'ref' && row.value === 'other' && !spec.at} class:ref={spec.of === 'ref' && (row.value !== 'other' || spec.at)}>
           {#if spec.of === 'edtf'}
             <PeriodInput date={i === 0 ? id : `${id}-${i}`} value={row.value || undefined} onchange={(date) => { row.value = date ?? ''; emit() }} />
@@ -122,7 +118,10 @@
         <!-- The period and the buttons of a row stay together: the "+" never stands alone on a line. -->
         {#if row.value || several || more[i]}<span class="tail" class:find={spec.find} class:shorter={spec.find && i < rows.length - 1}>
           {#if spec.find && row.value}
-            <textarea class="wrap note" rows="1" autocomplete="off" placeholder="Notiz" aria-label="Notiz" value={row.note ?? ''} onkeydown={noNewline} oninput={(event) => set(row, 'note', event.currentTarget.value)}></textarea>
+            <span class="texts">
+              <textarea class="wrap note" rows="1" autocomplete="off" placeholder="Notiz" aria-label="Notiz" value={row.note ?? ''} onkeydown={noNewline} oninput={(event) => set(row, 'note', event.currentTarget.value)}></textarea>
+              {#if more[i] || row.uri}<input class="uri" type="text" inputmode="url" autocomplete="off" placeholder="https://..." aria-label="Link" title={row.uri} value={row.uri ?? ''} oninput={(event) => set(row, 'uri', event.currentTarget.value.trim())} />{/if}
+            </span>
             <label class="original"><input type="checkbox" checked={row.original === true} onchange={(event) => { if (event.currentTarget.checked) row.original = true; else delete row.original; emit() }} />Original</label>
           {/if}
           {#if spec.period && (several || row.period || more[i])}<PeriodInput value={row.period} onchange={(period) => set(row, 'period', period)} />{/if}
@@ -132,7 +131,7 @@
           {#if i === rows.length - 1 && row.value}<button type="button" onclick={add} title="Hinzufügen" aria-label={`${spec.label}: weitere Angabe hinzufügen`}>+</button>{/if}
         </span>{/if}
       </div>
-      {#if !inline && (row.value && (more[i] || hasMore(row)))}{@render extra(row)}{/if}
+      {#if !inline && !spec.find && (row.value && (more[i] || hasMore(row)))}{@render extra(row)}{/if}
     </div>
   {/each}
 </div>
@@ -151,16 +150,19 @@
   .tail :global(.period) { flex: 0 1 9rem; min-width: 5rem; }
   /* The name and the note share the line; the rows above the last one keep the room of its "+", so that the columns stand under each other. */
   .tail.find { flex: 1 1 100%; flex-wrap: wrap; }
-  .tail.find .note { flex-basis: 100%; }
+  /* The note and the link share the room that the note has alone. */
+  .texts { display: flex; flex: 1 1 100%; flex-direction: column; gap: 6px; min-width: 0; max-width: 30rem; }
   .line.find, .line.find .tail { align-items: flex-start; }
   .line.find .original { min-height: 2.25rem; }
   .line.find { flex-wrap: nowrap; }
   .line.find .value { flex: 1 1 0; min-width: 0; max-width: 18rem; }
   .line.find .tail { flex: 2 1 0; flex-wrap: nowrap; }
-  .line.find .note { flex: 1 1 0; }
+  /* Little room and a link: the name, the note and the link get the same width. */
+  .line.find.thirds .tail { flex-grow: 3.5; }
+  .line.find .texts { flex: 1 1 0; flex-direction: row; align-items: flex-start; }
+  .line.find .note, .line.find .uri { flex: 1 1 0; width: 0; min-width: 0; }
   .line.find .tail.shorter::after { content: ''; flex: none; width: 35px; }
-  .note { flex: 1 1 8rem; width: 8rem; min-width: 6rem; max-width: 30rem; }
-  .uri { width: 100%; max-width: 30rem; box-sizing: border-box; }
+  .note, .uri { width: 100%; box-sizing: border-box; }
   .original { display: inline-flex; flex: none; gap: 6px; align-items: center; font-size: 0.8667rem; }
   .original input { width: auto; }
   .more, .remove { border: 0; background: none; line-height: 1; padding: 2px 6px; min-height: 2.25rem; color: var(--muted); }
