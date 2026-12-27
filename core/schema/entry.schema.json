@@ -1923,11 +1923,6 @@
             "additionalProperties": false
           }
         },
-        "owner": {
-          "description": "Id of: person, organization, account.",
-          "type": "string",
-          "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
-        },
         "recipient": {
           "type": "array",
           "minItems": 1,
@@ -1984,6 +1979,11 @@
         },
         "checked": {
           "$ref": "#/$defs/checked"
+        },
+        "uploaded_by": {
+          "description": "Id of: account.",
+          "type": "string",
+          "pattern": "^[0-7][0-9a-hjkmnp-tv-z]{25}$"
         },
         "uploaded": {
           "$ref": "#/$defs/uploaded"

@@ -7,10 +7,10 @@
 //     POST /photos/album/pictures  {token, batch?, pictures: [{title?, caption?, alt?, file}]}: makes the entries (once the files are in the bucket)
 //   The link is `<name of the album>-<code>`, the code (4 letters) made from the album and the version of its last `upload_links` with UPLOAD_LINK_SECRET and found among
 //   the albums (the name is only for the eye); the album has to be
-//   `upload` and not past `upload_until` (a day: the link is for a time, not for one use). Somebody who is signed in (cookie `id_token`, see id-token.ts) is the `owner` of what they add; everybody else gets a
+//   `upload` and not past `upload_until` (a day: the link is for a time, not for one use). Somebody who is signed in (cookie `id_token`, see id-token.ts) is kept as who uploaded it (`uploaded_by`); everybody else gets a
 //   `batch`: a secret of the browser, of which only a hash stays in the data (`uploaded.batch`).
 //
-//   A person of the sign-in service (cookie `id_token`, with a name): their own pictures, the ones they are the `owner` of.
+//   A person of the sign-in service (cookie `id_token`, with a name): their own pictures, the ones they uploaded (`uploaded_by`).
 //     POST   /photos/claim            {batch}: the pictures of that batch become the person's
 //     GET    /photos/mine             the person's pictures
 //     PATCH  /photos/pictures/<id>    {title?, caption?, alt?, license?}
@@ -135,7 +135,7 @@ const sameText = (a: string, b: string): boolean => {
 const batchHash = async (batch: string): Promise<string> => toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(batch)))).slice(0, 32)
 /** A secret of a browser as the page sends it: its hash, or nothing. */
 const batchOf = async (batch: unknown): Promise<string | undefined> => (typeof batch === 'string' && /^[0-9a-f]{32,128}$/.test(batch) ? batchHash(batch) : undefined)
-/** `uploaded` of a picture: set on every picture that came in on the photo site; only those may be changed by their owner there (a lender is the owner of an archive picture too). */
+/** `uploaded` of a picture: set on every picture that came in on the photo site. */
 const uploadedOf = (data: Record<string, unknown> | undefined): { at?: unknown; link?: unknown; batch?: unknown } | undefined =>
   typeof data?.uploaded === 'object' && data.uploaded !== null && !Array.isArray(data.uploaded) ? (data.uploaded as Record<string, unknown>) : undefined
 
@@ -309,7 +309,7 @@ const read = new Map<string, { text: string; data: Record<string, unknown> | und
 const READ_KEPT = 1000
 export const forgetPictures = () => read.clear()
 
-/** The pictures of a person: what lists them in `refs` (the index), checked in the file (`owner`, and `uploaded`: a lender is the owner of an archive picture too). */
+/** The pictures of a person: what lists them in `refs` (the index), checked in the file (`uploaded_by`). */
 async function picturesOf(ctx: Context, sub: string, entries: IndexEntry[], fetchFn: typeof fetch): Promise<{ entry: IndexEntry; text: string; data: Record<string, unknown> }[]> {
   const candidates = entries.filter((e) => isPicture(e) && e.refs?.includes(sub) && !wasRemoved(ctx.repo, e.path)).slice(0, MAX_LISTED)
   const missing = candidates.filter((e) => !read.has(e.sha))
@@ -325,7 +325,7 @@ async function picturesOf(ctx: Context, sub: string, entries: IndexEntry[], fetc
   const found: { entry: IndexEntry; text: string; data: Record<string, unknown> }[] = []
   for (const entry of candidates) {
     const { text, data } = bySha.get(entry.sha) ?? {}
-    if (text && data && data.owner === sub && uploadedOf(data)) found.push({ entry, text, data })
+    if (text && data && data.uploaded_by === sub) found.push({ entry, text, data })
   }
   return found
 }
@@ -397,7 +397,7 @@ async function forgetFiles(ctx: Context, env: PhotosEnv, path: string, data: Rec
   const shas = (Array.isArray(data.files) ? (data.files as Record<string, unknown>[]) : []).flatMap((f) => (typeof f?.sha256 === 'string' ? [f.sha256] : []))
   if (!storage || shas.length === 0) return
   // The files of a person lie in their own folder: nothing else uses them, they go at once.
-  const owner = typeof data.owner === 'string' ? data.owner : undefined
+  const owner = typeof data.uploaded_by === 'string' ? data.uploaded_by : undefined
   const paths = (Array.isArray(data.files) ? (data.files as Record<string, unknown>[]) : []).map((f) => (typeof f?.path === 'string' ? parseFilePath(f.path) : null))
   if (owner && paths.length > 0 && paths.every((p) => p?.owner === owner)) {
     try {
@@ -460,7 +460,7 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
         const pictures = candidates.flatMap((entry) => {
           const data = texts.has(entry.path) ? readObject(texts.get(entry.path)!) : undefined
           const uploaded = uploadedOf(data)
-          const own = (batch !== undefined && uploaded?.batch === batch) || (!!named && data?.owner === named.sub)
+          const own = (batch !== undefined && uploaded?.batch === batch) || (!!named && data?.uploaded_by === named.sub)
           return data && own && uploaded ? [{ id: entry.id, preview: previewOf(data), web: webOf(data), ...sizeOf(data) }] : []
         })
         return answer({ pictures })
@@ -473,7 +473,7 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
         const found = target && !wasRemoved(ctx.repo, target.path) ? (await readMany(ctx.token, ctx.repo, ctx.base, undefined, [target.path], fetchFn))[0] : undefined
         const object = found ? readObject(found.text) : undefined
         const uploaded = uploadedOf(object)
-        const own = (batch !== undefined && uploaded?.batch === batch) || (!!named && object?.owner === named.sub)
+        const own = (batch !== undefined && uploaded?.batch === batch) || (!!named && object?.uploaded_by === named.sub)
         if (!target || !object || !own || !uploaded) throw new Refused('Das Foto gibt es nicht.', 404)
         await commit(ctx, [], [target.path], `Foto entfernt in „${album.name}“`, fetchFn)
         removed.set(`${ctx.repo}:${target.path}`, Date.now())
@@ -509,7 +509,7 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
           const title = text(p.title, 120, 'Der Titel') ?? (text(original, 120, 'Der Dateiname') || 'Foto')
           files.push({
             path: entryPath('object', id),
-            content: toYaml({ id, type: 'object:image', title, caption: text(p.caption, 2000, 'Die Beschreibung'), alt: text(p.alt, 500, 'Der Alternativtext'), license: DEFAULT_LICENSE, parent: album.id, owner: named?.sub, uploaded, files: [file.entry] }),
+            content: toYaml({ id, type: 'object:image', title, caption: text(p.caption, 2000, 'Die Beschreibung'), alt: text(p.alt, 500, 'Der Alternativtext'), license: DEFAULT_LICENSE, parent: album.id, uploaded_by: named?.sub, uploaded, files: [file.entry] }),
           })
         }
         await commit(ctx, files, [], `${ids.length === 1 ? 'Foto' : `${ids.length} Fotos`} in „${album.name}“`, fetchFn)
@@ -533,8 +533,8 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
       const byId = new Map(entries.map((e) => [e.id, e]))
       for (const { path, text: before } of texts) {
         const old = readObject(before)
-        if (!old || old.owner !== undefined) continue
-        const result = setField(before, 'owner', named.sub, undefined)
+        if (!old || old.uploaded_by !== undefined) continue
+        const result = setField(before, 'uploaded_by', named.sub, undefined)
         if (!result.ok) continue
         files.push({ path, content: result.text })
         const entry = candidates.find((e) => e.path === path)
@@ -587,7 +587,7 @@ export async function handlePhotos(request: Request, route: string, env: PhotosE
         const title = text(p.title, 120, 'Der Titel') ?? (text(original, 120, 'Der Dateiname') || 'Foto')
         files.push({
           path: entryPath('object', id),
-          content: toYaml({ id, type: 'object:image', title, caption: text(p.caption, 2000, 'Die Beschreibung'), alt: text(p.alt, 500, 'Der Alternativtext'), license: DEFAULT_LICENSE, parent: stream.id, owner: named.sub, uploaded: { at: berlinDay(new Date()) }, files: [file.entry] }),
+          content: toYaml({ id, type: 'object:image', title, caption: text(p.caption, 2000, 'Die Beschreibung'), alt: text(p.alt, 500, 'Der Alternativtext'), license: DEFAULT_LICENSE, parent: stream.id, uploaded_by: named.sub, uploaded: { at: berlinDay(new Date()) }, files: [file.entry] }),
         })
       }
       await commit(ctx, files, [], `${ids.length === 1 ? 'Foto' : `${ids.length} Fotos`} (${named.handle})`, fetchFn)

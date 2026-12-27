@@ -25,7 +25,7 @@ describe('the groups of a form', () => {
     expect(planOf('place', ['name', 'notes']).groups.map((g) => g.group.key)).toEqual(['internal'])
   })
   it('say in a line what is in them, without what is empty', () => {
-    expect(groupLine(['made_by', 'owner', 'license'], { made_by: [], license: 'cc0' }, (f) => (f === 'license' ? 'Gemeinfrei' : ''))).toBe('Gemeinfrei')
+    expect(groupLine(['made_by', 'recipient', 'license'], { made_by: [], license: 'cc0' }, (f) => (f === 'license' ? 'Gemeinfrei' : ''))).toBe('Gemeinfrei')
     expect(groupLine(['notes'], undefined, () => 'x')).toBe('')
   })
 })

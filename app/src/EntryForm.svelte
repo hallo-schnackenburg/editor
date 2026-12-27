@@ -383,7 +383,7 @@
       <label for={`f-${name}`}>{labelOf(name)}{#if field.required}<span class="req" title="Pflichtfeld"> *</span>{/if}{#if looking && kind !== 'string' && kind !== 'location'}<span class="label-dots"><Dots /></span>{/if}{#if made}<button type="button" class="spark" title={`Vom Assistenten eingetragen${made.source ? ` (${made.source})` : ''}: zurücknehmen`} aria-label="Eintrag des Assistenten zurücknehmen" onclick={() => ws.assistant.undo(entry.path, name)}>✦</button>{/if}</label>
     {/if}
     {#if (field as { readonly?: boolean }).readonly}
-      <div class="static" id={`f-${name}`}>{data(name)}</div>
+      <div class="static" id={`f-${name}`}>{kind === 'ref' ? (titleOfId(data(name), ws.entries) ?? data(name)) : data(name)}</div>
     {:else if kind === 'string' && (field as { multiline?: boolean }).multiline}
       <textarea id={`f-${name}`} rows="5" value={data(name) ?? ''} oninput={(event) => set(name, kind, event.currentTarget.value)}></textarea>
     {:else if kind === 'string'}

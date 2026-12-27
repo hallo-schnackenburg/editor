@@ -111,10 +111,10 @@ typen:
       faces: Ob Gesichter zu sehen sind, die jemand erkennen könnte. Vom Assistenten vorgeschlagen, nicht veröffentlicht
       about: Wen und was ein Bild zeigt oder ein Dokument und eine Aufnahme erwähnt. Auch nur mit Namen, auf Bildern auch unbekannt. Personen auf Bildern markieren und benennen Menschen, und sie werden nicht veröffentlicht
       found_at: Wo es außer bei uns zu finden ist, etwa das Original im Archiv mit Signatur, oder ein Film auf einer Plattform mit Link
-      owner: Wem es gehört. Bei hochgeladenen Bildern das Konto, bei Leihgaben die Eigentümer:in
       recipient: An wen es gerichtet war, auch ein Name ohne Eintrag
       license: Was andere damit tun dürfen. Ohne Angabe sind alle Rechte vorbehalten
       files: Die Dateien selbst, mit Größe, Aufnahmezeit und Vorschaubildern. Was darauf geschrieben steht, kann als Abschrift dabei stehen, nicht veröffentlicht
+      uploaded_by: Das Konto, das das Bild auf der Foto-Seite hochgeladen hat. Es darf es dort ändern und löschen
       uploaded: Wann und über welchen Link ein Bild auf der Foto-Seite hochgeladen wurde, nicht veröffentlicht
   folder:
     mehrzahl: Ordner

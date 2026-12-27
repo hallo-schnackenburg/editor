@@ -1385,24 +1385,8 @@ export const MODEL = {
           "find": true,
           "description": "Where the object is to be found besides our store: the archive that keeps the original (`original: true`), a platform or a website. An entry, or `other` with a `label` (YouTube), with the call number or id there (`reference`), the address (`uri`), a note and the day somebody last saw it there (`retrieved`). An object without files of its own is only there; a file may then accompany it (role thumbnail or screenshot)."
         },
-        "owner": {
-          "label": "Eigentümer:in",
-          "kind": "ref",
-          "required": false,
-          "ref": [
-            "person",
-            "organization",
-            "account"
-          ],
-          "single": true,
-          "description": "Whom the picture or original belongs to: the account of whoever uploaded it through the photo site (set when they sign in or claim the upload), or, for a loan or deposit, the owner of the original who is not its holder. Only the owner may change or remove an uploaded picture there."
-        },
         "recipient": {
-          "label": "Empfänger:in",
-          "forms": {
-            "female": "Empfängerin",
-            "male": "Empfänger"
-          },
+          "label": "Adressiert an",
           "kind": "values",
           "required": false,
           "of": "ref",
@@ -1471,11 +1455,22 @@ export const MODEL = {
           "description": "Internal: when and by whom the entry was looked at and corrected by a person (an import that was looked at, pictures that were named). A run of the assistant leaves it out. Not in the published database.",
           "hidden": true
         },
+        "uploaded_by": {
+          "label": "Hochgeladen von",
+          "kind": "ref",
+          "required": false,
+          "ref": [
+            "account"
+          ],
+          "single": true,
+          "description": "The account of whoever put the picture on the photo site, signed in or by claiming the upload; set there, never by the team. They may change and remove the picture there. It says nothing about who made it or whom it belongs to.",
+          "readonly": true
+        },
         "uploaded": {
           "label": "Hochgeladen",
           "kind": "other",
           "required": false,
-          "description": "Internal: a picture that came in on the photo site, on the day `at`: through the upload link of the album in the version `link`, by a browser that was not signed in (`batch`: the hash of its secret), or into the stream of the account that is its owner. Only these may be changed by their owner there. Not in the published database.",
+          "description": "Internal: a picture that came in on the photo site, on the day `at`: through the upload link of the album in the version `link`, by a browser that was not signed in (`batch`: the hash of its secret), or by an account (`uploaded_by`). Not in the published database.",
           "hidden": true
         }
       },

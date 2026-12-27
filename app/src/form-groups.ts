@@ -8,10 +8,10 @@ export interface FormGroup {
   fields: readonly string[]
 }
 
-const ORIGIN: FormGroup = { key: 'origin', label: 'Herkunft und Rechte', fields: ['made_by', 'found_at', 'owner', 'recipient', 'license'] }
+const ORIGIN: FormGroup = { key: 'origin', label: 'Herkunft und Rechte', fields: ['made_by', 'found_at', 'recipient', 'license'] }
 const SOURCES: FormGroup = { key: 'sources', label: 'Quellen und Links', fields: ['sources', 'links'] }
 const OTHER: FormGroup = { key: 'other', label: 'Weitere Angaben', fields: ['other'] }
-const INTERNAL: FormGroup = { key: 'internal', label: 'Intern', fields: ['notes', 'ai_context'] }
+const INTERNAL: FormGroup = { key: 'internal', label: 'Intern', fields: ['notes', 'ai_context', 'uploaded_by'] }
 
 /** The groups of a type, in their order. */
 export const groupsOf = (type: string): readonly FormGroup[] => (type === 'object' ? [ORIGIN, INTERNAL] : [SOURCES, OTHER, INTERNAL])

@@ -35,7 +35,7 @@ Bei Objekten ist „Datei“ das, was im Store liegt, und „Objekt“ die Besch
 - **Typ** (`kind`): `image`, `document`, `audio`, `video`. Der **Untertyp** (`subtype`) gehört zum Typ (Foto, Zeichnung, Brief, Album, …). Bei Dokumenten ist `postcard` (Postkarte) eine Ansichtskarte oder Feldpostkarte, `card` (Karte) jede andere gedruckte Karte: Trauerkarte, Glückwunschkarte, Einladung; `receipt` (Beleg) eine Quittung oder Rechnung. Was in keinen Untertyp passt, ist einfach ein Dokument. Landkarten sind Bilder (`plan`, Landkarte / Plan). Beides steht in der Datei nicht als eigener Schlüssel, sondern im Typ-Pfad (siehe unten).
 - **Dateien pro Typ**: Bild genau eine mit der Rolle `main`, Dokument beliebig viele Seiten (`page`, mit eindeutiger `num`), Audio und Video mit `main`. Hat das Objekt Fundstellen (`found_at`), dürfen Dateien mit der Rolle `thumbnail` oder `screenshot` dabei sein, die es nur begleiten. Die Mindestzahl wird erst geprüft, wenn es den Upload gibt.
 - **Felder, die nur zu manchen Typen gehören** (`applies`): `recipient` bei Dokumenten, `faces` bei Bildern, `alt` bei Bildern.
-- **Verweise statt Texten**: `made_by` (wer es gemacht hat), `made_in` (Ort der Entstehung, nur wenn er sich nicht aus dem Urheber ergibt), `about` (was es zeigt oder erwähnt), `found_at` (wo es zu finden ist), `owner`, `recipient`. Koordinaten stehen am Ort, nicht am Objekt.
+- **Verweise statt Texten**: `made_by` (wer es gemacht hat), `made_in` (Ort der Entstehung, nur wenn er sich nicht aus dem Urheber ergibt), `about` (was es zeigt oder erwähnt), `found_at` (wo es zu finden ist), `recipient` (an wen es adressiert ist). Koordinaten stehen am Ort, nicht am Objekt.
 - **Ordner**: `parent` am Objekt nennt den Ordner (Art `object`). Ein Ordner kann in Ordnern liegen, aber nicht in sich selbst, auch nicht über andere.
 - **Datum**: EDTF (`1963`, `1963-07`, `196X`, `1960/1969`, `1963?`, `1888~` für „um 1888“).
 
@@ -53,7 +53,7 @@ Eine Person hat `born` und `died` (EDTF, auch ungenau) und dazu `born_in` und `d
 
 ## Konten
 
-Ein Konto (`account`, Ordner `accounts/`) ist jemand, der sich anmeldet, und keine Entität: Personen legt nur das Team an, und nur solche von Interesse. `name` und `handle` (die Adresse der Seite, `/~/<handle>/`) kommen von `id` und werden im Editor nicht geändert; der Worker `api` legt das Konto an und hält beides aktuell. Zwei gleiche `handle` sind ein Fehler der Prüfung. `person` verbindet das Konto mit einer Person; das setzt nur das Team, und es gibt keine Rechte. Mehrere Konten einer Person sind erlaubt. `other_persons` (intern) merkt sich, mit wem das Konto nichts zu tun hat. Hochgeladene Bilder gehören dem Konto (`owner`).
+Ein Konto (`account`, Ordner `accounts/`) ist jemand, der sich anmeldet, und keine Entität: Personen legt nur das Team an, und nur solche von Interesse. `name` und `handle` (die Adresse der Seite, `/~/<handle>/`) kommen von `id` und werden im Editor nicht geändert; der Worker `api` legt das Konto an und hält beides aktuell. Zwei gleiche `handle` sind ein Fehler der Prüfung. `person` verbindet das Konto mit einer Person; das setzt nur das Team, und es gibt keine Rechte. Mehrere Konten einer Person sind erlaubt. `other_persons` (intern) merkt sich, mit wem das Konto nichts zu tun hat. Wer ein Bild auf der Foto-Seite hochgeladen hat, steht in `uploaded_by` und darf es dort ändern und löschen; über Urheber:in oder Eigentum sagt das nichts.
 
 Ein einmaliges Ereignis hat `dates`. Beginn und Ende eines Termins sind ein Tag, ein Tag mit Uhrzeit oder, wenn der Tag nicht bekannt ist, ein ungenaues Datum (EDTF: `1728`, `1945-04`, `1888~`); ein Termin kann Quellen haben. Im Kalender stehen nur Termine mit bekanntem Tag. `schedule` (in Worten) gibt es nur bei einem wiederkehrenden Ereignis ohne Regel.
 
@@ -80,7 +80,7 @@ Was sich ändern kann oder umstritten ist, ist wie der Name eine Liste von Werte
 - `faces` (Gesichter, nur Bilder) sagt, ob Gesichter so deutlich zu sehen sind, dass jemand sie benennen könnte. Hübschen schlägt es vor, nur dass es sie gibt, nie wer es ist; ohne das Feld hat noch niemand nachgesehen, `false` heißt: nachgesehen, keine da. „Gesichter markieren“ bietet das Formular nur an, wenn „Gesichter“ angehakt oder schon jemand benannt ist.
 - `about` eines Objekts (Bildet ab/Erwähnt) sagt, wen und was ein Bild zeigt oder ein Dokument und eine Aufnahme erwähnt: Einträge aller Arten, oder ein Name ohne Eintrag (`other` mit `label`). Nur bei Bildern gibt es außerdem `unknown` und `at`, die Stelle im Bild: Mitte (`x`, `y`) und Größe (`w`, `h`) als Anteil der Breite und Höhe. Reihe und Reihenfolge folgen daraus und werden nicht gespeichert. Personen auf Bildern markieren und benennen nur Menschen, nie ein Programm; Gebäude und Dinge schlägt Hübschen vor. In `entries.sqlite` stehen keine Personen, die ein Bild oder Film zeigt, und keine Namen ohne Eintrag.
 - `found_at` (Fundstellen) sagt, wo ein Objekt außer bei uns zu finden ist: `value` (Person oder Organisation, oder `other` mit `label`), `original` (das Original ist dort), `reference` (Signatur), `uri`, `note` und `retrieved` (wann es zuletzt dort gesehen wurde).
-- `parent` von Ereignissen und Ordnern und `owner` eines Objekts bleiben einfache Verweise.
+- `parent` von Ereignissen und Ordnern und `uploaded_by` eines Objekts bleiben einfache Verweise.
 
 In `entries.sqlite` stehen in den Daten eines Eintrags nur die heutigen Werte als einfache Texte, alle Werte in `statements`. `refs` sagt in `current`, ob ein Verweis heute gilt. Alles dazu entscheidet `core/src/values.ts`.
 
@@ -152,7 +152,7 @@ Alle Prüfungen laufen im Browser vor dem Einreichen und in der CI mit demselben
 | `origin` (eingebettete Entität) | `made_by` und `made_in` (Verweise) |
 | `subjects` | `about` |
 | `original.holder` | `found_at` mit `original: true` |
-| `owner` | Verweis auf Person oder Organisation |
+| `owner` | entfallen; `uploaded_by` sagt, wer hochgeladen hat |
 | `recipient` (Text) | Verweis oder Name ohne Eintrag |
 | Entitätstyp `business` | `organization` |
 | Entitätstyp `building` | Ort mit Typ „Gebäude“ |

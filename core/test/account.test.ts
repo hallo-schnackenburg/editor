@@ -22,8 +22,8 @@ describe('an account', () => {
     const found = validateRepo([{ ...person(PERSON), text: `${person(PERSON).text}handle: anna\n` }])
     expect(found.flatMap((p) => p.issues).some((i) => !i.warning)).toBe(true)
   })
-  it('may own a picture', () => {
-    expect(checkRefs({ id: PERSON, type: 'object', kind: 'image', owner: ID }, () => ({ type: 'account', path: 'x' }))).toEqual([])
+  it('may have uploaded a picture', () => {
+    expect(checkRefs({ id: PERSON, type: 'object', kind: 'image', uploaded_by: ID }, () => ({ type: 'account', path: 'x' }))).toEqual([])
   })
   it('does not publish whom it does not belong to', () => {
     const rows = sqliteRows([file(`name: Anna\nhandle: anna\nperson: ${PERSON}\nother_persons: [${OTHER}]\n`), person(PERSON), person(OTHER)])

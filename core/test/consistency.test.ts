@@ -16,7 +16,7 @@ describe('the files of an object', () => {
     expect(checkFiles(object).map((i) => i.path)).toEqual(['/files/0/path', '/files/0/variants/0/path'])
   })
 
-  it('may lie in the folder of the owner of the object, and in no other one', () => {
+  it('may lie in the folder of the account that uploaded it, and in no other one', () => {
     const owner = '01m9' + 'a'.repeat(22)
     const object = structuredClone(example('01kb4z8m3q7xv2n5r6t9c0d1ae'))
     const shared = object.files[0].path.replace(/\/original\..*$/, '')
@@ -25,7 +25,7 @@ describe('the files of an object', () => {
       object.files[0].path = object.files[0].path.replace(/^files\/[^/]+(\/[^/]+)?\/(?=[0-9a-f]{64}\/)/, `${to}/`)
       object.files[0].variants[0].path = object.files[0].variants[0].path.replace(/^files\/[^/]+(\/[^/]+)?\/(?=[0-9a-f]{64}\/)/, `${to}/`)
     }
-    object.owner = owner
+    object.uploaded_by = owner
     move(`files/${owner}`)
     expect(object.files[0].path.startsWith(`${own}/`)).toBe(true)
     expect(checkFiles(object)).toEqual([])
@@ -35,11 +35,11 @@ describe('the files of an object', () => {
     move(`files/${owner}`)
     object.files[0].variants[0].path = object.files[0].variants[0].path.replace(`files/${owner}/`, shared.replace(/[0-9a-f]{64}$/, ''))
     expect(checkFiles(object).map((i) => i.path)).toEqual(['/files/0/variants/0/path'])
-    delete object.owner
+    delete object.uploaded_by
     move(`files/${owner}`)
     expect(checkFiles(object).length).toBeGreaterThan(0)
-    // an owner that is no account id is no folder: the check says so and does not fail
-    object.owner = 'Anna'
+    // an uploader that is no account id is no folder: the check says so and does not fail
+    object.uploaded_by = 'Anna'
     expect(checkFiles(object).map((i) => i.path)).toEqual(['/files/0/path', '/files/0/variants/0/path'])
   })
 
