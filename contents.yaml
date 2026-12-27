@@ -388,10 +388,6 @@ types:
       place:
         label: Ort
         values: { ref: [place], many: true, period: true, sources: true }
-      owner:
-        label: "Eigentümer:in"
-        forms: { female: Eigentümerin, male: Eigentümer }
-        values: { ref: [person, organization], many: true, period: true, sources: true }
       relations:
         label: Relationen
         schema: { $ref: '#/$defs/relations' }
@@ -569,6 +565,11 @@ types:
         label: Tags
         description: "Free keywords about what the entry is or shows. Facts of the work on it (import, upload, checked) have fields of their own."
         schema: { $ref: '#/$defs/tags' }
+      notes:
+        label: Notizen
+        description: "Internal: what people note for each other about the entry. Not in the published database."
+        multiline: true
+        schema: { type: string }
       import:
         label: Import
         description: "Internal: where an imported entry comes from (the source, its id there, its address), so that an import that runs again knows it. Not in the published database."
@@ -777,6 +778,12 @@ relation_kinds:
       built: { label: Gebaut von, other_side: { label: "Erbauer:in von", forms: { female: Erbauerin von, male: Erbauer von } } }
       made: { label: Hergestellt von, other_side: { label: "Hersteller:in von", forms: { female: Herstellerin von, male: Hersteller von } } }
       donated: { label: Gestiftet von, other_side: { label: "Stifter:in von", forms: { female: Stifterin von, male: Stifter von } } }
+  possession:
+    label: Besitz
+    on: [place, thing]
+    with: { label: Person oder Organisation, ref: [person, organization] }
+    names:
+      owned: { label: Im Besitz von, other_side: { label: Besitzt } }
   reference:
     label: Bezug
     on: [place, thing]

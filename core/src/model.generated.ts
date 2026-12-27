@@ -849,23 +849,6 @@ export const MODEL = {
           "period": true,
           "sourced": true
         },
-        "owner": {
-          "label": "Eigentümer:in",
-          "forms": {
-            "female": "Eigentümerin",
-            "male": "Eigentümer"
-          },
-          "kind": "values",
-          "required": false,
-          "of": "ref",
-          "ref": [
-            "person",
-            "organization"
-          ],
-          "many": true,
-          "period": true,
-          "sourced": true
-        },
         "relations": {
           "label": "Relationen",
           "kind": "relations",
@@ -1226,6 +1209,13 @@ export const MODEL = {
           "kind": "tags",
           "required": false,
           "description": "Free keywords about what the entry is or shows. Facts of the work on it (import, upload, checked) have fields of their own."
+        },
+        "notes": {
+          "label": "Notizen",
+          "kind": "string",
+          "required": false,
+          "description": "Internal: what people note for each other about the entry. Not in the published database.",
+          "multiline": true
         },
         "import": {
           "label": "Import",
@@ -1855,6 +1845,28 @@ export const MODEL = {
               "female": "Stifterin von",
               "male": "Stifter von"
             }
+          }
+        }
+      }
+    },
+    "possession": {
+      "label": "Besitz",
+      "on": [
+        "place",
+        "thing"
+      ],
+      "with": {
+        "label": "Person oder Organisation",
+        "ref": [
+          "person",
+          "organization"
+        ]
+      },
+      "names": {
+        "owned": {
+          "label": "Im Besitz von",
+          "otherSide": {
+            "label": "Besitzt"
           }
         }
       }

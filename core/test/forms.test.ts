@@ -3,7 +3,7 @@ import { MODEL, checkSubtype, entryPath, fitsRank, formOf, indexEntry, relationL
 import { uid } from './fixtures.js'
 
 const org = (name: string) => ({ type: 'organization', name: [{ value: name }] })
-const OWNER = MODEL.types.thing.fields.owner
+const ORGANIZER = MODEL.types.event.fields.organizer
 
 describe('the form of a word for the entry it is about', () => {
   it.each([
@@ -20,7 +20,7 @@ describe('the form of a word for the entry it is about', () => {
 
   it('is used for a field when all who stand in it have the same', () => {
     const [town, club, woman, someone] = [org('Stadt Schnackenburg'), org('Bootsverein'), { type: 'person', gender: 'female' }, { type: 'person' }]
-    expect([[town], [club], [town, woman], [town, club], [town, someone], [town, undefined], []].map((list) => wordedFor(OWNER, list))).toEqual(['Eigentümerin', 'Eigentümer', 'Eigentümerin', 'Eigentümer:in', 'Eigentümer:in', 'Eigentümer:in', 'Eigentümer:in'])
+    expect([[town], [club], [town, woman], [town, club], [town, someone], [town, undefined], []].map((list) => wordedFor(ORGANIZER, list))).toEqual(['Veranstalterin', 'Veranstalter', 'Veranstalterin', 'Veranstalter:in', 'Veranstalter:in', 'Veranstalter:in', 'Veranstalter:in'])
   })
 
   it('is used for the relations of an organization, at both sides', () => {

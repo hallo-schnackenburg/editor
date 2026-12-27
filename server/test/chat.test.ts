@@ -136,7 +136,7 @@ describe('the answer of the model', () => {
     expect(SYSTEM_PROMPT).toContain('parent (Elternteil von; from the other side child)')
     expect(SYSTEM_PROMPT).toContain('- other (Frei): ')
     expect(SYSTEM_PROMPT).toMatch(/- seat \(Sitz.*or an address as a text/)
-    expect(TOOLS.find((t) => t.name === 'add_relation')!.input_schema.properties.kind).toMatchObject({ enum: ['function', 'member', 'relationship', 'participation', 'origin', 'reference', 'other'] })
+    expect(TOOLS.find((t) => t.name === 'add_relation')!.input_schema.properties.kind).toMatchObject({ enum: ['function', 'member', 'relationship', 'participation', 'origin', 'possession', 'reference', 'other'] })
   })
 
   it('takes a question with two to four options as a clarification, and drops one without', () => {

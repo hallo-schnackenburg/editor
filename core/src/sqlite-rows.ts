@@ -46,7 +46,7 @@ export interface SqliteRows {
   dates: { entry: string; title: string; start: string; end: string | null; note: string | null; data: string }[]
   tags: { entry: string; tag: string }[]
   /**
-   * The values of the fields that can change or be disputed (the names, the date of a birth, the place, the owner, …), all of them in their order. `value`: a text, a date, an id or the key of an option;
+   * The values of the fields that can change or be disputed (the names, the date of a birth, the place, the organizer, …), all of them in their order. `value`: a text, a date, an id or the key of an option;
    * `label`: what people read as the kind of a name (Geburtsname) or as the option (Museum); `current`: it holds now; `sources`: JSON, a list of { entry?, text?, note? }.
    */
   statements: { entry: string; field: string; position: number; value: string; kind: string | null; label: string | null; period: string | null; current: number; note: string | null; sources: string | null }[]

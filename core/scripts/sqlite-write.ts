@@ -1,7 +1,7 @@
 // Writes the rows of the SQLite database into a file (node:sqlite, in Node 22.13 and later: no package needed). The tables:
 //   entries(id, path, type, title, kind, subtype, parent, of, date, year_from, year_to, lat, lon, data)
 //   refs(from_id, field, to_id, position, current, function), dates(entry, title, start, end, note, data), tags(entry, tag), texts(entry, role, markdown), files(entry, role, num, path, preview, sha256)
-//   statements(entry, field, position, value, kind, label, period, current, note, sources): every value of the fields that can change or be disputed (names, dates of a life, places, owners, ...)
+//   statements(entry, field, position, value, kind, label, period, current, note, sources): every value of the fields that can change or be disputed (names, dates of a life, places, organizers, ...)
 //   labels(set, key, label, url): the German names of the types and of the values of the fields with a choice
 //   search: full-text (FTS5) over title, other names, tags and texts; meta(key, value): version, commit, generated, people_folder
 // Trees run over entries.parent with WITH RECURSIVE.

@@ -42,7 +42,7 @@ datei: |
 # name, text
 regeln:
   - [Was gilt heute?, "Alles, dessen Zeitraum nicht beendet ist. Wo es nur einen Wert geben kann, zählt davon der oberste. Das Team entscheidet also durch die Reihenfolge."]
-  - [Einer oder mehrere, "Eigentümer kann es mehrere zugleich geben, Geburtsdaten nicht. Ein zweites Geburtsdatum ist nur erlaubt, wenn beide eine Quelle haben. Dann ist es ein Widerspruch und kein Versehen."]
+  - [Einer oder mehrere, "Veranstalter kann es mehrere zugleich geben, Geburtsdaten nicht. Ein zweites Geburtsdatum ist nur erlaubt, wenn beide eine Quelle haben. Dann ist es ein Widerspruch und kein Versehen."]
   - [Quellen stehen einmal da, "Jeder Eintrag hat eine Liste seiner Quellen, und die Angaben verweisen darauf. Eine Quelle ist ein Eintrag der Datenbank oder freier Text. Worauf keine Angabe verweist, das gilt für den ganzen Eintrag."]
   - [Freie Art, "Passt keine Art, schreibt man sie selbst hin, etwa Hofname. Das gilt für Namen, Relationen, Orte und Nutzungen von Gebäuden."]
   - [Weitere Angaben, "Was kein eigenes Feld hat, kommt mit eigener Bezeichnung dazu, auch mit Zeitraum und Quelle. Etwa Konfession, oder die Einwohnerzahl in mehreren Jahren."]

@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { isWhen, type EventDate, type Source, type Sources } from '@editor/core'
+  import { type EventDate, type Source, type Sources } from '@editor/core'
   import { tick, untrack } from 'svelte'
   import { dateOf, emptyRow, rowOf, takesTime, type DateRow } from './dates.js'
   import { ONE_LINE } from './Extra.svelte'
   import type { Entry } from './logic.js'
-  import PeriodInput from './PeriodInput.svelte'
+  import DayInput from './DayInput.svelte'
   import SourceKeys from './SourceKeys.svelte'
   import { noNewline } from './text.js'
   import TimeInput from './TimeInput.svelte'
@@ -44,16 +44,8 @@
     emit()
   }
 
-  /** The day the calendar opens at. */
-  const picked = (when: string) => { const day = when.split('/')[0]; return isWhen(day) ? day : '' }
-  function openCalendar(event: MouseEvent) {
-    const input = (event.currentTarget as HTMLElement).parentElement!.querySelector<HTMLInputElement>('input[type="date"]')!
-    input.showPicker()
-  }
-  async function pick(i: number, day: string) {
-    if (!day) return
-    rows[i].when = day
-    emit()
+  /** A day was picked from the calendar: its time is next. */
+  async function picked(i: number) {
     await tick()
     const time = rowAt(i)?.querySelector<HTMLInputElement>('.time input')
     if (time?.value === '') time.focus()
@@ -73,13 +65,7 @@
   {#each rows as row, i}
     <div class="row">
       <div class="line" class:inline class:cancelled={row.cancelled}>
-        <div class="when">
-          <PeriodInput date={i === 0 ? id : `${id}-${i}`} label={i === 0 ? undefined : 'Datum'} value={row.when || undefined} onchange={(when) => { row.when = when ?? ''; emit() }} />
-          <span class="calendar">
-            <input type="date" tabindex="-1" aria-hidden="true" value={picked(row.when)} onchange={(event) => void pick(i, event.currentTarget.value)} />
-            <button type="button" title="Kalender" aria-label="Datum im Kalender wählen" onclick={openCalendar}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 4.5a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1V13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1zM2 7h12M5 2v3M11 2v3" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" /></svg></button>
-          </span>
-        </div>
+        <DayInput id={i === 0 ? id : `${id}-${i}`} label={i === 0 ? undefined : 'Datum'} value={row.when} onchange={(when) => { row.when = when; emit() }} onpick={() => void picked(i)} />
         {#if takesTime(row)}
           <span class="time">
             <TimeInput label="Uhrzeit" bind:value={row.startTime} oninput={emit} />
@@ -106,13 +92,7 @@
   .row { display: flex; flex-direction: column; gap: 6px; }
   .line { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; }
   .line.inline { flex-wrap: nowrap; }
-  .line.cancelled .when, .line.cancelled .time, .line.cancelled .note { opacity: 0.6; }
-  .when { display: flex; gap: 6px; flex: 0 1 15rem; min-width: 11rem; }
-  .when > :global(input) { flex: 1 1 0; min-width: 0; }
-  .calendar { position: relative; flex: none; }
-  /* The date field itself is not seen: it only carries the calendar, which opens below the button. */
-  .calendar input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; opacity: 0; pointer-events: none; }
-  .calendar button { display: inline-flex; align-items: center; justify-content: center; height: 100%; padding: 0 8px; }
+  .line.cancelled > :global(.when), .line.cancelled .time, .line.cancelled .note { opacity: 0.6; }
   .time { display: inline-flex; gap: 4px; align-items: center; flex: none; }
   .note { flex: 1 1 10rem; width: auto; min-width: 6rem; }
   .tail { display: flex; max-width: 100%; gap: 6px; align-items: center; min-height: 2.25rem; min-width: 0; }

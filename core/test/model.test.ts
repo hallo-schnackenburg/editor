@@ -47,7 +47,7 @@ describe('contents.yaml', () => {
     for (const type of ['person', 'organization', 'thing', 'content', 'object'] as const) expect(MODEL.types[type].fields.parent).toMatchObject({ kind: 'ref', ref: ['folder'], single: true })
     // An event lies in a folder, or in an event as a part of it.
     expect(MODEL.types.event.fields.parent).toMatchObject({ kind: 'ref', ref: ['folder', 'event'], single: true })
-    expect(kinds('content')).toEqual({ kind: 'choice', title: 'string', parent: 'ref', author: 'values', about: 'values', objects: 'ref', published_at: 'datetime', text: 'text', tags: 'tags', import: 'other', checked: 'other' })
+    expect(kinds('content')).toEqual({ kind: 'choice', title: 'string', parent: 'ref', author: 'values', about: 'values', objects: 'ref', published_at: 'datetime', text: 'text', tags: 'tags', notes: 'string', import: 'other', checked: 'other' })
     expect(kinds('event')).toMatchObject({ recurring: 'boolean', organizer: 'values' })
     expect(kinds('person')).toMatchObject({ links: 'links' })
     expect(kinds('object')).toMatchObject({ kind: 'choice', files: 'files', alt: 'string', date: 'values', made_by: 'values', made_in: 'values', found_at: 'values', about: 'values' })

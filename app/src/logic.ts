@@ -413,7 +413,7 @@ export function incomingRelations(entry: Entry, entries: Entry[]): { from: Entry
   return found.sort((a, b) => Number(!a.relation) - Number(!b.relation) || (a.relation?.label ?? '').localeCompare(b.relation?.label ?? '', 'de') || periodStart(a.relation?.period) - periodStart(b.relation?.period) || titleOf(a.from).localeCompare(titleOf(b.from), 'de'))
 }
 
-/** Whether an entry refers to `id` only in what is shown there as a relation (not also as its owner, its organizer, …). */
+/** Whether an entry refers to `id` only in what is shown there as a relation (not also as its organizer, its place, …). */
 export const onlyRelates = (entry: Entry, id: string): boolean =>
   relatesIn(entry).includes(id) && (entry.unloaded === true || refFieldsOf(entry.data).every((ref) => ref.id !== id || ref.field === 'relations.with' || (SEEN_FIELDS as readonly string[]).includes(ref.field)))
 
@@ -425,7 +425,7 @@ export function withRelation(entry: Entry, relation: Relation): string {
   return setValue(entry, 'relations', 'relations', [...relationsOf(entry), next])
 }
 
-/** What a field is called at an entry: the word for who stands in it in their form (Eigentümerin), where it has one. */
+/** What a field is called at an entry: the word for who stands in it in their form (Veranstalterin), where it has one. */
 export function fieldLabel(data: Data | undefined, name: string, find: (id: string) => Data | undefined): string {
   const field = (MODEL.types as unknown as Record<string, { fields: Record<string, Words> }>)[String(data?.type)]?.fields[name]
   if (!field) return name

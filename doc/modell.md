@@ -71,11 +71,11 @@ Frühere Namen sind keine Relationen. Der Index führt alle weiteren Namen als `
 
 Was sich ändern kann oder umstritten ist, ist wie der Name eine Liste von Werten: `value`, `period`, `sources`, `note`, bei freien Angaben `label`. In `contents.yaml` steht dafür am Feld `values`, mit dem Inhalt (`edtf`, `ref`, `options` oder `text`) und dem, was erlaubt ist: `many` (mehrere zugleich), `period`, `sources`, `function`.
 
-- Person: `born`, `born_in`, `died`, `died_in`, `occupation`, `residence`. Ort: `parent`, `use` (nur Gebäude). Ereignis: `place`, `organizer`. Ding: `place`, `owner`. Objekt: `date`, `made_by`, `made_in`, `about`, `found_at`, `recipient`. Inhalt: `author`, `about`.
+- Person: `born`, `born_in`, `died`, `died_in`, `occupation`, `residence`. Ort: `parent`, `use` (nur Gebäude). Ereignis: `place`, `organizer`. Ding: `place`. Objekt: `date`, `made_by`, `made_in`, `about`, `found_at`, `recipient`. Inhalt: `author`, `about`.
 - Heutig ist ein Wert nach derselben Regel wie beim Namen. Wo nur einer zugleich gelten kann, zählt der oberste, und zwei heutige sind nur erlaubt, wenn beide eine Quelle haben.
 - `occupation` (Beruf) ist freier Text in der Form der Person (Fischerin), mehrere zugleich sind möglich. Eine Stelle an einer Organisation ist eine Funktion.
 - Derselbe Wert zweimal mit demselben Zeitraum ist ein Fehler.
-- Wo eine Organisation sitzt, sagt nur das Feld „Sitz“. Die Nutzung als Kneipe oder Geschäft ist keine Relation mehr. Orte haben keine Eigentümer:in, nur Dinge und Objekte; kommt es einmal vor, ist es eine freie Relation.
+- Wo eine Organisation sitzt, sagt nur das Feld „Sitz“. Die Nutzung als Kneipe oder Geschäft ist keine Relation mehr. Wem ein Ding oder ein Ort gehört, sagt die Relation „Im Besitz von“.
 - `transcript` (Abschrift) steht an der einzelnen Datei eines Objekts: was darauf geschrieben ist, buchstabengetreu, je Bereich mit einer Zeile `## Nachricht`. Fließtext läuft durch, `↵` steht, wo im Original eine Zeile endet (`Pa↵cket` mitten im Wort); echte Umbrüche gibt es nur, wo sie etwas bedeuten (Absatz, Anschrift, Stempel). Suche und Hübschen lesen ohne `↵`. `[?]` steht hinter einem unsicheren Wort (`[?Haus]`: eine andere Lesung hat „Haus“), `[...]` für Unlesbares. `model` sagt, welches Modell gelesen hat (ohne: von Hand geschrieben), `checked`, wann und von wem der Text mit dem Bild verglichen wurde. Bis dahin heißt er „ungeprüft“. In `entries.sqlite` steht er vorerst nicht. Im Datenrepository liegt der Text als eigene Datei neben dem Eintrag (`<id>.<erste 12 Zeichen des sha256 der Datei>.txt`), im Eintrag steht dafür `digest`; Editor und Prüfung sehen den Eintrag immer mit Text (`core/src/transcript-files.ts`).
 - `faces` (Gesichter, nur Bilder) sagt, ob Gesichter so deutlich zu sehen sind, dass jemand sie benennen könnte. Hübschen schlägt es vor, nur dass es sie gibt, nie wer es ist; ohne das Feld hat noch niemand nachgesehen, `false` heißt: nachgesehen, keine da. „Gesichter markieren“ bietet das Formular nur an, wenn es Gesichter gibt (`true`) oder schon jemand benannt ist. Im Formular steht das Feld nicht: Man berichtigt es in der Liste von Hübschen oder im Chat („Da sind Gesichter“).
 - `writing` (Schrift, nur Bilder) sagt ebenso, ob etwas darauf geschrieben steht, das sich abzuschreiben lohnt (Rückseite, Tafel, Plakat, Grabstein; kein Nummernschild, kein Datum der Kamera). „Abschreiben“ steht bei Bildern nur, wenn es Schrift gibt (`true`), also erst, nachdem Hübschen gelaufen ist, bei Dokumenten immer. Berichtigt wird es wie `faces`.
@@ -87,7 +87,7 @@ In `entries.sqlite` stehen in den Daten eines Eintrags nur die heutigen Werte al
 
 ## Wortformen
 
-Beschriftungen wie Eigentümer:in richten sich nach dem, was im Feld steht (`forms` am Feld in `contents.yaml`): bei Personen nach dem Geschlecht, bei Organisationen nach dem Wort im Namen, das sagt, was sie sind (Stadt: Eigentümerin, Verein: Eigentümer; die Wörter stehen in `core/src/forms.ts`). Ohne Eintrag, bei unbekannter Form und bei verschiedenen Formen bleibt die neutrale. Dieselbe Regel gilt für die Bezeichnungen der Relationen.
+Beschriftungen wie Veranstalter:in richten sich nach dem, was im Feld steht (`forms` am Feld in `contents.yaml`): bei Personen nach dem Geschlecht, bei Organisationen nach dem Wort im Namen, das sagt, was sie sind (Stadt: Veranstalterin, Verein: Veranstalter; die Wörter stehen in `core/src/forms.ts`). Ohne Eintrag, bei unbekannter Form und bei verschiedenen Formen bleibt die neutrale. Dieselbe Regel gilt für die Bezeichnungen der Relationen.
 
 ## Weitere Angaben
 
@@ -110,6 +110,7 @@ Person, Organisation, Ort, Ereignis und Ding haben ein Feld `relations`: eine Li
 | Beziehung (`relationship`) | Person | Person | Elternteil, Kind, Ehepartner:in, Geschwister, Pat:in, Patenkind |
 | Teilnahme (`participation`) | Person, Organisation | Ereignis | Teilnehmer:in, Redner:in, Musik |
 | Entstehung (`origin`) | Organisation, Ort, Ding | Person, Organisation | Gegründet von, Gebaut von, Hergestellt von, Gestiftet von |
+| Besitz (`possession`) | Ort, Ding | Person, Organisation | Im Besitz von |
 | Bezug (`reference`) | Ort, Ding | alles | Zeigt, Erinnert an, Benannt nach, Gewidmet |
 | Frei (`other`) | alles | alles | eigener Text |
 

@@ -45,7 +45,9 @@
 
   function pick(row: Relation, choice: string, name?: string) {
     row.kind = choice
-    if (name) row.name = name
+    // A kind with one known name has it at once.
+    const known = Object.keys(KINDS[choice].names)
+    if (name ?? (!row.name && known.length === 1)) row.name = name ?? known[0]
     // A counterpart the kind does not take goes.
     if (row.with && !KINDS[choice].with.ref.includes(typeOf(entries.find((e) => idOf(e) === row.with) ?? { path: '', text: '', saved: '' }) ?? '')) delete row.with
     emit()

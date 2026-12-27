@@ -159,7 +159,7 @@ export function fieldChanges(before: string | undefined, after: string | undefin
   const was = read(before)
   const is = read(after, was?.type as string | undefined)
   const type = (is?.type ?? was?.type) as string | undefined
-  // Who stands in a field before and after decides the form of its label (Eigentümerin).
+  // Who stands in a field before and after decides the form of its label (Veranstalterin).
   const [old, now] = [before, after].map((text) => (text === undefined ? undefined : readObject(text)))
   const wordFor = (field: string): string => {
     const labels = new Set([old, now].flatMap((data) => (data?.[field] === undefined ? [] : [fieldLabel({ ...data, type }, field, dataOf ?? (() => undefined))])))

@@ -17,10 +17,10 @@ const problems = (data: ReturnType<typeof person>) => checkConsistency(data).map
 
 describe('the kinds of relations', () => {
   it('say where they stand and what they take', () => {
-    expect(Object.keys(KINDS)).toEqual(['function', 'member', 'relationship', 'participation', 'origin', 'reference', 'other'])
+    expect(Object.keys(KINDS)).toEqual(['function', 'member', 'relationship', 'participation', 'origin', 'possession', 'reference', 'other'])
     expect(kindsFor('person').map(([key]) => key)).toEqual(['function', 'member', 'relationship', 'participation', 'other'])
     expect(kindsFor('organization').map(([key]) => key)).toEqual(['function', 'member', 'participation', 'origin', 'other'])
-    expect(kindsFor('place').map(([key]) => key)).toEqual(['origin', 'reference', 'other'])
+    expect(kindsFor('place').map(([key]) => key)).toEqual(['origin', 'possession', 'reference', 'other'])
     expect(kindsFor('event').map(([key]) => key)).toEqual(['other'])
     expect(namesFor('reference')).toEqual(['Zeigt', 'Erinnert an', 'Benannt nach', 'Gewidmet'])
   })
@@ -205,6 +205,7 @@ describe('a relation at its counterpart', () => {
     expect(at({ gender: 'female' }, has({ kind: 'relationship', name: 'sibling' }))[0]!.label).toBe('Schwester von')
     expect(at({ gender: 'male' }, has({ kind: 'relationship', name: 'godchild' }))[0]!.label).toBe('Pate von')
     expect(at({ gender: 'female' }, has({ kind: 'origin', name: 'founded' }))).toEqual([{ from: 'other', label: 'Gründerin von' }])
+    expect(at({ gender: 'female' }, has({ kind: 'possession', name: 'owned', period: '1950/..' }))).toEqual([{ from: 'other', label: 'Besitzt', period: '1950/..' }])
     expect(at({}, has({ kind: 'reference', name: 'shows' }))).toEqual([{ from: 'other', label: 'Zu sehen auf' }])
   })
 

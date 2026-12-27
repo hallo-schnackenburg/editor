@@ -2,7 +2,7 @@
   import { onMount, setContext, untrack } from 'svelte'
   import { REF_CREATE } from './refcreate.js'
   import { ENTER_DONE, noNewline } from './text.js'
-  import { formOf, fitsRank, MODEL, berlinLocal, valuesIn, fromBerlinLocal, nameOf, placeSubtypes, setField, slugify, sourceKey, sourcesIn, transcriptOf, withoutSources, type EntryType, type FunctionRef, type NameValue, type Source, type Sources, type TextRole, type Value, type ValuesSpec } from '@editor/core'
+  import { formOf, fitsRank, MODEL, valuesIn, nameOf, placeSubtypes, setField, slugify, sourceKey, sourcesIn, transcriptOf, withoutSources, type EntryType, type FunctionRef, type NameValue, type Source, type Sources, type TextRole, type Value, type ValuesSpec } from '@editor/core'
   import { withObjectType, incomingRelations, isPhotoAlbum, FOLDER_TITLES, autoAddress, similarEntries, fullName, holderOf, hasFaces, idOf, calledOf, excludedTargets, fieldOfIssue, issueText, nameFieldOf, setRole, setValue, fieldLabel, titleOf, titleOfId, withSubtype, typeOf, usedTexts, withTitle, withValues, type FieldKind, type FolderKind } from './logic.js'
   import type { Workspace } from './workspace.svelte.js'
   import RefField from './RefField.svelte'
@@ -13,6 +13,8 @@
   import LocationField from './LocationField.svelte'
   import Dots from './Dots.svelte'
   import DatesField from './DatesField.svelte'
+  import DayInput from './DayInput.svelte'
+  import MomentField from './MomentField.svelte'
   import ValuesField from './ValuesField.svelte'
   import DepictedField from './DepictedField.svelte'
   import { tilesOf } from './pictures.svelte.js'
@@ -28,7 +30,7 @@
   import type { FileEntry } from './prepare.js'
   import TextRoles from './TextRoles.svelte'
   import { rolesOf } from '@editor/core'
-  import { orderOf } from './form-order.js'
+  import { LISTS, orderOf } from './form-order.js'
   import Help from './Help.svelte'
   import { HELP } from './help.generated.js'
   import ConfirmDialog from './ConfirmDialog.svelte'
@@ -175,7 +177,7 @@
     const full = now && fullName(now, ws.entries)
     if (now && full && full !== nameOf(now.data)) ws.edit(withTitle(now, full))
   }
-  /** What a field is called here: the word for who stands in it in their form (Eigentümerin). */
+  /** What a field is called here: the word for who stands in it in their form (Veranstalterin). */
   const labelOf = (name: string) => fieldLabel(entry.data, name, (id) => ws.entries.find((e) => idOf(e) === id)?.data)
   const setNames = (name: string, list: NameValue[]) => (type === 'place' ? setPlace(name, 'names', list) : set(name, 'names', list))
   /** The free texts used in other entries, offered again: labels of names, names of relations. */
@@ -243,6 +245,8 @@
   const fields = $derived((model?.fields ?? {}) as Record<string, any>)
   /** The fields that are shown, in the order of the form. */
   const shownFields = $derived(orderOf(type ?? '', Object.entries(fields).flatMap(([name, field]) => (visible(name, field) ? [name] : []))))
+
+  const lists = $derived(shownFields.filter((name) => LISTS.includes(name)))
 
   // A new entry comes with a name to be replaced: the cursor is there, with the name selected.
   onMount(() => {
@@ -354,7 +358,10 @@
       {#each shownFields as name (name)}
         {@const field = fields[name]}
         {@const kind = field.kind as FieldKind}
-        {#if name === 'kind'}
+        {#if LISTS.includes(name)}
+          <!-- The lists that are empty stand side by side below those that are not; a list that gets a first row takes a line of its own. -->
+          {#if name === lists[0]}<div class="lists">{#each lists as list (list)}{@render box(list, fields[list], fields[list].kind as FieldKind)}{/each}</div>{/if}
+        {:else if name === 'kind'}
           <div class="pair">{@render box(name, field, kind)}{#if Object.keys(subtypes).length > 0}{@render subtype()}{/if}</div>
         {:else if type === 'person' && placeOf[name]}
           {@const place = placeOf[name]}
@@ -396,11 +403,11 @@
     {:else if kind === 'choice'}
       <Select id={`f-${name}`} value={String(data(name) ?? '')} options={choicesOf((field as { options?: Record<string, string> }).options)} onchange={(value) => (name === 'kind' && kinds ? setKind(value) : set(name, 'string', value))} />
     {:else if kind === 'datetime'}
-      <input id={`f-${name}`} type="datetime-local" value={berlinLocal(String(data(name) ?? '')) ?? ''} oninput={(event) => set(name, 'string', fromBerlinLocal(event.currentTarget.value) ?? '')} />
+      <MomentField id={`f-${name}`} value={String(data(name) ?? '')} onchange={(moment) => set(name, 'string', moment)} />
     {:else if kind === 'edtf'}
       <PeriodInput date={`f-${name}`} value={data(name)} onchange={(date) => set(name, kind, date)} />
     {:else if kind === 'date'}
-      <input id={`f-${name}`} type="date" value={data(name) ?? ''} oninput={(event) => set(name, kind, event.currentTarget.value)} />
+      <DayInput id={`f-${name}`} day value={String(data(name) ?? '')} onchange={(day) => set(name, kind, day)} />
     {:else if kind === 'boolean'}
       <input id={`f-${name}`} type="checkbox" checked={data(name) === true} onchange={(event) => setFlag(name, event.currentTarget.checked)} />
     {:else if kind === 'ref'}
@@ -434,7 +441,7 @@
     {:else if kind === 'dates'}
       <DatesField {width} id={`f-${name}`} value={data(name) ?? []} sources={sourcesIn(entry.data)} entries={ws.entries} make={makeSource} onchange={(dates) => set(name, kind, dates)} />
     {:else if kind === 'rule'}
-      <RuleField value={data(name)} onchange={setRule} />
+      <RuleField id={`f-${name}`} value={data(name)} onchange={setRule} />
     {:else if kind === 'text'}
       <TextRoles {help} value={data(name) ?? {}} roles={rolesOf(data('kind'))} onchange={(role: TextRole, text: string) => ws.edit(setRole(entry, role, text))} />
     {:else if kind === 'relations'}
@@ -486,13 +493,16 @@
   .fields { display: flex; flex-direction: column; gap: 16px; border: 0; padding: 0; margin: 0; min-width: 0; }
   .pair { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
   .pair > :global(.field) { min-width: 0; max-width: 100%; }
+  .lists { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: flex-start; }
+  .lists > .field { order: 1; min-width: 0; }
+  .lists > .field:has(:global(.row), .seen, .issue) { order: 0; flex: 1 0 100%; }
   .static { padding: 0.3rem 0; color: var(--muted); overflow-wrap: anywhere; }
   .head { display: flex; align-items: baseline; margin-bottom: 4px; }
   .head > label { font-weight: 600; }
   .req { color: var(--bad); }
   .fixed { padding: 6px 0; }
   .issue { color: var(--bad); font-size: 0.8667rem; margin-top: 3px; }
-  .field.bad textarea, .field.bad input[type='date'], .field.bad :global(.select) { border-color: var(--bad); }
+  .field.bad textarea, .field.bad :global(.select) { border-color: var(--bad); }
   .yaml { min-height: 28rem; }
   input[type='checkbox'] { width: auto; }
   .field > :global(.select) { min-width: min(14rem, 100%); }

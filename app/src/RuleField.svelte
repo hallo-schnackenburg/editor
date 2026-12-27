@@ -1,13 +1,15 @@
 <script lang="ts">
+  import DayInput from './DayInput.svelte'
   import TimeInput from './TimeInput.svelte'
   import Select from './Select.svelte'
   import { untrack } from 'svelte'
-  import { occurrences, ruleProblem } from '@editor/core'
+  import { isWhen, occurrences, ruleProblem } from '@editor/core'
   import { issueText, occurrenceText } from './logic.js'
+  import { WEEKDAYS, compose, emptyKit, kitOf, type Kit } from './rulekit.js'
   import { ruleText } from './ruletext.js'
 
   type Rule = { rrule: string; start: string; days?: number }
-  let { value, onchange }: { value?: Rule; onchange: (rule: Rule) => void } = $props()
+  let { id, value, onchange }: { id: string; value?: Rule; onchange: (rule: Rule) => void } = $props()
 
   const today = () => new Date().toISOString().slice(0, 10)
   const split = (when?: string): [string, string] => [when?.slice(0, 10) ?? '', when?.slice(11, 16) ?? '']
@@ -34,52 +36,52 @@
         rrule = rule.rrule
         ;[startDate, startTime] = split(rule.start)
         days = rule.days ?? null
+        show()
       }
     })
   })
 
-  // --- the kit: puts a rule together (the text below it is the rule; what is changed there is not read back) ---
-  const DAYS = [['MO', 'Mo'], ['TU', 'Di'], ['WE', 'Mi'], ['TH', 'Do'], ['FR', 'Fr'], ['SA', 'Sa'], ['SU', 'So']] as const
+  // --- the parts the rule is made of (rulekit.ts) ---
+  const UNITS: Record<string, string> = { DAILY: 'Tage', WEEKLY: 'Wochen', MONTHLY: 'Monate', YEARLY: 'Jahre' }
   const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember']
-  let basis = $state<'calendar' | 'easter' | 'advent'>('calendar')
-  let freq = $state('YEARLY')
-  let interval = $state(1)
-  let weekdays = $state<string[]>([])
-  let nth = $state('')
-  let month = $state('')
-  let monthday = $state('')
-  let direction = $state<'before' | 'after'>('before')
-  let offset = $state(1)
-  let ending = $state<'never' | 'count' | 'until'>('never')
-  let count = $state(10)
-  let until = $state('')
-
-  function compose(): string {
-    const parts: string[] = ['FREQ=' + (basis === 'calendar' ? freq : 'YEARLY')]
-    if (interval > 1) parts.push(`INTERVAL=${interval}`)
-    if (basis === 'calendar') {
-      if (month) parts.push(`BYMONTH=${month}`)
-      if (monthday) parts.push(`BYMONTHDAY=${monthday}`)
-      if (weekdays.length > 0) parts.push(`BYDAY=${DAYS.filter(([d]) => weekdays.includes(d)).map(([d]) => `${nth}${d}`).join(',')}`)
-    } else {
-      parts.push(`${basis === 'easter' ? 'BYEASTER' : 'BYADVENT'}=${direction === 'before' ? -offset : offset}`)
-    }
-    if (ending === 'count' && count > 0) parts.push(`COUNT=${count}`)
-    if (ending === 'until' && until) parts.push(`UNTIL=${until.replaceAll('-', '')}`)
-    return parts.join(';')
+  // svelte-ignore state_referenced_locally
+  let kit = $state<Kit>(kitOf(rrule) ?? emptyKit())
+  /** A rule that says more than the parts can is changed as text. */
+  // svelte-ignore state_referenced_locally
+  let asText = $state(rrule.trim() !== '' && !kitOf(rrule))
+  // Without a rule there is nothing to read: the parts are there at once.
+  // svelte-ignore state_referenced_locally
+  let open = $state(!rrule.trim())
+  const put = () => {
+    rrule = compose(kit)
+    emit()
   }
-  const kit = () => {
-    rrule = compose()
+  /** The first date, its time, the number of days: with the first of them the rule is what the parts say. */
+  const begin = () => {
+    if (!asText && !rrule.trim() && isWhen(startDate)) rrule = compose(kit)
     emit()
   }
   const toggle = (day: string) => {
-    weekdays = weekdays.includes(day) ? weekdays.filter((d) => d !== day) : [...weekdays, day]
-    kit()
+    kit.weekdays = kit.weekdays.includes(day) ? kit.weekdays.filter((d) => d !== day) : [...kit.weekdays, day]
+    put()
+  }
+  function remove() {
+    rrule = startDate = startTime = ''
+    days = null
+    show()
+    emit()
+  }
+  /** The parts say what the rule says. */
+  function show() {
+    const parts = kitOf(rrule)
+    asText = rrule.trim() !== '' && !parts
+    kit = parts ?? emptyKit()
+    if (!rrule.trim()) open = true
   }
 
   // --- what comes out ---
   const rule = $derived({ rrule, start: join(startDate, startTime), ...(daysOf() ? { days: daysOf() } : {}) })
-  const problem = $derived(rrule.trim() && rule.start ? ruleProblem({ rrule: rrule.trim(), start: rule.start, ...(daysOf() ? { days: daysOf() } : {}) }) : undefined)
+  const problem = $derived(rrule.trim() && isWhen(startDate) ? ruleProblem({ rrule: rrule.trim(), start: rule.start, ...(daysOf() ? { days: daysOf() } : {}) }) : undefined)
   const sentence = $derived(rrule.trim() && !problem ? ruleText(rrule) : undefined)
   const next = $derived.by(() => {
     if (!rrule.trim() || !rule.start || problem) return []
@@ -90,47 +92,56 @@
 </script>
 
 <div class="rule">
-  <div class="line">
-    <input type="date" aria-label="Erster Termin" bind:value={startDate} oninput={emit} />
-    <TimeInput label="Uhrzeit" bind:value={startTime} oninput={emit} />
-    <input type="number" class="days" min="1" max="99" placeholder="Tage" aria-label="Tage" bind:value={days} oninput={emit} />
+  <!-- Always there, so that nothing moves when the first date makes the rule. -->
+  <div class="line said">
+    {#if !rrule.trim()}<span class="none">Noch keine Regel</span>{:else}
+      {#if sentence}<span class="sentence">{sentence}</span>{:else}<span class="mono">{rrule}</span>{/if}
+      <button type="button" class="change" aria-expanded={open} onclick={() => (open = !open)}>Ändern</button>
+      <button type="button" class="remove" title="Entfernen" aria-label="Regel entfernen" onclick={remove}>×</button>
+    {/if}
   </div>
-  <input type="text" class="mono" aria-label="Regel" placeholder="FREQ=YEARLY;BYEASTER=-1" bind:value={rrule} oninput={emit} />
 
-  <details>
-    <summary>Zusammenstellen</summary>
+  {#if open}
     <div class="kit">
       <div class="line">
-        <Select label="Bezug" value={basis} options={[{ value: 'calendar', label: 'Nach dem Kalender' }, { value: 'easter', label: 'Relativ zu Ostersonntag' }, { value: 'advent', label: 'Relativ zum 1. Advent' }]} onchange={(value) => { basis = value; kit() }} />
-        {#if basis === 'calendar'}
-          <Select label="Häufigkeit" value={freq} options={[{ value: 'DAILY', label: 'täglich' }, { value: 'WEEKLY', label: 'wöchentlich' }, { value: 'MONTHLY', label: 'monatlich' }, { value: 'YEARLY', label: 'jährlich' }]} onchange={(value) => { freq = value; kit() }} />
-        {:else}
-          <input type="number" min="0" max="400" aria-label="Tage" bind:value={offset} oninput={kit} />
-          <span>Tage</span>
-          <Select label="Richtung" value={direction} options={[{ value: 'before', label: 'davor' }, { value: 'after', label: 'danach' }]} onchange={(value) => { direction = value; kit() }} />
-        {/if}
-        <label class="inline">alle <input type="number" min="1" max="99" aria-label="Intervall" bind:value={interval} oninput={kit} /></label>
+        <DayInput {id} day label="Erster Termin" value={startDate} onchange={(when) => { startDate = when; begin() }} />
+        <TimeInput label="Uhrzeit" bind:value={startTime} oninput={begin} />
+        <input type="number" min="1" max="99" placeholder="Tage" aria-label="Dauer in Tagen" bind:value={days} oninput={begin} />
       </div>
-      {#if basis === 'calendar'}
+      {#if asText}
+        <input type="text" class="mono" aria-label="Regel" bind:value={rrule} oninput={emit} />
+      {:else}
         <div class="line">
-          <Select label="Monat" value={month} options={[{ value: '', label: 'jeder Monat' }, ...MONTHS.map((name, i) => ({ value: String(i + 1), label: name }))]} onchange={(value) => { month = value; kit() }} />
-          <input type="number" min="1" max="31" placeholder="Tag" aria-label="Tag im Monat" bind:value={monthday} oninput={kit} />
-          <Select label="Welcher" value={nth} options={[{ value: '', label: 'jeder' }, { value: '1', label: 'erster' }, { value: '2', label: 'zweiter' }, { value: '3', label: 'dritter' }, { value: '4', label: 'vierter' }, { value: '-1', label: 'letzter' }]} onchange={(value) => { nth = value; kit() }} />
-          {#each DAYS as [day, label]}
-            <label class="inline"><input type="checkbox" checked={weekdays.includes(day)} onchange={() => toggle(day)} /> {label}</label>
-          {/each}
+          <Select label="Bezug" value={kit.basis} options={[{ value: 'calendar', label: 'Nach dem Kalender' }, { value: 'easter', label: 'Relativ zu Ostersonntag' }, { value: 'advent', label: 'Relativ zum 1. Advent' }]} onchange={(value) => { kit.basis = value as Kit['basis']; put() }} />
+          {#if kit.basis === 'calendar'}
+            <Select label="Häufigkeit" value={kit.freq} options={[{ value: 'DAILY', label: 'täglich' }, { value: 'WEEKLY', label: 'wöchentlich' }, { value: 'MONTHLY', label: 'monatlich' }, { value: 'YEARLY', label: 'jährlich' }]} onchange={(value) => { kit.freq = value; put() }} />
+          {:else}
+            <input type="number" min="0" max="400" aria-label="Tage" bind:value={kit.offset} oninput={put} />
+            <span>Tage</span>
+            <Select label="Richtung" value={kit.direction} options={[{ value: 'before', label: 'davor' }, { value: 'after', label: 'danach' }]} onchange={(value) => { kit.direction = value as Kit['direction']; put() }} />
+          {/if}
+          <label class="inline">alle <input type="number" min="1" max="99" aria-label="Intervall" bind:value={kit.interval} oninput={put} /> {kit.basis === 'calendar' ? UNITS[kit.freq] : UNITS.YEARLY}</label>
+        </div>
+        {#if kit.basis === 'calendar'}
+          <div class="line">
+            <Select label="Monat" value={kit.month} options={[{ value: '', label: 'jeder Monat' }, ...MONTHS.map((name, i) => ({ value: String(i + 1), label: name }))]} onchange={(value) => { kit.month = value; put() }} />
+            <input type="number" min="1" max="31" placeholder="Tag" aria-label="Tag im Monat" bind:value={kit.monthday} oninput={put} />
+            <Select label="Welcher" value={kit.nth} options={[{ value: '', label: 'jeder' }, { value: '1', label: 'erster' }, { value: '2', label: 'zweiter' }, { value: '3', label: 'dritter' }, { value: '4', label: 'vierter' }, { value: '-1', label: 'letzter' }]} onchange={(value) => { kit.nth = value; put() }} />
+            {#each WEEKDAYS as [day, label]}
+              <label class="inline"><input type="checkbox" checked={kit.weekdays.includes(day)} onchange={() => toggle(day)} /> {label}</label>
+            {/each}
+          </div>
+        {/if}
+        <div class="line">
+          <Select label="Ende" value={kit.ending} options={[{ value: 'never', label: 'ohne Ende' }, { value: 'count', label: 'nach Anzahl' }, { value: 'until', label: 'bis Datum' }]} onchange={(value) => { kit.ending = value as Kit['ending']; put() }} />
+          {#if kit.ending === 'count'}<input type="number" min="1" aria-label="Anzahl" bind:value={kit.count} oninput={put} />{/if}
+          {#if kit.ending === 'until'}<DayInput id={`${id}-until`} day label="Bis" value={kit.until} onchange={(when) => { kit.until = when; put() }} />{/if}
         </div>
       {/if}
-      <div class="line">
-        <Select label="Ende" value={ending} options={[{ value: 'never', label: 'ohne Ende' }, { value: 'count', label: 'nach Anzahl' }, { value: 'until', label: 'bis Datum' }]} onchange={(value) => { ending = value; kit() }} />
-        {#if ending === 'count'}<input type="number" min="1" aria-label="Anzahl" bind:value={count} oninput={kit} />{/if}
-        {#if ending === 'until'}<input type="date" aria-label="Bis" bind:value={until} oninput={kit} />{/if}
-      </div>
     </div>
-  </details>
+  {/if}
 
   {#if problem}<div class="issue">{issueText(problem)}</div>{/if}
-  {#if sentence}<div class="sentence">{sentence}</div>{/if}
   {#if next.length > 0}
     <ul class="next">
       {#each next as o}<li>{occurrenceText(o)}</li>{/each}
@@ -140,16 +151,16 @@
 
 <style>
   .rule { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
-  .rule > input[type='text'] { width: 100%; }
-  .days { width: 5rem; }
-  .line input[type='date'] { width: 10.5rem; }
   .line { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  .kit { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+  .said { min-height: 2.25rem; }
+  .none { color: var(--muted); }
+  .mono { overflow-wrap: anywhere; min-width: 0; }
+  .change { border: 0; background: none; padding: 2px 6px; color: var(--accent); }
+  .remove { border: 0; background: none; font-size: 1.2rem; line-height: 1; padding: 2px 6px; color: var(--muted); }
+  .kit { display: flex; flex-direction: column; gap: 6px; width: 100%; margin-bottom: 6px; }
   .inline { display: flex; gap: 4px; align-items: center; font-weight: normal; margin: 0; }
-  .inline input[type='number'] { width: 4.5rem; }
   .kit input[type='number'] { width: 5rem; }
+  .inline input[type='number'] { width: 4.5rem; }
   .issue { color: var(--bad); font-size: 0.8667rem; }
-  .sentence { font-size: 0.9333rem; }
   .next { margin: 0; padding-left: 18px; color: var(--muted); font-size: 0.8667rem; }
-  summary { cursor: pointer; color: var(--accent); }
 </style>

@@ -36,7 +36,7 @@ export interface IndexEntry {
   handle?: string
   /** An account: the person it belongs to. */
   person?: string
-  /** A person: words about them are in this form (Eigentümerin). */
+  /** A person: words about them are in this form (Veranstalterin). */
   gender?: string
   /** An event that repeats by a rule. */
   recurring?: true

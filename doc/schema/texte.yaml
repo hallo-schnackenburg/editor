@@ -57,7 +57,7 @@ typen:
       location: Punkt auf der Karte
       postal_code: Gilt auch für alles, was darin liegt
       use: Wozu ein Gebäude dient oder diente, etwa als Schule, Kneipe oder Wohnhaus
-      relations: Gebaut von, benannt nach und mehr, siehe Relationen
+      relations: Gebaut von, im Besitz von, benannt nach und mehr, siehe Relationen
   event:
     mehrzahl: Ereignisse
     satz: Etwas Einmaliges oder eine Tradition, die wiederkehrt. Aus den Terminen entsteht der Kalender.
@@ -79,8 +79,7 @@ typen:
     felder:
       name: Alle Namen, jeder mit Art, Zeitraum und Quelle. Der oberste heutige ohne Art wird angezeigt
       place: Wo es ist, heute und früher
-      owner: Wem es gehört, heute und früher
-      relations: Gestiftet von, zeigt, erinnert an und mehr, siehe Relationen
+      relations: Im Besitz von, gestiftet von, zeigt, erinnert an und mehr, siehe Relationen
       parent: In welchem Ordner der Eintrag liegt
   content:
     mehrzahl: Inhalte

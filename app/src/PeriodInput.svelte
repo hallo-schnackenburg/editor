@@ -1,19 +1,20 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { isDate, periodText, readPeriod } from '@editor/core'
+  import { isDate, isWhen, periodText, readPeriod } from '@editor/core'
 
-  /** `date`: the id of a field that holds one date (1888~, 188X, also from one to another) and no open period; what is no date is passed on as it is, so that the entry says what is wrong. */
-  let { value, date, label, onchange }: { value: string | undefined; date?: string; label?: string; onchange: (period: string | undefined) => void } = $props()
+  /** `date`: the id of a field that holds one date (1888~, 188X, also from one to another) and no open period; what is no date is passed on as it is, so that the entry says what is wrong. `day`: the date is a day that is known. */
+  let { value, date, day = false, label, onchange }: { value: string | undefined; date?: string; day?: boolean; label?: string; onchange: (period: string | undefined) => void } = $props()
 
+  const fits = (period: string) => (day ? isWhen(period) && !period.includes('T') : isDate(period))
   const readText = (): string | undefined => {
     const period = readPeriod(text)
-    return date === undefined || (period !== undefined && isDate(period)) ? period : undefined
+    return date === undefined || (period !== undefined && fits(period)) ? period : undefined
   }
 
   /** What the person typed: it is read as a period (2022 bis heute, seit 2022, 2005–2012, 1970er) and kept as EDTF. */
   // svelte-ignore state_referenced_locally
   let text = $state(periodText(value))
-  const wrong = (now: string | undefined) => date !== undefined && !!now && !isDate(now)
+  const wrong = (now: string | undefined) => date !== undefined && !!now && !fits(now)
   // svelte-ignore state_referenced_locally
   let invalid = $state(wrong(value))
 
