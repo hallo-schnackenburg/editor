@@ -1353,6 +1353,15 @@ export const MODEL = {
             "image"
           ]
         },
+        "writing": {
+          "label": "Schrift",
+          "kind": "boolean",
+          "required": false,
+          "description": "Whether something is written on the picture that is worth transcribing (the back of a photograph, a board, a poster, a gravestone). Proposed by the assistant, corrected by people; without it nobody has looked yet. The form offers the transcription of a picture only with it. Not in the published database.",
+          "applies": [
+            "image"
+          ]
+        },
         "about": {
           "label": "Bildet ab/Erwähnt",
           "kind": "values",

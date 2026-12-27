@@ -57,8 +57,8 @@ describe('the head of the form', () => {
   })
   const idle = { running: [], said: {}, available: true, reading: {}, read: () => {} }
 
-  function form(files: Record<string, unknown>[], kind = 'document') {
-    const props = $state({ value: files, kind, elsewhere: false, base: 'http://localhost/b', transcriber: idle as never, path: 'x', chosen: undefined as string | undefined, upload: (() => {}) as never, onchange: (next: Record<string, unknown>[]) => { props.value = next } })
+  function form(files: Record<string, unknown>[], kind = 'document', writing = false) {
+    const props = $state({ value: files, kind, writing, elsewhere: false, base: 'http://localhost/b', transcriber: idle as never, path: 'x', chosen: undefined as string | undefined, upload: (() => {}) as never, onchange: (next: Record<string, unknown>[]) => { props.value = next } })
     shown.push(mount(FilesField, { target: document.body, props: { ...props, get value() { return props.value }, get chosen() { return props.chosen }, set chosen(v) { props.chosen = v } } }))
     flushSync()
     const button = (label: string) => [...document.querySelectorAll<HTMLElement>('button, [role="button"]')].find((b) => b.textContent === label || b.getAttribute('aria-label') === label)
@@ -90,6 +90,15 @@ describe('the head of the form', () => {
     form([page('a', 1, { role: 'main' })], 'image')
     expect(document.querySelector('.add')).toBeNull()
     expect(document.body.textContent).not.toContain('main')
+  })
+
+  it('offers to read a picture only when something is written on it', () => {
+    const photo = [page('a', 1, { role: 'main', variants: [{ kind: 'preview', path: 'a.jpg' }] })]
+    expect(form(photo, 'image').button('Abschreiben')).toBeUndefined()
+    document.body.innerHTML = ''
+    expect(form(photo, 'image', true).button('Abschreiben')).toBeDefined()
+    document.body.innerHTML = ''
+    expect(form(photo, 'document', true).button('Abschreiben')).toBeUndefined()
   })
 
   it('asks before it reads all pages, and reads them one after the other', async () => {

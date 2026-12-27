@@ -79,9 +79,9 @@ describe('who and what a picture shows and a document mentions', () => {
     expect(JSON.stringify(rows)).not.toContain('Otto')
   })
   it('says nothing of the people in the published database', () => {
-    const rows = sqliteRows([{ path: entryPath('object', bild), text: picture(`faces: true\n${three}`) }])
+    const rows = sqliteRows([{ path: entryPath('object', bild), text: picture(`faces: true\nwriting: true\n${three}`) }])
     expect(rows.entries).toHaveLength(1)
-    expect(JSON.stringify({ ...rows, labels: [] })).not.toMatch(/about|Lehrerin|faces/)
+    expect(JSON.stringify({ ...rows, labels: [] })).not.toMatch(/about|Lehrerin|faces|writing/)
     expect(JSON.stringify({ ...rows, labels: [] })).not.toContain(anna)
   })
 })

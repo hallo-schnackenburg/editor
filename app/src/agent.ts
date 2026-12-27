@@ -169,6 +169,8 @@ export interface LabelAnswer {
   type?: string
   /** Whether the picture shows faces that somebody could name. */
   faces?: boolean
+  /** Whether something is written on it that is worth transcribing. */
+  writing?: boolean
   title?: string
   caption?: string
   alt?: string

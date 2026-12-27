@@ -1821,6 +1821,9 @@
         "faces": {
           "type": "boolean"
         },
+        "writing": {
+          "type": "boolean"
+        },
         "about": {
           "type": "array",
           "minItems": 1,

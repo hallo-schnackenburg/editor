@@ -14,7 +14,7 @@
   // The files of an object, at the top of its form: one picture, a few side by side, or the chosen page big beside small ones of all.
   // One of them is always the chosen one (`chosen`): its name, what can be done with it, and the field "Abschrift" go with it.
   type Rule = { roles?: readonly string[]; numbered?: boolean; max?: number }
-  let { value, kind, elsewhere, base, transcriber, path, by, upload, editable = true, chosen = $bindable(), onchange }: { value: FileEntry[]; kind: string; elsewhere: boolean; base?: string; transcriber: Transcriber; path: string; by?: string; upload: Api['upload']; editable?: boolean; chosen?: string; onchange: (files: FileEntry[]) => void } = $props()
+  let { value, kind, elsewhere, base, transcriber, path, by, upload, writing = false, editable = true, chosen = $bindable(), onchange }: { value: FileEntry[]; kind: string; elsewhere: boolean; base?: string; transcriber: Transcriber; path: string; by?: string; upload: Api['upload']; writing?: boolean; editable?: boolean; chosen?: string; onchange: (files: FileEntry[]) => void } = $props()
 
   const rule = $derived(((MODEL.types.object as unknown as { kinds: Record<string, { files: Rule }> }).kinds[kind]?.files ?? {}) as Rule)
   const numbered = $derived(!!rule.numbered)
@@ -176,7 +176,8 @@
   const shapeOf = (file: FileEntry) => (typeof file.width === 'number' && typeof file.height === 'number' ? `${file.width} / ${file.height}` : '4 / 3')
   const about = $derived(file ? [placeName(value, sha, numbered), file.original_name, sizeOf(file.bytes)].filter(Boolean) : [])
   const address = $derived(base && typeof file?.path === 'string' ? `${base.replace(/\/$/, '')}/${file.path}` : undefined)
-  const readable = $derived(kind !== 'document' && !!file && tiles.some((t) => t.sha256 === sha) && !transcriptOf(file) && !!sha && !transcriber.running.includes(sha) && !transcriber.said[sha])
+  /** A picture is offered for reading when something is written on it (`writing`); a document has its field "Abschrift". */
+  const readable = $derived(writing && kind !== 'document' && !!file && tiles.some((t) => t.sha256 === sha) && !transcriptOf(file) && !!sha && !transcriber.running.includes(sha) && !transcriber.said[sha])
 </script>
 
 {#snippet picture(file: FileEntry, big: boolean, n?: number)}

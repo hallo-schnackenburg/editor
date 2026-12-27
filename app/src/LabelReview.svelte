@@ -13,7 +13,7 @@
 
   let { ws, onopen }: { ws: Workspace; onopen: (path: string) => void } = $props()
   const l = $derived(ws.labeling)
-  const was = (item: Proposal, field: LabelField) => (field === 'about' ? '' : field === 'tags' ? item.current.tags.join(', ') : field === 'type' ? (item.types[item.current.type] ?? '') : field === 'faces' ? '' : item.current[field])
+  const was = (item: Proposal, field: LabelField) => (field === 'about' ? '' : field === 'tags' ? item.current.tags.join(', ') : field === 'type' ? (item.types[item.current.type] ?? '') : field === 'faces' || field === 'writing' ? '' : item.current[field])
   let applying = $state(false)
   async function apply(only?: Proposal[]) {
     applying = true
@@ -91,7 +91,7 @@
     e.preventDefault()
     if (!applying) void take(item)
   }
-  const text = (item: Proposal, field: Exclude<LabelField, 'tags' | 'about' | 'faces'>, value: string) => {
+  const text = (item: Proposal, field: Exclude<LabelField, 'tags' | 'about' | 'faces' | 'writing'>, value: string) => {
     item.answer[field] = value
     item.pick[field] = true
     l.touch(item)
@@ -102,9 +102,9 @@
     item.pick.tags = true
     l.touch(item)
   }
-  const faces = (item: Proposal, on: boolean) => {
-    item.answer.faces = on
-    item.pick.faces = true
+  const flag = (item: Proposal, field: 'faces' | 'writing', on: boolean) => {
+    item.answer[field] = on
+    item.pick[field] = true
     l.touch(item)
   }
   /** What the picture shows: entries are taken out or added like in the form. */
@@ -150,11 +150,11 @@
           </div>
         </div>
         {#each LABEL_FIELDS.filter((f) => f !== 'type') as field}
-          {#if item.answer[field] !== undefined && !((field === 'faces' || field === 'about') && !(item.answer.type || item.current.type).startsWith('image'))}
+          {#if item.answer[field] !== undefined && !((field === 'faces' || field === 'writing' || field === 'about') && !(item.answer.type || item.current.type).startsWith('image'))}
             <div class="field">
               <label class="name"><input type="checkbox" bind:checked={item.pick[field]} onchange={() => l.touch(item)} />{labelOfField(field)}</label>
-              {#if field === 'faces'}
-                <div class="flags"><label><input type="checkbox" checked={item.answer.faces === true} onchange={(e) => faces(item, e.currentTarget.checked)} />Zu erkennen</label></div>
+              {#if field === 'faces' || field === 'writing'}
+                <div class="flags"><label><input type="checkbox" checked={item.answer[field] === true} onchange={(e) => flag(item, field, e.currentTarget.checked)} />{field === 'faces' ? 'Zu erkennen' : 'Zu lesen'}</label></div>
               {:else if field === 'about'}
                 <RefField value={item.answer.about ?? []} targets={['place', 'thing']} entries={ws.entries} exclude={(item.current.about ?? []).map((v) => v.value)} onchange={(ids) => refs(item, ids)} />
               {:else if field === 'tags'}

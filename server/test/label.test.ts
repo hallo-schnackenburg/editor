@@ -212,9 +212,12 @@ describe('what the picture is', () => {
   it('is offered to the model with its words', () => {
     expect(JSON.stringify(buildLabelModelRequest(parseLabelRequest({ title: 'x', type: 'image', types }), 'm'))).toContain('Dokument · Postkarte')
   })
-  it('says of an image whether there are faces, never of a document or without a picture', () => {
+  it('says of an image whether there are faces and writing, never of a document or without a picture', () => {
     expect(said({ faces: false }, { type: 'image:photo' })).toEqual({ faces: false })
     expect(said({ faces: 'yes' }, {})).toEqual({})
+    expect(said({ writing: true }, { type: 'image:photo' })).toEqual({ writing: true })
+    expect(said({ type: 'document', writing: true }, {})).toEqual({ type: 'document' })
+    expect(said({ writing: 'yes' }, {})).toEqual({})
     expect(said({ title: 'y' }, {})).toEqual({ title: 'y' })
     expect(said({ type: 'document', faces: true }, {})).toEqual({ type: 'document' })
     expect(said({ faces: true }, { type: 'document' })).toEqual({})

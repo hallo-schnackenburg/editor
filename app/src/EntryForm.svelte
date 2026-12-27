@@ -25,6 +25,7 @@
   import RuleField from './RuleField.svelte'
   import FilesField from './FilesField.svelte'
   import TranscriptField from './TranscriptField.svelte'
+  import { PICTURE_FLAGS } from './labeling.js'
   import type { FileEntry } from './prepare.js'
   import TextRoles from './TextRoles.svelte'
   import { rolesOf } from '@editor/core'
@@ -228,7 +229,7 @@
     // What the assistant noted is there to be corrected, not to be filled in.
     if (name === 'ai_context') return !!data(name)
     // Ticked where it is said what the picture shows.
-    if (name === 'faces') return false
+    if (name === 'faces' || name === 'writing') return false
     if (type === 'folder') {
       if (name === 'of' || name === 'upload_links') return false
       if (name === 'upload') return isPhotoAlbum(entry.data)
@@ -414,7 +415,9 @@
       <RefField value={valuesIn(entry.data, name).map((v) => v.value)} targets={field.ref} entries={ws.entries} exclude={excludedTargets(entry, name, ws.entries)} functions={functionsIn(name)} onchange={(ids, functions) => setRefs(name, ids, functions)} />
     {:else if kind === 'values' && field.at && data('kind') === 'image'}
       <div class="flags">
-        <label><input type="checkbox" checked={data('faces') === true} onchange={(event) => set('faces', 'boolean', event.currentTarget.checked)} />{fields.faces.label}</label>{@render help('faces')}
+        {#each PICTURE_FLAGS as flag}
+          <span class="flag"><label><input type="checkbox" checked={data(flag) === true} onchange={(event) => set(flag, 'boolean', event.currentTarget.checked)} />{fields[flag].label}</label>{@render help(flag)}</span>
+        {/each}
       </div>
       <DepictedField faces={data('faces') === true} tile={tilesOf(entry, ws.user?.files)[0]} base={ws.user?.files} {width} id={`f-${name}`} value={valuesIn(entry.data, name)} spec={field as ValuesSpec} sources={sourcesIn(entry.data)} entries={ws.entries} make={makeSource} onchange={(values) => set(name, kind, values)} />
     {:else if kind === 'values'}
@@ -442,7 +445,7 @@
       <RelationsField {width} value={data(name) ?? []} entries={ws.entries} self={idOf(entry)} gender={formOf(entry.data)} type={type ?? ''} used={relationNames} sources={sourcesIn(entry.data)} make={makeSource} onchange={(list) => set(name, kind, list)} />
       {#if seen.length > 0}<div class="seen"><IncomingRelations {ws} rows={seen} /></div>{/if}
     {:else if kind === 'files'}
-      <FilesField bind:this={pages} bind:chosen={page} {editable} value={data(name) ?? []} kind={String(data('kind'))} elsewhere={valuesIn(entry.data, 'found_at').length > 0} base={ws.user?.files} transcriber={ws.transcriber} path={entry.path} by={ws.user?.login} upload={(...args) => ws.upload(...args)} onchange={(files) => set(name, 'files', files)} />
+      <FilesField bind:this={pages} bind:chosen={page} {editable} writing={data('writing') === true} value={data(name) ?? []} kind={String(data('kind'))} elsewhere={valuesIn(entry.data, 'found_at').length > 0} base={ws.user?.files} transcriber={ws.transcriber} path={entry.path} by={ws.user?.login} upload={(...args) => ws.upload(...args)} onchange={(files) => set(name, 'files', files)} />
     {:else}
       <span class="muted">Dieses Feld lässt sich nur im YAML ändern.</span>
     {/if}
@@ -494,7 +497,8 @@
   .fixed { padding: 6px 0; }
   .issue { color: var(--bad); font-size: 0.8667rem; margin-top: 3px; }
   .field.bad textarea, .field.bad input[type='date'], .field.bad :global(.select) { border-color: var(--bad); }
-  .flags { margin-bottom: 8px; display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 0; }
+  .flags { margin-bottom: 8px; display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 16px; }
+  .flag { display: flex; align-items: baseline; }
   .flags label { display: flex; align-items: center; gap: 6px; }
   .yaml { min-height: 28rem; }
   input[type='checkbox'] { width: auto; }

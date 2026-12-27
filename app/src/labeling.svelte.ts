@@ -3,7 +3,7 @@
 // marks them as checked or takes them back.
 
 import type { Agent, LabelAnswer } from './agent.js'
-import { candidatesOf, imageContexts, topicNameOf, knownTags, referencesOf, roleText, showable, shrink, spotOf, textForModel, LABEL_FIELDS, type LabelField } from './labeling.js'
+import { candidatesOf, imageContexts, topicNameOf, knownTags, referencesOf, roleText, showable, shrink, spotOf, textForModel, LABEL_FIELDS, PICTURE_FLAGS, type LabelField } from './labeling.js'
 import { idOf, isFolder, parentIdOf, refsIn, setRole, setValue, objectTypeOf, objectTypes, withObjectType, isSomebody, titleOf, typeOf, nameFieldOf, type Entry } from './logic.js'
 import { transcriptsIn, valueOf, valuesIn, type Value } from '@editor/core'
 import { untrack } from 'svelte'
@@ -16,7 +16,7 @@ export interface Proposal {
   type?: 'object' | 'content'
   /** The preview of the picture, to show beside the proposal. */
   picture?: string
-  current: { title: string; type: string; faces?: boolean; date: string; description: string; caption: string; alt: string; teaser?: string; summary?: string; about?: Value[]; tags: string[]; checked?: Checked }
+  current: { title: string; type: string; faces?: boolean; writing?: boolean; date: string; description: string; caption: string; alt: string; teaser?: string; summary?: string; about?: Value[]; tags: string[]; checked?: Checked }
   /** What the object could be (`document:postcard`, with the words for it). */
   types: Record<string, string>
   answer: LabelAnswer
@@ -432,6 +432,7 @@ export class Labeling {
       title: titleOf(entry),
       type: objectTypeOf(entry),
       faces: entry.data?.faces as boolean | undefined,
+      writing: entry.data?.writing as boolean | undefined,
       date: valueOf(entry.data, 'date') ?? '',
       description: text('description'),
       caption: text('caption'),
@@ -460,9 +461,9 @@ export class Labeling {
     const answer = await agent.label!({ ...texts, transcript, series, hint: [...new Set([...groupFacts, ...this.hints, ...extra])].join('\n') || undefined, notes: text('notes'), description: current.description || undefined, date: current.date || undefined, type: current.type, types, object: { ...otherFields(entry), about: seen.length > 0 ? seen : undefined }, contexts, known, image, candidates, references }, signal)
     this.#timing.model.push(performance.now() - asked)
     // What is known already is not asked again.
-    if (current.faces !== undefined) delete answer.faces
+    for (const flag of PICTURE_FLAGS) if (current[flag] !== undefined) delete answer[flag]
     if (!LABEL_FIELDS.some((f) => answer[f] !== undefined)) return undefined
-    return { path, picture: preview, current, types, answer, pick: { title: true, type: true, faces: true, date: true, description: true, caption: true, alt: true, teaser: true, summary: true, about: true, tags: true }, tagsText: (answer.tags ?? []).join(', '), remarks: [...extra] }
+    return { path, picture: preview, current, types, answer, pick: { title: true, type: true, faces: true, writing: true, date: true, description: true, caption: true, alt: true, teaser: true, summary: true, about: true, tags: true }, tagsText: (answer.tags ?? []).join(', '), remarks: [...extra] }
   }
 
   /** The small copies of the pictures to compare with, by their address: made once. */
@@ -517,7 +518,7 @@ export class Labeling {
     if (!content.body) return undefined
     const answer = await agent.label!({ title: current.title, caption: '', alt: '', notes: '', tags: current.tags, contexts: [], known, hint: [...this.hints, ...extra].join('\n') || undefined, content }, signal)
     if (!LABEL_FIELDS.some((f) => answer[f] !== undefined)) return undefined
-    return { path: entry.path, type: 'content', current, types: {}, answer, pick: { title: true, type: true, faces: true, date: true, description: true, caption: true, alt: true, teaser: true, summary: true, about: true, tags: true }, tagsText: (answer.tags ?? []).join(', '), remarks: [...extra] }
+    return { path: entry.path, type: 'content', current, types: {}, answer, pick: { title: true, type: true, faces: true, writing: true, date: true, description: true, caption: true, alt: true, teaser: true, summary: true, about: true, tags: true }, tagsText: (answer.tags ?? []).join(', '), remarks: [...extra] }
   }
 
   /**
@@ -602,11 +603,12 @@ export class Labeling {
         }
         written.type = typed
       }
-      if (entry?.data?.kind === 'image' && (item.answer.faces !== undefined || written.faces)) {
-        const want = !undo && item.pick.faces && item.answer.faces !== undefined
-        const target = want ? item.answer.faces : item.current.faces
-        if (entry.data.faces !== target) set('faces', 'boolean', target)
-        written.faces = want
+      for (const flag of PICTURE_FLAGS) {
+        if (entry?.data?.kind !== 'image' || (item.answer[flag] === undefined && !written[flag])) continue
+        const want = !undo && item.pick[flag] && item.answer[flag] !== undefined
+        const target = want ? item.answer[flag] : item.current[flag]
+        if (entry.data[flag] !== target) set(flag, 'boolean', target)
+        written[flag] = want
       }
       for (const field of ['teaser', 'summary', 'title', 'description', 'date', 'caption', 'alt'] as const) {
         const value = item.answer[field]

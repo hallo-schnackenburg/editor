@@ -139,6 +139,7 @@ export const HELP: Record<string, Record<string, string>> = {
     "made_by": "Wer es gemacht hat, als Eintrag oder nur mit Namen. Daraus entsteht die Zeile unter dem Bild",
     "made_in": "Wo es gemacht wurde",
     "faces": "Ob Gesichter zu sehen sind, die jemand erkennen könnte",
+    "writing": "Ob etwas darauf geschrieben steht, das sich abzuschreiben lohnt",
     "about": "Wen und was ein Bild zeigt oder ein Dokument und eine Aufnahme erwähnt. Auch nur mit Namen, auf Bildern auch unbekannt. Personen auf Bildern markieren und benennen Menschen, und sie werden nicht veröffentlicht",
     "found_at": "Wo es außer bei uns zu finden ist, etwa das Original im Stadtbüro oder im Archiv, oder ein Film auf einer Plattform mit Link",
     "recipient": "An wen es gerichtet war, auch ein Name ohne Eintrag",
