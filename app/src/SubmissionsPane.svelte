@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Switch from './Switch.svelte'
   import ChangesPane from './ChangesPane.svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'
   import type { Workspace } from './workspace.svelte.js'
@@ -175,7 +176,7 @@
       <button class="card" onclick={() => void pickMain()}>
         <span class="name">Hauptfassung</span>
       </button>
-      {#if ws.user && ws.branch === undefined && !starting && !ws.planned}<label class="direct"><input type="checkbox" role="switch" checked={ws.direct} onclick={toggleDirect} /> Direkt</label>{/if}
+      {#if ws.user && ws.branch === undefined && !starting && !ws.planned}<label class="direct"><Switch checked={ws.direct} onclick={toggleDirect} /> Direkt</label>{/if}
       {#if ws.editable}<button class="new" title="Neue Fassung" aria-label="Neue Fassung" onclick={() => void start()}>+</button>{/if}
     </li>
     {#if starting}
@@ -291,16 +292,10 @@
   li:hover > .diffs, .diffs:focus-visible, .diffs.on { opacity: 1; }
   .diffs:hover { background: var(--paper); border-color: var(--line); color: inherit; }
   .diffs.on { background: var(--paper); border-color: var(--line); }
-  .direct { position: absolute; top: 6px; right: 48px; display: flex; align-items: center; gap: 6px; height: 22px; font-size: 0.8667rem; color: var(--muted); cursor: pointer; }
-  .direct input { appearance: none; flex: none; width: 26px; height: 16px; margin: 0; border-radius: 999px; background: #c3c9d4; cursor: pointer; transition: background 0.15s; }
-  .direct input::before { content: ''; display: block; width: 12px; height: 12px; margin: 2px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
-  .direct input:checked { background: var(--direct); }
-  .direct input:checked::before { transform: translateX(10px); }
-  .direct input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .direct { --on: var(--direct); position: absolute; top: 6px; right: 48px; display: flex; align-items: center; gap: 6px; height: 22px; font-size: 0.8667rem; color: var(--muted); cursor: pointer; }
   li.open.straight { border-color: var(--direct); }
   li.open.straight .card { background: var(--direct-wash); }
   li.straight .direct { color: var(--direct-ink); }
-  @media (prefers-reduced-motion: reduce) { .direct input, .direct input::before { transition: none; } }
   form.card { display: block; }
   form.card input { width: 100%; box-sizing: border-box; }
   li.open { border-color: var(--accent); }

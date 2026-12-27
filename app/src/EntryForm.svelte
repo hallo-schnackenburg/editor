@@ -12,6 +12,7 @@
   import TagsField from './TagsField.svelte'
   import LocationField from './LocationField.svelte'
   import Dots from './Dots.svelte'
+  import Switch from './Switch.svelte'
   import DatesField from './DatesField.svelte'
   import DayInput from './DayInput.svelte'
   import MomentField from './MomentField.svelte'
@@ -331,7 +332,7 @@
       <button class="primary" onclick={done} disabled={!dirty || !editable}>Speichern</button>
     </div>
       {#if ws.assistant.available}
-        <label class="auto">Auto<input type="checkbox" role="switch" checked={ws.assistant.on} onchange={(event) => ws.assistant.setOn(event.currentTarget.checked)} /><span class="track" aria-hidden="true"></span></label>
+        <label class="auto">Auto<Switch checked={ws.assistant.on} onchange={(event) => ws.assistant.setOn(event.currentTarget.checked)} /></label>
       {/if}
     </div>
   </header>
@@ -385,7 +386,7 @@
   {@const looking = !!ws.assistant.asking[entry.path]?.includes(name) && (data(name) === undefined || data(name) === null || data(name) === '' || (Array.isArray(data(name)) && data(name).length === 0))}
   <div class="field" class:bad={forField(name).length > 0} class:ai={!!made} data-at={made?.at}>
     {#if kind !== 'text' && kind !== 'files'}
-      <div class="head"><label for={`f-${name}`}>{labelOf(name)}{#if field.required}<span class="req" title="Pflichtfeld"> *</span>{/if}{#if looking && kind !== 'string' && kind !== 'location'}<span class="label-dots"><Dots /></span>{/if}{#if made}<button type="button" class="spark" title={`Vom Assistenten eingetragen${made.source ? ` (${made.source})` : ''}: zurücknehmen`} aria-label="Eintrag des Assistenten zurücknehmen" onclick={() => ws.assistant.undo(entry.path, name)}>✦</button>{/if}</label>{@render help(name)}</div>
+      <div class="head"><label for={`f-${name}`}>{labelOf(name)}{#if field.required}<span class="req" title="Pflichtfeld"> *</span>{/if}{#if looking && kind !== 'string' && kind !== 'location'}<span class="label-dots"><Dots /></span>{/if}{#if made}<button type="button" class="spark" title={`Vom Assistenten eingetragen${made.source ? ` (${made.source})` : ''}: zurücknehmen`} aria-label="Eintrag des Assistenten zurücknehmen" onclick={() => ws.assistant.undo(entry.path, name)}>✦</button>{/if}</label>{#if kind === 'boolean'}<span class="switch"><Switch id={`f-${name}`} checked={data(name) === true} onchange={(event) => setFlag(name, event.currentTarget.checked)} /></span>{/if}{@render help(name)}</div>
     {/if}
     {#if (field as { readonly?: boolean }).readonly}
       <div class="static" id={`f-${name}`}>{kind === 'ref' ? (titleOfId(data(name), ws.entries) ?? data(name)) : data(name)}</div>
@@ -409,7 +410,7 @@
     {:else if kind === 'date'}
       <DayInput id={`f-${name}`} day value={String(data(name) ?? '')} onchange={(day) => set(name, kind, day)} />
     {:else if kind === 'boolean'}
-      <input id={`f-${name}`} type="checkbox" checked={data(name) === true} onchange={(event) => setFlag(name, event.currentTarget.checked)} />
+      <!-- Its switch stands beside the label. -->
     {:else if kind === 'ref'}
       {#if (field as { single?: boolean }).single}
         <!-- One id, a string: the same chooser, with room for one. -->
@@ -499,23 +500,18 @@
   .static { padding: 0.3rem 0; color: var(--muted); overflow-wrap: anywhere; }
   .head { display: flex; align-items: baseline; margin-bottom: 4px; }
   .head > label { font-weight: 600; }
+  .head:has(> .switch) { align-items: center; margin-bottom: 0; }
+  .switch { display: flex; margin: 0 2px 0 10px; }
   .req { color: var(--bad); }
   .fixed { padding: 6px 0; }
   .issue { color: var(--bad); font-size: 0.8667rem; margin-top: 3px; }
   .field.bad textarea, .field.bad :global(.select) { border-color: var(--bad); }
   .yaml { min-height: 28rem; }
-  input[type='checkbox'] { width: auto; }
   .field > :global(.select) { min-width: min(14rem, 100%); }
   .pair > .field:has(> :global(.select)) { flex: 0 1 14rem; }
   .choice { width: 14rem; max-width: 100%; }
   .head-side { display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; align-self: stretch; gap: 8px; flex: 0 1 auto; margin-left: auto; }
   .auto { display: inline-flex; align-items: center; gap: 8px; font-size: 0.8667rem; color: var(--muted); cursor: pointer; user-select: none; }
-  .auto input { position: absolute; opacity: 0; width: 0; height: 0; }
-  .auto .track { position: relative; width: 26px; height: 15px; border-radius: 999px; background: var(--line); transition: background 0.15s; }
-  .auto .track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: var(--paper); transition: transform 0.15s; }
-  .auto input:checked + .track { background: var(--accent); }
-  .auto input:checked + .track::after { transform: translateX(11px); }
-  .auto input:focus-visible + .track { outline: 2px solid var(--accent-wash); outline-offset: 2px; }
   .label-dots { margin-left: 8px; vertical-align: middle; }
   .ctl { position: relative; }
   .ctl > .in { position: absolute; left: 14px; top: 50%; margin-top: -2px; pointer-events: none; display: flex; }
