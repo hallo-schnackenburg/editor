@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushSync, mount, unmount } from 'svelte'
-import { validateEntryYaml, type EventDate } from '@editor/core'
+import { validateEntryYaml, type EventDate, type Rule } from '@editor/core'
 import DatesField from '../src/DatesField.svelte'
 import { dateOf, emptyRow, rowOf, takesTime } from '../src/dates.js'
-import { makeEntry, setValue } from '../src/logic.js'
+import { fieldLabel, makeEntry, setValue } from '../src/logic.js'
 
 describe('the rows of the dates', () => {
   it('say what the entry says, there and back', () => {
@@ -31,9 +31,10 @@ afterEach(() => {
 })
 
 /** The field with what the entry has; what the person does goes to `kept`. */
-function field(value: EventDate[]) {
+function field(value: EventDate[], rule?: Rule) {
   const kept: EventDate[][] = []
-  shown = mount(DatesField, { target: document.body, props: { width: 1000, id: 'f-dates', value, sources: { chronik: { text: 'Chronik' } }, entries: [], make: () => 'neu', onchange: (dates: EventDate[]) => kept.push(dates) } })
+  const props = $state({ width: 1000, id: 'f-dates', value, rule, sources: { chronik: { text: 'Chronik' } }, entries: [], make: () => 'neu', onchange: (dates: EventDate[]) => { kept.push(dates); props.value = dates } })
+  shown = mount(DatesField, { target: document.body, props })
   flushSync()
   const type = (selector: string, text: string) => {
     const input = document.querySelector<HTMLInputElement>(selector)!
@@ -41,7 +42,7 @@ function field(value: EventDate[]) {
     input.dispatchEvent(new Event('input', { bubbles: true }))
     flushSync()
   }
-  return { kept, type, has: (selector: string) => document.querySelector(selector) !== null }
+  return { kept, props, type, has: (selector: string) => document.querySelector(selector) !== null }
 }
 
 it('takes the day as people write it, and has no time for an inexact one', () => {
@@ -112,6 +113,61 @@ it('shows the month of the day, in whole weeks from Monday, and goes on by the k
   for (let i = 0; i < 4; i++) await press('ArrowLeft')
   await press('PageDown')
   expect(document.activeElement).toBe(day('2027-02-28'))
+})
+
+describe('the exceptions of a rule', () => {
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-28T12:00:00Z') }))
+  afterEach(() => void vi.useRealTimers())
+  const RULE = { rrule: 'FREQ=YEARLY;BYMONTH=7;BYDAY=3FR', start: '2027-07-16T18:00' }
+  const add = async () => { document.querySelector<HTMLElement>('[aria-label$="hinzufügen"]')!.click(); await new Promise((done) => setTimeout(done)); flushSync() }
+  const days = () => [...document.querySelectorAll<HTMLInputElement>('.when > input')].map((i) => i.value)
+  const cancel = (i = 0) => { document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[i].click(); flushSync() }
+
+  it('have no empty row, and begin with the next date of the rule, which is none until something is said', async () => {
+    const { kept, props, type } = field([], RULE)
+    expect(days()).toEqual([])
+    await add()
+    expect([days(), document.querySelector<HTMLInputElement>('.time input')!.value, kept]).toEqual([['16.07.2027'], '18:00', []])
+    expect(document.activeElement).toBe(document.querySelector('.note'))
+    // another change of the entry leaves the row alone
+    props.value = []
+    flushSync()
+    expect(days()).toEqual(['16.07.2027'])
+    type('.note', 'im Zelt')
+    expect(kept.at(-1)).toEqual([{ start: '2027-07-16T18:00', note: 'im Zelt' }])
+    // the next one is the next year; what was only offered is not kept
+    await add()
+    expect(days()).toEqual(['16.07.2027', '21.07.2028'])
+    cancel(0)
+    expect(kept.at(-1)).toEqual([{ start: '2027-07-16T18:00', note: 'im Zelt', cancelled: true }])
+  })
+
+  it('go down to none', async () => {
+    const { kept } = field([{ start: '2027-07-16', cancelled: true }], RULE)
+    document.querySelector<HTMLElement>('[aria-label="Termin entfernen"]')!.click()
+    flushSync()
+    expect([days(), kept.at(-1)]).toEqual([[], []])
+  })
+
+  it('follow the rule: the empty row goes and comes, an offered date of another rule goes', async () => {
+    const { props } = field([])
+    expect(days()).toEqual([''])
+    props.rule = RULE
+    flushSync()
+    expect(days()).toEqual([])
+    await add()
+    props.rule = { ...RULE, rrule: 'FREQ=DAILY' }
+    flushSync()
+    expect(days()).toEqual([])
+    props.rule = undefined
+    flushSync()
+    expect(days()).toEqual([''])
+  })
+
+  it('are called so in the form and the view', () => {
+    const none = () => undefined
+    expect([fieldLabel({ type: 'event', rule: RULE }, 'dates', none), fieldLabel({ type: 'event', schedule: 'jährlich' }, 'dates', none)]).toEqual(['Ausnahmen', 'Termine'])
+  })
 })
 
 it('writes a year so that it stays a text', () => {

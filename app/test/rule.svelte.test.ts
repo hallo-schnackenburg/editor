@@ -105,6 +105,16 @@ describe('when it comes again', () => {
     expect(how().value).toBe('Jährlich am zweiten Samstag im August')
   })
 
+  it('names the next dates without those that are cancelled', () => {
+    const { props } = field({ rule: { rrule: 'FREQ=YEARLY;BYMONTH=7;BYMONTHDAY=17', start: '2026-07-17' } })
+    const next = () => document.querySelector('.next')!.textContent!.match(/\d{4}/g)!.map(Number)
+    const [first] = next()
+    expect(next()).toEqual([first, first + 1, first + 2])
+    props.dates = [{ start: `${first}-07-17`, cancelled: true }]
+    flushSync()
+    expect(next()).toEqual([first + 1, first + 2, first + 3])
+  })
+
   it('takes several days', () => {
     const { kept } = field()
     type('#f-rule', '17.–19.7.2026')

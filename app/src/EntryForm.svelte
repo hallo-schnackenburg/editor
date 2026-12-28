@@ -414,7 +414,7 @@
       <DayInput id={`f-${name}`} day value={String(data(name) ?? '')} onchange={(day) => set(name, kind, day)} />
     {:else if kind === 'boolean'}
       <!-- Its switch stands beside the label. -->
-      {#if name === 'recurring' && data(name) === true}<div class="under"><RepeatField id="f-rule" rule={data('rule')} schedule={data('schedule')} onchange={setRepeat} /></div>{/if}
+      {#if name === 'recurring' && data(name) === true}<div class="under"><RepeatField id="f-rule" rule={data('rule')} schedule={data('schedule')} dates={data('dates')} onchange={setRepeat} /></div>{/if}
     {:else if kind === 'ref'}
       {#if (field as { single?: boolean }).single}
         <!-- One id, a string: the same chooser, with room for one. -->
@@ -444,7 +444,7 @@
     {:else if kind === 'location'}
       <LocationField value={data(name)} {looking} onchange={(value) => set(name, kind, value)} />
     {:else if kind === 'dates'}
-      <DatesField {width} id={`f-${name}`} value={data(name) ?? []} sources={sourcesIn(entry.data)} entries={ws.entries} make={makeSource} onchange={(dates) => set(name, kind, dates)} />
+      <DatesField {width} id={`f-${name}`} value={data(name) ?? []} rule={data('rule')} sources={sourcesIn(entry.data)} entries={ws.entries} make={makeSource} onchange={(dates) => set(name, kind, dates)} />
     {:else if kind === 'text'}
       <TextRoles {help} value={data(name) ?? {}} roles={rolesOf(data('kind'))} onchange={(role: TextRole, text: string) => ws.edit(setRole(entry, role, text))} />
     {:else if kind === 'relations'}

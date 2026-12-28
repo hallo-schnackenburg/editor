@@ -429,6 +429,8 @@ export function withRelation(entry: Entry, relation: Relation): string {
 export function fieldLabel(data: Data | undefined, name: string, find: (id: string) => Data | undefined): string {
   const field = (MODEL.types as unknown as Record<string, { fields: Record<string, Words> }>)[String(data?.type)]?.fields[name]
   if (!field) return name
+  // Beside a rule only what differs from it is listed.
+  if (data?.type === 'event' && name === 'dates' && data.rule) return 'Ausnahmen'
   return field.forms ? wordedFor(field, valuesIn(data, name).map((v) => find(v.value))) : field.label
 }
 
@@ -1069,6 +1071,17 @@ export function nextDates(rule: { rrule: string; start: string; days?: number },
     return occurrences({ rule }, today(), until()).slice(0, count)
   } catch {
     return []
+  }
+}
+
+type ListedDate = import('@editor/core').EventDate
+/** The next date of a rule nothing is said about yet: the one an exception is most likely about. */
+export function nextException(rule: { rrule: string; start: string; days?: number }, dates: ListedDate[]): ListedDate | undefined {
+  try {
+    const next = occurrences({ rule, dates }, today(), until()).find((o) => o.source === 'rule')
+    return next && { start: next.start, ...(next.end ? { end: next.end } : {}) }
+  } catch {
+    return undefined
   }
 }
 

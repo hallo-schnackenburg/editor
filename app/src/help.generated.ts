@@ -62,7 +62,7 @@ export const HELP: Record<string, Record<string, string>> = {
     "recurring": "Ob es wiederkehrt, und wann, nach einer Regel oder in Worten",
     "schedule": "Wann es stattfindet, in Worten, wenn es keine feste Regel gibt",
     "rule": "Wann es sich wiederholt und um wie viel Uhr, etwa jedes Jahr eine Woche vor dem 1. Advent",
-    "dates": "Wann es stattfindet oder stattfand, mit Tag und Uhrzeit oder ungenau (Juli 1963, um 1888). Auch abgesagte Termine",
+    "dates": "Wann es stattfindet oder stattfand, mit Tag und Uhrzeit oder ungenau (Juli 1963, um 1888). Bei einer Regel nur, was von ihr abweicht, also ausgefallen, zu anderer Zeit oder mit Notiz",
     "place": "Wo es stattfindet, heute und früher",
     "organizer": "Wer es veranstaltet, heute und früher",
     "relations": "Verbindungen zu anderen Einträgen",

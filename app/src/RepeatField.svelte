@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
-  import { isWhen, occurrences, ruleProblem } from '@editor/core'
+  import { isWhen, occurrences, ruleProblem, type EventDate } from '@editor/core'
   import DayInput from './DayInput.svelte'
   import { occurrenceText } from './logic.js'
   import RuleDialog from './RuleDialog.svelte'
@@ -11,8 +11,8 @@
 
   type Rule = { rrule: string; start: string; days?: number }
   type Repeat = { rule?: Rule; schedule?: string }
-  /** When an event comes again: its first day, and a sentence that goes with that day. A text of its own (`schedule`) says it when there is no fixed rule; then there is no day. */
-  let { id, rule, schedule, onchange }: { id: string; rule?: Rule; schedule?: string; onchange: (repeat: Repeat) => void } = $props()
+  /** When an event comes again: its first day, and a sentence that goes with that day. A text of its own (`schedule`) says it when there is no fixed rule; then there is no day. `dates`: the exceptions, for the next dates. */
+  let { id, rule, schedule, dates = [], onchange }: { id: string; rule?: Rule; schedule?: string; dates?: EventDate[]; onchange: (repeat: Repeat) => void } = $props()
 
   const DAY = 86_400_000
   const today = () => new Date().toISOString().slice(0, 10)
@@ -120,7 +120,7 @@
   const next = $derived.by(() => {
     if (!now || ruleProblem(now)) return []
     const from = today()
-    return occurrences({ rule: now }, from, `${Number(from.slice(0, 4)) + 15}-12-31`).slice(0, 3)
+    return occurrences({ rule: now, dates }, from, `${Number(from.slice(0, 4)) + 15}-12-31`).slice(0, 3)
   })
 </script>
 
