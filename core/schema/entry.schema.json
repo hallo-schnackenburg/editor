@@ -1687,7 +1687,9 @@
             "receipt",
             "note",
             "protocol",
-            "brochure"
+            "article",
+            "brochure",
+            "book"
           ]
         },
         "kind": {

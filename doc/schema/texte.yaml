@@ -99,7 +99,7 @@ typen:
     satz: Ein Archivstück, etwa ein Foto, ein Brief oder eine Tonaufnahme. Oft ist es selbst die Quelle für das, was wir wissen.
     beispiel: 01m9e2qxmpn7j0rtzffqrp1y6w
     felder:
-      kind: Was für ein Stück es ist. Eine Postkarte ist etwa eine Ansichtskarte oder Feldpostkarte, eine Karte eine Trauerkarte, Glückwunschkarte oder Einladung, ein Beleg eine Quittung oder Rechnung
+      kind: Was für ein Stück es ist. Eine Postkarte ist etwa eine Ansichtskarte oder Feldpostkarte, eine Karte eine Trauerkarte, Glückwunschkarte oder Einladung, ein Beleg eine Quittung oder Rechnung, ein Artikel ein Ausschnitt aus einer Zeitung oder Zeitschrift, ein Buch auch eine Chronik
       parent: In welchem Ordner oder Album es liegt
       date: Wann es entstanden ist
       title: Kurzer Titel
@@ -147,7 +147,7 @@ formular:
     summary: Das Wichtigste in wenigen Sätzen. Fehlt sie, steht dort der Teaser
   object:
     kind: Was für ein Stück es ist. Steht auf einem Scan vor allem Geschriebenes, ist es ein Dokument
-    subtype: Eine Postkarte ist etwa eine Ansichtskarte oder Feldpostkarte, eine Karte eine Trauerkarte, Glückwunschkarte oder Einladung, ein Beleg eine Quittung oder Rechnung
+    subtype: Eine Postkarte ist etwa eine Ansichtskarte oder Feldpostkarte, eine Karte eine Trauerkarte, Glückwunschkarte oder Einladung, ein Beleg eine Quittung oder Rechnung, ein Artikel ein Ausschnitt aus einer Zeitung oder Zeitschrift, ein Buch auch eine Chronik
 
 daten:
   - ["1888", im Jahr 1888]

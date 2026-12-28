@@ -14,7 +14,7 @@ const seen = 'faces: true\nwriting: false\n'
 
 describe('the type of an object', () => {
   it('is said in words, with the subtype behind the kind', () => {
-    expect(objectTypes(['document'])).toMatchObject({ document: 'Dokument', 'document:letter': 'Dokument · Brief', 'document:postcard': 'Dokument · Postkarte', 'document:card': 'Dokument · Karte', 'document:receipt': 'Dokument · Beleg' })
+    expect(objectTypes(['document'])).toMatchObject({ document: 'Dokument', 'document:letter': 'Dokument · Brief', 'document:postcard': 'Dokument · Postkarte', 'document:card': 'Dokument · Karte', 'document:receipt': 'Dokument · Beleg', 'document:article': 'Dokument · Artikel', 'document:book': 'Dokument · Buch' })
     expect(Object.keys(objectTypes())).toContain('image:photo')
   })
   it('changes with the files and without the fields the other kind does not have, and leaves a valid entry', () => {

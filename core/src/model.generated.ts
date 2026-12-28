@@ -1249,7 +1249,9 @@ export const MODEL = {
         "receipt": "Beleg",
         "note": "Notiz",
         "protocol": "Protokoll",
-        "brochure": "Broschüre"
+        "article": "Artikel",
+        "brochure": "Broschüre",
+        "book": "Buch"
       },
       "fields": {
         "kind": {
@@ -1499,7 +1501,9 @@ export const MODEL = {
             "receipt": "Beleg",
             "note": "Notiz",
             "protocol": "Protokoll",
-            "brochure": "Broschüre"
+            "article": "Artikel",
+            "brochure": "Broschüre",
+            "book": "Buch"
           },
           "files": {
             "roles": [

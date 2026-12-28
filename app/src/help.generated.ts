@@ -151,6 +151,6 @@ export const HELP: Record<string, Record<string, string>> = {
     "checked": "Wann und von wem der Eintrag durchgesehen wurde, nicht veröffentlicht",
     "uploaded_by": "Das Konto, das das Bild auf der Foto-Seite hochgeladen hat. Es darf es dort ändern und löschen",
     "uploaded": "Wann und über welchen Link ein Bild auf der Foto-Seite hochgeladen wurde, nicht veröffentlicht",
-    "subtype": "Eine Postkarte ist etwa eine Ansichtskarte oder Feldpostkarte, eine Karte eine Trauerkarte, Glückwunschkarte oder Einladung, ein Beleg eine Quittung oder Rechnung"
+    "subtype": "Eine Postkarte ist etwa eine Ansichtskarte oder Feldpostkarte, eine Karte eine Trauerkarte, Glückwunschkarte oder Einladung, ein Beleg eine Quittung oder Rechnung, ein Artikel ein Ausschnitt aus einer Zeitung oder Zeitschrift, ein Buch auch eine Chronik"
   }
 }

@@ -596,8 +596,8 @@ types:
         files: { roles: [main], max: 1 }
       document:
         label: Dokument
-        # postcard: sent by post (Ansichtskarte, Feldpostkarte); card: any other printed card (of mourning, of congratulation, an invitation); receipt: a bill or a receipt.
-        subtypes: { letter: Brief, postcard: Postkarte, card: Karte, receipt: Beleg, note: Notiz, protocol: Protokoll, brochure: Broschüre }
+        # postcard: sent by post (Ansichtskarte, Feldpostkarte); card: any other printed card (of mourning, of congratulation, an invitation); receipt: a bill or a receipt; article: from a newspaper or a magazine; book: also a single page of it.
+        subtypes: { letter: Brief, postcard: Postkarte, card: Karte, receipt: Beleg, note: Notiz, protocol: Protokoll, article: Artikel, brochure: Broschüre, book: Buch }
         files: { roles: [page], numbered: true }
       audio:
         label: Audio
